@@ -169,6 +169,8 @@ internal fun isOutsExceeded(outsBefore: Int, newOuts: Int): Boolean =
 
 private val FORCE_OR_BATTER_FIRST_BASE_OUT_DETAILS = setOf(
     "ゴロ", "バント失敗", "併殺打", "三重殺",
+    "フライ", "ファウルフライ", "ライナー", "インフィールドフライ",
+    "犠打", "犠飛",
     "空振り三振", "見逃し三振", "三振", "スリーバント失敗", "振り逃げ(アウト)",
     "反則打球", "守備妨害"
 )

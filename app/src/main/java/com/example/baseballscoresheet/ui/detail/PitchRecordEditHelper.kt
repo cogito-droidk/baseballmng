@@ -149,11 +149,16 @@ object PitchRecordEditHelper {
             return record.runnerMovements to record.runnerStatusAfter
         }
         val earnedRunChanged = newIsEarnedRun != record.isEarnedRun
+        val otherRunnerOuts = record.runnerMovements.filter { it.fromBase > 0 && it.isOut }
+        val maxOtherOutCount = otherRunnerOuts.mapNotNull { it.outCount }.maxOrNull()
         val updatedMovements = record.runnerMovements.map { m ->
             var updated = if (m.fromBase == 0) {
                 val baseUpdated = when {
-                    resolvedType == "アウト" ->
-                        m.copy(playerId = newBatterId, toBase = 0, isOut = true)
+                    resolvedType == "アウト" -> {
+                        val resolvedOutCount = m.outCount
+                            ?: ((maxOtherOutCount ?: (record.outsBefore + otherRunnerOuts.size)) + 1).coerceAtMost(3)
+                        m.copy(playerId = newBatterId, toBase = 0, isOut = true, outCount = resolvedOutCount)
+                    }
                     newDetail == "本塁打" || newDetail == "ランニング本塁打" ->
                         m.copy(playerId = newBatterId, toBase = 4, isOut = false, outCount = null)
                     newDetail == "三塁打" ->
@@ -214,6 +219,7 @@ object PitchRecordEditHelper {
         val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
         val updatedErrorFielder = when {
             isError -> fielderInvolved
+            newDetail == "打撃妨害" -> 2
             record.playResultType == "安打" && record.errorFielder != null && resolvedType == "安打" -> record.errorFielder
             else -> null
         }

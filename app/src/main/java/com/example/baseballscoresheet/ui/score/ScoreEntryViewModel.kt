@@ -740,9 +740,11 @@ class ScoreEntryViewModel(
         val a3 = movements.any { !it.isOut && it.toBase == 3 }
         val hasOut = movements.any { it.isOut }
 
+        val isAccompanyingBallBlocked = input.accompanyingPitch == "ボール" && live.balls >= 3
+        val isAccompanyingStrikeBlocked = input.accompanyingPitch == "ストライク" && live.strikes >= 2
         val attachedPitch = when {
-            input.accompanyingPitch == "ボール" && live.balls < 3 -> "ボール"
-            input.accompanyingPitch == "ストライク" && live.strikes < 2 -> "ストライク"
+            input.accompanyingPitch == "ボール" && !isAccompanyingBallBlocked -> "ボール"
+            input.accompanyingPitch == "ストライク" && !isAccompanyingStrikeBlocked -> "ストライク"
             else -> null
         }
         val hasAccompanyingPitch = attachedPitch != null
@@ -767,7 +769,10 @@ class ScoreEntryViewModel(
             )
         } else null
 
-        val countPitchDirectly = !hasAccompanyingPitch && (input.addPitchCount || input.accompanyingPitch != null)
+        val countPitchDirectly = !hasAccompanyingPitch &&
+            !isAccompanyingBallBlocked &&
+            !isAccompanyingStrikeBlocked &&
+            input.addPitchCount
         val firstSeqFielder = extractFielderNumbers(input.playSequence).firstOrNull()
         val record = PitchRecord(
             id = nextUniqueId(),
@@ -890,6 +895,75 @@ class ScoreEntryViewModel(
             outsBefore = live.outs,
             eventType = PitchRecord.EVENT_INNING_CHANGE,
             isPitchCounted = false
+        )
+
+        viewModelScope.launch {
+            insertPitchRecordAndClearRedo(record)
+        }
+    }
+
+    /**
+     * タイブレーク開始（継続打順で直前の打者を塁上に配置し、必要に応じ1アウトを設定）
+     */
+    fun startTieBreaker(mode: TieBreakerMode) {
+        val state = uiState.value
+        val game = state.game ?: return
+        val live = state.liveState
+        val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
+        val activeOrder = GameStateReducer.getTeamOrder(state.lineups, attackTeamId)
+        if (activeOrder.isEmpty()) return
+
+        val orderSize = activeOrder.size
+        val curIdx = (if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex)
+            .coerceIn(0, activeOrder.lastIndex)
+        fun prevPlayerId(offset: Int): Long {
+            val idx = ((curIdx - offset) % orderSize + orderSize) % orderSize
+            return activeOrder[idx].playerId
+        }
+
+        val movements = when (mode) {
+            TieBreakerMode.NO_OUT_FIRST_SECOND -> buildList {
+                if (orderSize >= 2) {
+                    add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
+                }
+                add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
+            }
+            TieBreakerMode.ONE_OUT_BASES_LOADED -> buildList {
+                if (orderSize >= 3) {
+                    add(RunnerMovement(playerId = prevPlayerId(3), fromBase = 0, toBase = 3, isOut = false, cause = "TB"))
+                }
+                if (orderSize >= 2) {
+                    add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
+                }
+                add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
+            }
+        }
+        val a1 = movements.any { it.toBase == 1 }
+        val a2 = movements.any { it.toBase == 2 }
+        val a3 = movements.any { it.toBase == 3 }
+        val record = PitchRecord(
+            id = nextUniqueId(),
+            gameId = gameId,
+            inning = live.inning,
+            isTop = live.isTop,
+            batterId = state.currentBatter?.id ?: -1L,
+            pitcherId = state.currentPitcher?.id ?: -1L,
+            pitchNumberInAtBat = 0,
+            pitchResult = "走塁イベント",
+            playResultType = "その他",
+            playResultDetail = "タイブレーク配置",
+            outsBefore = live.outs,
+            outsRecorded = 0,
+            rbi = 0,
+            runsScored = 0,
+            runnerStatusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null),
+            runnerStatusAfter = runnerBits(a1, a2, a3),
+            eventType = PitchRecord.EVENT_RUNNER,
+            battingOrder = state.currentBattingOrderNumber,
+            runnerMovements = movements,
+            isPitchCounted = false,
+            isEarnedRun = false,
+            memo = mode.memoLabel
         )
 
         viewModelScope.launch {
@@ -1577,6 +1651,23 @@ class ScoreEntryViewModel(
     private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String {
         return "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
     }
+}
+
+enum class TieBreakerMode(
+    val label: String,
+    val memoLabel: String,
+    val description: String
+) {
+    NO_OUT_FIRST_SECOND(
+        label = "無死一・二塁（標準）",
+        memoLabel = "無死一・二塁",
+        description = "高校・中学・学童の標準タイブレーク。継続打順で直前の2打者を二塁・一塁に配置します。"
+    ),
+    ONE_OUT_BASES_LOADED(
+        label = "一死満塁",
+        memoLabel = "一死満塁",
+        description = "学童・ローカルルール向け。継続打順で直前の3打者を三塁・二塁・一塁に配置し、1アウトにします。"
+    )
 }
 
 class ScoreEntryViewModelFactory(

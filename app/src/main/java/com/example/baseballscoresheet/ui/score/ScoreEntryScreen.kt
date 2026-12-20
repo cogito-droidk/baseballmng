@@ -125,6 +125,7 @@ fun ScoreEntryScreen(
     var showLocalSettingsDialog by rememberSaveable { mutableStateOf(false) }
     var showFinishGameConfirm by rememberSaveable { mutableStateOf(false) }
     var showChangeConfirm by rememberSaveable { mutableStateOf(false) }
+    var showTieBreakerDialog by rememberSaveable { mutableStateOf(false) }
     var showRosterEditDialog by rememberSaveable { mutableStateOf(false) }
 
     // 選手編集・交代用ダイアログ状態
@@ -310,6 +311,13 @@ fun ScoreEntryScreen(
                                 onClick = {
                                     showOverflowMenu = false
                                     showLocalSettingsDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("タイブレーク開始（走者配置）") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showTieBreakerDialog = true
                                 }
                             )
                             HorizontalDivider()
@@ -1634,7 +1642,20 @@ fun ScoreEntryScreen(
         AlertDialog(
             onDismissRequest = { showChangeConfirm = false },
             title = { Text(if (is5RunsReached) "5点チェンジを行いますか？" else "攻守交代を行いますか？") },
-            text = { Text("現在の攻撃（${live.inning}回${if (live.isTop) "表" else "裏"}）を終了し、次の攻撃へ移ります。") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("現在の攻撃（${live.inning}回${if (live.isTop) "表" else "裏"}）を終了し、次の攻撃へ移ります。")
+                    OutlinedButton(
+                        onClick = {
+                            showChangeConfirm = false
+                            showTieBreakerDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("タイブレーク走者を配置する")
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     vm.recordManualChange()
@@ -1645,6 +1666,55 @@ fun ScoreEntryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showChangeConfirm = false }) { Text("キャンセル") }
+            }
+        )
+    }
+
+    // ── ダイアログ：タイブレーク開始（走者配置） ──
+    if (showTieBreakerDialog) {
+        AlertDialog(
+            onDismissRequest = { showTieBreakerDialog = false },
+            title = { Text("タイブレーク開始（走者配置）") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${live.inning}回${if (live.isTop) "表" else "裏"}のタイブレーク配置を選択してください。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TieBreakerMode.entries.forEach { mode ->
+                        OutlinedButton(
+                            onClick = {
+                                vm.startTieBreaker(mode)
+                                showTieBreakerDialog = false
+                                Toast.makeText(context, "タイブレーク（${mode.memoLabel}）を配置しました", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = mode.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showTieBreakerDialog = false }) { Text("キャンセル") }
             }
         )
     }

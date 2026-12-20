@@ -1857,4 +1857,72 @@ class GameStateReducerTest {
         val sheet = f.sheet(listOf(r1, interference))
         assertTrue(sheet.cells[Pair(0, 1)]!!.isOut)
     }
+
+    @Test
+    fun foulFlyDropError_incrementsStrikesUpToTwoAndAtBatPitchCount() {
+        val f = fixture()
+        val foulErr1 = PitchRecord(
+            id = 1L, gameId = f.game.id, inning = 1, isTop = true,
+            batterId = f.vPlayers[0].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "ファウル", playResultType = "エラー", playResultDetail = "ファウル落球エラー",
+            fielderInvolved = 2, errorFielder = 2, eventType = PitchRecord.EVENT_RUNNER,
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            battingOrder = 1, isPitchCounted = true, isEarnedRun = false
+        )
+        val foulErr2 = foulErr1.copy(id = 2L, pitchNumberInAtBat = 2)
+        val foulErr3 = foulErr1.copy(id = 3L, pitchNumberInAtBat = 3)
+
+        val live1 = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(foulErr1))
+        assertEquals(1, live1.strikes)
+        assertEquals(1, live1.currentAtBatPitchCount)
+
+        val live3 = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(foulErr1, foulErr2, foulErr3))
+        assertEquals(2, live3.strikes)
+        assertEquals(3, live3.currentAtBatPitchCount)
+        assertEquals(3, live3.homeTeamStats.errors)
+        val pStats = live3.pitcherStatsMap[f.hPlayers[0].id]!!
+        assertEquals(3, pStats.pitchCount)
+        assertEquals(pStats.pitchCount, pStats.balls + pStats.strikes)
+    }
+
+    @Test
+    fun runnerEventWithDirectPitchCount_preservesPitchCountBallsStrikesInvariant() {
+        val f = fixture()
+        val r1 = f.atBat(1, 1, "単打", "安打", listOf(RunnerMovement(f.vPlayers[0].id, 0, 1)), after = "100")
+        val runnerEvent = PitchRecord(
+            id = 2L, gameId = f.game.id, inning = 1, isTop = true,
+            batterId = f.vPlayers[0].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "盗塁",
+            eventType = PitchRecord.EVENT_RUNNER, battingOrder = 2, isPitchCounted = true,
+            runnerStatusBefore = "100", runnerStatusAfter = "010",
+            runnerMovements = listOf(RunnerMovement(f.vPlayers[0].id, 1, 2, cause = "S"))
+        )
+        val live = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(r1, runnerEvent))
+        val pStats = live.pitcherStatsMap[f.hPlayers[0].id]!!
+        assertEquals(2, pStats.pitchCount)
+        assertEquals(pStats.pitchCount, pStats.balls + pStats.strikes)
+    }
+
+    @Test
+    fun manualInningChange_creditsIndividualRunnerLeftOnBase() {
+        val f = fixture()
+        val r1 = f.atBat(1, 1, "単打", "安打", listOf(RunnerMovement(f.vPlayers[0].id, 0, 1)), after = "100")
+        val r2 = f.atBat(
+            2, 2, "単打", "安打",
+            listOf(RunnerMovement(f.vPlayers[0].id, 1, 2), RunnerMovement(f.vPlayers[1].id, 0, 1)),
+            before = "100", after = "110"
+        )
+        val manualChange = PitchRecord(
+            id = 3L, gameId = f.game.id, inning = 1, isTop = false,
+            batterId = f.vPlayers[2].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 0,
+            pitchResult = "チェンジ", playResultType = "その他", playResultDetail = "攻守交代",
+            runnerStatusBefore = "110", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_INNING_CHANGE, isPitchCounted = false
+        )
+        val live = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(r1, r2, manualChange))
+        assertEquals(2, live.visitorTeamStats.leftOnBase)
+        assertEquals(1, live.batterStatsMap[f.vPlayers[0].id]?.leftOnBase)
+        assertEquals(1, live.batterStatsMap[f.vPlayers[1].id]?.leftOnBase)
+        assertEquals(0, live.batterStatsMap[f.vPlayers[2].id]?.leftOnBase ?: 0)
+    }
 }

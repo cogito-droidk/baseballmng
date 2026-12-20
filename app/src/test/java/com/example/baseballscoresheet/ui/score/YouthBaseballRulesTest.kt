@@ -278,7 +278,7 @@ class YouthBaseballRulesTest {
         val pitchesBefore = vm.uiState.value.liveState.pitcherStatsMap[201L]?.pitchCount ?: 0
         assertEquals(3, vm.uiState.value.liveState.balls)
 
-        // 3ボール時の走塁イベントに accompanyingPitch = "ボール" を指定
+        // 3ボール時の走塁イベントに accompanyingPitch = "ボール" を指定（境界ガード）
         vm.recordRunnerEvent(
             RunnerEventInput(
                 eventName = "盗塁",
@@ -288,11 +288,29 @@ class YouthBaseballRulesTest {
             )
         )
 
-        // 打席終了せず投球数が +1 される
+        // カウント境界では投球数を不正に増やさず、pitchCount == balls + strikes を維持する
+        val pStats = vm.uiState.value.liveState.pitcherStatsMap[201L]!!
         assertEquals(102L, vm.uiState.value.currentBatter?.id)
         assertEquals(3, vm.uiState.value.liveState.balls)
-        assertEquals(pitchesBefore + 1, vm.uiState.value.liveState.pitcherStatsMap[201L]?.pitchCount)
+        assertEquals(pitchesBefore, pStats.pitchCount)
+        assertEquals(pStats.pitchCount, pStats.balls + pStats.strikes)
         assertEquals(101L, vm.uiState.value.liveState.runner2)
+
+        // 2ストライク時の accompanyingPitch = "ストライク" も同様にガードされる
+        repeat(2) { vm.recordPitch("ストライク") }
+        val pitchesAtFullCount = vm.uiState.value.liveState.pitcherStatsMap[201L]?.pitchCount ?: 0
+        vm.recordRunnerEvent(
+            RunnerEventInput(
+                eventName = "盗塁",
+                targetPlayerId = 101L,
+                runner2Dest = 3,
+                accompanyingPitch = "ストライク"
+            )
+        )
+        val pStatsAfter = vm.uiState.value.liveState.pitcherStatsMap[201L]!!
+        assertEquals(pitchesAtFullCount, pStatsAfter.pitchCount)
+        assertEquals(pStatsAfter.pitchCount, pStatsAfter.balls + pStatsAfter.strikes)
+        assertEquals(101L, vm.uiState.value.liveState.runner3)
 
         collectJob.cancel()
     }
@@ -397,6 +415,58 @@ class YouthBaseballRulesTest {
 
         val endInningState = GameStateReducer.reduceGameState(game, lineups, listOf(legacySafe, out1, out2, out3))
         assertEquals(1, endInningState.batterStatsMap[101L]?.leftOnBase)
+    }
+
+    @Test
+    fun startTieBreaker_placesRunnersSupportsUndoRedoAndPreservesStats() = runTest(testDispatcher) {
+        val repo = createSeededRepository()
+        val vm = ScoreEntryViewModel(repo, gameId = 1L)
+        val collectJob = backgroundScope.launch(testDispatcher) {
+            vm.uiState.collect()
+        }
+
+        // 現在1番打者(101L)、6人打線(101L..106L)なので直前は6番(106L)、2つ前は5番(105L)、3つ前は4番(104L)
+        vm.startTieBreaker(TieBreakerMode.NO_OUT_FIRST_SECOND)
+        val liveNoOut = vm.uiState.value.liveState
+        assertEquals(0, liveNoOut.outs)
+        assertEquals(106L, liveNoOut.runner1)
+        assertEquals(105L, liveNoOut.runner2)
+        assertNull(liveNoOut.runner3)
+        assertEquals(0, liveNoOut.batterStatsMap[106L]?.plateAppearances ?: 0)
+        assertEquals(0, liveNoOut.batterStatsMap[105L]?.plateAppearances ?: 0)
+
+        // スコアシート描画でもタイブレーク走者が "TB" として配置される
+        val sheet = GameStateReducer.buildScoreSheetModel(
+            isTop = true,
+            game = vm.uiState.value.game!!,
+            visitorTeam = vm.uiState.value.visitorTeam,
+            homeTeam = vm.uiState.value.homeTeam,
+            lineups = vm.uiState.value.lineups,
+            allPlayers = vm.uiState.value.allPlayers,
+            pitchRecords = vm.uiState.value.pitchRecords
+        )
+        assertEquals("TB", sheet.cells[0 to 6]?.dest1Cause)
+        assertEquals("TB", sheet.cells[0 to 5]?.dest2Cause)
+
+        // Undo で元に戻り、Redo で復元される
+        vm.undoLastRecord()
+        assertNull(vm.uiState.value.liveState.runner1)
+        assertNull(vm.uiState.value.liveState.runner2)
+        vm.redoLastRecord()
+        assertEquals(106L, vm.uiState.value.liveState.runner1)
+        assertEquals(105L, vm.uiState.value.liveState.runner2)
+
+        // Undo 後、一死満塁モードをテスト（アウト1になるが投手奪アウト数は増えない）
+        vm.undoLastRecord()
+        vm.startTieBreaker(TieBreakerMode.ONE_OUT_BASES_LOADED)
+        val liveOneOut = vm.uiState.value.liveState
+        assertEquals(1, liveOneOut.outs)
+        assertEquals(106L, liveOneOut.runner1)
+        assertEquals(105L, liveOneOut.runner2)
+        assertEquals(104L, liveOneOut.runner3)
+        assertEquals(0, liveOneOut.pitcherStatsMap[201L]?.outsRecorded ?: 0)
+
+        collectJob.cancel()
     }
 
     private fun createSeededRepository(): FakeScoreDataRepository {

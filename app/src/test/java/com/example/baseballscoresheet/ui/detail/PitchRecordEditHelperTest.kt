@@ -406,4 +406,82 @@ class PitchRecordEditHelperTest {
         assertEquals(3, updatedExtraBase.runnerMovements.first().toBase)
         assertEquals("001", updatedExtraBase.runnerStatusAfter)
     }
+
+    @Test
+    fun applyPlayResultEdit_onBaseToOut_setsOutCountForSingleAndDoublePlay() {
+        val hitRecord = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            outsBefore = 1,
+            runnerStatusAfter = "100",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 1, isOut = false, outCount = null)
+            )
+        )
+        val editedOut = PitchRecordEditHelper.applyPlayResultEdit(
+            record = hitRecord,
+            newDetail = "ゴロ",
+            fielderInvolved = 6,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val batterMv = editedOut.runnerMovements.first { it.fromBase == 0 }
+        assertTrue(batterMv.isOut)
+        assertEquals(2, batterMv.outCount)
+
+        val fcRecord = sampleRecord(
+            playResultType = "野選",
+            playResultDetail = "野選"
+        ).copy(
+            outsBefore = 0,
+            runnerStatusBefore = "100",
+            runnerStatusAfter = "100",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 11L, fromBase = 1, toBase = 0, isOut = true, outCount = 1),
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 1, isOut = false, outCount = null)
+            )
+        )
+        val editedDp = PitchRecordEditHelper.applyPlayResultEdit(
+            record = fcRecord,
+            newDetail = "併殺打",
+            fielderInvolved = 6,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val dpBatterMv = editedDp.runnerMovements.first { it.fromBase == 0 }
+        assertTrue(dpBatterMv.isOut)
+        assertEquals(2, dpBatterMv.outCount)
+    }
+
+    @Test
+    fun applyPlayResultEdit_toCatcherInterference_setsErrorFielderToCatcher() {
+        val record = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "フライ"
+        ).copy(
+            errorFielder = null,
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 0, isOut = true, outCount = 1)
+            )
+        )
+        val edited = PitchRecordEditHelper.applyPlayResultEdit(
+            record = record,
+            newDetail = "打撃妨害",
+            fielderInvolved = 2,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = false,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals("打撃妨害", edited.playResultDetail)
+        assertEquals(2, edited.errorFielder)
+    }
 }

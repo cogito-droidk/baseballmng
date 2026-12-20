@@ -586,4 +586,144 @@ class ScoreAuditRegressionTest {
         )
         assertEquals("E6", sheet.cells[0 to 1]?.dest2Cause)
     }
+
+    @Test
+    fun hasInvalidThirdOutRun_blocksAirAndSacrificeOutsOnThirdOutButAllowsValidCases() {
+        val blockedDetails = listOf("フライ", "ファウルフライ", "ライナー", "インフィールドフライ", "犠打", "犠飛")
+        blockedDetails.forEach { detail ->
+            assertTrue(
+                "detail=$detail should block run on 3rd out when batterDest==0",
+                hasInvalidThirdOutRun(
+                    outsBefore = 2,
+                    batterDest = 0,
+                    hasRunner1 = false,
+                    runner1Dest = null,
+                    hasRunner2 = false,
+                    runner2Dest = null,
+                    hasRunner3 = true,
+                    runner3Dest = 4,
+                    isForceOut = false,
+                    detail = detail
+                )
+            )
+        }
+        // 2アウト未満の犠飛は得点有効（ブロックしない）
+        assertFalse(
+            hasInvalidThirdOutRun(
+                outsBefore = 1,
+                batterDest = 0,
+                hasRunner1 = false,
+                runner1Dest = null,
+                hasRunner2 = false,
+                runner2Dest = null,
+                hasRunner3 = true,
+                runner3Dest = 4,
+                isForceOut = false,
+                detail = "犠飛"
+            )
+        )
+        // 単打後に打者が二塁を狙って暴走アウト（一塁到達後のアウト）はブロックしない
+        assertFalse(
+            hasInvalidThirdOutRun(
+                outsBefore = 2,
+                batterDest = 0,
+                hasRunner1 = false,
+                runner1Dest = null,
+                hasRunner2 = false,
+                runner2Dest = null,
+                hasRunner3 = true,
+                runner3Dest = 4,
+                isForceOut = false,
+                detail = "単打"
+            )
+        )
+    }
+
+    @Test
+    fun computeFieldingByOrder_hitWithBatterOutPrioritizesRunnerOutSequence() {
+        val v = players(visitorTeam.id, 1000L)
+        val h = players(homeTeam.id, 2000L)
+        val hLineups = lineups(homeTeam.id, h)
+
+        val hitAndOut = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = v[0].id, pitcherId = h[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            fielderInvolved = 9, playSequence = "9", runnerOutSequence = "9-6",
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(v[0].id, 0, 0, isOut = true, outCount = 1))
+        )
+
+        val fielding = ScoreSheetModelBuilder.computeFieldingByOrder(listOf(hitAndOut), hLineups)
+        assertEquals(1, fielding[9]?.assists)
+        assertEquals(0, fielding[9]?.putOuts)
+        assertEquals(1, fielding[6]?.putOuts)
+        assertEquals(0, fielding[6]?.assists)
+    }
+
+    @Test
+    fun computeFieldingByOrder_tracksPitcherFielderSwapChronologically() {
+        val v = players(visitorTeam.id, 1000L)
+        val h = players(homeTeam.id, 2000L)
+        // 最終ラインナップでは 1番(元投手)がショート、6番(元ショート)がピッチャーに入れ替わっている
+        val finalHomeLineups = lineups(homeTeam.id, h).map { l ->
+            when (l.battingOrder) {
+                1 -> l.copy(position = "ショート")
+                6 -> l.copy(position = "ピッチャー")
+                else -> l
+            }
+        }
+
+        val records = listOf(
+            // 入替前（1回）：ピッチャー(打順1)→ファースト(打順3) のゴロアウト
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = v[0].id, pitcherId = h[0].id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+                fielderInvolved = 1, playSequence = "1-3",
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+                runnerMovements = listOf(RunnerMovement(v[0].id, 0, 0, isOut = true, outCount = 1))
+            ),
+            // 投手⇔ショート入替イベント
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 2, isTop = true,
+                batterId = h[0].id, pitcherId = h[5].id, pitchNumberInAtBat = 0,
+                pitchResult = "選手交代", playResultType = "その他", playResultDetail = "投手交代",
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION, battingOrder = 1,
+                isPitchCounted = false, subNewPlayerId = h[5].id, memo = "遊→投"
+            ),
+            // 入替後（2回）：ショート(打順1)→ファースト(打順3) のゴロアウト、およびピッチャー(打順6)のフライ捕球
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 2, isTop = true,
+                batterId = v[1].id, pitcherId = h[5].id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+                fielderInvolved = 6, playSequence = "6-3",
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2,
+                runnerMovements = listOf(RunnerMovement(v[1].id, 0, 0, isOut = true, outCount = 1))
+            ),
+            PitchRecord(
+                id = 4L, gameId = game.id, inning = 2, isTop = true,
+                batterId = v[2].id, pitcherId = h[5].id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                fielderInvolved = 1, playSequence = "1",
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 3,
+                runnerMovements = listOf(RunnerMovement(v[2].id, 0, 0, isOut = true, outCount = 2))
+            )
+        )
+
+        val fielding = ScoreSheetModelBuilder.computeFieldingByOrder(records, finalHomeLineups)
+        // 打順1：入替前に投手として補殺1、入替後にショートとして補殺1 → 計補殺2・刺殺0
+        assertEquals(2, fielding[1]?.assists)
+        assertEquals(0, fielding[1]?.putOuts)
+        // 打順6：入替後に投手として刺殺1 → 計刺殺1・補殺0
+        assertEquals(1, fielding[6]?.putOuts)
+        assertEquals(0, fielding[6]?.assists)
+        // 打順3（ファースト）：刺殺2
+        assertEquals(2, fielding[3]?.putOuts)
+    }
 }
