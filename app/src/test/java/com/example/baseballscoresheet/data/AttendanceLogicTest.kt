@@ -1,0 +1,248 @@
+package com.example.baseballscoresheet.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+
+class AttendanceLogicTest {
+
+    private val samplePlayers = listOf(
+        Player(1L, 1L, "山田 太郎", "やまだ", 1, "右投右打", "ピッチャー", "6年", divisionIds = listOf(10L)),
+        Player(2L, 1L, "佐藤 次郎", "さとう", 2, "右投左打", "キャッチャー", "5年", divisionIds = listOf(10L, 20L)),
+        Player(3L, 1L, "鈴木 三郎", "すずき", 3, "左投左打", "ファースト", "4年", divisionIds = listOf(20L)),
+        Player(4L, 1L, "仮 選手", "かり", -1, "右投右打", "控え", "", isTemporary = true)
+    )
+
+    private val sampleCoaches = listOf(
+        Coach(101L, 1L, "高橋監督", "監督", "6年父"),
+        Coach(102L, 1L, "田中コーチ", "コーチ", "4年父"),
+        Coach(103L, 1L, "伊藤コーチ", "コーチ", "OB", isActive = false)
+    )
+
+    @Test
+    fun toPracticeImportResult_convertsPresentPlayersCoachesNotesAndGuests() {
+        val record = AttendanceRecord(
+            id = 1L,
+            teamId = 1L,
+            date = "2026-05-10",
+            title = "午前練習",
+            playerStatuses = mapOf(
+                1L to AttendanceStatus.PRESENT,
+                2L to AttendanceStatus.ABSENT,
+                3L to AttendanceStatus.PRESENT
+            ),
+            playerNotes = mapOf(
+                1L to " 10:00〜 ",
+                2L to "体調不良", // ABSENT なので練習メニューの参加メモには含めない
+                3L to "   "     // 空白のみは除外
+            ),
+            coachStatuses = mapOf(
+                101L to AttendanceStatus.PRESENT,
+                102L to AttendanceStatus.UNDECIDED,
+                999L to AttendanceStatus.PRESENT // マスタに存在しないIDは無視
+            ),
+            coachNotes = mapOf(
+                101L to "〜12:00早退",
+                102L to "調整中"
+            ),
+            guestPlayerNames = listOf(" 体験 花子 ", "", "体験 花子", "体験 健太")
+        )
+
+        val result = AttendanceLogic.toPracticeImportResult(
+            record = record,
+            teamCoaches = sampleCoaches,
+            teamPlayers = samplePlayers
+        )
+
+        assertEquals(listOf(1L, 3L), result.participatingPlayerIds)
+        assertEquals(mapOf(1L to "10:00〜"), result.playerAttendances)
+        assertEquals(listOf("高橋監督"), result.participatingCoachNames)
+        assertEquals(mapOf("高橋監督" to "〜12:00早退"), result.coachAttendances)
+        assertEquals(listOf("体験 花子", "体験 健太"), result.guestPlayerNames)
+    }
+
+    @Test
+    fun filterLineupCandidates_returnsAllWhenNoAttendanceSelected() {
+        val candidates = samplePlayers.take(3)
+        val result = AttendanceLogic.filterLineupCandidates(
+            candidates = candidates,
+            attendanceRecord = null,
+            hideAbsent = true
+        )
+
+        assertEquals(candidates, result.visiblePlayers)
+        assertTrue(result.absentPlayerIds.isEmpty())
+        assertTrue(result.playerNotes.isEmpty())
+    }
+
+    @Test
+    fun filterLineupCandidates_flagsAndOptionallyHidesAbsentPlayers() {
+        val candidates = samplePlayers.take(3)
+        val record = AttendanceRecord(
+            id = 2L,
+            teamId = 1L,
+            date = "2026-05-10",
+            title = "市民大会 1回戦",
+            playerStatuses = mapOf(
+                1L to AttendanceStatus.PRESENT,
+                2L to AttendanceStatus.ABSENT,
+                3L to AttendanceStatus.UNDECIDED
+            ),
+            playerNotes = mapOf(1L to "10:00〜")
+        )
+
+        // hideAbsent = false: 全員表示＋欠席IDのみマーク
+        val shown = AttendanceLogic.filterLineupCandidates(
+            candidates = candidates,
+            attendanceRecord = record,
+            hideAbsent = false
+        )
+        assertEquals(listOf(1L, 2L, 3L), shown.visiblePlayers.map { it.id })
+        assertEquals(setOf(2L), shown.absentPlayerIds)
+        assertEquals(mapOf(1L to "10:00〜"), shown.playerNotes)
+
+        // hideAbsent = true: 欠席者を候補から隠す
+        val hidden = AttendanceLogic.filterLineupCandidates(
+            candidates = candidates,
+            attendanceRecord = record,
+            hideAbsent = true
+        )
+        assertEquals(listOf(1L, 3L), hidden.visiblePlayers.map { it.id })
+        assertEquals(setOf(2L), hidden.absentPlayerIds)
+
+        // ただし既にスタメン配置済みの欠席選手は警告維持のため残す
+        val keepStarter = AttendanceLogic.filterLineupCandidates(
+            candidates = candidates,
+            attendanceRecord = record,
+            hideAbsent = true,
+            starterPlayerIds = setOf(2L)
+        )
+        assertEquals(listOf(1L, 2L, 3L), keepStarter.visiblePlayers.map { it.id })
+        assertTrue(AttendanceLogic.isAbsent(2L, record))
+        assertFalse(AttendanceLogic.isAbsent(1L, record))
+    }
+
+    @Test
+    fun resolveEligiblePlayersAndCoaches_excludesInactiveGraduatedAndFiltersByDivision() {
+        val seasonPlayers = listOf(
+            SeasonPlayer(seasonId = 50L, playerId = 1L, uniformNumber = 1, grade = "6年", isActive = false, divisionIds = listOf(10L)),
+            SeasonPlayer(seasonId = 50L, playerId = 2L, uniformNumber = 2, grade = "6年", isActive = true, divisionIds = listOf(10L)),
+            SeasonPlayer(seasonId = 50L, playerId = 3L, uniformNumber = 3, grade = "5年", isActive = true, divisionIds = listOf(20L))
+        )
+        val seasonCoaches = listOf(
+            SeasonCoach(seasonId = 50L, coachId = 101L, role = "監督", label = "OB", isActive = false),
+            SeasonCoach(seasonId = 50L, coachId = 102L, role = "コーチ", label = "5年父", isActive = true),
+            SeasonCoach(seasonId = 50L, coachId = 103L, role = "コーチ", label = "OB", isActive = false)
+        )
+
+        val eligibleAll = AttendanceLogic.resolveEligiblePlayers(
+            players = samplePlayers,
+            seasonPlayers = seasonPlayers,
+            teamId = 1L,
+            seasonId = 50L
+        )
+        assertEquals(listOf(2L, 3L), eligibleAll.map { it.id })
+
+        val eligibleDiv10 = AttendanceLogic.resolveEligiblePlayers(
+            players = samplePlayers,
+            seasonPlayers = seasonPlayers,
+            teamId = 1L,
+            seasonId = 50L,
+            divisionIds = listOf(10L)
+        )
+        assertEquals(listOf(2L), eligibleDiv10.map { it.id })
+
+        val eligibleCoaches = AttendanceLogic.resolveEligibleCoaches(
+            coaches = sampleCoaches,
+            seasonCoaches = seasonCoaches,
+            teamId = 1L,
+            seasonId = 50L
+        )
+        assertEquals(listOf(102L), eligibleCoaches.map { it.id })
+    }
+
+    @Test
+    fun sortRecordsForPicker_prioritizesSameDateMultipleEvents() {
+        val records = listOf(
+            AttendanceRecord(id = 1L, teamId = 1L, date = "2026-05-12", title = "未来イベント", updatedAt = 100L),
+            AttendanceRecord(id = 2L, teamId = 1L, date = "2026-05-10", title = "午前練習", updatedAt = 200L),
+            AttendanceRecord(id = 3L, teamId = 1L, date = "2026-05-10", title = "午後Aチーム試合", updatedAt = 300L),
+            AttendanceRecord(id = 4L, teamId = 1L, date = "2026-05-03", title = "先週練習", updatedAt = 400L)
+        )
+
+        val sorted = AttendanceLogic.sortRecordsForPicker(records, targetDate = "2026-05-10")
+        assertEquals(listOf(3L, 2L, 1L, 4L), sorted.map { it.id })
+    }
+
+    @Test
+    fun todayDateString_formatsUsingCalendar() {
+        val cal = Calendar.getInstance().apply {
+            set(2026, Calendar.MAY, 3)
+        }
+        assertEquals("2026-05-03", AttendanceLogic.todayDateString(cal))
+    }
+
+    @Test
+    fun backupCodec_preservesAttendanceRecordsAndSupportsLegacyJson() {
+        val record = AttendanceRecord(
+            id = 10L,
+            teamId = 1L,
+            seasonId = 50L,
+            divisionIds = listOf(10L),
+            date = "2026-05-10",
+            title = "午前練習",
+            playerStatuses = mapOf(1L to AttendanceStatus.PRESENT),
+            playerNotes = mapOf(1L to "10:00〜"),
+            coachStatuses = mapOf(101L to AttendanceStatus.PRESENT),
+            guestPlayerNames = listOf("体験 太郎")
+        )
+        val encoded = BackupCodec.encode(AppBackupData(attendanceRecords = listOf(record)))
+        val decoded = BackupCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(listOf(record), decoded?.attendanceRecords)
+
+        // attendanceRecords を含まない旧バックアップJSONでも後方互換でデコード可能
+        val legacyJson = """{"formatVersion":1,"exportedAt":1700000000000,"teams":[]}"""
+        val decodedLegacy = BackupCodec.decode(legacyJson)
+        assertNotNull(decodedLegacy)
+        assertTrue(decodedLegacy!!.attendanceRecords.isEmpty())
+    }
+
+    @Test
+    fun toPracticeImportResult_preservesBothSameNameCoachesAndTheirNotes() {
+        val coaches = listOf(
+            Coach(201L, 1L, "田中コーチ", "コーチ", "6年父"),
+            Coach(202L, 1L, "田中コーチ", "コーチ", "4年父")
+        )
+        val record = AttendanceRecord(
+            id = 20L,
+            teamId = 1L,
+            date = "2026-05-15",
+            title = "午前練習",
+            coachStatuses = mapOf(
+                201L to AttendanceStatus.PRESENT,
+                202L to AttendanceStatus.PRESENT
+            ),
+            coachNotes = mapOf(
+                201L to "10:00〜参加",
+                202L to "〜12:00早退"
+            )
+        )
+
+        val result = AttendanceLogic.toPracticeImportResult(
+            record = record,
+            teamCoaches = coaches,
+            teamPlayers = emptyList()
+        )
+
+        assertEquals(2, result.participatingCoachNames.size)
+        assertEquals(2, result.participatingCoachNames.distinct().size)
+        assertEquals(listOf("田中コーチ (6年父)", "田中コーチ (4年父)"), result.participatingCoachNames)
+        assertEquals(2, result.coachAttendances.size)
+        assertEquals("10:00〜参加", result.coachAttendances["田中コーチ (6年父)"])
+        assertEquals("〜12:00早退", result.coachAttendances["田中コーチ (4年父)"])
+    }
+}

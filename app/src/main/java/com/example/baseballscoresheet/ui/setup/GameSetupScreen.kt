@@ -1,0 +1,1181 @@
+package com.example.baseballscoresheet.ui.setup
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.baseballscoresheet.data.*
+import com.example.baseballscoresheet.ui.PositionUtils
+import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
+import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.toPositionJapanese
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameSetupScreen(
+    repository: DataRepository,
+    onNavigateToSimulator: (planId: Long, teamId: Long) -> Unit,
+    onNavigateToPlayerManager: (teamId: Long) -> Unit,
+    onStartGame: (Long) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val teams by repository.teams.collectAsState()
+    val allPlayers by repository.players.collectAsState()
+    val games by repository.games.collectAsState()
+    val dbLineups by repository.lineups.collectAsState()
+    val lineupPlans by repository.lineupPlans.collectAsState()
+    val presets by repository.presets.collectAsState()
+    val appSettings by repository.appSettings.collectAsState()
+    var selectedPresetId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    // 試合の基本情報
+    var gameDate by rememberSaveable { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
+    var startTime by rememberSaveable { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+    var tournamentName by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("") }
+    var memo by rememberSaveable { mutableStateOf("") }
+
+    val selectableTeams = remember(teams) {
+        teams.filter { it.isMyTeam || it.isSelectableOpponent }
+    }
+    val tournamentSuggestions = remember(games, appSettings.savedTournaments) {
+        (appSettings.savedTournaments.map { it.trim() } + games.map { it.tournamentName.trim() })
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+    val locationSuggestions = remember(games, appSettings.savedLocations) {
+        (appSettings.savedLocations.map { it.trim() } + games.map { it.location.trim() })
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+    val memoSuggestions = remember(games) { games.map { it.memo }.filter { it.isNotEmpty() }.distinct() }
+    var locationExpanded by remember { mutableStateOf(false) }
+    var memoExpanded by remember { mutableStateOf(false) }
+    var optionalDetailsExpanded by remember { mutableStateOf(false) }
+
+    // 試合形式（0: 通常9人制, 1: Tボール10人, 2: トスボール10人）
+    var formatType by rememberSaveable { mutableIntStateOf(0) }
+    val isTeeBall = formatType == 1
+    val isTossBall = formatType == 2
+    val positions = remember(formatType) {
+        when (formatType) {
+            1 -> PositionUtils.teeBallPositions
+            2 -> PositionUtils.tossBallPositions
+            else -> PositionUtils.standardPositions
+        }
+    }
+
+    val myTeam = teams.find { it.isMyTeam } ?: teams.firstOrNull()
+    val allDivisions by repository.teamDivisions.collectAsState()
+    val myTeamDivisions = remember(allDivisions, myTeam?.id) {
+        val tid = myTeam?.id ?: return@remember emptyList()
+        allDivisions
+            .filter { it.teamId == tid && it.isActive }
+            .sortedWith(compareBy<TeamDivision> { it.sortOrder }.thenBy { it.id })
+    }
+    var selectedDivisionId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    // 先攻 (ビジター) / 後攻 (ホーム)
+    var visitorTeamName by rememberSaveable { mutableStateOf("") }
+    var visitorTeamAbbr by rememberSaveable { mutableStateOf("") }
+    var visitorTeamId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expandedVisitor by remember { mutableStateOf(false) }
+
+    var homeTeamName by rememberSaveable { mutableStateOf("") }
+    var homeTeamAbbr by rememberSaveable { mutableStateOf("") }
+    var homeTeamId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expandedHome by remember { mutableStateOf(false) }
+
+    // 自チームをデフォルトで後攻（ホーム）に割り当て
+    LaunchedEffect(myTeam) {
+        if (myTeam != null && homeTeamId == null && visitorTeamId == null) {
+            homeTeamId = myTeam.id
+            homeTeamName = myTeam.name
+            homeTeamAbbr = myTeam.abbreviation
+        }
+    }
+
+    val visitorPlanId = rememberSaveable { System.currentTimeMillis() }
+    val homePlanId = rememberSaveable { System.currentTimeMillis() + 1 }
+
+    val visitorLineup = remember { mutableStateListOf<GameLineup>() }
+    val homeLineup = remember { mutableStateListOf<GameLineup>() }
+
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    // 読込モーダル用（true=先攻向け, false=後攻向け）
+    var showPastGamePickerForTop by remember { mutableStateOf<Boolean?>(null) }
+    var showPlanPickerForTop by remember { mutableStateOf<Boolean?>(null) }
+    var showOcrImportForTop by remember { mutableStateOf<Boolean?>(null) }
+
+    // ラインナップ監視
+    LaunchedEffect(dbLineups, visitorTeamId, homeTeamId) {
+        val v = dbLineups
+            .filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
+            .sortedBy { it.battingOrder }
+        visitorLineup.clear()
+        visitorLineup.addAll(v)
+
+        val h = dbLineups
+            .filter { it.gameId == homePlanId && it.battingOrder > 0 }
+            .sortedBy { it.battingOrder }
+        homeLineup.clear()
+        homeLineup.addAll(h)
+    }
+
+    // チームがDBに未登録なら登録してIDを確定する（短縮名も保存・更新）
+    suspend fun ensureTeamSaved(
+        name: String,
+        existingId: Long?,
+        fallbackName: String,
+        shortName: String = ""
+    ): Pair<Long, String> {
+        val resolvedName = name.trim().ifBlank { fallbackName }
+        val trimmedShort = shortName.trim()
+        val resolvedAbbr = trimmedShort.ifEmpty { resolvedName.take(3) }
+        val existingById = existingId?.let { id -> teams.find { it.id == id } }
+        if (existingById != null) {
+            if (!existingById.isMyTeam && trimmedShort.isNotEmpty() && existingById.abbreviation != trimmedShort) {
+                repository.insertTeam(existingById.copy(abbreviation = trimmedShort))
+            }
+            return existingById.id to resolvedName
+        }
+        val matched = teams.find { it.name == resolvedName }
+        if (matched != null) {
+            if (!matched.isMyTeam && trimmedShort.isNotEmpty() && matched.abbreviation != trimmedShort) {
+                repository.insertTeam(matched.copy(abbreviation = trimmedShort))
+            }
+            return matched.id to matched.name
+        }
+        val newId = existingId ?: System.currentTimeMillis() + (0..999).random()
+        repository.insertTeam(Team(id = newId, name = resolvedName, abbreviation = resolvedAbbr))
+        return newId to resolvedName
+    }
+
+    // 仮オーダーを正しくリポジトリに保存して自動生成する（相手チーム未保存バグを完全解消）
+    suspend fun createTemporaryLineup(teamId: Long, teamName: String, planId: Long): List<GameLineup> {
+        val allRegularPlayers = allPlayers.filter { it.teamId == teamId && !it.isTemporary }
+        val activeRegularPlayers = allRegularPlayers.filter { it.isActive }
+        val baseRegularPlayers = activeRegularPlayers.ifEmpty { allRegularPlayers }
+        val divisionFiltered = if (teamId == myTeam?.id && selectedDivisionId != null) {
+            SeasonLogic.filterPlayersByDivision(baseRegularPlayers, selectedDivisionId)
+        } else {
+            emptyList()
+        }
+        val existingRegularPlayers = divisionFiltered.ifEmpty { baseRegularPlayers }
+        val existingTempPlayers = allPlayers
+            .filter { it.teamId == teamId && it.isTemporary }
+            .sortedBy { it.defaultUniformNumber }
+        val lineupPlayers: List<Player> = if (existingRegularPlayers.isNotEmpty()) {
+            existingRegularPlayers
+        } else if (existingTempPlayers.size >= positions.size) {
+            existingTempPlayers.take(positions.size)
+        } else {
+            val baseId = System.currentTimeMillis() * 10 + (10..99).random()
+            val reuseCount = existingTempPlayers.size
+            val generated = positions.drop(reuseCount).mapIndexed { offset, pos ->
+                val num = reuseCount + offset + 1
+                val p = Player(
+                    id = baseId + offset,
+                    teamId = teamId,
+                    name = "${teamName.take(4)}#${num}",
+                    kana = "",
+                    defaultUniformNumber = num,
+                    throwBat = "右投右打",
+                    defaultPosition = pos,
+                    isTemporary = true
+                )
+                // 相手チームであっても必ずリポジトリに保存する（試合中・スコアシートで名前/背番号が消えない）
+                repository.insertPlayer(p)
+                p
+            }
+            existingTempPlayers + generated
+        }
+
+        val assignedIds = mutableSetOf<Long>()
+        val newLineups = mutableListOf<GameLineup>()
+        positions.forEachIndexed { idx, pos ->
+            val candidate = lineupPlayers.find { p ->
+                p.id !in assignedIds && p.defaultPosition.split(",").map { it.trim() }.contains(pos)
+            } ?: lineupPlayers.find { it.id !in assignedIds }
+            if (candidate != null) {
+                assignedIds.add(candidate.id)
+                newLineups.add(
+                    GameLineup(
+                        gameId = planId,
+                        playerId = candidate.id,
+                        teamId = teamId,
+                        battingOrder = idx + 1,
+                        position = pos,
+                        isStarter = true
+                    )
+                )
+            }
+        }
+        lineupPlayers.filter { it.id !in assignedIds }.forEach { p ->
+            newLineups.add(GameLineup(planId, p.id, teamId, 0, "控え", false))
+        }
+        repository.insertLineups(newLineups)
+        return newLineups
+    }
+
+    // シミュレータ画面を開く前の準備
+    fun openSimulatorFor(isTop: Boolean) {
+        scope.launch {
+            val (tid, tName) = if (isTop) {
+                ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム", visitorTeamAbbr).also {
+                    visitorTeamId = it.first; visitorTeamName = it.second
+                }
+            } else {
+                ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr).also {
+                    homeTeamId = it.first; homeTeamName = it.second
+                }
+            }
+            val planId = if (isTop) visitorPlanId else homePlanId
+            val current = dbLineups.filter { it.gameId == planId }
+            if (current.isEmpty()) {
+                createTemporaryLineup(tid, tName, planId)
+            }
+            // 試合セットアップの一時スタメンはスタメン検討一覧（自チーム専用）へ混入させないため LineupPlan には登録しない
+            onNavigateToSimulator(planId, tid)
+        }
+    }
+
+    // 過去試合（スコアシート）または既存スタメンプランからスタメンをコピー
+    fun importLineupFromSource(sourceGameOrPlanId: Long, sourceTeamId: Long, isTop: Boolean, sourceLabel: String) {
+        scope.launch {
+            val planId = if (isTop) visitorPlanId else homePlanId
+            val targetTeamId = if (isTop) visitorTeamId else homeTeamId
+            val sourceLineups = dbLineups.filter { it.gameId == sourceGameOrPlanId && it.teamId == sourceTeamId }
+            if (sourceLineups.isEmpty()) {
+                Toast.makeText(context, "読み込み元のスタメンが見つかりませんでした", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            // スタメン先発者を優先しつつ現在の打順を復元
+            val starters = sourceLineups.filter { it.isStarter && it.battingOrder > 0 }.sortedBy { it.battingOrder }
+            val activeList = if (starters.isNotEmpty()) starters else sourceLineups.filter { it.battingOrder > 0 }.sortedBy { it.battingOrder }
+            val activeIds = activeList.map { it.playerId }.toSet()
+            val bench = sourceLineups.filter { it.playerId !in activeIds }
+
+            val tid = targetTeamId ?: sourceTeamId
+            if (isTop) {
+                visitorTeamId = tid
+                if (visitorTeamName.isBlank()) visitorTeamName = teams.find { it.id == tid }?.name ?: "先攻"
+            } else {
+                homeTeamId = tid
+                if (homeTeamName.isBlank()) homeTeamName = teams.find { it.id == tid }?.name ?: "後攻"
+            }
+
+            val usedOrders = mutableSetOf<Int>()
+            val copied = activeList.map { l ->
+                val preservedOrder = if (l.battingOrder >= 1 && l.battingOrder !in usedOrders) {
+                    l.battingOrder
+                } else {
+                    generateSequence(1) { it + 1 }.first { it !in usedOrders }
+                }
+                usedOrders.add(preservedOrder)
+                l.copy(gameId = planId, teamId = tid, battingOrder = preservedOrder, isStarter = true)
+            } + bench.map { l ->
+                l.copy(gameId = planId, teamId = tid, battingOrder = 0, position = "控え", isStarter = false)
+            }
+            repository.insertLineups(copied)
+            Toast.makeText(context, "「$sourceLabel」からスタメンを読み込みました", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 試合開始（スタメン未設定でも仮オーダーを自動生成して即開始できる！）
+    fun startGameNow() {
+        scope.launch {
+            val (finalVisitorId, finalVisitorName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム", visitorTeamAbbr)
+            val (finalHomeId, finalHomeName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr)
+
+            if (finalVisitorId == finalHomeId) {
+                Toast.makeText(context, "先攻と後攻に同じチームは指定できません", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val gameId = System.currentTimeMillis()
+
+            val visitorRaw = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
+                .ifEmpty { createTemporaryLineup(finalVisitorId, finalVisitorName, visitorPlanId) }
+            val homeRaw = dbLineups.filter { it.gameId == homePlanId && it.battingOrder > 0 }
+                .ifEmpty { createTemporaryLineup(finalHomeId, finalHomeName, homePlanId) }
+
+            val visitorAll = dbLineups.filter { it.gameId == visitorPlanId }.ifEmpty { visitorRaw }
+            val homeAll = dbLineups.filter { it.gameId == homePlanId }.ifEmpty { homeRaw }
+
+            val visitorFinal = visitorAll.map { it.copy(gameId = gameId, teamId = finalVisitorId) }
+            val homeFinal = homeAll.map { it.copy(gameId = gameId, teamId = finalHomeId) }
+
+            val newGame = Game(
+                id = gameId,
+                date = gameDate,
+                homeTeamId = finalHomeId,
+                visitorTeamId = finalVisitorId,
+                location = location.trim(),
+                memo = memo.trim(),
+                tournamentName = tournamentName.trim(),
+                isFinished = false,
+                startTime = startTime.trim(),
+                isTeeBall = isTeeBall,
+                isTossBall = isTossBall,
+                divisionId = selectedDivisionId
+            )
+
+            repository.insertGame(newGame)
+            repository.insertLineups(visitorFinal + homeFinal)
+            onStartGame(gameId)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("新規試合設定") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
+                    }
+                }
+            )
+        },
+        modifier = modifier
+    ) { innerPadding ->
+        ResponsiveContentContainer(
+            maxWidth = ResponsiveMaxWidth.Form,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+            // ── クイックガイドバナー ──
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "スタメン未設定のままでも開始できます（自動で仮メンバーを作成）。試合中でも打者・投手をタップして名前や背番号を追記できます。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+
+            // ── 1. 試合基本情報カード ──
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("試合基本情報", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+
+                    // 試合ルール形式（通常 / Tボール / トスボール）
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = formatType == 0,
+                            onClick = { formatType = 0 },
+                            label = { Text("通常(9人)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                        )
+                        FilterChip(
+                            selected = formatType == 1,
+                            onClick = { formatType = 1 },
+                            label = { Text("Tボール(10)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                        )
+                        FilterChip(
+                            selected = formatType == 2,
+                            onClick = { formatType = 2 },
+                            label = { Text("トス(10)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                        )
+                    }
+
+                    if (myTeamDivisions.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "部門・クラス（自チーム）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            DivisionSingleSelectRow(
+                                divisions = myTeamDivisions,
+                                selectedDivisionId = selectedDivisionId,
+                                onSelect = { selectedDivisionId = it }
+                            )
+                        }
+                    }
+
+                    // プリセット連携（規定イニング数・大会ルールをワンタップ適用）
+                    if (presets.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "大会プリセット（現在シート枠: ${appSettings.defaultSheetInnings}回）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                presets.forEach { preset ->
+                                    FilterChip(
+                                        selected = selectedPresetId == preset.id,
+                                        onClick = {
+                                            selectedPresetId = preset.id
+                                            scope.launch {
+                                                repository.updateDefaultSheetInnings(preset.maxInnings)
+                                            }
+                                            if (tournamentName.isBlank()) {
+                                                tournamentName = preset.name
+                                            }
+                                            Toast.makeText(
+                                                context,
+                                                "「${preset.name}」の規定イニング（${preset.maxInnings}回）を反映しました",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        label = { Text("${preset.name} (${preset.maxInnings}回)", fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showDatePicker = true }
+                        ) {
+                            OutlinedTextField(
+                                value = gameDate,
+                                onValueChange = {},
+                                readOnly = true,
+                                enabled = false,
+                                label = { Text("試合日") },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        OutlinedTextField(
+                            value = startTime,
+                            onValueChange = { startTime = it },
+                            label = { Text("開始時間") },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { optionalDetailsExpanded = !optionalDetailsExpanded }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "球場・大会名・メモ（任意）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!optionalDetailsExpanded) {
+                                val summary = listOf(location, tournamentName, memo)
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                                    .joinToString(" ・ ")
+                                if (summary.isNotEmpty()) {
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        Icon(
+                            imageVector = if (optionalDetailsExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = if (optionalDetailsExpanded) "閉じる" else "開く",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (optionalDetailsExpanded) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = location,
+                                onValueChange = { location = it; locationExpanded = true },
+                                label = { Text("球場・場所（任意）") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (locationSuggestions.isNotEmpty() && locationExpanded) {
+                                val filtered = locationSuggestions.filter { it.contains(location, ignoreCase = true) }
+                                if (filtered.isNotEmpty()) {
+                                    DropdownMenu(
+                                        expanded = locationExpanded,
+                                        onDismissRequest = { locationExpanded = false },
+                                        properties = androidx.compose.ui.window.PopupProperties(focusable = false)
+                                    ) {
+                                        filtered.forEach { sug ->
+                                            DropdownMenuItem(text = { Text(sug) }, onClick = { location = sug; locationExpanded = false })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        com.example.baseballscoresheet.ui.components.TournamentNameField(
+                            value = tournamentName,
+                            onValueChange = { tournamentName = it },
+                            suggestions = tournamentSuggestions,
+                            label = "大会名（任意）",
+                            placeholder = "例: 春季大会 1回戦、練習試合"
+                        )
+
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = memo,
+                                onValueChange = { memo = it; memoExpanded = true },
+                                label = { Text("メモ（任意）") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (memoSuggestions.isNotEmpty() && memoExpanded) {
+                                val filtered = memoSuggestions.filter { it.contains(memo, ignoreCase = true) }
+                                if (filtered.isNotEmpty()) {
+                                    DropdownMenu(
+                                        expanded = memoExpanded,
+                                        onDismissRequest = { memoExpanded = false },
+                                        properties = androidx.compose.ui.window.PopupProperties(focusable = false)
+                                    ) {
+                                        filtered.forEach { sug ->
+                                            DropdownMenuItem(text = { Text(sug) }, onClick = { memo = sug; memoExpanded = false })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── 2. 対戦チーム設定カード ──
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("対戦チーム", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        TextButton(
+                            onClick = {
+                                val tmpName = visitorTeamName
+                                val tmpAbbr = visitorTeamAbbr
+                                val tmpId = visitorTeamId
+                                visitorTeamName = homeTeamName
+                                visitorTeamAbbr = homeTeamAbbr
+                                visitorTeamId = homeTeamId
+                                homeTeamName = tmpName
+                                homeTeamAbbr = tmpAbbr
+                                homeTeamId = tmpId
+                            }
+                        ) {
+                            Text("先攻/後攻を入れ替え", fontSize = 12.sp)
+                        }
+                    }
+
+                    // 先攻
+                    TeamInputField(
+                        label = "先攻 (ビジター) チーム名",
+                        placeholder = "未入力なら「先攻チーム」",
+                        value = visitorTeamName,
+                        onValueChange = { visitorTeamName = it; visitorTeamId = null },
+                        expanded = expandedVisitor,
+                        onExpandChange = { expandedVisitor = it },
+                        teams = selectableTeams.filter { it.id != homeTeamId },
+                        onSelectTeam = { team ->
+                            visitorTeamId = team.id
+                            visitorTeamName = team.name
+                            visitorTeamAbbr = team.abbreviation
+                            expandedVisitor = false
+                        }
+                    )
+                    if (visitorTeamId != myTeam?.id) {
+                        OutlinedTextField(
+                            value = visitorTeamAbbr,
+                            onValueChange = { visitorTeamAbbr = it },
+                            label = { Text("先攻チーム 短縮名（任意・スコアボード用）") },
+                            placeholder = { Text("未入力時は先頭3文字") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    // 後攻
+                    TeamInputField(
+                        label = "後攻 (ホーム) チーム名",
+                        placeholder = "未入力なら「後攻チーム」",
+                        value = homeTeamName,
+                        onValueChange = { homeTeamName = it; homeTeamId = null },
+                        expanded = expandedHome,
+                        onExpandChange = { expandedHome = it },
+                        teams = selectableTeams.filter { it.id != visitorTeamId },
+                        onSelectTeam = { team ->
+                            homeTeamId = team.id
+                            homeTeamName = team.name
+                            homeTeamAbbr = team.abbreviation
+                            expandedHome = false
+                        }
+                    )
+                    if (homeTeamId != myTeam?.id) {
+                        OutlinedTextField(
+                            value = homeTeamAbbr,
+                            onValueChange = { homeTeamAbbr = it },
+                            label = { Text("後攻チーム 短縮名（任意・スコアボード用）") },
+                            placeholder = { Text("未入力時は先頭3文字") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // ── 3. 先攻スタメンカード ──
+            TeamLineupSetupCard(
+                sideLabel = "先攻",
+                teamName = visitorTeamName.ifBlank { "先攻チーム" },
+                lineup = visitorLineup,
+                allPlayers = allPlayers,
+                onLoadFromPastGame = { showPastGamePickerForTop = true },
+                onLoadFromPlan = { showPlanPickerForTop = true },
+                onOcrImport = { showOcrImportForTop = true },
+                onOpenSimulator = { openSimulatorFor(isTop = true) },
+                onCreateTempOrder = {
+                    scope.launch {
+                        val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
+                        visitorTeamId = tid; visitorTeamName = tName
+                        createTemporaryLineup(tid, tName, visitorPlanId)
+                        Toast.makeText(context, "${tName}の仮オーダーを作成しました", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onOpenPlayerManager = {
+                    scope.launch {
+                        val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
+                        visitorTeamId = tid; visitorTeamName = tName
+                        onNavigateToPlayerManager(tid)
+                    }
+                }
+            )
+
+            // ── 4. 後攻スタメンカード ──
+            TeamLineupSetupCard(
+                sideLabel = "後攻",
+                teamName = homeTeamName.ifBlank { "後攻チーム" },
+                lineup = homeLineup,
+                allPlayers = allPlayers,
+                onLoadFromPastGame = { showPastGamePickerForTop = false },
+                onLoadFromPlan = { showPlanPickerForTop = false },
+                onOcrImport = { showOcrImportForTop = false },
+                onOpenSimulator = { openSimulatorFor(isTop = false) },
+                onCreateTempOrder = {
+                    scope.launch {
+                        val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
+                        homeTeamId = tid; homeTeamName = tName
+                        createTemporaryLineup(tid, tName, homePlanId)
+                        Toast.makeText(context, "${tName}の仮オーダーを作成しました", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onOpenPlayerManager = {
+                    scope.launch {
+                        val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
+                        homeTeamId = tid; homeTeamName = tName
+                        onNavigateToPlayerManager(tid)
+                    }
+                }
+            )
+
+            // ── 試合開始ボタン（スタメン未設定でも自動補完で即開始可能！） ──
+            Button(
+                onClick = { startGameNow() },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+            ) {
+                val quickHint = if (visitorLineup.isEmpty() || homeLineup.isEmpty()) "（未設定チームは仮オーダーで開始）" else ""
+                Text(
+                    text = "試合記録を開始する$quickHint",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // ── ダイアログ：スタメン表 写真OCR取込 ──
+    showOcrImportForTop?.let { isTop ->
+        val targetTeamName = if (isTop) visitorTeamName.ifBlank { "先攻チーム" } else homeTeamName.ifBlank { "後攻チーム" }
+        LineupOcrImportDialog(
+            teamName = targetTeamName,
+            expectedStarterCount = if (isTeeBall || isTossBall) 10 else 9,
+            onDismiss = { showOcrImportForTop = null },
+            onConfirmImport = { rows ->
+                scope.launch {
+                    val (tid, tName) = if (isTop) {
+                        ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム").also {
+                            visitorTeamId = it.first; visitorTeamName = it.second
+                        }
+                    } else {
+                        ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム").also {
+                            homeTeamId = it.first; homeTeamName = it.second
+                        }
+                    }
+                    val planId = if (isTop) visitorPlanId else homePlanId
+                    val existingTeamPlayers = allPlayers.filter { it.teamId == tid }.toMutableList()
+                    val newLineups = mutableListOf<GameLineup>()
+                    val baseId = System.currentTimeMillis()
+                    var starterOrderCounter = 1
+
+                    rows.forEachIndexed { idx, row ->
+                        val trimmedName = row.name.trim()
+                        if (trimmedName.isBlank()) return@forEachIndexed
+                        val matched = existingTeamPlayers.find { it.name == trimmedName }
+                        val playerId = if (matched != null) {
+                            matched.id
+                        } else {
+                            val newPlayer = Player(
+                                id = baseId + idx + 1,
+                                teamId = tid,
+                                name = trimmedName,
+                                kana = trimmedName,
+                                defaultUniformNumber = row.uniformNumber ?: -1,
+                                defaultPosition = row.position,
+                                throwBat = "右投右打"
+                            )
+                            repository.insertPlayer(newPlayer)
+                            existingTeamPlayers.add(newPlayer)
+                            newPlayer.id
+                        }
+                        if (row.isReserve) {
+                            newLineups.add(
+                                GameLineup(
+                                    gameId = planId,
+                                    playerId = playerId,
+                                    teamId = tid,
+                                    battingOrder = 0,
+                                    position = "控え",
+                                    isStarter = false
+                                )
+                            )
+                        } else {
+                            val order = row.battingOrder ?: starterOrderCounter
+                            starterOrderCounter = maxOf(starterOrderCounter + 1, order + 1)
+                            newLineups.add(
+                                GameLineup(
+                                    gameId = planId,
+                                    playerId = playerId,
+                                    teamId = tid,
+                                    battingOrder = order,
+                                    position = row.position.ifBlank { "控え" },
+                                    isStarter = true
+                                )
+                            )
+                        }
+                    }
+                    if (newLineups.isNotEmpty()) {
+                        repository.insertLineups(newLineups)
+                        Toast.makeText(context, "${tName}のスタメンをOCRから${newLineups.size}名登録しました", Toast.LENGTH_SHORT).show()
+                    }
+                    showOcrImportForTop = null
+                }
+            }
+        )
+    }
+
+    // ── ダイアログ：過去スコアシート（過去試合）からスタメン読込 ──
+    showPastGamePickerForTop?.let { isTop ->
+        val targetTeamId = if (isTop) visitorTeamId else homeTeamId
+        // 該当チームの試合を優先表示し、なければ全過去試合を表示
+        val candidateGames = remember(games, targetTeamId) {
+            val sorted = games.sortedByDescending { it.id }
+            if (targetTeamId != null) {
+                val matching = sorted.filter { it.homeTeamId == targetTeamId || it.visitorTeamId == targetTeamId }
+                matching.ifEmpty { sorted }
+            } else sorted
+        }
+
+        AppFormBottomSheet(
+            title = "過去の試合（スコアシート）から読込",
+            onDismiss = { showPastGamePickerForTop = null },
+            dismissText = "閉じる"
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (candidateGames.isEmpty()) {
+                    Text("過去の試合記録がありません。", style = MaterialTheme.typography.bodyMedium)
+                }
+                candidateGames.forEach { pastGame ->
+                    val vTeam = teams.find { it.id == pastGame.visitorTeamId }
+                    val hTeam = teams.find { it.id == pastGame.homeTeamId }
+                    // どのチームのスタメンを読み込むか決定
+                    val pickTeamId = when {
+                        targetTeamId != null && (pastGame.homeTeamId == targetTeamId || pastGame.visitorTeamId == targetTeamId) -> targetTeamId
+                        myTeam != null && (pastGame.homeTeamId == myTeam.id || pastGame.visitorTeamId == myTeam.id) -> myTeam.id
+                        else -> pastGame.homeTeamId
+                    }
+                    val pickTeamName = teams.find { it.id == pickTeamId }?.name ?: "チーム"
+                    val starterCount = dbLineups.count { it.gameId == pastGame.id && it.teamId == pickTeamId && it.battingOrder > 0 }
+
+                    if (starterCount > 0) {
+                        FlatSectionCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                importLineupFromSource(
+                                    sourceGameOrPlanId = pastGame.id,
+                                    sourceTeamId = pickTeamId,
+                                    isTop = isTop,
+                                    sourceLabel = "${pastGame.date} $pickTeamName"
+                                )
+                                showPastGamePickerForTop = null
+                            }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "${pastGame.date}  ${vTeam?.abbreviation ?: "先攻"} vs ${hTeam?.abbreviation ?: "後攻"}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "読込対象: $pickTeamName（${starterCount}名）" + if (pastGame.memo.isNotBlank()) " / ${pastGame.memo}" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── ダイアログ：保存済みスタメンプランから読込 ──
+    showPlanPickerForTop?.let { isTop ->
+        val targetTeamId = if (isTop) visitorTeamId else homeTeamId
+        val candidatePlans = remember(lineupPlans, targetTeamId) {
+            if (targetTeamId != null) {
+                val filtered = lineupPlans.filter { it.teamId == targetTeamId }
+                filtered.ifEmpty { lineupPlans }
+            } else lineupPlans
+        }
+
+        AppFormBottomSheet(
+            title = "スタメンプランから読込",
+            onDismiss = { showPlanPickerForTop = null },
+            dismissText = "閉じる"
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (candidatePlans.isEmpty()) {
+                    Text("保存済みのスタメンプランがありません。", style = MaterialTheme.typography.bodyMedium)
+                }
+                candidatePlans.forEach { plan ->
+                    val pTeam = teams.find { it.id == plan.teamId }?.name ?: ""
+                    val count = dbLineups.count { it.gameId == plan.id && it.battingOrder > 0 }
+                    if (count > 0) {
+                        FlatSectionCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                importLineupFromSource(
+                                    sourceGameOrPlanId = plan.id,
+                                    sourceTeamId = plan.teamId,
+                                    isTop = isTop,
+                                    sourceLabel = plan.title
+                                )
+                                showPlanPickerForTop = null
+                            }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(plan.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "${plan.date} / $pTeam（${count}名）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        CalendarDatePickerDialog(
+            initialDate = gameDate,
+            onDateSelected = { gameDate = it },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+}
+
+@Composable
+private fun TeamInputField(
+    label: String,
+    placeholder: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    expanded: Boolean,
+    onExpandChange: (Boolean) -> Unit,
+    teams: List<Team>,
+    onSelectTeam: (Team) -> Unit
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            trailingIcon = {
+                IconButton(onClick = { onExpandChange(true) }) {
+                    Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "登録済みチームから選択")
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandChange(false) }) {
+            teams.forEach { team ->
+                DropdownMenuItem(
+                    text = { Text(if (team.isMyTeam) "★ ${team.name} (自チーム)" else team.name) },
+                    onClick = { onSelectTeam(team) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamLineupSetupCard(
+    sideLabel: String,
+    teamName: String,
+    lineup: List<GameLineup>,
+    allPlayers: List<Player>,
+    onLoadFromPastGame: () -> Unit,
+    onLoadFromPlan: () -> Unit,
+    onOcrImport: () -> Unit,
+    onOpenSimulator: () -> Unit,
+    onCreateTempOrder: () -> Unit,
+    onOpenPlayerManager: () -> Unit
+) {
+    FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$sideLabel：$teamName のスタメン",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (lineup.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = if (lineup.isNotEmpty()) "${lineup.size}名設定済" else "未設定(自動生成可)",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // ワンタップ操作チップ群（過去試合読込 / プラン読込 / 仮オーダー / 詳細編集 / 選手登録）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onOcrImport,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 38.dp)
+                ) {
+                    Text("写真OCR", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                }
+                FilledTonalButton(
+                    onClick = onLoadFromPastGame,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 38.dp)
+                ) {
+                    Text("過去試合から読込", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+                FilledTonalButton(
+                    onClick = onLoadFromPlan,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 38.dp)
+                ) {
+                    Text("プランから読込", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onOpenSimulator,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 38.dp)
+                ) {
+                    Text("スタメン編集", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onCreateTempOrder,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 38.dp)
+                ) {
+                    Text("仮オーダー作成", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+                TextButton(
+                    onClick = onOpenPlayerManager,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 38.dp)
+                ) {
+                    Text("選手登録", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+            }
+
+            if (lineup.isEmpty()) {
+                Text(
+                    text = "このまま開始すると「${teamName.take(4)}#1〜」の仮オーダーが自動生成され、試合中に打席で名前・背番号を上書きできます。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                ) {
+                    lineup.forEachIndexed { index, item ->
+                        val player = allPlayers.find { it.id == item.playerId }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                shape = CircleShape,
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "${item.battingOrder}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = item.position.toPositionJapanese(),
+                                modifier = Modifier.width(64.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = player?.name ?: "仮選手#${item.battingOrder}",
+                                modifier = Modifier.weight(1f),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "#${player?.uniformNumberDisplay ?: "-"}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (index < lineup.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

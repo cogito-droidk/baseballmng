@@ -1,0 +1,486 @@
+package com.example.baseballscoresheet.ui.score
+
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import com.example.baseballscoresheet.ui.icons.outlined.EditNote
+import com.example.baseballscoresheet.ui.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import com.example.baseballscoresheet.GameDetail
+import com.example.baseballscoresheet.GameSetup
+import com.example.baseballscoresheet.ScoreEntry
+import com.example.baseballscoresheet.TeamManager
+import com.example.baseballscoresheet.data.DataRepository
+import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.SeasonLogic
+import com.example.baseballscoresheet.data.TeamDivision
+import com.example.baseballscoresheet.ui.components.DivisionFilterBar
+import com.example.baseballscoresheet.ui.components.DivisionTagBadge
+import com.example.baseballscoresheet.ui.components.EmptyStateView
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
+import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.components.SeasonFilterBar
+import com.example.baseballscoresheet.ui.components.YearMonthSectionHeader
+import com.example.baseballscoresheet.ui.components.filterBySeason
+import com.example.baseballscoresheet.ui.components.groupByYearMonthDesc
+import com.example.baseballscoresheet.ui.components.sortedForFilter
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScoreModeScreen(
+    repository: DataRepository,
+    onItemClick: (NavKey) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val games by repository.games.collectAsState()
+    val teams by repository.teams.collectAsState()
+    val allPlayers by repository.players.collectAsState()
+    val allLineups by repository.lineups.collectAsState()
+    val allDivisions by repository.teamDivisions.collectAsState()
+    val allSeasons by repository.teamSeasons.collectAsState()
+    val myTeamId = remember(teams) { teams.find { it.isMyTeam }?.id }
+    val myTeamDivisions = remember(allDivisions, myTeamId) {
+        if (myTeamId == null) emptyList()
+        else allDivisions
+            .filter { it.teamId == myTeamId && it.isActive }
+            .sortedWith(compareBy<TeamDivision> { it.sortOrder }.thenBy { it.id })
+    }
+    var selectedDivisionId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val myTeamSeasons = remember(allSeasons, myTeamId) {
+        allSeasons
+            .filter { myTeamId == null || it.teamId == myTeamId }
+            .sortedForFilter()
+    }
+    val currentSeason = remember(myTeamSeasons) {
+        myTeamSeasons.firstOrNull { it.isCurrent } ?: myTeamSeasons.firstOrNull()
+    }
+    var selectedSeasonId by rememberSaveable { mutableStateOf(currentSeason?.id) }
+    var seasonFilterInitialized by rememberSaveable { mutableStateOf(currentSeason != null) }
+    LaunchedEffect(currentSeason?.id) {
+        if (!seasonFilterInitialized && currentSeason != null) {
+            selectedSeasonId = currentSeason.id
+            seasonFilterInitialized = true
+        }
+    }
+
+    val allScoreGames = remember(games) {
+        games.filter { it.isScoreSheetGame }
+    }
+    val scoreGames = remember(allScoreGames, myTeamSeasons, selectedSeasonId, currentSeason, selectedDivisionId) {
+        val selectedSeason = myTeamSeasons.firstOrNull { it.id == selectedSeasonId }
+        val bySeason = allScoreGames.filterBySeason(
+            selectedSeasonId = selectedSeasonId,
+            currentSeasonId = currentSeason?.id,
+            selectedSeason = selectedSeason,
+            dateSelector = { it.date },
+            seasonIdSelector = { it.seasonId }
+        )
+        SeasonLogic.filterGamesByDivision(bySeason, selectedDivisionId)
+    }
+    val groupedGames = remember(scoreGames) {
+        scoreGames.groupByYearMonthDesc { it.date }
+    }
+    val expandedMonths = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            groupedGames.firstOrNull()?.key?.let { put(it, true) }
+        }
+    }
+    LaunchedEffect(groupedGames, selectedSeasonId) {
+        val latestKey = groupedGames.firstOrNull()?.key
+        if (latestKey != null && groupedGames.none { expandedMonths[it.key] == true }) {
+            expandedMonths[latestKey] = true
+        }
+    }
+
+    var gameToDelete by remember { mutableStateOf<Game?>(null) }
+    var gameToEditRoster by remember { mutableStateOf<Game?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("スコア記録") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { onItemClick(TeamManager) }) {
+                        Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "チーム・メンバー管理")
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { onItemClick(GameSetup) },
+                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                text = { Text("新規試合記録") }
+            )
+        },
+        modifier = modifier
+    ) { innerPadding ->
+        ResponsiveContentContainer(
+            maxWidth = ResponsiveMaxWidth.List,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
+            SeasonFilterBar(
+                seasons = myTeamSeasons,
+                selectedSeasonId = selectedSeasonId,
+                onSeasonSelected = { selectedSeasonId = it }
+            )
+            DivisionFilterBar(
+                divisions = myTeamDivisions,
+                selectedDivisionId = selectedDivisionId,
+                onDivisionSelected = { selectedDivisionId = it }
+            )
+
+            Text(
+                "試合履歴",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            if (scoreGames.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val hasOtherSeasonGames = allScoreGames.isNotEmpty() && selectedSeasonId != null
+                    EmptyStateView(
+                        icon = Icons.Outlined.EditNote,
+                        title = if (hasOtherSeasonGames) "選択中の年度の試合履歴がありません" else "試合履歴がありません",
+                        description = if (hasOtherSeasonGames) {
+                            "右下の「新規試合記録」から開始するか、上部のフィルタで過去の年度・全年度を表示できます"
+                        } else {
+                            "右下の「新規試合記録」から記録を開始できます"
+                        }
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    groupedGames.forEach { section ->
+                        val isExpanded = expandedMonths[section.key] == true
+                        item(key = "header_${section.key}") {
+                            YearMonthSectionHeader(
+                                label = section.label,
+                                count = section.items.size,
+                                expanded = isExpanded,
+                                onToggle = { expandedMonths[section.key] = !isExpanded }
+                            )
+                        }
+                        if (isExpanded) {
+                            items(section.items, key = { it.id }) { game ->
+                        val homeTeam = teams.find { it.id == game.homeTeamId }
+                        val visitorTeam = teams.find { it.id == game.visitorTeamId }
+
+                        FlatSectionCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            if (game.isFinished) {
+                                                onItemClick(GameDetail(game.id))
+                                            } else {
+                                                onItemClick(ScoreEntry(game.id))
+                                            }
+                                        }
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = game.date,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            SeasonLogic.resolveDivisionName(game.divisionId, myTeamDivisions, useShortName = true)?.let { divLabel ->
+                                                DivisionTagBadge(label = divLabel)
+                                            }
+                                        }
+                                        Surface(
+                                            color = if (game.isFinished) {
+                                                com.example.baseballscoresheet.theme.StatusFinished.copy(alpha = 0.2f)
+                                            } else {
+                                                com.example.baseballscoresheet.theme.StatusActive.copy(alpha = 0.2f)
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.padding(start = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = if (game.isFinished) "試合終了" else "記録中",
+                                                color = if (game.isFinished) {
+                                                    com.example.baseballscoresheet.theme.StatusFinished
+                                                } else {
+                                                    com.example.baseballscoresheet.theme.StatusActive
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    val matchupText = buildAnnotatedString {
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                            append(visitorTeam?.name ?: "ビジター")
+                                        }
+                                        withStyle(
+                                            SpanStyle(
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                fontWeight = FontWeight.Normal
+                                            )
+                                        ) {
+                                            append("  vs  ")
+                                        }
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                            append(homeTeam?.name ?: "ホーム")
+                                        }
+                                    }
+                                    Text(
+                                        text = matchupText,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    if (game.location.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Outlined.Info,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = game.location,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(4.dp))
+                                var showCardMenu by remember(game.id) { mutableStateOf(false) }
+                                Box {
+                                    IconButton(
+                                        onClick = { showCardMenu = true }
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.MoreVert,
+                                            contentDescription = "試合メニュー",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showCardMenu,
+                                        onDismissRequest = { showCardMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("登録選手を編集") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Outlined.Group,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            },
+                                            onClick = {
+                                                showCardMenu = false
+                                                gameToEditRoster = game
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    "試合履歴を削除",
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Outlined.Delete,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                showCardMenu = false
+                                                gameToDelete = game
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        // 登録選手編集ダイアログ（試合開始後でも相手チーム・自チームの選手を一覧から修正可能）
+        gameToEditRoster?.let { targetGame ->
+            val targetLineups = allLineups.filter { it.gameId == targetGame.id }
+            val visitorTeam = teams.find { it.id == targetGame.visitorTeamId }
+            val homeTeam = teams.find { it.id == targetGame.homeTeamId }
+            val visitorLineupIds = targetLineups.filter { it.teamId == targetGame.visitorTeamId }.map { it.playerId }.toSet()
+            val homeLineupIds = targetLineups.filter { it.teamId == targetGame.homeTeamId }.map { it.playerId }.toSet()
+            val visitorRoster = allPlayers.filter {
+                it.teamId == targetGame.visitorTeamId && (!it.isTemporary || it.id in visitorLineupIds)
+            }
+            val homeRoster = allPlayers.filter {
+                it.teamId == targetGame.homeTeamId && (!it.isTemporary || it.id in homeLineupIds)
+            }
+            val defaultSelectVisitor = visitorTeam?.isMyTeam != true
+
+            GameRosterEditDialog(
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                visitorPlayers = visitorRoster,
+                homePlayers = homeRoster,
+                lineups = targetLineups,
+                initialSelectVisitor = defaultSelectVisitor,
+                onUpdatePlayer = { player, newName, newNum ->
+                    scope.launch {
+                        repository.insertPlayer(
+                            player.copy(
+                                name = newName.trim().ifBlank { player.name },
+                                defaultUniformNumber = newNum
+                            )
+                        )
+                        Toast.makeText(context, "選手情報を更新しました", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onAddBenchPlayer = { teamId, name, num, isTemp ->
+                    scope.launch {
+                        val existingCount = allPlayers.count { it.teamId == teamId }
+                        val newId = System.currentTimeMillis()
+                        val resolvedName = name.trim().ifBlank { "控え#${existingCount + 1}" }
+                        repository.insertPlayer(
+                            Player(
+                                id = newId,
+                                teamId = teamId,
+                                name = resolvedName,
+                                kana = "",
+                                defaultUniformNumber = num,
+                                throwBat = "右投右打",
+                                defaultPosition = "控え",
+                                isTemporary = isTemp
+                            )
+                        )
+                        repository.insertLineups(
+                            targetLineups + GameLineup(
+                                gameId = targetGame.id,
+                                playerId = newId,
+                                teamId = teamId,
+                                battingOrder = 0,
+                                position = "控え",
+                                isStarter = false
+                            )
+                        )
+                        Toast.makeText(context, "控え選手「$resolvedName」を追加しました", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { gameToEditRoster = null }
+            )
+        }
+
+        // 削除確認ダイアログ
+        gameToDelete?.let { targetGame ->
+            val home = teams.find { it.id == targetGame.homeTeamId }
+            val visitor = teams.find { it.id == targetGame.visitorTeamId }
+            AlertDialog(
+                onDismissRequest = { gameToDelete = null },
+                title = { Text("試合履歴の削除") },
+                text = { Text("${targetGame.date} の ${visitor?.name} vs ${home?.name} の試合履歴を削除しますか？\n(削除したデータは復元できません)") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                repository.deleteGame(targetGame.id)
+                                gameToDelete = null
+                                Toast.makeText(context, "試合履歴を削除しました", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    ) {
+                        Text("削除", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { gameToDelete = null }) {
+                        Text("キャンセル")
+                    }
+                }
+            )
+        }
+    }
+}

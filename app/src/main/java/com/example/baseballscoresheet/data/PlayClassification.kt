@@ -1,0 +1,208 @@
+package com.example.baseballscoresheet.data
+
+/**
+ * 試合記録（PitchRecord）のプレー分類・基本集計ロジックの単一定義。
+ * GameStateReducer / ScoreStatsUtils / StatsCalculator の3者で共通利用し、集計結果の一致を保証する。
+ */
+object PlayClassification {
+
+    val HIT_DETAILS: Set<String> = setOf(
+        "単打",
+        "二塁打",
+        "エンタイトル二塁打",
+        "三塁打",
+        "本塁打",
+        "ランニング本塁打"
+    )
+
+    val WALK_DETAILS: Set<String> = setOf(
+        "四球",
+        "敬遠",
+        "申告敬遠"
+    )
+
+    val HBP_DETAILS: Set<String> = setOf(
+        "死球"
+    )
+
+    val WALK_AND_HBP_DETAILS: Set<String> = WALK_DETAILS + HBP_DETAILS
+
+    val STRIKEOUT_DETAILS: Set<String> = setOf(
+        "空振り三振",
+        "見逃し三振",
+        "三振",
+        "スリーバント失敗",
+        "振り逃げ(アウト)",
+        "振り逃げ(セーフ)",
+        "振り逃げ"
+    )
+
+    val STRIKEOUT_OUT_DETAILS: Set<String> = setOf(
+        "空振り三振",
+        "見逃し三振",
+        "三振",
+        "スリーバント失敗",
+        "振り逃げ(アウト)"
+    )
+
+    val INTERFERENCE_DETAILS: Set<String> = setOf(
+        "打撃妨害",
+        "走塁妨害"
+    )
+
+    val SAC_HIT_DETAILS: Set<String> = setOf(
+        "犠打",
+        "送りバント"
+    )
+
+    val SAC_FLY_DETAILS: Set<String> = setOf(
+        "犠飛"
+    )
+
+    val SACRIFICE_DETAILS: Set<String> = SAC_HIT_DETAILS + SAC_FLY_DETAILS
+
+    val STEAL_EVENT_DETAILS: Set<String> = setOf(
+        "盗塁",
+        "ディレードスチール",
+        "重盗",
+        "盗塁+送球エラー"
+    )
+
+    private val NON_AT_BAT_PITCH_RESULTS: Set<String> = setOf(
+        "走塁イベント",
+        "選手交代",
+        "チェンジ",
+        "牽制"
+    )
+
+    private val NON_COUNTED_PITCH_RESULTS: Set<String> = setOf(
+        "選手交代",
+        "チェンジ",
+        "牽制"
+    )
+
+    /**
+     * このレコードが1打席（PA）の完了を表すかどうかを判定する。
+     * 走塁イベント・選手交代・チェンジ・牽制は常に false。
+     */
+    fun isPlateAppearance(record: PitchRecord): Boolean {
+        if (record.eventType == PitchRecord.EVENT_RUNNER ||
+            record.eventType == PitchRecord.EVENT_SUBSTITUTION ||
+            record.eventType == PitchRecord.EVENT_INNING_CHANGE ||
+            record.pitchResult in NON_AT_BAT_PITCH_RESULTS
+        ) return false
+        return !record.playResultType.isNullOrBlank() || record.playResultDetail in STRIKEOUT_DETAILS
+    }
+
+    /**
+     * このレコードが投手の投球数にカウントされるかどうかを判定する。
+     * 申告敬遠・牽制・選手交代・チェンジ・isPitchCounted=false は除外する。
+     */
+    fun isCountedPitch(record: PitchRecord): Boolean {
+        if (!record.isPitchCounted) return false
+        if (record.eventType == PitchRecord.EVENT_INNING_CHANGE ||
+            record.eventType == PitchRecord.EVENT_SUBSTITUTION ||
+            record.pitchResult in NON_COUNTED_PITCH_RESULTS ||
+            record.playResultDetail == "申告敬遠"
+        ) return false
+        if (record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント") {
+            return record.pitchNumberInAtBat > 0
+        }
+        return true
+    }
+
+    /**
+     * このプレーで記録されたアウト数を算出する。
+     * 優先順位: outsRecorded（明示値） > runnerMovements のアウト数 > playResultDetail / playResultType からの推定。
+     */
+    fun computeOutsRecorded(record: PitchRecord): Int {
+        record.outsRecorded?.let { return it.coerceAtLeast(0) }
+        if (record.runnerMovements.isNotEmpty()) {
+            return record.runnerMovements.count { it.isOut }
+        }
+        return when {
+            record.playResultDetail == "三重殺" -> 3
+            record.playResultDetail == "併殺打" -> 2
+            record.playResultType == "アウト" ||
+                record.playResultDetail in STRIKEOUT_OUT_DETAILS ||
+                record.playResultDetail in SACRIFICE_DETAILS -> 1
+            else -> 0
+        }
+    }
+
+    /**
+     * このプレーで投手に暴投（WP）を計上すべきかどうかを判定する。
+     * 単独「暴投」に加え、四球・三振時の同時暴投（暴投進塁タグ）および暴投由来の振り逃げも対象とする。
+     */
+    fun isWildPitchRecord(record: PitchRecord): Boolean {
+        val detail = record.playResultDetail
+        if (detail == "暴投") return true
+        val memo = record.memo
+        if (memo.contains("暴投進塁")) return true
+        if (detail in setOf("振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ") &&
+            (memo.contains("暴投") || memo.contains("WP") || record.runnerMovements.any { it.cause.contains("WP") })
+        ) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * このプレーで投手に計上される自責点数を算出する。
+     */
+    fun computeEarnedRuns(record: PitchRecord): Int {
+        if (record.runsScored <= 0 || !record.isEarnedRun) return 0
+        if (record.playResultType == "エラー" || record.playResultDetail == "エラー") return 0
+        return if (record.runnerMovements.isNotEmpty()) {
+            record.runnerMovements.count { mv ->
+                !mv.isOut && mv.toBase == 4 && !mv.scoredByError
+            }
+        } else {
+            record.runsScored
+        }
+    }
+
+    /**
+     * 安打として計上すべき打席結果かどうか。
+     * 旧データで playResultType="安打" に誤分類された四死球・エラー・野選・妨害・犠打飛・三振を除外する。
+     */
+    fun isHit(record: PitchRecord): Boolean {
+        if (!isPlateAppearance(record)) return false
+        val detail = record.playResultDetail
+        if (detail in HIT_DETAILS) return true
+        if (detail in WALK_AND_HBP_DETAILS ||
+            detail == "エラー" ||
+            detail == "野選" ||
+            detail in INTERFERENCE_DETAILS ||
+            detail in SACRIFICE_DETAILS ||
+            detail in STRIKEOUT_DETAILS
+        ) return false
+        return record.playResultType == "安打"
+    }
+
+    fun isWalk(record: PitchRecord): Boolean = record.playResultDetail in WALK_DETAILS
+
+    fun isHbp(record: PitchRecord): Boolean = record.playResultDetail in HBP_DETAILS
+
+    fun isWalkOrHbp(record: PitchRecord): Boolean = record.playResultDetail in WALK_AND_HBP_DETAILS
+
+    fun isStrikeout(record: PitchRecord): Boolean = record.playResultDetail in STRIKEOUT_DETAILS
+
+    fun isInterference(record: PitchRecord): Boolean = record.playResultDetail in INTERFERENCE_DETAILS
+
+    fun isSacHit(record: PitchRecord): Boolean = record.playResultDetail in SAC_HIT_DETAILS
+
+    fun isSacFly(record: PitchRecord): Boolean = record.playResultDetail in SAC_FLY_DETAILS
+
+    fun isSacrifice(record: PitchRecord): Boolean = record.playResultDetail in SACRIFICE_DETAILS
+
+    fun isStolenBaseMovement(record: PitchRecord, movement: RunnerMovement): Boolean {
+        if (movement.isOut) return false
+        return (record.playResultDetail in STEAL_EVENT_DETAILS &&
+            movement.fromBase in 1..3 &&
+            movement.toBase > movement.fromBase) ||
+            movement.cause == "S" ||
+            movement.cause.startsWith("S+") ||
+            movement.cause == "DS"
+    }
+}

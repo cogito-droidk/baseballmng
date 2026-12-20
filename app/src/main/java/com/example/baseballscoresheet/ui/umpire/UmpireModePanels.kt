@@ -1,0 +1,643 @@
+package com.example.baseballscoresheet.ui.umpire
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
+import com.example.baseballscoresheet.ui.icons.outlined.EditNote
+import com.example.baseballscoresheet.ui.icons.outlined.History
+import com.example.baseballscoresheet.ui.icons.outlined.LockOpen
+import com.example.baseballscoresheet.ui.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import com.example.baseballscoresheet.ui.icons.outlined.Vibration
+import com.example.baseballscoresheet.ui.icons.outlined.VoiceOverOff
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.baseballscoresheet.data.GamePreset
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.theme.PitchWarningOrange
+import java.util.Calendar
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UmpireModeTopBar(
+    isSimpleScoreMode: Boolean,
+    isMuted: Boolean,
+    isVibrationEnabled: Boolean,
+    isLocked: Boolean,
+    onBack: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleVibration: () -> Unit,
+    onToggleLock: () -> Unit,
+    onOpenShare: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenHelp: () -> Unit,
+    onReset: () -> Unit
+) {
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
+    TopAppBar(
+        title = {
+            Text(
+                text = when {
+                    isSimpleScoreMode -> "簡易スコア"
+                    isMuted -> "試合カウントモード"
+                    else -> "審判モード"
+                },
+                fontSize = 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
+            }
+        },
+        actions = {
+            // 審判モード（音声読み上げ）切替アイコン
+            IconButton(onClick = onToggleMute) {
+                Icon(
+                    imageVector = if (!isMuted) Icons.Outlined.RecordVoiceOver else Icons.Outlined.VoiceOverOff,
+                    contentDescription = if (!isMuted) "審判モード（音声ON）" else "審判モード切替（現在消音）",
+                    tint = if (!isMuted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            // 誤操作防止ロックアイコン
+            IconButton(onClick = onToggleLock) {
+                Icon(
+                    imageVector = if (isLocked) Icons.Filled.Lock else Icons.Outlined.LockOpen,
+                    contentDescription = "誤操作防止ロック",
+                    tint = if (isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            }
+            // その他メニュー（バイブ / 設定 / 画像保存・共有 / ヘルプ説明書 / 全リセット）
+            Box {
+                IconButton(onClick = { showOverflowMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "その他メニュー",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { showOverflowMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (isVibrationEnabled) "バイブレーション: ON" else "バイブレーション: OFF") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Vibration,
+                                contentDescription = null,
+                                tint = if (isVibrationEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onToggleVibration()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("設定") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenSettings()
+                        }
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("画像保存・共有") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenShare()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("ヘルプ説明書") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenHelp()
+                        }
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isLocked) "全リセット（ロック中）" else "全リセット",
+                                color = if (!isLocked) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                tint = if (!isLocked) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        enabled = !isLocked,
+                        onClick = {
+                            showOverflowMenu = false
+                            onReset()
+                        }
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+internal fun UmpireModeBottomBar(
+    quickMemoCount: Int,
+    historyCount: Int,
+    onOpenQuickMemo: () -> Unit,
+    onOpenHistory: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onOpenQuickMemo,
+                    modifier = Modifier
+                        .weight(1.6f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EditNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (quickMemoCount > 0) {
+                            "振り返りメモ ($quickMemoCount)"
+                        } else {
+                            "振り返りメモを書く"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (historyCount > 0) {
+                            "履歴 ($historyCount)"
+                        } else {
+                            "履歴"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UmpireModeToggleBar(
+    isSimpleScoreMode: Boolean,
+    onSelectSimpleScoreMode: (Boolean) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UmpireModeToggleOption(
+                label = "通常",
+                selected = !isSimpleScoreMode,
+                onClick = { onSelectSimpleScoreMode(false) }
+            )
+            UmpireModeToggleOption(
+                label = "簡易スコア",
+                selected = isSimpleScoreMode,
+                onClick = { onSelectSimpleScoreMode(true) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.UmpireModeToggleOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+internal fun UmpireLockedBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "誤操作防止ロック中（右上の鍵アイコンで解除）",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+    }
+}
+
+@Composable
+internal fun UmpireRulePresetCard(
+    presets: List<GamePreset>,
+    selectedPresetId: Long?,
+    changeRuleText: String,
+    isLocked: Boolean,
+    onSelectPreset: (GamePreset) -> Unit
+) {
+    var headerPresetDropdownExpanded by remember { mutableStateOf(false) }
+
+    // ルールプリセット表示別枠（1行コンパクト表示）
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 34.dp)
+                .padding(horizontal = AppSpacing.sm, vertical = 3.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val activePreset = presets.find { it.id == selectedPresetId }
+            val presetName = activePreset?.name ?: "カスタム"
+
+            // ルール (左側)
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                Text(
+                    text = presetName,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(6.dp))
+                        .clickable(enabled = !isLocked) { headerPresetDropdownExpanded = true }
+                        .padding(horizontal = AppSpacing.sm, vertical = 3.dp)
+                )
+                DropdownMenu(
+                    expanded = headerPresetDropdownExpanded,
+                    onDismissRequest = { headerPresetDropdownExpanded = false }
+                ) {
+                    presets.forEach { preset ->
+                        DropdownMenuItem(
+                            text = { Text(preset.name) },
+                            onClick = {
+                                onSelectPreset(preset)
+                                headerPresetDropdownExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(AppSpacing.sm))
+
+            // 備考 (右側)
+            if (changeRuleText.isNotEmpty()) {
+                Text(
+                    text = changeRuleText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(6.dp))
+                        .padding(horizontal = AppSpacing.sm, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UmpireScheduleCard(
+    viewModel: UmpireViewModel,
+    remainingMinutes: Int?
+) {
+    val context = LocalContext.current
+
+    // スケジュール設定カード（開始時刻・試合時間・終了予定を1行に集約）
+    val startHour = viewModel.startTimeHour
+    val startMinute = viewModel.startTimeMinute
+    val hasTime = startHour != null && startMinute != null
+    val timeStr = if (hasTime) {
+        String.format(Locale.getDefault(), "%02d:%02d", startHour, startMinute)
+    } else {
+        "開始時刻"
+    }
+    val endStr = if (startHour != null && startMinute != null) {
+        val totalEnd = startHour * 60 + startMinute + viewModel.durationMinutes
+        val endH = (totalEnd / 60) % 24
+        val endM = totalEnd % 60
+        String.format(Locale.getDefault(), "%02d:%02d", endH, endM)
+    } else {
+        "--:--"
+    }
+
+    val remainingColor = when {
+        remainingMinutes == null -> MaterialTheme.colorScheme.primary
+        remainingMinutes <= 10 -> MaterialTheme.colorScheme.error
+        remainingMinutes <= 20 -> PitchWarningOrange
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val timeProgress = if (hasTime && remainingMinutes != null && viewModel.durationMinutes > 0) {
+        val elapsed = (viewModel.durationMinutes - remainingMinutes).coerceIn(0, viewModel.durationMinutes)
+        elapsed.toFloat() / viewModel.durationMinutes.toFloat()
+    } else {
+        null
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.sm, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 開始時刻
+                OutlinedButton(
+                    enabled = !viewModel.isLocked,
+                    onClick = {
+                        val cal = Calendar.getInstance()
+                        val h = viewModel.startTimeHour ?: cal.get(Calendar.HOUR_OF_DAY)
+                        val m = viewModel.startTimeMinute ?: cal.get(Calendar.MINUTE)
+                        TimePickerDialog(context, { _, selectedHour, selectedMinute ->
+                            viewModel.startTimeHour = selectedHour
+                            viewModel.startTimeMinute = selectedMinute
+                            viewModel.announced10Min = false
+                            viewModel.announced5Min = false
+                            viewModel.announcedEnd = false
+                        }, h, m, true).show()
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.heightIn(min = 32.dp)
+                ) {
+                    Text(timeStr, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+
+                // 試合時間
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    IconButton(
+                        enabled = !viewModel.isLocked,
+                        onClick = { if (viewModel.durationMinutes > 10) viewModel.durationMinutes -= 10 },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Text("-", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = "${viewModel.durationMinutes}分",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    IconButton(
+                        enabled = !viewModel.isLocked,
+                        onClick = { viewModel.durationMinutes += 10 },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // 終了予定・残り時間
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "終了 ",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = endStr,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasTime) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    if (hasTime && remainingMinutes != null) {
+                        Text(
+                            text = if (remainingMinutes > 0) "あと${remainingMinutes}分" else "時間終了",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = remainingColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            if (timeProgress != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(timeProgress)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(remainingColor)
+                    )
+                }
+            }
+        }
+    }
+}

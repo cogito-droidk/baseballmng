@@ -1,0 +1,275 @@
+package com.example.baseballscoresheet.ui.score
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.*
+import com.example.baseballscoresheet.ui.icons.outlined.ArrowUpward
+import com.example.baseballscoresheet.ui.icons.outlined.FrontHand
+import com.example.baseballscoresheet.ui.icons.outlined.LooksTwo
+import com.example.baseballscoresheet.ui.icons.outlined.ReportProblem
+import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.NeutralTag
+
+/**
+ * 少年野球でよく起きる特殊プレーを1〜2タップで迷わず登録できるクイック記録シート。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun YouthQuickPlaySheet(
+    outs: Int,
+    runner1: Player?,
+    runner2: Player?,
+    runner3: Player?,
+    onDismiss: () -> Unit,
+    onDroppedThirdStrikeSafe: () -> Unit,
+    onDroppedThirdStrikeOut: () -> Unit,
+    onIntentionalWalk: () -> Unit,
+    onGroundRuleDouble: () -> Unit,
+    onInfieldFly: () -> Unit,
+    onCatcherInterference: () -> Unit,
+    onAppealOut: (Int) -> Unit
+) {
+    val canUncaughtSafe = outs == 2 || runner1 == null
+    val canInfieldFly = outs < 2 && runner1 != null && runner2 != null
+    val hasAnyRunner = runner1 != null || runner2 != null || runner3 != null
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.lg)
+                .padding(bottom = AppSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Text(
+                text = "特殊・少年野球クイック記録",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "試合中によく起きる特殊プレーを1タップで記録します（進塁・打数は自動計算）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(AppSpacing.xs))
+
+            QuickPlayRow(
+                icon = Icons.AutoMirrored.Outlined.DirectionsRun,
+                title = "振り逃げ（セーフ）",
+                description = if (canUncaughtSafe) {
+                    "第3ストライク捕逸で打者が一塁へ出塁（三振＋出塁）"
+                } else {
+                    "無死・1死で1塁走者ありのため成立しません"
+                },
+                badge = "三振・出塁",
+                enabled = canUncaughtSafe,
+                onClick = {
+                    onDroppedThirdStrikeSafe()
+                    onDismiss()
+                }
+            )
+
+            QuickPlayRow(
+                icon = Icons.Outlined.SportsBaseball,
+                title = "振り逃げ（アウト）",
+                description = if (canUncaughtSafe) {
+                    "第3ストライクを逸らしたが一塁送球（2-3）でアウト"
+                } else {
+                    "無死・1死で1塁走者ありのため成立しません"
+                },
+                badge = "三振・アウト",
+                enabled = canUncaughtSafe,
+                onClick = {
+                    onDroppedThirdStrikeOut()
+                    onDismiss()
+                }
+            )
+
+            QuickPlayRow(
+                icon = Icons.Outlined.FrontHand,
+                title = "申告敬遠（0球）",
+                description = "投球数を増やさず一塁へ出塁（満塁時は押し出し1点）",
+                badge = "四球・0球",
+                enabled = true,
+                onClick = {
+                    onIntentionalWalk()
+                    onDismiss()
+                }
+            )
+
+            QuickPlayRow(
+                icon = Icons.Outlined.LooksTwo,
+                title = "エンタイトル二塁打",
+                description = "ワンバウンド越え等で打者二塁＋全走者が自動で2塁進塁",
+                badge = "二塁打",
+                enabled = true,
+                onClick = {
+                    onGroundRuleDouble()
+                    onDismiss()
+                }
+            )
+
+            QuickPlayRow(
+                icon = Icons.Outlined.ArrowUpward,
+                title = "インフィールドフライ",
+                description = if (canInfieldFly) {
+                    "審判の宣告により打者アウト（落球してもアウト・走者保持）"
+                } else {
+                    "無死・1死で1・2塁または満塁のときのみ成立します"
+                },
+                badge = "自動アウト",
+                enabled = canInfieldFly,
+                onClick = {
+                    onInfieldFly()
+                    onDismiss()
+                }
+            )
+
+            QuickPlayRow(
+                icon = Icons.Outlined.ReportProblem,
+                title = "打撃妨害（キャッチャー干渉）",
+                description = "捕手ミット接触等で打者一塁へ（打数に含めない）",
+                badge = "出塁",
+                enabled = true,
+                onClick = {
+                    onCatcherInterference()
+                    onDismiss()
+                }
+            )
+
+            if (hasAnyRunner) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = AppSpacing.xs),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Text(
+                    text = "離塁・アピールアウト（タッチアップ早すぎ・ベース踏み忘れ）",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    runner1?.let { p ->
+                        OutlinedButton(
+                            onClick = {
+                                onAppealOut(1)
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Text("1塁 ${p.name}", maxLines = 1)
+                        }
+                    }
+                    runner2?.let { p ->
+                        OutlinedButton(
+                            onClick = {
+                                onAppealOut(2)
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Text("2塁 ${p.name}", maxLines = 1)
+                        }
+                    }
+                    runner3?.let { p ->
+                        OutlinedButton(
+                            onClick = {
+                                onAppealOut(3)
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Text("3塁 ${p.name}", maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickPlayRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    badge: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    FlatSectionCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.size(22.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                    NeutralTag(text = badge)
+                }
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f)
+                )
+            }
+        }
+    }
+}

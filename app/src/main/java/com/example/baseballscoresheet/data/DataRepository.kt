@@ -1,0 +1,600 @@
+package com.example.baseballscoresheet.data
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import java.io.File
+
+interface DataRepository {
+    val teams: StateFlow<List<Team>>
+    val players: StateFlow<List<Player>>
+    val games: StateFlow<List<Game>>
+    val lineups: StateFlow<List<GameLineup>>
+    val pitchRecords: StateFlow<List<PitchRecord>>
+    val substitutions: StateFlow<List<GameSubstitution>>
+    val lineupPlans: StateFlow<List<LineupPlan>>
+
+    suspend fun insertTeam(team: Team)
+    suspend fun deleteTeam(teamId: Long)
+    suspend fun insertPlayer(player: Player)
+    suspend fun deletePlayer(playerId: Long)
+    suspend fun insertGame(game: Game)
+    suspend fun deleteGame(gameId: Long)
+    suspend fun insertLineups(lineups: List<GameLineup>)
+    suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>)
+    suspend fun insertPitchRecord(record: PitchRecord)
+    suspend fun insertSubstitution(substitution: GameSubstitution)
+    suspend fun insertSubstitutions(substitutions: List<GameSubstitution>)
+    suspend fun deleteSubstitutions(substitutionIds: List<Long>)
+    suspend fun deleteLastPitchRecord(gameId: Long) // Undo用
+    suspend fun deletePitchRecord(recordId: Long) // 任意の記録を削除（事後修正用）
+    suspend fun clearPitchRecordsForGame(gameId: Long)
+    suspend fun insertLineupPlan(plan: LineupPlan)
+    suspend fun deleteLineupPlan(planId: Long)
+    suspend fun setMyTeam(teamId: Long)
+
+    fun exportGameData(gameId: Long): String?
+    suspend fun importGameData(jsonString: String): Boolean
+
+    val presets: StateFlow<List<GamePreset>>
+    suspend fun insertPreset(preset: GamePreset)
+    suspend fun deletePreset(presetId: Long)
+
+    val coaches: StateFlow<List<Coach>>
+    suspend fun insertCoach(coach: Coach)
+    suspend fun deleteCoach(coachId: Long)
+
+    val teamSeasons: StateFlow<List<TeamSeason>> get() = MutableStateFlow(emptyList())
+    val seasonPlayers: StateFlow<List<SeasonPlayer>> get() = MutableStateFlow(emptyList())
+    val seasonCoaches: StateFlow<List<SeasonCoach>> get() = MutableStateFlow(emptyList())
+    val teamDivisions: StateFlow<List<TeamDivision>> get() = MutableStateFlow(emptyList())
+    suspend fun insertTeamDivision(division: TeamDivision): Long = division.id
+    suspend fun updateTeamDivision(division: TeamDivision) {}
+    suspend fun deleteTeamDivision(divisionId: Long) {}
+    suspend fun createSeason(
+        teamId: Long,
+        name: String,
+        fiscalYear: Int? = null,
+        copyFromSeasonId: Long? = null,
+        advanceGrades: Boolean = true,
+        deactivateGraduated: Boolean = true,
+        resetUniformNumbers: Boolean = false,
+        setAsCurrent: Boolean = true,
+        startYearMonth: String? = null,
+        endYearMonth: String? = null
+    ): TeamSeason = TeamSeason(
+        id = 0L,
+        teamId = teamId,
+        name = name,
+        fiscalYear = fiscalYear,
+        startYearMonth = startYearMonth,
+        endYearMonth = endYearMonth,
+        isCurrent = setAsCurrent
+    )
+    suspend fun updateSeason(season: TeamSeason) {}
+    suspend fun setCurrentSeason(teamId: Long, seasonId: Long) {}
+    suspend fun deleteSeason(seasonId: Long) {}
+    suspend fun upsertSeasonPlayer(seasonPlayer: SeasonPlayer) {}
+    suspend fun upsertSeasonCoach(seasonCoach: SeasonCoach) {}
+    suspend fun removePlayerFromSeason(seasonId: Long, playerId: Long) {}
+    suspend fun removeCoachFromSeason(seasonId: Long, coachId: Long) {}
+    suspend fun bulkUpdateGradeStatus(
+        seasonId: Long,
+        targetGrade: String,
+        includePlayers: Boolean = true,
+        includeCoaches: Boolean = true,
+        setActive: Boolean? = null,
+        setExcludeFromDefaultPractice: Boolean? = null
+    ) {}
+    suspend fun bulkUpdatePlayerDivisions(
+        seasonId: Long?,
+        playerIds: Set<Long>,
+        divisionIds: List<Long>,
+        mode: BulkDivisionMode
+    ) {}
+
+    val practicePlans: StateFlow<List<PracticePlan>>
+    suspend fun insertPracticePlan(plan: PracticePlan)
+    suspend fun deletePracticePlan(planId: Long)
+
+    val attendanceRecords: StateFlow<List<AttendanceRecord>> get() = MutableStateFlow(emptyList())
+    suspend fun insertAttendanceRecord(record: AttendanceRecord) {}
+    suspend fun deleteAttendanceRecord(recordId: Long) {}
+    suspend fun duplicateAttendanceRecord(recordId: Long, newDate: String): AttendanceRecord? = null
+    val attendanceImportAliases: StateFlow<List<AttendanceImportAlias>> get() = MutableStateFlow(emptyList())
+    suspend fun upsertAttendanceImportAliases(aliases: List<AttendanceImportAlias>) {}
+
+    val vehicles: StateFlow<List<TeamVehicle>> get() = MutableStateFlow(emptyList())
+    val seasonVehicles: StateFlow<List<SeasonVehicle>> get() = MutableStateFlow(emptyList())
+    val dispatchPlans: StateFlow<List<DispatchPlan>> get() = MutableStateFlow(emptyList())
+    suspend fun insertVehicle(vehicle: TeamVehicle): Long = vehicle.id
+    suspend fun deleteVehicle(vehicleId: Long) {}
+    suspend fun upsertSeasonVehicle(seasonVehicle: SeasonVehicle) {}
+    suspend fun insertDispatchPlan(plan: DispatchPlan) {}
+    suspend fun deleteDispatchPlan(planId: Long) {}
+
+    val practicePresets: StateFlow<List<PracticePreset>>
+    suspend fun insertPracticePreset(preset: PracticePreset)
+    suspend fun deletePracticePreset(presetId: Long)
+    suspend fun resetPracticePresetsToDefault()
+
+    val rotationStationTemplates: StateFlow<List<RotationStationTemplate>>
+    suspend fun insertRotationStationTemplate(template: RotationStationTemplate)
+    suspend fun deleteRotationStationTemplate(templateId: Long)
+    suspend fun resetRotationStationTemplatesToDefault()
+
+    val drillNotes: StateFlow<List<DrillNote>>
+    suspend fun insertDrillNote(note: DrillNote)
+    suspend fun deleteDrillNote(noteId: Long)
+    suspend fun toggleDrillFavorite(noteId: Long)
+
+    val umpireState: StateFlow<UmpireSavedState?>
+    suspend fun saveUmpireState(state: UmpireSavedState)
+    suspend fun clearUmpireState()
+    suspend fun getUmpireState(): UmpireSavedState?
+
+    val umpireHistories: StateFlow<List<UmpireGameHistory>>
+    suspend fun insertUmpireHistory(history: UmpireGameHistory)
+    suspend fun deleteUmpireHistory(historyId: Long)
+
+    val appSettings: StateFlow<AppSettings>
+    suspend fun updateThemeMode(mode: ThemeMode)
+    suspend fun updateThemeColor(color: AppThemeColor) {}
+    suspend fun updateAutoCheckAppUpdate(enabled: Boolean) {}
+    suspend fun updateDefaultSheetInnings(innings: Int)
+    suspend fun updateScorebookSymbols(symbols: ScorebookSymbols)
+    suspend fun resetScorebookSymbols()
+    suspend fun updateDefaultStatsPeriod(
+        periodKey: String,
+        customStart: String = "",
+        customEnd: String = ""
+    ) {}
+    suspend fun updateCustomStatsMetrics(metrics: List<CustomStatsMetric>) {}
+    suspend fun updateStatsDisplaySettings(
+        hiddenSummaryKeys: List<String>,
+        hiddenBattingKeys: List<String>,
+        hiddenPitchingKeys: List<String>
+    ) {}
+    suspend fun updateStatsQualificationFactors(
+        paFactor: Double,
+        inningsFactor: Double
+    ) {}
+    suspend fun updatePracticeAnalyticsExclusions(
+        excludedMenus: List<String>,
+        excludedCategories: List<String>
+    ) {}
+    suspend fun updateUmpireVoiceSettings(
+        voiceName: String,
+        style: UmpireVoiceStyle
+    ) {}
+    suspend fun updateSavedLocations(locations: List<String>) {}
+    suspend fun updateSavedTournaments(tournaments: List<String>) {}
+
+    suspend fun exportAllData(): String
+    suspend fun exportSelectedData(categories: Set<BackupCategory>): String = exportAllData()
+    fun parseBackupData(jsonString: String): AppBackupData?
+    suspend fun importAllData(backup: AppBackupData): Boolean
+}
+
+interface PracticeMigrationStore {
+    fun getVersion(): Int
+    fun setVersion(version: Int)
+}
+
+internal class SharedPrefsPracticeMigrationStore(
+    private val context: Context
+) : PracticeMigrationStore {
+    override fun getVersion(): Int {
+        val prefs = context.getSharedPreferences("practice_defaults_migration", Context.MODE_PRIVATE)
+        return prefs.getInt("defaults_version", 1)
+    }
+
+    override fun setVersion(version: Int) {
+        val prefs = context.getSharedPreferences("practice_defaults_migration", Context.MODE_PRIVATE)
+        prefs.edit().putInt("defaults_version", version).apply()
+    }
+}
+
+internal class InMemoryPracticeMigrationStore(
+    private var version: Int = 1
+) : PracticeMigrationStore {
+    override fun getVersion(): Int = version
+    override fun setVersion(version: Int) {
+        this.version = version
+    }
+}
+
+/**
+ * 各ドメイン専用ストアを束ねる DataRepository のファサード実装。
+ * 呼び出し元との後方互換性を維持しつつ、ドメイン別に責務を分離する。
+ */
+class DefaultDataRepository(
+    baseDir: File,
+    migrationStore: PracticeMigrationStore = InMemoryPracticeMigrationStore(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : DataRepository {
+
+    constructor(context: Context) : this(
+        baseDir = context.filesDir,
+        migrationStore = SharedPrefsPracticeMigrationStore(context),
+        ioDispatcher = Dispatchers.IO
+    )
+
+    private val fileStore = JsonFileStore(baseDir)
+    private val dispatchStore = DispatchDataStore(fileStore, ioDispatcher)
+    private val teamStore = TeamDataStore(fileStore, dispatchStore, ioDispatcher)
+    private val gameStore = GameDataStore(fileStore, ioDispatcher)
+    private val practiceStore = PracticeDataStore(fileStore, migrationStore, ioDispatcher)
+    private val attendanceStore = AttendanceDataStore(fileStore, ioDispatcher)
+    private val umpireStore = UmpireDataStore(fileStore, ioDispatcher)
+    private val settingsStore = SettingsDataStore(fileStore, ioDispatcher)
+    internal val backupCoordinator = BackupCoordinator(
+        teamStore = teamStore,
+        gameStore = gameStore,
+        practiceStore = practiceStore,
+        attendanceStore = attendanceStore,
+        dispatchStore = dispatchStore,
+        umpireStore = umpireStore,
+        settingsStore = settingsStore,
+        ioDispatcher = ioDispatcher
+    )
+
+    override val teams: StateFlow<List<Team>> get() = teamStore.teams
+    override val players: StateFlow<List<Player>> get() = teamStore.players
+    override val coaches: StateFlow<List<Coach>> get() = teamStore.coaches
+    override val teamSeasons: StateFlow<List<TeamSeason>> get() = teamStore.teamSeasons
+    override val seasonPlayers: StateFlow<List<SeasonPlayer>> get() = teamStore.seasonPlayers
+    override val seasonCoaches: StateFlow<List<SeasonCoach>> get() = teamStore.seasonCoaches
+    override val teamDivisions: StateFlow<List<TeamDivision>> get() = teamStore.teamDivisions
+
+    override val games: StateFlow<List<Game>> get() = gameStore.games
+    override val lineups: StateFlow<List<GameLineup>> get() = gameStore.lineups
+    override val pitchRecords: StateFlow<List<PitchRecord>> get() = gameStore.pitchRecords
+    override val substitutions: StateFlow<List<GameSubstitution>> get() = gameStore.substitutions
+    override val lineupPlans: StateFlow<List<LineupPlan>> get() = gameStore.lineupPlans
+    override val presets: StateFlow<List<GamePreset>> get() = gameStore.presets
+
+    override val practicePlans: StateFlow<List<PracticePlan>> get() = practiceStore.practicePlans
+    override val practicePresets: StateFlow<List<PracticePreset>> get() = practiceStore.practicePresets
+    override val rotationStationTemplates: StateFlow<List<RotationStationTemplate>> get() = practiceStore.rotationStationTemplates
+    override val drillNotes: StateFlow<List<DrillNote>> get() = practiceStore.drillNotes
+
+    override val attendanceRecords: StateFlow<List<AttendanceRecord>> get() = attendanceStore.attendanceRecords
+    override val attendanceImportAliases: StateFlow<List<AttendanceImportAlias>> get() = attendanceStore.attendanceImportAliases
+
+    override val vehicles: StateFlow<List<TeamVehicle>> get() = dispatchStore.vehicles
+    override val seasonVehicles: StateFlow<List<SeasonVehicle>> get() = dispatchStore.seasonVehicles
+    override val dispatchPlans: StateFlow<List<DispatchPlan>> get() = dispatchStore.dispatchPlans
+
+    override val umpireState: StateFlow<UmpireSavedState?> get() = umpireStore.umpireState
+    override val umpireHistories: StateFlow<List<UmpireGameHistory>> get() = umpireStore.umpireHistories
+
+    override val appSettings: StateFlow<AppSettings> get() = settingsStore.appSettings
+
+    private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+    private val initJob: Job
+
+    init {
+        initJob = scope.launch {
+            loadAllDataParallel()
+            teamStore.insertMockDataIfEmpty()
+            teamStore.ensureMyTeam()
+            gameStore.insertDefaultPresetsIfEmpty()
+            teamStore.insertDefaultCoachesIfEmpty()
+            teamStore.ensureDefaultSeasonForMyTeam()
+            practiceStore.ensureDefaultsAndMigrations()
+        }
+    }
+
+    suspend fun awaitInitialized() {
+        initJob.join()
+    }
+
+    private suspend inline fun <T> afterInit(crossinline block: suspend () -> T): T {
+        awaitInitialized()
+        return block()
+    }
+
+
+    private suspend inline fun afterInitUnit(crossinline block: suspend () -> Any?) {
+        awaitInitialized()
+        block()
+    }
+    private suspend fun loadAllDataParallel() = withContext(ioDispatcher) {
+        coroutineScope {
+            listOf(
+                async { teamStore.loadAll() },
+                async { gameStore.loadAll() },
+                async { practiceStore.loadAll() },
+                async { attendanceStore.loadAll() },
+                async { dispatchStore.loadAll() },
+                async { umpireStore.loadAll() },
+                async { settingsStore.loadAll() }
+            ).awaitAll()
+        }
+    }
+
+    // --- チーム・選手・コーチ・シーズン・部門 ---
+    override suspend fun insertTeam(team: Team) = afterInit { teamStore.insertTeam(team) }
+    override suspend fun deleteTeam(teamId: Long) = afterInit { teamStore.deleteTeam(teamId) }
+    override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
+    override suspend fun deletePlayer(playerId: Long) = afterInit { teamStore.deletePlayer(playerId) }
+    override suspend fun setMyTeam(teamId: Long) = afterInit { teamStore.setMyTeam(teamId) }
+    override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
+    override suspend fun deleteCoach(coachId: Long) = afterInit { teamStore.deleteCoach(coachId) }
+    override suspend fun insertTeamDivision(division: TeamDivision): Long = afterInit { teamStore.insertTeamDivision(division) }
+    override suspend fun updateTeamDivision(division: TeamDivision) = afterInitUnit { teamStore.updateTeamDivision(division) }
+
+    override suspend fun deleteTeamDivision(divisionId: Long) = afterInit {
+        withContext(ioDispatcher) {
+            teamStore.removeDivisionFromRoster(divisionId)
+            gameStore.removeDivisionReference(divisionId)
+            practiceStore.removeDivisionReference(divisionId)
+            attendanceStore.removeDivisionReference(divisionId)
+            dispatchStore.removeDivisionReference(divisionId)
+        }
+    }
+
+    override suspend fun createSeason(
+        teamId: Long,
+        name: String,
+        fiscalYear: Int?,
+        copyFromSeasonId: Long?,
+        advanceGrades: Boolean,
+        deactivateGraduated: Boolean,
+        resetUniformNumbers: Boolean,
+        setAsCurrent: Boolean,
+        startYearMonth: String?,
+        endYearMonth: String?
+    ): TeamSeason = afterInit {
+        teamStore.createSeason(
+            teamId = teamId,
+            name = name,
+            fiscalYear = fiscalYear,
+            copyFromSeasonId = copyFromSeasonId,
+            advanceGrades = advanceGrades,
+            deactivateGraduated = deactivateGraduated,
+            resetUniformNumbers = resetUniformNumbers,
+            setAsCurrent = setAsCurrent,
+            startYearMonth = startYearMonth,
+            endYearMonth = endYearMonth
+        )
+    }
+
+    override suspend fun updateSeason(season: TeamSeason) = afterInit { teamStore.updateSeason(season) }
+    override suspend fun setCurrentSeason(teamId: Long, seasonId: Long) = afterInit { teamStore.setCurrentSeason(teamId, seasonId) }
+    override suspend fun deleteSeason(seasonId: Long) = afterInit { teamStore.deleteSeason(seasonId) }
+    override suspend fun upsertSeasonPlayer(seasonPlayer: SeasonPlayer) = afterInit { teamStore.upsertSeasonPlayer(seasonPlayer) }
+    override suspend fun upsertSeasonCoach(seasonCoach: SeasonCoach) = afterInit { teamStore.upsertSeasonCoach(seasonCoach) }
+    override suspend fun removePlayerFromSeason(seasonId: Long, playerId: Long) =
+        afterInit { teamStore.removePlayerFromSeason(seasonId, playerId) }
+    override suspend fun removeCoachFromSeason(seasonId: Long, coachId: Long) =
+        afterInit { teamStore.removeCoachFromSeason(seasonId, coachId) }
+
+    override suspend fun bulkUpdateGradeStatus(
+        seasonId: Long,
+        targetGrade: String,
+        includePlayers: Boolean,
+        includeCoaches: Boolean,
+        setActive: Boolean?,
+        setExcludeFromDefaultPractice: Boolean?
+    ) = afterInit {
+        teamStore.bulkUpdateGradeStatus(
+            seasonId = seasonId,
+            targetGrade = targetGrade,
+            includePlayers = includePlayers,
+            includeCoaches = includeCoaches,
+            setActive = setActive,
+            setExcludeFromDefaultPractice = setExcludeFromDefaultPractice
+        )
+    }
+
+    override suspend fun bulkUpdatePlayerDivisions(
+        seasonId: Long?,
+        playerIds: Set<Long>,
+        divisionIds: List<Long>,
+        mode: BulkDivisionMode
+    ) = afterInit {
+        teamStore.bulkUpdatePlayerDivisions(
+            seasonId = seasonId,
+            playerIds = playerIds,
+            divisionIds = divisionIds,
+            mode = mode
+        )
+    }
+
+    // --- 試合・スコア・ラインナップ・プリセット ---
+    override suspend fun insertGame(game: Game) = afterInitUnit { gameStore.insertGame(game, teamStore::currentMyTeamSeasonId) }
+    override suspend fun deleteGame(gameId: Long) = afterInit { gameStore.deleteGame(gameId) }
+
+    override suspend fun insertLineups(lineups: List<GameLineup>) = afterInitUnit {
+        gameStore.insertLineups(lineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+    }
+
+    override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) = afterInitUnit {
+        gameStore.insertTeamLineups(gameId, teamId, teamLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+    }
+
+    override suspend fun insertPitchRecord(record: PitchRecord) = afterInitUnit { gameStore.insertPitchRecord(record) }
+    override suspend fun insertSubstitution(substitution: GameSubstitution) = afterInitUnit { gameStore.insertSubstitution(substitution) }
+    override suspend fun insertSubstitutions(substitutions: List<GameSubstitution>) = afterInitUnit { gameStore.insertSubstitutions(substitutions) }
+    override suspend fun deleteSubstitutions(substitutionIds: List<Long>) = afterInit { gameStore.deleteSubstitutions(substitutionIds) }
+    override suspend fun deleteLastPitchRecord(gameId: Long) = afterInit { gameStore.deleteLastPitchRecord(gameId) }
+    override suspend fun deletePitchRecord(recordId: Long) = afterInit { gameStore.deletePitchRecord(recordId) }
+    override suspend fun clearPitchRecordsForGame(gameId: Long) = afterInit { gameStore.clearPitchRecordsForGame(gameId) }
+    override suspend fun insertLineupPlan(plan: LineupPlan) = afterInitUnit {
+        gameStore.insertLineupPlan(plan, teamStore::currentMyTeamSeasonId)
+    }
+    override suspend fun deleteLineupPlan(planId: Long) = afterInit { gameStore.deleteLineupPlan(planId) }
+    override suspend fun insertPreset(preset: GamePreset) = afterInitUnit { gameStore.insertPreset(preset) }
+    override suspend fun deletePreset(presetId: Long) = afterInit { gameStore.deletePreset(presetId) }
+
+    override fun exportGameData(gameId: Long): String? {
+        val game = gameStore.games.value.find { it.id == gameId } ?: return null
+        val gameLineups = gameStore.lineups.value.filter { it.gameId == gameId }
+        val gamePitchRecords = gameStore.pitchRecords.value.filter { it.gameId == gameId }
+        val gameSubstitutions = gameStore.substitutions.value.filter { it.gameId == gameId }
+
+        val homeTeam = teamStore.teams.value.find { it.id == game.homeTeamId }
+            ?: Team(game.homeTeamId, "ホームチーム", "ホーム")
+        val visitorTeam = teamStore.teams.value.find { it.id == game.visitorTeamId }
+            ?: Team(game.visitorTeamId, "ビジターチーム", "ビジター")
+
+        val homePlayers = teamStore.players.value.filter { it.teamId == game.homeTeamId }
+        val visitorPlayers = teamStore.players.value.filter { it.teamId == game.visitorTeamId }
+
+        val exportData = GameExportData(
+            game = game,
+            homeTeam = homeTeam,
+            visitorTeam = visitorTeam,
+            homePlayers = homePlayers,
+            visitorPlayers = visitorPlayers,
+            lineups = gameLineups,
+            pitchRecords = gamePitchRecords,
+            substitutions = gameSubstitutions
+        )
+
+        return try {
+            fileStore.exportJson.encodeToString(exportData)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override suspend fun importGameData(jsonString: String): Boolean = afterInit {
+        withContext(ioDispatcher) {
+            try {
+                val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
+
+                // チーム・選手情報をバッチ書き込みでマージ（不要な繰り返しファイルI/Oを削減）
+                teamStore.insertTeamsBatch(listOf(data.homeTeam, data.visitorTeam))
+                teamStore.insertPlayersBatch(data.homePlayers + data.visitorPlayers)
+
+                // 試合情報と記録の挿入
+                gameStore.insertGame(data.game, teamStore::currentMyTeamSeasonId)
+                gameStore.insertLineups(data.lineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+                gameStore.replaceGamePitchAndSubs(
+                    gameId = data.game.id,
+                    pitchRecords = data.pitchRecords,
+                    substitutions = data.substitutions
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    // --- 練習・ドリル ---
+    override suspend fun insertPracticePlan(plan: PracticePlan) = afterInitUnit {
+        practiceStore.insertPracticePlan(plan, teamStore::currentMyTeamSeasonId)
+    }
+    override suspend fun deletePracticePlan(planId: Long) = afterInit { practiceStore.deletePracticePlan(planId) }
+    override suspend fun insertPracticePreset(preset: PracticePreset) = afterInitUnit { practiceStore.insertPracticePreset(preset) }
+    override suspend fun deletePracticePreset(presetId: Long) = afterInit { practiceStore.deletePracticePreset(presetId) }
+    override suspend fun resetPracticePresetsToDefault() = afterInit { practiceStore.resetPracticePresetsToDefault() }
+    override suspend fun insertRotationStationTemplate(template: RotationStationTemplate) = afterInitUnit {
+        practiceStore.insertRotationStationTemplate(template)
+    }
+    override suspend fun deleteRotationStationTemplate(templateId: Long) = afterInit {
+        practiceStore.deleteRotationStationTemplate(templateId)
+    }
+    override suspend fun resetRotationStationTemplatesToDefault() = afterInit {
+        practiceStore.resetRotationStationTemplatesToDefault()
+    }
+    override suspend fun insertDrillNote(note: DrillNote) = afterInitUnit { practiceStore.insertDrillNote(note) }
+    override suspend fun deleteDrillNote(noteId: Long) = afterInit { practiceStore.deleteDrillNote(noteId) }
+    override suspend fun toggleDrillFavorite(noteId: Long) = afterInitUnit { practiceStore.toggleDrillFavorite(noteId) }
+
+    // --- 出欠 ---
+    override suspend fun insertAttendanceRecord(record: AttendanceRecord) = afterInitUnit {
+        attendanceStore.insertAttendanceRecord(record, teamStore::currentMyTeamSeasonId)
+    }
+    override suspend fun deleteAttendanceRecord(recordId: Long) = afterInit { attendanceStore.deleteAttendanceRecord(recordId) }
+    override suspend fun duplicateAttendanceRecord(recordId: Long, newDate: String): AttendanceRecord? = afterInit {
+        attendanceStore.duplicateAttendanceRecord(recordId, newDate)
+    }
+    override suspend fun upsertAttendanceImportAliases(aliases: List<AttendanceImportAlias>) = afterInitUnit {
+        attendanceStore.upsertAttendanceImportAliases(aliases)
+    }
+
+    // --- 配車・車両 ---
+    override suspend fun insertVehicle(vehicle: TeamVehicle): Long = afterInit {
+        dispatchStore.insertVehicle(vehicle, teamStore::currentSeasonIdForTeam)
+    }
+    override suspend fun deleteVehicle(vehicleId: Long) = afterInit { dispatchStore.deleteVehicle(vehicleId) }
+    override suspend fun upsertSeasonVehicle(seasonVehicle: SeasonVehicle) = afterInit {
+        dispatchStore.upsertSeasonVehicle(seasonVehicle, teamStore::isCurrentSeason)
+    }
+    override suspend fun insertDispatchPlan(plan: DispatchPlan) = afterInitUnit {
+        dispatchStore.insertDispatchPlan(plan, teamStore::currentMyTeamSeasonId)
+    }
+    override suspend fun deleteDispatchPlan(planId: Long) = afterInit { dispatchStore.deleteDispatchPlan(planId) }
+
+    // --- 審判 ---
+    override suspend fun saveUmpireState(state: UmpireSavedState) = afterInitUnit { umpireStore.saveUmpireState(state) }
+    override suspend fun clearUmpireState() = afterInitUnit { umpireStore.clearUmpireState() }
+    override suspend fun getUmpireState(): UmpireSavedState? = afterInit { umpireStore.getUmpireState() }
+    override suspend fun insertUmpireHistory(history: UmpireGameHistory) = afterInitUnit { umpireStore.insertUmpireHistory(history) }
+    override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
+
+    // --- アプリ設定 ---
+    override suspend fun updateThemeMode(mode: ThemeMode) = afterInit { settingsStore.updateThemeMode(mode) }
+    override suspend fun updateThemeColor(color: AppThemeColor) = afterInit { settingsStore.updateThemeColor(color) }
+    override suspend fun updateAutoCheckAppUpdate(enabled: Boolean) = afterInit {
+        settingsStore.updateAutoCheckAppUpdate(enabled)
+    }
+    override suspend fun updateUmpireVoiceSettings(voiceName: String, style: UmpireVoiceStyle) = afterInit {
+        settingsStore.updateUmpireVoiceSettings(voiceName, style)
+    }
+    override suspend fun updateDefaultStatsPeriod(periodKey: String, customStart: String, customEnd: String) = afterInit {
+        settingsStore.updateDefaultStatsPeriod(periodKey, customStart, customEnd)
+    }
+    override suspend fun updateCustomStatsMetrics(metrics: List<CustomStatsMetric>) = afterInit {
+        settingsStore.updateCustomStatsMetrics(metrics)
+    }
+    override suspend fun updateStatsDisplaySettings(
+        hiddenSummaryKeys: List<String>,
+        hiddenBattingKeys: List<String>,
+        hiddenPitchingKeys: List<String>
+    ) = afterInit {
+        settingsStore.updateStatsDisplaySettings(hiddenSummaryKeys, hiddenBattingKeys, hiddenPitchingKeys)
+    }
+    override suspend fun updateStatsQualificationFactors(
+        paFactor: Double,
+        inningsFactor: Double
+    ) = afterInit {
+        settingsStore.updateStatsQualificationFactors(paFactor, inningsFactor)
+    }
+    override suspend fun updatePracticeAnalyticsExclusions(
+        excludedMenus: List<String>,
+        excludedCategories: List<String>
+    ) = afterInit {
+        settingsStore.updatePracticeAnalyticsExclusions(excludedMenus, excludedCategories)
+    }
+    override suspend fun updateSavedLocations(locations: List<String>) = afterInit { settingsStore.updateSavedLocations(locations) }
+    override suspend fun updateSavedTournaments(tournaments: List<String>) = afterInit { settingsStore.updateSavedTournaments(tournaments) }
+    override suspend fun updateDefaultSheetInnings(innings: Int) = afterInit { settingsStore.updateDefaultSheetInnings(innings) }
+    override suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = afterInit { settingsStore.updateScorebookSymbols(symbols) }
+    override suspend fun resetScorebookSymbols() = afterInit { settingsStore.resetScorebookSymbols() }
+
+    // --- バックアップ・リストア ---
+    override suspend fun exportAllData(): String = exportSelectedData(BackupCategory.entries.toSet())
+    override suspend fun exportSelectedData(categories: Set<BackupCategory>): String = afterInit {
+        backupCoordinator.exportSelectedData(categories)
+    }
+    override fun parseBackupData(jsonString: String): AppBackupData? = BackupCodec.decode(jsonString)
+    override suspend fun importAllData(backup: AppBackupData): Boolean = afterInit {
+        backupCoordinator.importAllData(backup)
+    }
+}

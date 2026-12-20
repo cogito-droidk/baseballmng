@@ -1,0 +1,757 @@
+package com.example.baseballscoresheet.data
+
+import com.example.baseballscoresheet.ui.detail.ScorebookConfig
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class DataRepositoryTest {
+
+    @Rule
+    @JvmField
+    val tempFolder = TemporaryFolder()
+
+    @After
+    fun tearDown() {
+        ScorebookConfig.resetToDefault()
+    }
+
+    private suspend fun createRepo(
+        dirName: String = "repo",
+        migrationStore: PracticeMigrationStore = InMemoryPracticeMigrationStore(version = 4)
+    ): DefaultDataRepository {
+        val dir = tempFolder.newFolder(dirName)
+        val repo = DefaultDataRepository(baseDir = dir, migrationStore = migrationStore)
+        repo.awaitInitialized()
+        return repo
+    }
+
+    @Test
+    fun initialSetup_seedsDefaultTeamPlayersCoachesPresetsSeasonAndDrills() = runBlocking {
+        val repo = createRepo()
+
+        assertTrue(repo.teams.value.any { it.isMyTeam })
+        assertTrue(repo.players.value.isNotEmpty())
+        assertTrue(repo.coaches.value.isNotEmpty())
+        assertTrue(repo.presets.value.isNotEmpty())
+        assertTrue(repo.teamSeasons.value.any { it.isCurrent })
+        assertTrue(repo.practicePresets.value.isNotEmpty())
+        assertTrue(repo.rotationStationTemplates.value.isNotEmpty())
+        assertTrue(repo.drillNotes.value.isNotEmpty())
+    }
+
+    @Test
+    fun teamAndPlayerCrud_cascadesDeleteAndSetMyTeam() = runBlocking {
+        val repo = createRepo()
+
+        val opponent = Team(id = 200L, name = "相手クラブ", abbreviation = "相手", isMyTeam = false)
+        repo.insertTeam(opponent)
+        assertTrue(repo.teams.value.any { it.id == 200L })
+
+        val player = Player(
+            id = 2001L,
+            teamId = 200L,
+            name = "テスト 選手",
+            kana = "てすと せんしゅ",
+            defaultUniformNumber = 18,
+            throwBat = "右投右打",
+            grade = "6年"
+        )
+        repo.insertPlayer(player)
+        assertTrue(repo.players.value.any { it.id == 2001L })
+
+        repo.setMyTeam(200L)
+        assertEquals(200L, repo.teams.value.first { it.isMyTeam }.id)
+        assertEquals(1, repo.teams.value.count { it.isMyTeam })
+
+        // 選手削除で seasonPlayers も連動削除されること
+        val currentSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+        repo.upsertSeasonPlayer(SeasonPlayer(seasonId = currentSeasonId, playerId = 2001L, uniformNumber = 18))
+        assertTrue(repo.seasonPlayers.value.any { it.playerId == 2001L })
+        repo.deletePlayer(2001L)
+        assertFalse(repo.players.value.any { it.id == 2001L })
+        assertFalse(repo.seasonPlayers.value.any { it.playerId == 2001L })
+
+        // チーム削除で紐づく選手もカスケード削除されること
+        repo.insertPlayer(player.copy(id = 2002L))
+        repo.deleteTeam(200L)
+        assertFalse(repo.teams.value.any { it.id == 200L })
+        assertFalse(repo.players.value.any { it.teamId == 200L })
+    }
+
+    @Test
+    fun coachAndSeasonCrud_syncsCurrentSeasonAndCreatesCopiedSeason() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val initialSeason = repo.teamSeasons.value.first { it.teamId == myTeamId && it.isCurrent }
+
+        val coach = Coach(id = 900L, teamId = myTeamId, name = "新規 コーチ", role = "コーチ", label = "5年父")
+        repo.insertCoach(coach)
+        repo.upsertSeasonCoach(
+            SeasonCoach(seasonId = initialSeason.id, coachId = 900L, role = "ヘッドコーチ", label = "5年父")
+        )
+        assertEquals("ヘッドコーチ", repo.coaches.value.first { it.id == 900L }.role)
+
+        // 最後の1年度は削除不可
+        repo.deleteSeason(initialSeason.id)
+        assertEquals(1, repo.teamSeasons.value.count { it.teamId == myTeamId })
+
+        // 新年度作成（コピー・現在年度切替）
+        val nextSeason = repo.createSeason(
+            teamId = myTeamId,
+            name = "2027年度",
+            fiscalYear = 2027,
+            copyFromSeasonId = initialSeason.id,
+            advanceGrades = true,
+            deactivateGraduated = true,
+            resetUniformNumbers = false,
+            setAsCurrent = true
+        )
+        assertTrue(repo.teamSeasons.value.first { it.id == nextSeason.id }.isCurrent)
+        assertFalse(repo.teamSeasons.value.first { it.id == initialSeason.id }.isCurrent)
+        assertTrue(repo.seasonPlayers.value.any { it.seasonId == nextSeason.id })
+
+        // 2年度以上あれば削除可能で、残り年度が current に戻る
+        repo.deleteSeason(nextSeason.id)
+        assertFalse(repo.teamSeasons.value.any { it.id == nextSeason.id })
+        assertTrue(repo.teamSeasons.value.first { it.id == initialSeason.id }.isCurrent)
+
+        // コーチ削除で seasonCoaches も連動削除
+        repo.deleteCoach(900L)
+        assertFalse(repo.coaches.value.any { it.id == 900L })
+        assertFalse(repo.seasonCoaches.value.any { it.coachId == 900L })
+    }
+
+    @Test
+    fun teamDivisionDelete_cleansUpAcrossAllDomains() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val currentSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+
+        val divId = repo.insertTeamDivision(
+            TeamDivision(id = 0L, teamId = myTeamId, name = "  Aチーム  ", shortName = " A ")
+        )
+        assertEquals("Aチーム", repo.teamDivisions.value.first { it.id == divId }.name)
+        assertEquals("A", repo.teamDivisions.value.first { it.id == divId }.shortName)
+
+        // 各ドメインに divId を紐づける
+        val player = repo.players.value.first()
+        repo.insertPlayer(player.copy(divisionIds = listOf(divId)))
+        repo.upsertSeasonPlayer(
+            SeasonPlayer(seasonId = currentSeasonId, playerId = player.id, divisionIds = listOf(divId))
+        )
+        repo.insertGame(
+            Game(
+                id = 500L, date = "2026-05-01", homeTeamId = myTeamId, visitorTeamId = 2L,
+                location = "球場", memo = "", divisionId = divId
+            )
+        )
+        repo.insertLineupPlan(
+            LineupPlan(
+                id = 600L, teamId = myTeamId, date = "2026-05-01",
+                title = "オーダー案", createdAt = 1000L, divisionId = divId
+            )
+        )
+        repo.insertPracticePlan(
+            PracticePlan(
+                id = 700L, teamId = myTeamId, date = "2026-05-02",
+                title = "午前練習", divisionIds = listOf(divId)
+            )
+        )
+        repo.insertAttendanceRecord(
+            AttendanceRecord(
+                id = 800L, teamId = myTeamId, date = "2026-05-02",
+                title = "出欠", divisionIds = listOf(divId)
+            )
+        )
+        val vehicleId = repo.insertVehicle(
+            TeamVehicle(id = 0L, teamId = myTeamId, name = "テスト車", divisionIds = listOf(divId))
+        )
+        repo.insertDispatchPlan(
+            DispatchPlan(
+                id = 900L, teamId = myTeamId, date = "2026-05-02",
+                title = "配車", divisionId = divId
+            )
+        )
+
+        // 部門削除 → 全ドメインから除去されること
+        repo.deleteTeamDivision(divId)
+
+        assertFalse(repo.teamDivisions.value.any { it.id == divId })
+        assertFalse(divId in repo.players.value.first { it.id == player.id }.divisionIds)
+        assertFalse(divId in repo.seasonPlayers.value.first { it.playerId == player.id && it.seasonId == currentSeasonId }.divisionIds)
+        assertNull(repo.games.value.first { it.id == 500L }.divisionId)
+        assertNull(repo.lineupPlans.value.first { it.id == 600L }.divisionId)
+        assertFalse(divId in repo.practicePlans.value.first { it.id == 700L }.divisionIds)
+        assertFalse(divId in repo.attendanceRecords.value.first { it.id == 800L }.divisionIds)
+        assertFalse(divId in repo.vehicles.value.first { it.id == vehicleId }.divisionIds)
+        assertFalse(divId in repo.seasonVehicles.value.first { it.vehicleId == vehicleId }.divisionIds)
+        assertNull(repo.dispatchPlans.value.first { it.id == 900L }.divisionId)
+    }
+
+    @Test
+    fun gameLineupPitchAndSubstitutionCrud_snapshotsUniformAndCascadesDelete() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val currentSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+        val player = repo.players.value.first { it.teamId == myTeamId }
+
+        val game = Game(
+            id = 1000L,
+            date = "2026-06-01",
+            homeTeamId = myTeamId,
+            visitorTeamId = 999L,
+            location = "市民球場",
+            memo = "公式戦"
+        )
+        repo.insertGame(game)
+        assertEquals(currentSeasonId, repo.games.value.first { it.id == 1000L }.seasonId)
+
+        // 背番号未指定のラインナップを挿入するとスナップショットが自動付与されること
+        repo.insertLineups(
+            listOf(
+                GameLineup(
+                    gameId = 1000L,
+                    playerId = player.id,
+                    teamId = myTeamId,
+                    battingOrder = 1,
+                    position = "ピッチャー",
+                    isStarter = true,
+                    uniformNumber = null
+                )
+            )
+        )
+        val savedLineup = repo.lineups.value.first { it.gameId == 1000L && it.playerId == player.id }
+        assertEquals(player.defaultUniformNumber, savedLineup.uniformNumber)
+
+        // 投球記録・Undo・削除
+        val pitch1 = PitchRecord(
+            id = 1L, gameId = 1000L, inning = 1, isTop = true,
+            batterId = player.id, pitcherId = player.id, pitchNumberInAtBat = 1,
+            pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000"
+        )
+        val pitch2 = pitch1.copy(id = 2L, pitchNumberInAtBat = 2, pitchResult = "ストライク")
+        repo.insertPitchRecord(pitch1)
+        repo.insertPitchRecord(pitch2)
+        assertEquals(2, repo.pitchRecords.value.count { it.gameId == 1000L })
+
+        repo.deleteLastPitchRecord(1000L)
+        assertEquals(listOf(1L), repo.pitchRecords.value.filter { it.gameId == 1000L }.map { it.id })
+
+        // 交代記録
+        repo.insertSubstitutions(
+            listOf(
+                GameSubstitution(
+                    id = 10L, gameId = 1000L, inning = 3, isTop = false,
+                    teamId = myTeamId, battingOrder = 1, outPlayerId = player.id, inPlayerId = player.id,
+                    type = "代打"
+                )
+            )
+        )
+        assertEquals(1, repo.substitutions.value.count { it.gameId == 1000L })
+
+        // 試合削除で lineup / pitchRecords / substitutions がカスケード削除されること
+        repo.deleteGame(1000L)
+        assertFalse(repo.games.value.any { it.id == 1000L })
+        assertTrue(repo.lineups.value.none { it.gameId == 1000L })
+        assertTrue(repo.pitchRecords.value.none { it.gameId == 1000L })
+        assertTrue(repo.substitutions.value.none { it.gameId == 1000L })
+    }
+
+    @Test
+    fun exportAndImportGameData_roundTripsGameWithTeamsAndPlayers() = runBlocking {
+        val sourceRepo = createRepo("source_game")
+        val myTeamId = sourceRepo.teams.value.first { it.isMyTeam }.id
+        val visitorTeam = Team(id = 300L, name = "ビジターズ", abbreviation = "ビジ")
+        sourceRepo.insertTeam(visitorTeam)
+        val visitorPlayer = Player(
+            id = 3001L, teamId = 300L, name = "相手 太郎", kana = "あいて たろう",
+            defaultUniformNumber = 7, throwBat = "右投右打"
+        )
+        sourceRepo.insertPlayer(visitorPlayer)
+
+        val game = Game(
+            id = 5555L, date = "2026-07-01", homeTeamId = myTeamId, visitorTeamId = 300L,
+            location = "河川敷", memo = "練習試合"
+        )
+        sourceRepo.insertGame(game)
+        sourceRepo.insertLineups(
+            listOf(
+                GameLineup(5555L, visitorPlayer.id, 300L, 1, "センター", true, 7)
+            )
+        )
+        sourceRepo.insertPitchRecord(
+            PitchRecord(
+                id = 50L, gameId = 5555L, inning = 1, isTop = true,
+                batterId = visitorPlayer.id, pitcherId = 101L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "000", runnerStatusAfter = "100"
+            )
+        )
+
+        val exportedJson = sourceRepo.exportGameData(5555L)
+        assertNotNull(exportedJson)
+
+        val targetRepo = createRepo("target_game")
+        assertTrue(targetRepo.importGameData(exportedJson!!))
+        assertTrue(targetRepo.teams.value.any { it.id == 300L })
+        assertTrue(targetRepo.players.value.any { it.id == 3001L })
+        assertTrue(targetRepo.games.value.any { it.id == 5555L })
+        assertEquals(1, targetRepo.lineups.value.count { it.gameId == 5555L })
+        assertEquals(1, targetRepo.pitchRecords.value.count { it.gameId == 5555L })
+    }
+
+    @Test
+    fun lineupPlanAndPresetCrud_worksAndDeletesLinkedLineups() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val player = repo.players.value.first { it.teamId == myTeamId }
+
+        val plan = LineupPlan(
+            id = 7777L, teamId = myTeamId, date = "2026-08-01", title = "大会スタメン", createdAt = 12345L
+        )
+        repo.insertLineupPlan(plan)
+        repo.insertLineups(listOf(GameLineup(7777L, player.id, myTeamId, 1, "ショート", true)))
+        assertEquals(1, repo.lineups.value.count { it.gameId == 7777L })
+
+        repo.deleteLineupPlan(7777L)
+        assertFalse(repo.lineupPlans.value.any { it.id == 7777L })
+        assertTrue(repo.lineups.value.none { it.gameId == 7777L })
+
+        val preset = GamePreset(id = 88L, name = "カスタムルール", durationMinutes = 80, pitchLimit1 = 50, pitchLimit2 = 60)
+        repo.insertPreset(preset)
+        assertTrue(repo.presets.value.any { it.id == 88L })
+        repo.deletePreset(88L)
+        assertFalse(repo.presets.value.any { it.id == 88L })
+    }
+
+    @Test
+    fun practiceAndDrillNoteCrud_togglesFavoriteAndPersists() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+
+        val plan = PracticePlan(id = 400L, teamId = myTeamId, date = "2026-09-01", title = "午後練習")
+        repo.insertPracticePlan(plan)
+        assertTrue(repo.practicePlans.value.any { it.id == 400L })
+        repo.deletePracticePlan(400L)
+        assertFalse(repo.practicePlans.value.any { it.id == 400L })
+
+        val note = DrillNote(id = 9999L, title = "ゴロ捕球ドリル", isFavorite = false, createdAt = 9999999999999L)
+        repo.insertDrillNote(note)
+        assertFalse(repo.drillNotes.value.first { it.id == 9999L }.isFavorite)
+
+        repo.toggleDrillFavorite(9999L)
+        assertTrue(repo.drillNotes.value.first { it.id == 9999L }.isFavorite)
+
+        repo.deleteDrillNote(9999L)
+        assertFalse(repo.drillNotes.value.any { it.id == 9999L })
+    }
+
+    @Test
+    fun attendanceCrudAndDuplicate_sortsAndCopiesProperly() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+
+        repo.insertAttendanceRecord(
+            AttendanceRecord(
+                id = 5000L,
+                teamId = myTeamId,
+                date = "2026-10-01",
+                title = "  市民大会  ",
+                guestPlayerNames = listOf(" 体験A ", "", "体験A")
+            )
+        )
+        val saved = repo.attendanceRecords.value.first { it.id == 5000L }
+        assertEquals("市民大会", saved.title)
+        assertEquals(listOf("体験A"), saved.guestPlayerNames)
+
+        val duplicated = repo.duplicateAttendanceRecord(5000L, "2026-10-08")
+        assertNotNull(duplicated)
+        assertEquals("2026-10-08", duplicated!!.date)
+        assertEquals("市民大会 (コピー)", duplicated.title)
+
+        repo.deleteAttendanceRecord(5000L)
+        assertFalse(repo.attendanceRecords.value.any { it.id == 5000L })
+    }
+
+    @Test
+    fun vehicleAndDispatchPlanCrud_syncsSeasonVehicleAndDeletes() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val currentSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+
+        val vehicleId = repo.insertVehicle(
+            TeamVehicle(id = 0L, teamId = myTeamId, name = "  田中車  ", normalCapacity = 99, luggageCapacity = -5)
+        )
+        val savedVehicle = repo.vehicles.value.first { it.id == vehicleId }
+        assertEquals("田中車", savedVehicle.name)
+        assertEquals(20, savedVehicle.normalCapacity)
+        assertEquals(0, savedVehicle.luggageCapacity)
+        assertTrue(repo.seasonVehicles.value.any { it.seasonId == currentSeasonId && it.vehicleId == vehicleId })
+
+        repo.upsertSeasonVehicle(SeasonVehicle(seasonId = currentSeasonId, vehicleId = vehicleId, isActive = false))
+        assertFalse(repo.vehicles.value.first { it.id == vehicleId }.isActive)
+
+        repo.insertDispatchPlan(
+            DispatchPlan(id = 6000L, teamId = myTeamId, date = "2026-10-10", title = "  遠征配車  ")
+        )
+        assertEquals("遠征配車", repo.dispatchPlans.value.first { it.id == 6000L }.title)
+
+        repo.deleteDispatchPlan(6000L)
+        assertFalse(repo.dispatchPlans.value.any { it.id == 6000L })
+
+        repo.deleteVehicle(vehicleId)
+        assertFalse(repo.vehicles.value.any { it.id == vehicleId })
+        assertFalse(repo.seasonVehicles.value.any { it.vehicleId == vehicleId })
+    }
+
+    @Test
+    fun umpireStateAndHistoryCrud_persistsAndClears() = runBlocking {
+        val repo = createRepo()
+        val state = UmpireSavedState(
+            strikes = 2, balls = 3, outs = 1, batterNumber = 4,
+            isTopInning = true, isHomeBattingFirst = false,
+            visitorPitchers = emptyList(), visitorCurrentPitcherIndex = 0,
+            homePitchers = emptyList(), homeCurrentPitcherIndex = 0,
+            visitorInningScores = listOf(1), homeInningScores = listOf(0),
+            inning = 2, isVibrationEnabled = true, changeRuleText = "3アウト",
+            isMuted = false, pitchLimit1 = 60, pitchLimit2 = 70, maxInnings = 7,
+            durationMinutes = 90, startTimeHour = 9, startTimeMinute = 0,
+            isLocked = false, history = emptyList()
+        )
+        repo.saveUmpireState(state)
+        assertEquals(state, repo.umpireState.value)
+        assertEquals(state, repo.getUmpireState())
+
+        repo.clearUmpireState()
+        assertNull(repo.umpireState.value)
+        assertNull(repo.getUmpireState())
+
+        val history = UmpireGameHistory(id = 11L, recordedAt = 1000L, title = "練習試合")
+        repo.insertUmpireHistory(history)
+        assertEquals(1, repo.umpireHistories.value.size)
+        repo.deleteUmpireHistory(11L)
+        assertTrue(repo.umpireHistories.value.isEmpty())
+    }
+
+    @Test
+    fun appSettingsUpdates_clampsNormalizesAndAppliesScorebookConfig() = runBlocking {
+        val repo = createRepo()
+
+        repo.updateThemeMode(ThemeMode.DARK)
+        repo.updateThemeColor(AppThemeColor.NAVY)
+        repo.updateDefaultSheetInnings(99)
+        repo.updateSavedLocations(listOf(" 市民球場 ", "", "市民球場", "河川敷"))
+        repo.updateSavedTournaments(listOf(" 春季大会 ", "春季大会"))
+
+        val settings = repo.appSettings.value
+        assertEquals(ThemeMode.DARK, settings.themeMode)
+        assertEquals(AppThemeColor.NAVY, settings.themeColor)
+        assertEquals(15, settings.defaultSheetInnings)
+        assertEquals(15, ScorebookConfig.defaultSheetInnings)
+        assertEquals(listOf("市民球場", "河川敷"), settings.savedLocations)
+        assertEquals(listOf("春季大会"), settings.savedTournaments)
+
+        val customSymbols = ScorebookSymbols(ball = "B")
+        repo.updateScorebookSymbols(customSymbols)
+        assertEquals("B", ScorebookConfig.ballSymbol)
+
+        repo.resetScorebookSymbols()
+        assertEquals("●", ScorebookConfig.ballSymbol)
+    }
+
+    @Test
+    fun persistenceAcrossRestart_reloadsAllDomainsFromDisk() = runBlocking {
+        val dir = tempFolder.newFolder("restart_repo")
+        val migrationStore = InMemoryPracticeMigrationStore(version = 4)
+
+        val repo1 = DefaultDataRepository(baseDir = dir, migrationStore = migrationStore)
+        repo1.awaitInitialized()
+        val myTeamId = repo1.teams.value.first { it.isMyTeam }.id
+
+        repo1.insertTeam(Team(id = 888L, name = "永続化テスト", abbreviation = "永続"))
+        repo1.insertGame(Game(id = 8881L, date = "2026-11-01", homeTeamId = myTeamId, visitorTeamId = 888L, location = "球場", memo = "確認"))
+        repo1.insertPracticePlan(PracticePlan(id = 8882L, teamId = myTeamId, date = "2026-11-02", title = "永続練習"))
+        repo1.insertAttendanceRecord(AttendanceRecord(id = 8883L, teamId = myTeamId, date = "2026-11-02", title = "永続出欠"))
+        repo1.insertDispatchPlan(DispatchPlan(id = 8884L, teamId = myTeamId, date = "2026-11-02", title = "永続配車"))
+        repo1.updateThemeMode(ThemeMode.LIGHT)
+
+        // 別インスタンスで同じディレクトリから読み込み
+        val repo2 = DefaultDataRepository(baseDir = dir, migrationStore = migrationStore)
+        repo2.awaitInitialized()
+
+        assertTrue(repo2.teams.value.any { it.id == 888L })
+        assertTrue(repo2.games.value.any { it.id == 8881L })
+        assertTrue(repo2.practicePlans.value.any { it.id == 8882L })
+        assertTrue(repo2.attendanceRecords.value.any { it.id == 8883L })
+        assertTrue(repo2.dispatchPlans.value.any { it.id == 8884L })
+        assertEquals(ThemeMode.LIGHT, repo2.appSettings.value.themeMode)
+    }
+
+    @Test
+    fun backupExportAndImportAll_roundTripsAndRejectsInvalidJson() = runBlocking {
+        val sourceRepo = createRepo("backup_src")
+        val myTeamId = sourceRepo.teams.value.first { it.isMyTeam }.id
+
+        sourceRepo.insertGame(Game(id = 9100L, date = "2026-12-01", homeTeamId = myTeamId, visitorTeamId = 2L, location = "A球場", memo = "メモ"))
+        sourceRepo.insertPracticePlan(PracticePlan(id = 9200L, teamId = myTeamId, date = "2026-12-02", title = "バックアップ練習"))
+        sourceRepo.updateThemeMode(ThemeMode.DARK)
+
+        val backupJson = sourceRepo.exportAllData()
+        val parsed = sourceRepo.parseBackupData(backupJson)
+        assertNotNull(parsed)
+        assertNull(sourceRepo.parseBackupData("invalid json"))
+        assertNull(sourceRepo.parseBackupData(""))
+
+        val targetRepo = createRepo("backup_dst")
+        assertTrue(targetRepo.importAllData(parsed!!))
+        assertTrue(targetRepo.games.value.any { it.id == 9100L })
+        assertTrue(targetRepo.practicePlans.value.any { it.id == 9200L })
+        assertEquals(ThemeMode.DARK, targetRepo.appSettings.value.themeMode)
+    }
+
+    @Test
+    fun partialBackupExportAndImport_preservesUnselectedCategories() = runBlocking {
+        val sourceRepo = createRepo("partial_src")
+        val srcTeamId = sourceRepo.teams.value.first { it.isMyTeam }.id
+        sourceRepo.insertPracticePlan(PracticePlan(id = 9500L, teamId = srcTeamId, date = "2026-12-05", title = "移行練習"))
+        sourceRepo.updateThemeColor(AppThemeColor.CRIMSON)
+
+        val partialJson = sourceRepo.exportSelectedData(
+            setOf(BackupCategory.PRACTICE, BackupCategory.SETTINGS)
+        )
+        val parsed = sourceRepo.parseBackupData(partialJson)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isPartialBackup)
+
+        val targetRepo = createRepo("partial_dst")
+        val dstTeamId = targetRepo.teams.value.first { it.isMyTeam }.id
+        targetRepo.insertGame(Game(id = 9600L, date = "2026-12-06", homeTeamId = dstTeamId, visitorTeamId = 2L, location = "維持球場", memo = ""))
+
+        assertTrue(targetRepo.importAllData(parsed))
+        // 選択カテゴリは反映される
+        assertTrue(targetRepo.practicePlans.value.any { it.id == 9500L })
+        assertEquals(AppThemeColor.CRIMSON, targetRepo.appSettings.value.themeColor)
+        // 未選択カテゴリ（試合）は保護される
+        assertTrue(targetRepo.games.value.any { it.id == 9600L })
+    }
+
+    @Test
+    fun concurrentInserts_doNotLoseUpdates() = runBlocking {
+        val repo = createRepo("concurrent")
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        kotlinx.coroutines.coroutineScope {
+            (1..30).map { n ->
+                this.async(kotlinx.coroutines.Dispatchers.Default) {
+                    repo.insertGame(Game(id = 5000L + n, date = "2026-07-01", homeTeamId = myTeamId, visitorTeamId = 2L, location = "G$n", memo = ""))
+                    repo.insertPitchRecord(
+                        PitchRecord(
+                            id = 7000L + n, gameId = 5000L + n, inning = 1, isTop = true,
+                            batterId = 1L, pitcherId = 1L, pitchNumberInAtBat = 1,
+                            pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000"
+                        )
+                    )
+                }
+            }.forEach { it.await() }
+        }
+        assertEquals(30, repo.games.value.count { it.id in 5001L..5030L })
+        assertEquals(30, repo.pitchRecords.value.count { it.id in 7001L..7030L })
+    }
+
+    @Test
+    fun corruptedJson_isQuarantinedAndNotOverwritten() = runBlocking {
+        val dir = tempFolder.newFolder("corrupt")
+        java.io.File(dir, "games.json").writeText("{ broken json ][")
+        val repo = DefaultDataRepository(baseDir = dir, migrationStore = InMemoryPracticeMigrationStore(version = 4))
+        repo.awaitInitialized()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        repo.insertGame(Game(id = 1L, date = "2026-07-01", homeTeamId = myTeamId, visitorTeamId = 2L, location = "A", memo = ""))
+        val quarantined = dir.listFiles().orEmpty().filter { it.name.startsWith("games.json.corrupted.") }
+        assertEquals(1, quarantined.size)
+        assertEquals("{ broken json ][", quarantined.first().readText())
+    }
+
+    @Test
+    fun importAllData_rollsBackOnFailure() = runBlocking {
+        val source = createRepo("rb_src")
+        val srcTeam = source.teams.value.first { it.isMyTeam }.id
+        source.insertGame(Game(id = 8001L, date = "2026-08-01", homeTeamId = srcTeam, visitorTeamId = 2L, location = "S", memo = ""))
+        val backup = source.parseBackupData(source.exportAllData())!!
+
+        val target = createRepo("rb_dst")
+        val tgtTeam = target.teams.value.first { it.isMyTeam }.id
+        target.insertGame(Game(id = 8002L, date = "2026-08-02", homeTeamId = tgtTeam, visitorTeamId = 2L, location = "T", memo = ""))
+
+        val ok = target.backupCoordinator.importAllData(backup, onBeforeFinalize = { throw IllegalStateException("boom") })
+        assertFalse(ok)
+        assertTrue(target.games.value.any { it.id == 8002L })
+        assertFalse(target.games.value.any { it.id == 8001L })
+    }
+
+    @Test
+    fun importSelectiveData_filtersLineupsByCategoryAndAvoidsDuplicateGameIds() = runBlocking {
+        val source = createRepo("sel_lineup_src")
+        val srcTeam = source.teams.value.first { it.isMyTeam }.id
+        source.insertGame(Game(id = 7001L, date = "2026-08-01", homeTeamId = srcTeam, visitorTeamId = 2L, location = "S", memo = ""))
+        source.insertLineupPlan(LineupPlan(id = 7101L, teamId = srcTeam, title = "バックアップ案", date = "2026-08-01", createdAt = 1L))
+        source.insertLineups(
+            listOf(GameLineup(gameId = 7001L, playerId = 1L, teamId = srcTeam, battingOrder = 1, position = "ピッチャー", isStarter = true))
+        )
+        source.insertLineups(
+            listOf(GameLineup(gameId = 7101L, playerId = 2L, teamId = srcTeam, battingOrder = 1, position = "キャッチャー", isStarter = true))
+        )
+        val backup = source.parseBackupData(source.exportAllData())!!
+
+        // 1) GAMES_AND_STATS のみインポート: backup の lineupPlans 用 lineup(7101L) は混入せず、既存の plan lineup(7201L) が保持されること
+        val targetGamesOnly = createRepo("sel_lineup_games")
+        val tgtTeam1 = targetGamesOnly.teams.value.first { it.isMyTeam }.id
+        targetGamesOnly.insertLineupPlan(LineupPlan(id = 7201L, teamId = tgtTeam1, title = "既存案", date = "2026-08-02", createdAt = 2L))
+        targetGamesOnly.insertLineups(
+            listOf(GameLineup(gameId = 7201L, playerId = 3L, teamId = tgtTeam1, battingOrder = 1, position = "ファースト", isStarter = true))
+        )
+
+        assertTrue(targetGamesOnly.importAllData(backup.copy(includedCategories = listOf(BackupCategory.GAMES_AND_STATS.name))))
+        val gameOnlyLineupIds = targetGamesOnly.lineups.value.map { it.gameId }
+        assertTrue(7001L in gameOnlyLineupIds)
+        assertTrue(7201L in gameOnlyLineupIds)
+        assertFalse(7101L in gameOnlyLineupIds)
+
+        // 2) LINEUP_PLANS のみインポート: backup の game 用 lineup(7001L) は混入せず、既存の game lineup(7301L) が保持されること
+        val targetPlansOnly = createRepo("sel_lineup_plans")
+        val tgtTeam2 = targetPlansOnly.teams.value.first { it.isMyTeam }.id
+        targetPlansOnly.insertGame(Game(id = 7301L, date = "2026-08-05", homeTeamId = tgtTeam2, visitorTeamId = 2L, location = "T", memo = ""))
+        targetPlansOnly.insertLineups(
+            listOf(GameLineup(gameId = 7301L, playerId = 4L, teamId = tgtTeam2, battingOrder = 1, position = "セカンド", isStarter = true))
+        )
+
+        assertTrue(targetPlansOnly.importAllData(backup.copy(includedCategories = listOf(BackupCategory.LINEUP_PLANS.name))))
+        val planOnlyLineupIds = targetPlansOnly.lineups.value.map { it.gameId }
+        assertTrue(7101L in planOnlyLineupIds)
+        assertTrue(7301L in planOnlyLineupIds)
+        assertFalse(7001L in planOnlyLineupIds)
+    }
+
+    @Test
+    fun deleteTeam_cascadesCoachesSeasonsSeasonLinksAndDivisionsWithoutAffectingOtherTeams() = runBlocking {
+        val repo = createRepo("delete_team_cascade")
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val otherSeasonId = repo.teamSeasons.value.first { it.teamId == myTeamId }.id
+        val otherPlayerId = repo.players.value.first { it.teamId == myTeamId }.id
+        val otherCoachId = repo.coaches.value.first { it.teamId == myTeamId }.id
+        val otherDivisionId = repo.insertTeamDivision(
+            TeamDivision(id = 0L, teamId = myTeamId, name = "既存チーム部門")
+        )
+
+        val targetTeamId = 777L
+        repo.insertTeam(Team(id = targetTeamId, name = "削除対象チーム", abbreviation = "削除"))
+        val targetPlayerId = 7771L
+        repo.insertPlayer(
+            Player(
+                id = targetPlayerId,
+                teamId = targetTeamId,
+                name = "削除 太郎",
+                kana = "さくじょ たろう",
+                defaultUniformNumber = 1,
+                throwBat = "右投右打",
+                grade = "5年"
+            )
+        )
+        val targetCoachId = 7772L
+        repo.insertCoach(
+            Coach(id = targetCoachId, teamId = targetTeamId, name = "削除 コーチ", role = "監督", label = "5年父")
+        )
+        val targetSeason = repo.createSeason(
+            teamId = targetTeamId,
+            name = "2026年度",
+            fiscalYear = 2026,
+            copyFromSeasonId = null,
+            advanceGrades = false,
+            deactivateGraduated = false,
+            resetUniformNumbers = false,
+            setAsCurrent = true
+        )
+        repo.upsertSeasonPlayer(
+            SeasonPlayer(seasonId = targetSeason.id, playerId = targetPlayerId, uniformNumber = 1, grade = "5年")
+        )
+        repo.upsertSeasonCoach(
+            SeasonCoach(seasonId = targetSeason.id, coachId = targetCoachId, role = "監督", label = "5年父")
+        )
+        val targetDivisionId = repo.insertTeamDivision(
+            TeamDivision(id = 0L, teamId = targetTeamId, name = "削除部門")
+        )
+
+        assertTrue(repo.players.value.any { it.id == targetPlayerId })
+        assertTrue(repo.coaches.value.any { it.id == targetCoachId })
+        assertTrue(repo.teamSeasons.value.any { it.id == targetSeason.id })
+        assertTrue(repo.seasonPlayers.value.any { it.seasonId == targetSeason.id && it.playerId == targetPlayerId })
+        assertTrue(repo.seasonCoaches.value.any { it.seasonId == targetSeason.id && it.coachId == targetCoachId })
+        assertTrue(repo.teamDivisions.value.any { it.id == targetDivisionId })
+
+        repo.deleteTeam(targetTeamId)
+
+        assertFalse(repo.teams.value.any { it.id == targetTeamId })
+        assertFalse(repo.players.value.any { it.teamId == targetTeamId || it.id == targetPlayerId })
+        assertFalse(repo.coaches.value.any { it.teamId == targetTeamId || it.id == targetCoachId })
+        assertFalse(repo.teamSeasons.value.any { it.teamId == targetTeamId || it.id == targetSeason.id })
+        assertFalse(repo.seasonPlayers.value.any { it.seasonId == targetSeason.id || it.playerId == targetPlayerId })
+        assertFalse(repo.seasonCoaches.value.any { it.seasonId == targetSeason.id || it.coachId == targetCoachId })
+        assertFalse(repo.teamDivisions.value.any { it.teamId == targetTeamId || it.id == targetDivisionId })
+
+        // 他チームのデータは保持されていること
+        assertTrue(repo.teams.value.any { it.id == myTeamId })
+        assertTrue(repo.players.value.any { it.id == otherPlayerId })
+        assertTrue(repo.coaches.value.any { it.id == otherCoachId })
+        assertTrue(repo.teamSeasons.value.any { it.id == otherSeasonId })
+        assertTrue(repo.teamDivisions.value.any { it.id == otherDivisionId })
+    }
+
+    @Test
+    fun backupExportAndImport_roundTripsAttendanceImportAliases() = runBlocking {
+        val sourceRepo = createRepo("alias_backup_src")
+        val myTeamId = sourceRepo.teams.value.first { it.isMyTeam }.id
+        val aliases = listOf(
+            AttendanceImportAlias(
+                teamId = myTeamId,
+                normalizedSourceName = "たろうの母",
+                targetType = AttendanceImportAliasTargetType.PLAYER,
+                targetId = 101L,
+                guestName = "",
+                updatedAt = 1700000100000L
+            ),
+            AttendanceImportAlias(
+                teamId = myTeamId,
+                normalizedSourceName = "体験いちろう",
+                targetType = AttendanceImportAliasTargetType.GUEST,
+                targetId = null,
+                guestName = "体験 一郎",
+                updatedAt = 1700000101000L
+            )
+        )
+        sourceRepo.upsertAttendanceImportAliases(aliases)
+        val savedAliases = sourceRepo.attendanceImportAliases.value.sortedBy { it.normalizedSourceName }
+        assertEquals(
+            aliases.map { it.normalizedSourceName to it.targetId }.sortedBy { it.first },
+            savedAliases.map { it.normalizedSourceName to it.targetId }
+        )
+
+        val backupJson = sourceRepo.exportAllData()
+        val parsed = sourceRepo.parseBackupData(backupJson)
+        assertNotNull(parsed)
+        val nonNullParsed = parsed ?: return@runBlocking
+
+        val targetRepo = createRepo("alias_backup_dst")
+        assertTrue(targetRepo.importAllData(nonNullParsed))
+        assertEquals(
+            savedAliases,
+            targetRepo.attendanceImportAliases.value.sortedBy { it.normalizedSourceName }
+        )
+    }
+}

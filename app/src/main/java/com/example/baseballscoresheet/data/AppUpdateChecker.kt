@@ -1,0 +1,216 @@
+package com.example.baseballscoresheet.data
+
+import android.content.Context
+import com.example.baseballscoresheet.BuildConfig
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+internal data class AppUpdatePayload(
+    val latestVersion: String = "",
+    val releaseUrl: String? = null,
+    val summary: String = ""
+)
+
+data class AppUpdateInfo(
+    val latestVersion: String,
+    val releaseUrl: String,
+    val summary: String
+)
+
+sealed class AppUpdateCheckResult {
+    data class UpdateAvailable(val info: AppUpdateInfo) : AppUpdateCheckResult()
+    data object UpToDate : AppUpdateCheckResult()
+    data object Failed : AppUpdateCheckResult()
+}
+
+/**
+ * GitHub Pages 上の version.json を参照して新バージョン有無を確認する軽量チェッカー。
+ * 外部通信ライブラリを使わず HttpURLConnection と kotlinx.serialization のみで完結する。
+ */
+object AppUpdateChecker {
+    private const val PREFS_NAME = "app_update_checker"
+    private const val KEY_LAST_CHECKED_EPOCH_MS = "last_checked_epoch_ms"
+    private const val KEY_CACHED_LATEST_VERSION = "cached_latest_version"
+    private const val KEY_CACHED_RELEASE_URL = "cached_release_url"
+    private const val KEY_CACHED_SUMMARY = "cached_summary"
+    private const val KEY_DISMISSED_VERSION = "dismissed_version"
+
+    private const val CONNECT_TIMEOUT_MS = 4_000
+    private const val READ_TIMEOUT_MS = 4_000
+    private const val MAX_RESPONSE_BYTES = 16 * 1024
+    private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    /**
+     * SemVer（X.Y.Z）を整数比較し、latest が current より新しい場合のみ true を返す。
+     * 同値・ダウングレード・不正形式の文字列は false を返す。
+     */
+    fun isNewerVersion(current: String, latest: String): Boolean {
+        val cur = parseSemVer(current) ?: return false
+        val lat = parseSemVer(latest) ?: return false
+        if (lat.first != cur.first) return lat.first > cur.first
+        if (lat.second != cur.second) return lat.second > cur.second
+        return lat.third > cur.third
+    }
+
+    /**
+     * releaseUrl が許可プレフィックス（HTTPS）で始まる場合のみ採用し、それ以外は fallbackUrl を返す。
+     */
+    fun sanitizeReleaseUrl(
+        url: String?,
+        allowedPrefix: String = BuildConfig.ALLOWED_RELEASE_URL_PREFIX,
+        fallbackUrl: String = BuildConfig.RELEASES_URL
+    ): String {
+        val candidate = url?.trim().orEmpty()
+        if (candidate.isEmpty()) return fallbackUrl
+        if (!candidate.startsWith("https://")) return fallbackUrl
+        if (allowedPrefix.isBlank() || !candidate.startsWith(allowedPrefix)) return fallbackUrl
+        return candidate
+    }
+
+    fun isVersionDismissed(context: Context, version: String): Boolean {
+        val trimmed = version.trim()
+        if (trimmed.isEmpty()) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val dismissed = prefs.getString(KEY_DISMISSED_VERSION, null)?.trim().orEmpty()
+        return dismissed == trimmed
+    }
+
+    fun dismissVersion(context: Context, version: String) {
+        val trimmed = version.trim()
+        if (trimmed.isEmpty()) return
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_DISMISSED_VERSION, trimmed).apply()
+    }
+
+    /**
+     * 最新バージョンを確認する。
+     * - forceRefresh = false かつ 24時間以内のキャッシュがあれば通信せずキャッシュから判定する。
+     * - 404・オフライン・タイムアウト・パース失敗時は例外を投げず Failed を返す。
+     */
+    suspend fun checkForUpdate(
+        context: Context,
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        forceRefresh: Boolean = false
+    ): AppUpdateCheckResult = withContext(Dispatchers.IO) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+
+        if (!forceRefresh) {
+            val lastChecked = prefs.getLong(KEY_LAST_CHECKED_EPOCH_MS, 0L)
+            val cachedVersion = prefs.getString(KEY_CACHED_LATEST_VERSION, null)?.trim().orEmpty()
+            if (lastChecked > 0L && (now - lastChecked) in 0L until CACHE_TTL_MS && cachedVersion.isNotEmpty()) {
+                val cachedUrl = sanitizeReleaseUrl(prefs.getString(KEY_CACHED_RELEASE_URL, null))
+                val cachedSummary = prefs.getString(KEY_CACHED_SUMMARY, null).orEmpty()
+                return@withContext if (isNewerVersion(currentVersion, cachedVersion)) {
+                    AppUpdateCheckResult.UpdateAvailable(
+                        AppUpdateInfo(
+                            latestVersion = cachedVersion,
+                            releaseUrl = cachedUrl,
+                            summary = cachedSummary
+                        )
+                    )
+                } else {
+                    AppUpdateCheckResult.UpToDate
+                }
+            }
+        }
+
+        val checkUrl = BuildConfig.VERSION_CHECK_URL
+        if (!checkUrl.startsWith("https://")) {
+            return@withContext AppUpdateCheckResult.Failed
+        }
+
+        var connection: HttpURLConnection? = null
+        try {
+            val opened = URL(checkUrl).openConnection()
+            if (opened !is HttpURLConnection) {
+                return@withContext AppUpdateCheckResult.Failed
+            }
+            connection = opened
+            connection.requestMethod = "GET"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("Accept", "application/json")
+
+            val statusCode = connection.responseCode
+            if (statusCode != HttpURLConnection.HTTP_OK) {
+                return@withContext AppUpdateCheckResult.Failed
+            }
+
+            val body = readBoundedUtf8(connection) ?: return@withContext AppUpdateCheckResult.Failed
+            val payload = json.decodeFromString<AppUpdatePayload>(body)
+            val latestVersion = payload.latestVersion.trim()
+            if (parseSemVer(latestVersion) == null) {
+                return@withContext AppUpdateCheckResult.Failed
+            }
+
+            val safeUrl = sanitizeReleaseUrl(payload.releaseUrl)
+            val summary = payload.summary.trim().take(200)
+
+            prefs.edit()
+                .putLong(KEY_LAST_CHECKED_EPOCH_MS, now)
+                .putString(KEY_CACHED_LATEST_VERSION, latestVersion)
+                .putString(KEY_CACHED_RELEASE_URL, safeUrl)
+                .putString(KEY_CACHED_SUMMARY, summary)
+                .apply()
+
+            if (isNewerVersion(currentVersion, latestVersion)) {
+                AppUpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(
+                        latestVersion = latestVersion,
+                        releaseUrl = safeUrl,
+                        summary = summary
+                    )
+                )
+            } else {
+                AppUpdateCheckResult.UpToDate
+            }
+        } catch (_: Exception) {
+            AppUpdateCheckResult.Failed
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun readBoundedUtf8(connection: HttpURLConnection): String? {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(2048)
+        var totalBytes = 0
+        connection.inputStream.use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                totalBytes += read
+                if (totalBytes > MAX_RESPONSE_BYTES) {
+                    return null
+                }
+                output.write(buffer, 0, read)
+            }
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    private fun parseSemVer(raw: String): Triple<Int, Int, Int>? {
+        val trimmed = raw.trim().removePrefix("v").removePrefix("V")
+        val parts = trimmed.split(".")
+        if (parts.size != 3) return null
+        if (parts.any { it.isEmpty() || !it.all(Char::isDigit) }) return null
+        val major = parts[0].toIntOrNull() ?: return null
+        val minor = parts[1].toIntOrNull() ?: return null
+        val patch = parts[2].toIntOrNull() ?: return null
+        if (major < 0 || minor < 0 || patch < 0) return null
+        return Triple(major, minor, patch)
+    }
+}

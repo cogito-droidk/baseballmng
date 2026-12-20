@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1B5E20">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta name="description" content="少年野球・初心者向けの野球ルール・実戦連係・審判メカニクスをアニメーション付き2D/3D図解でわかりやすく解説（全82項目）。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="野球ルール図解">
+  <title>野球ルール図解｜ベボマネ</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=55">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css?v=55">
+  <script src="theme-init.js?v=55"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 一覧画面 -->
+    <section id="list-view" class="view">
+      <header class="top-bar">
+        <div id="list-top-bar-inner" class="top-bar-inner">
+          <div id="brand-secret-trigger" class="brand-row secret-trigger">
+            <img id="brand-secret-icon" src="icon.svg" alt="野球ルール図解" class="brand-icon" width="28" height="28">
+            <div class="title-block">
+              <div class="app-title-row">
+                <h1 class="app-title">野球ルール図解</h1>
+                <span class="app-version-chip" aria-label="バージョン v55">v55</span>
+              </div>
+              <p id="topic-count" class="app-subtitle">読み込み中...</p>
+            </div>
+          </div>
+          <div class="top-actions">
+            <button id="btn-theme" class="theme-btn" type="button" title="表示テーマ切替（システム／ライト／ダーク）" aria-label="表示テーマ切替">
+              <span id="theme-icon">🌗</span>
+              <span id="theme-label">自動</span>
+            </button>
+            <button id="btn-qr-home" class="icon-btn" type="button" title="QRコードで共有" aria-label="QRコードで共有">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14h1v3"/><path d="M14 20h7"/></svg>
+            </button>
+            <button id="btn-install-help" class="icon-btn" type="button" title="ホーム画面に追加" aria-label="ホーム画面に追加">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            </button>
+            <button id="btn-open-search" class="icon-btn search-trigger-btn" type="button" title="キーワード検索" aria-label="キーワード検索">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+          </div>
+          <div id="expandable-search" class="expandable-search" role="search">
+            <span class="search-icon-inner" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.3-4.3"/></svg>
+            </span>
+            <input id="search-input" type="search" placeholder="検索（例：インフィールド、バント、3BX）" autocomplete="off">
+            <button id="btn-clear-search" class="search-close-btn" type="button" aria-label="検索を閉じる">✕</button>
+          </div>
+        </div>
+        <div id="active-search-bar" class="active-search-bar hidden">
+          <span id="active-search-text"></span>
+          <button id="btn-clear-active" type="button">解除 ✕</button>
+        </div>
+        <div class="quick-actions-row">
+          <button id="btn-board" class="quick-action-btn quick-board" type="button" title="簡易作戦盤を開く" aria-label="簡易作戦盤">
+            <span>📋</span>
+            <span>簡易作戦盤</span>
+          </button>
+          <button id="btn-quiz" class="quick-action-btn quick-quiz" type="button" title="ルールクイズに挑戦" aria-label="ルールクイズ">
+            <span>🎯</span>
+            <span>ルールクイズ</span>
+          </button>
+        </div>
+        <div id="category-chips" class="chips-bar" role="tablist" aria-label="カテゴリ絞り込み"></div>
+        <div id="sit-panel-wrap" class="sit-panel-wrap collapsed">
+          <div id="sit-bar" class="sit-bar" aria-label="場面で絞り込み">
+            <div class="sit-runners-wrap">
+              <svg class="diamond-svg" viewBox="0 0 84 62" role="group" aria-label="ランナーを選択">
+                <polygon class="diamond-line" points="42,14 68,32 42,50 16,32" />
+                <polygon points="42,55 38,51 38,48 46,48 46,51" fill="var(--text-muted)" opacity="0.45" />
+                <g id="sit-base-2" class="base-hit" data-base="2" role="button" tabindex="0" aria-label="2塁ランナー">
+                  <circle cx="42" cy="14" r="13" fill="transparent" />
+                  <polygon class="base-shape" points="42,3 53,14 42,25 31,14" />
+                  <text class="base-num" x="42" y="14.5">2</text>
+                </g>
+                <g id="sit-base-3" class="base-hit" data-base="3" role="button" tabindex="0" aria-label="3塁ランナー">
+                  <circle cx="16" cy="32" r="13" fill="transparent" />
+                  <polygon class="base-shape" points="16,21 27,32 16,43 5,32" />
+                  <text class="base-num" x="16" y="32.5">3</text>
+                </g>
+                <g id="sit-base-1" class="base-hit" data-base="1" role="button" tabindex="0" aria-label="1塁ランナー">
+                  <circle cx="68" cy="32" r="13" fill="transparent" />
+                  <polygon class="base-shape" points="68,21 79,32 68,43 57,32" />
+                  <text class="base-num" x="68" y="32.5">1</text>
+                </g>
+              </svg>
+              <div class="sit-status">
+                <span class="sit-status-label">ランナー</span>
+                <span id="sit-runner-label" class="sit-status-val">すべて</span>
+              </div>
+            </div>
+            <div class="sit-divider"></div>
+            <div class="sit-outs-wrap" role="group" aria-label="アウトカウントを選択">
+              <button class="out-pill" data-out="0" type="button">0死</button>
+              <button class="out-pill" data-out="1" type="button"><span class="dot"></span>1死</button>
+              <button class="out-pill" data-out="2" type="button"><span class="dot"></span>2死</button>
+              <button id="btn-sit-reset" class="sit-reset-btn" type="button" title="場面フィルタをリセット" aria-label="場面フィルタをリセット">✕</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main id="topic-list" class="topic-list"></main>
+    </section>
+
+    <!-- 詳細（アニメーション図解）画面 -->
+    <section id="detail-view" class="view hidden">
+      <header class="top-bar">
+        <div class="top-bar-inner">
+          <button id="btn-back" class="icon-btn" type="button" aria-label="一覧へ戻る">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h2 id="detail-title" class="detail-title"></h2>
+          <button id="btn-fav-detail" class="icon-btn fav-btn" type="button" title="お気に入り登録" aria-label="お気に入り登録">☆</button>
+          <button id="btn-share" class="share-btn" type="button" aria-label="このルールを共有">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            <span>共有</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="detail-body">
+        <div id="case-tabs" class="chips-bar case-tabs hidden"></div>
+
+        <div class="detail-layout">
+          <div class="detail-visual-col">
+            <!-- 2D/3DアニメーションCanvas -->
+            <div class="canvas-card">
+              <canvas id="rule-canvas"></canvas>
+              <div id="canvas-badge" class="canvas-badge hidden"></div>
+              <div id="canvas-step-counter" class="canvas-step-counter">1 / 1</div>
+              <div id="canvas-bso" class="canvas-bso hidden"></div>
+            </div>
+
+            <!-- 再生コントロール -->
+            <div class="controls-row">
+              <button id="btn-prev" class="ctrl-btn" type="button" aria-label="前のステップ">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <button id="btn-play" class="ctrl-btn ctrl-primary" type="button">
+                <span id="play-icon">⏸</span>
+                <span id="play-label">一時停止</span>
+              </button>
+              <button id="btn-next" class="ctrl-btn" type="button" aria-label="次のステップ">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+              <button id="btn-restart" class="ctrl-btn" type="button" aria-label="最初から再生" title="最初から再生">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+              <button id="btn-speed" class="ctrl-btn speed-btn" type="button" title="再生速度を切り替え" aria-label="再生速度を切り替え">1.0x</button>
+            </div>
+          </div>
+
+          <div class="detail-info-col">
+            <!-- アニメーション連動ステップ解説 -->
+            <div class="step-card">
+              <div class="step-accent"></div>
+              <div class="step-content">
+                <div class="step-header">
+                  <span id="step-pill" class="step-pill">ステップ 1 / 1</span>
+                  <div id="step-dots" class="step-dots"></div>
+                </div>
+                <h3 id="step-title" class="step-title"></h3>
+                <p id="step-desc" class="step-desc"></p>
+              </div>
+            </div>
+
+            <hr class="section-divider">
+            <p class="section-label">ルールのまとめ</p>
+
+        <!-- 結論カード -->
+        <div class="summary-card">
+          <span id="verdict-badge" class="verdict-badge"></span>
+          <p id="case-summary" class="case-summary"></p>
+        </div>
+
+        <!-- 覚えておきたいポイント -->
+        <div id="keypoints-card" class="summary-card hidden">
+          <h4 class="card-heading">覚えておきたいポイント</h4>
+          <ul id="keypoints-list" class="keypoints-list"></ul>
+        </div>
+
+        <!-- スコア記録のヒント -->
+        <div id="scoretip-card" class="tip-card hidden">
+          <div class="tip-icon">💡</div>
+          <div>
+            <h4 class="tip-heading">スコア記録のヒント</h4>
+            <p id="scoretip-text" class="tip-text"></p>
+          </div>
+        </div>
+
+        <!-- 関連する図解 -->
+        <div id="related-card" class="summary-card hidden">
+          <h4 class="card-heading">関連する図解</h4>
+          <div id="related-chips" class="related-chips"></div>
+        </div>
+
+            <!-- 前後のルール移動 -->
+            <div class="topic-nav-row">
+              <button id="btn-prev-topic" class="topic-nav-btn hidden" type="button">
+                <span class="topic-nav-dir">← 前のルール</span>
+                <span id="prev-topic-title" class="topic-nav-name"></span>
+              </button>
+              <button id="btn-next-topic" class="topic-nav-btn topic-nav-next hidden" type="button">
+                <span class="topic-nav-dir">次のルール →</span>
+                <span id="next-topic-title" class="topic-nav-name"></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- 簡易作戦盤（ホワイトボード）画面 -->
+    <section id="board-view" class="view hidden">
+      <header class="top-bar">
+        <div class="top-bar-inner">
+          <button id="btn-board-back" class="icon-btn" type="button" aria-label="一覧へ戻る">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h2 class="detail-title">簡易作戦盤</h2>
+          <button id="btn-board-umpires" class="board-toggle-btn" type="button" aria-pressed="false" title="審判4人の表示切替">審判 OFF</button>
+        </div>
+      </header>
+
+      <main class="board-body">
+        <div class="board-layout">
+          <div class="board-canvas-col">
+            <!-- 作戦盤Canvas -->
+            <div class="canvas-card board-canvas-card">
+              <canvas id="board-canvas"></canvas>
+              <div id="board-mode-hint" class="canvas-badge tone-info">駒を指でドラッグして動かせます</div>
+            </div>
+          </div>
+
+          <div class="board-controls-col">
+            <!-- 折りたたみ時のスリムアイコンバー（横向き・広幅専用） -->
+            <div class="board-mini-bar" aria-label="クイック操作バー">
+              <button id="btn-board-expand" class="board-mini-btn" type="button" title="パネルを展開" aria-label="パネルを展開">◀</button>
+              <button class="board-mini-btn active" type="button" data-mode="move" title="駒移動" aria-label="駒移動">👆</button>
+              <button class="board-mini-btn" type="button" data-mode="pen-yellow" title="黄矢印ペン" aria-label="黄矢印ペン">🟡</button>
+              <button class="board-mini-btn" type="button" data-mode="pen-red" title="赤矢印ペン" aria-label="赤矢印ペン">🔴</button>
+              <button id="btn-mini-undo" class="board-mini-btn" type="button" title="線を1つ戻す" aria-label="線を1つ戻す">↩</button>
+              <button id="btn-mini-clear" class="board-mini-btn" type="button" title="線を全消去" aria-label="線を全消去">🧹</button>
+              <button id="btn-mini-reset" class="board-mini-btn" type="button" title="定位置へリセット" aria-label="定位置へリセット">🔄</button>
+            </div>
+
+            <div class="board-full-controls">
+              <!-- モード・描画ツールバー -->
+              <div class="board-panel">
+                <div class="board-panel-head">
+                  <p class="board-section-label">操作・ペンツール</p>
+                  <button id="btn-board-collapse" class="board-collapse-btn" type="button" title="アイコンのみに畳む" aria-label="アイコンのみに畳む">▶ 畳む</button>
+                </div>
+                <div class="board-toolbar" role="toolbar" aria-label="作戦盤ツール">
+                  <button id="btn-mode-move" class="board-tool-btn active" type="button" data-mode="move">👆 駒移動</button>
+                  <button id="btn-mode-pen-yellow" class="board-tool-btn" type="button" data-mode="pen-yellow">✏️ 黄矢印</button>
+                  <button id="btn-mode-pen-red" class="board-tool-btn" type="button" data-mode="pen-red">✏️ 赤矢印</button>
+                  <button id="btn-board-undo" class="board-tool-btn" type="button" title="線を1つ戻す">↩ 戻す</button>
+                  <button id="btn-board-clear-lines" class="board-tool-btn" type="button" title="描いた線をすべて消す">🧹 線消去</button>
+                </div>
+              </div>
+
+            <!-- 配置プリセット -->
+            <div class="board-presets-block">
+              <p class="board-section-label">ワンタップ配置プリセット</p>
+              <div class="board-presets">
+                <button class="board-preset-btn" type="button" data-preset="default">定位置（走者なし）</button>
+                <button class="board-preset-btn" type="button" data-preset="r1">走者1塁</button>
+                <button class="board-preset-btn" type="button" data-preset="r12">走者1・2塁</button>
+                <button class="board-preset-btn" type="button" data-preset="r13">走者1・3塁</button>
+                <button class="board-preset-btn" type="button" data-preset="loaded">満塁</button>
+                <button class="board-preset-btn" type="button" data-preset="bunt">バント警戒（1塁）</button>
+              </div>
+            </div>
+
+            <p class="board-tip">※ 「黄矢印・赤矢印」モードで送球ルートや走塁コースを指で描けます。プリセットを押すと駒を初期位置へ戻せます。</p>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <!-- ミニクイズモーダル -->
+  <div id="quiz-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="quiz-modal-title">
+    <div class="modal-card quiz-card">
+      <div class="modal-header">
+        <h3 id="quiz-modal-title">🎯 ルールクイズ</h3>
+        <button id="btn-close-quiz" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div id="quiz-progress" class="quiz-progress"></div>
+      <p id="quiz-question" class="quiz-question"></p>
+      <div id="quiz-options" class="quiz-options"></div>
+      <div id="quiz-feedback" class="quiz-feedback hidden">
+        <p id="quiz-result-badge" class="quiz-result-badge"></p>
+        <p id="quiz-explain" class="quiz-explain"></p>
+        <div class="quiz-actions">
+          <button id="btn-quiz-open-topic" class="ctrl-btn ctrl-primary" type="button">この図解を見る →</button>
+          <button id="btn-quiz-next" class="ctrl-btn" type="button">次の問題</button>
+        </div>
+      </div>
+      <div id="quiz-summary" class="quiz-summary hidden">
+        <p id="quiz-score-text" class="quiz-score-text"></p>
+        <button id="btn-quiz-retry" class="ctrl-btn ctrl-primary" type="button">もう一度挑戦する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ホーム画面追加ガイドモーダル -->
+  <div id="install-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="install-modal-title">スマホのホーム画面に追加</h3>
+        <button id="btn-close-modal" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <p class="modal-lead">アプリのようにホーム画面から1タップで開けるようになります。一度開けば電波の弱いグラウンドでも閲覧できます。</p>
+      <div class="modal-steps">
+        <div class="modal-os">
+          <strong>iPhone（Safari）</strong>
+          <p>画面下の「共有（□↑）」ボタン →「ホーム画面に追加」をタップ</p>
+        </div>
+        <div class="modal-os">
+          <strong>Android（Chrome）</strong>
+          <p>右上の「︙」メニュー →「アプリをインストール」または「ホーム画面に追加」をタップ</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- QRコード共有モーダル -->
+  <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="modal-card qr-card">
+      <div class="modal-header">
+        <h3 id="qr-modal-title">QRコードで共有</h3>
+        <button id="btn-close-qr" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <p id="qr-subtitle" class="qr-subtitle">スマホのカメラで読み取るとそのまま開けます</p>
+      <div class="qr-canvas-wrap">
+        <canvas id="qr-canvas" width="240" height="240"></canvas>
+      </div>
+      <p id="qr-url-text" class="qr-url-text"></p>
+      <div class="qr-actions">
+        <button id="btn-qr-copy" class="ctrl-btn ctrl-primary" type="button">URLをコピー</button>
+        <button id="btn-qr-native-share" class="ctrl-btn hidden" type="button">LINE等で共有</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- 隠しミニゲームモーダル（左上アイコン10回タップで解放） -->
+  <div id="secret-game-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sg-title">
+    <div class="modal-card sg-card">
+      <div class="modal-header">
+        <h3 id="sg-title">🎮 隠しミニゲーム</h3>
+        <button id="btn-close-sg" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+
+      <!-- メニュー画面 -->
+      <div id="sg-menu">
+        <p class="sg-desc">スワイプ（またはボタン／矢印キー）で速攻ジャッジ！<br>基本15秒＋<strong>3連続正解ごとに +1秒ボーナス</strong></p>
+        <div class="sg-pick-list">
+          <button id="sg-pick-fair" class="sg-pick-btn" type="button">
+            <span class="sg-pick-emoji">🏟️</span>
+            <span class="sg-pick-body">
+              <span class="sg-pick-name">フェア / ファウル 速攻ジャッジ</span>
+              <span class="sg-pick-sub">左＝ファウル ／ 右＝フェア（ひっかけ打球多数）</span>
+            </span>
+            <span id="sg-best-fair" class="sg-best-pill">BEST 0</span>
+          </button>
+          <button id="sg-pick-strike" class="sg-pick-btn" type="button">
+            <span class="sg-pick-emoji">🎯</span>
+            <span class="sg-pick-body">
+              <span class="sg-pick-name">3D ストライク / ボール ジャッジ</span>
+              <span class="sg-pick-sub">上＝ストライク ／ 左＝ボール（後端かすり・変化球・罠あり）</span>
+            </span>
+            <span id="sg-best-strike" class="sg-best-pill">BEST 0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- プレイ画面 -->
+      <div id="sg-play" class="hidden">
+        <div class="sg-hud">
+          <div class="sg-hud-box">
+            <div class="sg-hud-label">のこり時間</div>
+            <div id="sg-hud-time" class="sg-hud-val">15.0s</div>
+            <div id="sg-bonus-pop" class="sg-bonus-pop">+1.0s!</div>
+          </div>
+          <div class="sg-hud-box">
+            <div class="sg-hud-label">正答数</div>
+            <div id="sg-hud-score" class="sg-hud-val">0</div>
+          </div>
+          <div class="sg-hud-box">
+            <div class="sg-hud-label">連続コンボ</div>
+            <div id="sg-hud-combo" class="sg-hud-val sg-combo-val">0</div>
+          </div>
+        </div>
+
+        <div id="sg-stage" class="sg-stage">
+          <canvas id="sg-canvas"></canvas>
+          <div id="sg-stamp-left" class="sg-stamp sg-stamp-left">FOUL!</div>
+          <div id="sg-stamp-right" class="sg-stamp sg-stamp-right">FAIR!</div>
+          <div id="sg-flash" class="sg-flash">
+            <span id="sg-flash-mark">⭕</span>
+            <span id="sg-flash-sub" class="sg-flash-sub"></span>
+          </div>
+        </div>
+
+        <div class="sg-hint">
+          <span id="sg-hint-left">⬅ 左スワイプ：ファウル</span>
+          <span id="sg-hint-right">フェア：右スワイプ ➡</span>
+        </div>
+
+        <div class="sg-judge-btns">
+          <button id="sg-btn-left" class="sg-judge-btn sg-btn-left" type="button">⬅ ファウル</button>
+          <button id="sg-btn-right" class="sg-judge-btn sg-btn-right" type="button">フェア ➡</button>
+        </div>
+      </div>
+
+      <!-- 結果画面 -->
+      <div id="sg-result" class="hidden">
+        <div class="sg-res-head">
+          <div id="sg-res-name" class="sg-res-name">タイムアップ！</div>
+          <div id="sg-res-score" class="sg-res-big">0 問正解！</div>
+          <div id="sg-res-meta" class="sg-res-meta">最大コンボ 0 ／ 正答率 0%</div>
+        </div>
+        <div id="sg-miss-list" class="sg-miss-list"></div>
+        <div class="sg-res-actions">
+          <button id="sg-btn-menu" class="ctrl-btn" type="button">ゲーム選択へ</button>
+          <button id="sg-btn-retry" class="ctrl-btn ctrl-primary" type="button">もう一回挑戦！</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js?v=55"></script>
+</body>
+</html>

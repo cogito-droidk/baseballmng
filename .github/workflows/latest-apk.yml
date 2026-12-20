@@ -1,0 +1,163 @@
+name: Build & Publish Latest APK
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+  workflow_dispatch:
+
+concurrency:
+  group: latest-apk-release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    name: Build APK & Update latest Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+
+      - name: Configure signing keystore (Release preferred, Debug fallback)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$KEYSTORE_PATH"
+            EXPECTED_SHA256="$(keytool -J-Duser.language=en -list -v -keystore "$KEYSTORE_PATH" -alias "$RELEASE_KEY_ALIAS" -storepass "$RELEASE_STORE_PASSWORD" | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+            if [ -z "$EXPECTED_SHA256" ]; then
+              echo "::error::Failed to read release key from restored release.keystore."
+              exit 1
+            fi
+            echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "EXPECTED_CERT_SHA256=$EXPECTED_SHA256" >> "$GITHUB_ENV"
+            echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=release" >> "$GITHUB_ENV"
+            echo "Release keystore restored (SHA-256: $EXPECTED_SHA256)."
+          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/debug.keystore"
+            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$KEYSTORE_PATH"
+            EXPECTED_SHA256="$(keytool -J-Duser.language=en -list -v -keystore "$KEYSTORE_PATH" -alias androiddebugkey -storepass android | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+            if [ -z "$EXPECTED_SHA256" ]; then
+              echo "::error::Failed to read androiddebugkey from restored debug.keystore."
+              exit 1
+            fi
+            echo "DEBUG_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "EXPECTED_CERT_SHA256=$EXPECTED_SHA256" >> "$GITHUB_ENV"
+            echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=fixed_debug" >> "$GITHUB_ENV"
+            echo "::notice::RELEASE_KEYSTORE_BASE64 is not configured. Falling back to fixed debug keystore (SHA-256: $EXPECTED_SHA256)."
+          else
+            echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=ephemeral_debug" >> "$GITHUB_ENV"
+            echo "::notice::Neither release nor fixed debug keystore secrets are set. Using ephemeral debug keystore."
+          fi
+
+      - name: Build APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            ./gradlew assembleRelease
+          else
+            ./gradlew assembleDebug
+          fi
+
+      - name: Verify APK signature (when configured keystore is used)
+        if: env.SIGNING_MODE == 'release' || env.SIGNING_MODE == 'fixed_debug'
+        run: |
+          APK_PATH="app/build/outputs/apk/${BUILD_VARIANT}/app-arm64-v8a-${BUILD_VARIANT}.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Expected APK not found: $APK_PATH"
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          ACTUAL_SHA256="$("$APKSIGNER" verify --print-certs "$APK_PATH" | awk '/SHA-256 digest:/ {print tolower($NF); exit}')"
+          echo "Expected SHA-256: $EXPECTED_CERT_SHA256"
+          echo "Actual   SHA-256: $ACTUAL_SHA256"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK signature does not match restored keystore!"
+            exit 1
+          fi
+
+      - name: Prepare APK asset
+        run: |
+          APK_PATH="app/build/outputs/apk/${BUILD_VARIANT}/app-arm64-v8a-${BUILD_VARIANT}.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Expected APK not found: $APK_PATH"
+            exit 1
+          fi
+          cp "$APK_PATH" baseballscore-latest.apk
+          ls -lh baseballscore-latest.apk
+
+      - name: Update latest pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          BUILD_TIME_JST="$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M:%S JST')"
+
+          if [ "$SIGNING_MODE" = "release" ]; then
+            RELEASE_TITLE="Latest Release Build (main)"
+            BUILD_DESC='`main` ブランチ最新のリリース署名済み APK です（自動更新・難読化有効・64bit `arm64-v8a` 向け）。'
+            SIGNING_NOTE="リリース鍵で署名済み（上書きインストール可能）"
+          elif [ "$SIGNING_MODE" = "fixed_debug" ]; then
+            RELEASE_TITLE="Latest Debug Build (main)"
+            BUILD_DESC='`main` ブランチ最新の実機検証用デバッグ APK です（自動更新・64bit `arm64-v8a` 向け）。'
+            SIGNING_NOTE="固定デバッグ鍵で署名済み（上書きインストール可能・RELEASE_KEYSTORE_BASE64 未設定のためフォールバック）"
+          else
+            RELEASE_TITLE="Latest Debug Build (main)"
+            BUILD_DESC='`main` ブランチ最新の実機検証用デバッグ APK です（自動更新・64bit `arm64-v8a` 向け）。'
+            SIGNING_NOTE="一時デバッグ鍵で署名（リリース鍵・固定デバッグ鍵ともに未設定のため上書き不可）"
+          fi
+
+          NOTES=$(printf '%s\n\n- **更新日時:** %s\n- **対象コミット:** `%s` %s\n- **署名:** %s\n' \
+            "$BUILD_DESC" \
+            "$BUILD_TIME_JST" \
+            "$SHORT_SHA" \
+            "$COMMIT_MSG" \
+            "$SIGNING_NOTE")
+
+          git tag -f latest "$GITHUB_SHA"
+          git push origin refs/tags/latest --force
+
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest \
+              --prerelease \
+              --title "$RELEASE_TITLE" \
+              --notes "$NOTES"
+            gh release upload latest baseballscore-latest.apk --clobber
+            gh release delete-asset latest baseballscore-latest-arm64-v8a.apk --yes >/dev/null 2>&1 || true
+            gh release delete-asset latest baseballscore-latest-armeabi-v7a.apk --yes >/dev/null 2>&1 || true
+          else
+            gh release create latest baseballscore-latest.apk \
+              --prerelease \
+              --title "$RELEASE_TITLE" \
+              --notes "$NOTES"
+          fi

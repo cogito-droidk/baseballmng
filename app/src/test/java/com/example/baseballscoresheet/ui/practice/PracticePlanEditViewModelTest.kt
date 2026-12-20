@@ -1,0 +1,145 @@
+package com.example.baseballscoresheet.ui.practice
+
+import com.example.baseballscoresheet.data.DefaultDataRepository
+import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.InMemoryPracticeMigrationStore
+import com.example.baseballscoresheet.data.PracticeItem
+import com.example.baseballscoresheet.data.PracticeItemType
+import com.example.baseballscoresheet.data.PracticePlan
+import com.example.baseballscoresheet.data.RotationGroup
+import com.example.baseballscoresheet.data.RotationStationTemplate
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class PracticePlanEditViewModelTest {
+
+    @Rule
+    @JvmField
+    val tempFolder = TemporaryFolder()
+
+    private suspend fun createRepo(): DefaultDataRepository {
+        val repo = DefaultDataRepository(
+            baseDir = tempFolder.newFolder("practice_vm"),
+            migrationStore = InMemoryPracticeMigrationStore(version = 4)
+        )
+        repo.awaitInitialized()
+        return repo
+    }
+
+    @Test
+    fun calculateItemTimes_accountsForGeneralAndRotationRestMinutes() = runBlocking {
+        val repo = createRepo()
+        val vm = PracticePlanEditViewModel(repo)
+        val items = listOf(
+            PracticeItem(id = "1", type = PracticeItemType.GENERAL, title = "アップ", durationMinutes = 20),
+            PracticeItem(
+                id = "2",
+                type = PracticeItemType.ROTATION,
+                title = "ローテ",
+                durationMinutes = 10,
+                rounds = 3,
+                restBetweenRoundsMinutes = 2
+            ),
+            PracticeItem(id = "3", type = PracticeItemType.GENERAL, title = "ダウン", durationMinutes = 15)
+        )
+
+        val times = vm.calculateItemTimes("09:00", items)
+        assertEquals(
+            listOf(
+                "09:00" to "09:20",
+                "09:20" to "09:56", // (10 + 2) * 3 = 36分
+                "09:56" to "10:11"
+            ),
+            times
+        )
+    }
+
+    @Test
+    fun buildSuggestedLocations_deduplicatesAndFallsBackWhenEmpty() = runBlocking {
+        val repo = createRepo()
+        val vm = PracticePlanEditViewModel(repo)
+
+        val defaults = vm.buildSuggestedLocations(emptyList(), emptyList())
+        assertTrue(defaults.contains("本拠地グラウンド"))
+
+        val plans = listOf(
+            PracticePlan(id = 1L, teamId = 1L, date = "2026-05-01", title = "A", location = " 市民球場 "),
+            PracticePlan(id = 2L, teamId = 1L, date = "2026-05-02", title = "B", location = "市民球場")
+        )
+        val games = listOf(
+            Game(id = 1L, date = "2026-05-03", homeTeamId = 1L, visitorTeamId = 2L, location = "河川敷", memo = "")
+        )
+        assertEquals(listOf("市民球場", "河川敷"), vm.buildSuggestedLocations(plans, games))
+    }
+
+    @Test
+    fun buildPresetItem_createsTwoTeamAndInheritsRotationGroups() = runBlocking {
+        val repo = createRepo()
+        val vm = PracticePlanEditViewModel(repo)
+
+        val twoTeam = vm.buildPresetItem(
+            title = "紅白戦",
+            duration = 60,
+            category = "試合",
+            type = PracticeItemType.TWO_TEAM,
+            rounds = 1,
+            restMinutes = 0,
+            notes = "",
+            participatingCoaches = listOf("山田監督", "佐藤コーチ"),
+            participatingPlayerIds = listOf(1L, 2L, 3L, 4L, 5L),
+            guestPlayerNames = listOf("体験1", "体験2"),
+            rotationStationTemplates = emptyList(),
+            existingItems = emptyList()
+        )
+        assertEquals(listOf(1L, 2L, 3L), twoTeam.groups[0].playerIds)
+        assertEquals(listOf(4L, 5L), twoTeam.groups[1].playerIds)
+        assertEquals(listOf("体験1"), twoTeam.groups[0].customPlayerNames)
+        assertEquals(listOf("体験2"), twoTeam.groups[1].customPlayerNames)
+
+        val existingRot = PracticeItem(
+            id = "rot-prev",
+            type = PracticeItemType.ROTATION,
+            title = "前回ローテ",
+            rounds = 2,
+            groups = listOf(
+                RotationGroup("A班", listOf(10L, 11L)),
+                RotationGroup("B班", listOf(12L, 13L))
+            )
+        )
+        val nextRot = vm.buildPresetItem(
+            title = "守備ローテ",
+            duration = 10,
+            category = "守備",
+            type = PracticeItemType.ROTATION,
+            rounds = 2,
+            restMinutes = 2,
+            notes = "",
+            participatingCoaches = listOf("山田監督"),
+            participatingPlayerIds = emptyList(),
+            guestPlayerNames = emptyList(),
+            rotationStationTemplates = listOf(
+                RotationStationTemplate(1L, "ゴロ基礎", "守備", "内野", "説明")
+            ),
+            existingItems = listOf(existingRot)
+        )
+        assertEquals("ゴロ基礎", nextRot.stations.first().title)
+        assertEquals(listOf(10L, 11L), nextRot.groups[0].playerIds)
+        assertEquals(listOf(12L, 13L), nextRot.groups[1].playerIds)
+    }
+
+    @Test
+    fun savePlan_persistsToRepository() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val vm = PracticePlanEditViewModel(repo)
+        val plan = PracticePlan(id = 7001L, teamId = myTeamId, date = "2026-06-15", title = "午前強化練習")
+
+        vm.savePlan(plan)
+
+        assertTrue(repo.practicePlans.value.any { it.id == 7001L && it.title == "午前強化練習" })
+    }
+}

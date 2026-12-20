@@ -1,0 +1,145 @@
+package com.example.baseballscoresheet.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import com.example.baseballscoresheet.ui.icons.outlined.CalendarMonth
+import com.example.baseballscoresheet.ui.icons.outlined.ExpandLess
+import com.example.baseballscoresheet.ui.icons.outlined.ExpandMore
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+
+data class YearMonthSection<T>(
+    val key: String,
+    val label: String,
+    val items: List<T>
+)
+
+private const val UNKNOWN_YEAR_MONTH_KEY = "0000-00"
+private val YEAR_MONTH_REGEX = Regex("""(\d{4})[-/](\d{1,2})""")
+
+fun extractYearMonthKey(date: String): String {
+    val match = YEAR_MONTH_REGEX.find(date.trim()) ?: return UNKNOWN_YEAR_MONTH_KEY
+    val year = match.groupValues[1]
+    val month = match.groupValues[2].padStart(2, '0')
+    return "$year-$month"
+}
+
+fun formatYearMonthLabel(key: String): String {
+    if (key == UNKNOWN_YEAR_MONTH_KEY) return "日付未設定"
+    val parts = key.split("-")
+    if (parts.size != 2) return key
+    val monthInt = parts[1].toIntOrNull() ?: return key
+    return "${parts[0]}年${monthInt}月"
+}
+
+fun <T> List<T>.groupByYearMonthDesc(dateSelector: (T) -> String): List<YearMonthSection<T>> {
+    if (isEmpty()) return emptyList()
+    return this
+        .groupBy { extractYearMonthKey(dateSelector(it)) }
+        .entries
+        .sortedByDescending { it.key }
+        .map { (key, list) ->
+            YearMonthSection(
+                key = key,
+                label = formatYearMonthLabel(key),
+                items = list.sortedByDescending { dateSelector(it) }
+            )
+        }
+}
+
+@Composable
+fun YearMonthSectionHeader(
+    label: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle),
+        shape = RoundedCornerShape(12.dp),
+        color = if (expanded) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (expanded) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Text(
+                        text = "${count}件",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "折りたたむ" else "開く",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun YearMonthSectionHeaderPreview() {
+    BaseballScoreSheetTheme {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            YearMonthSectionHeader(label = "2026年12月", count = 3, expanded = true, onToggle = {})
+            YearMonthSectionHeader(label = "2026年11月", count = 5, expanded = false, onToggle = {})
+        }
+    }
+}

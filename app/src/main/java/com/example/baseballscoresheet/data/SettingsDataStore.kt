@@ -1,0 +1,136 @@
+package com.example.baseballscoresheet.data
+
+import com.example.baseballscoresheet.ui.detail.ScorebookConfig
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+internal class SettingsDataStore(
+    private val store: JsonFileStore,
+    private val ioDispatcher: CoroutineDispatcher
+) {
+    private val mutex = Mutex()
+    private val appSettingsFile = store.file("app_settings.json")
+
+    private val _appSettings = MutableStateFlow(AppSettings())
+    val appSettings: StateFlow<AppSettings> = _appSettings.asStateFlow()
+
+    fun loadAll() {
+        val loaded = store.readObject<AppSettings>(appSettingsFile) ?: AppSettings()
+        _appSettings.value = loaded
+        ScorebookConfig.apply(loaded)
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode) = updateAndSave { it.copy(themeMode = mode) }
+
+    suspend fun updateThemeColor(color: AppThemeColor) = updateAndSave { it.copy(themeColor = color) }
+
+    suspend fun updateAutoCheckAppUpdate(enabled: Boolean) = updateAndSave {
+        it.copy(autoCheckAppUpdate = enabled)
+    }
+
+    suspend fun updateUmpireVoiceSettings(
+        voiceName: String,
+        style: UmpireVoiceStyle
+    ) = updateAndSave {
+        it.copy(
+            umpireVoiceName = voiceName.trim(),
+            umpireVoiceStyle = style
+        )
+    }
+
+    suspend fun updateDefaultStatsPeriod(
+        periodKey: String,
+        customStart: String,
+        customEnd: String
+    ) = updateAndSave {
+        it.copy(
+            defaultStatsPeriod = periodKey,
+            defaultStatsCustomStart = customStart.trim(),
+            defaultStatsCustomEnd = customEnd.trim()
+        )
+    }
+
+    suspend fun updateCustomStatsMetrics(metrics: List<CustomStatsMetric>) =
+        updateAndSave { it.copy(customStatsMetrics = metrics) }
+
+    suspend fun updateStatsDisplaySettings(
+        hiddenSummaryKeys: List<String>,
+        hiddenBattingKeys: List<String>,
+        hiddenPitchingKeys: List<String>
+    ) = updateAndSave {
+        it.copy(
+            statsHiddenSummaryKeys = hiddenSummaryKeys.distinct(),
+            statsHiddenBattingKeys = hiddenBattingKeys.distinct(),
+            statsHiddenPitchingKeys = hiddenPitchingKeys.distinct()
+        )
+    }
+
+    suspend fun updateStatsQualificationFactors(
+        paFactor: Double,
+        inningsFactor: Double
+    ) = updateAndSave {
+        it.copy(
+            statsQualifiedPaFactor = AppSettings.clampQualificationFactor(paFactor),
+            statsQualifiedInningsFactor = AppSettings.clampQualificationFactor(inningsFactor)
+        )
+    }
+
+    suspend fun updatePracticeAnalyticsExclusions(
+        excludedMenus: List<String>,
+        excludedCategories: List<String>
+    ) = updateAndSave {
+        it.copy(
+            practiceAnalyticsExcludedMenus = excludedMenus.map { s -> s.trim() }.filter { s -> s.isNotBlank() }.distinct(),
+            practiceAnalyticsExcludedCategories = excludedCategories.map { s -> s.trim() }.filter { s -> s.isNotBlank() }.distinct()
+        )
+    }
+
+    suspend fun updateSavedLocations(locations: List<String>) = updateAndSave {
+        val normalized = locations.map { s -> s.trim() }.filter { s -> s.isNotBlank() }.distinct()
+        it.copy(savedLocations = normalized)
+    }
+
+    suspend fun updateSavedTournaments(tournaments: List<String>) = updateAndSave {
+        val normalized = tournaments.map { s -> s.trim() }.filter { s -> s.isNotBlank() }.distinct()
+        it.copy(savedTournaments = normalized)
+    }
+
+    suspend fun updateDefaultSheetInnings(innings: Int) = updateAndSave(applyScorebookConfig = true) {
+        it.copy(defaultSheetInnings = innings.coerceIn(1, 15))
+    }
+
+    suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = updateAndSave(applyScorebookConfig = true) {
+        it.copy(scorebookSymbols = symbols)
+    }
+
+    suspend fun resetScorebookSymbols() = updateAndSave(applyScorebookConfig = true) {
+        it.copy(scorebookSymbols = ScorebookSymbols())
+    }
+
+    suspend fun replaceFromBackup(settings: AppSettings) = withContext(ioDispatcher) {
+        mutex.withLock {
+            _appSettings.value = settings
+            store.writeObject(appSettingsFile, settings)
+            ScorebookConfig.apply(settings)
+        }
+    }
+
+    private suspend fun updateAndSave(
+        applyScorebookConfig: Boolean = false,
+        transform: (AppSettings) -> AppSettings
+    ) = withContext(ioDispatcher) {
+        mutex.withLock {
+            val updated = transform(_appSettings.value)
+            _appSettings.value = updated
+            store.writeObject(appSettingsFile, updated)
+            if (applyScorebookConfig) {
+                ScorebookConfig.apply(updated)
+            }
+        }
+    }
+}

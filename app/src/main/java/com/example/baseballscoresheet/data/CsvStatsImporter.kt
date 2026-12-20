@@ -1,0 +1,762 @@
+package com.example.baseballscoresheet.data
+
+import java.util.Locale
+
+enum class CsvImportMode(val label: String) {
+    GAME_RESULTS("試合結果"),
+    BATTING("個人打撃"),
+    PITCHING("個人投球")
+}
+
+data class CsvFormatGuide(
+    val summary: String,
+    val requiredColumns: List<String>,
+    val optionalColumns: List<String>,
+    val sampleCsv: String,
+    val templateFileName: String
+)
+
+data class ParsedGameResultCsvRow(
+    val rowIndex: Int,
+    val date: String,
+    val opponentName: String,
+    val myTeamScore: Int,
+    val opponentScore: Int,
+    val tournamentName: String = "",
+    val location: String = "",
+    val isHome: Boolean = true,
+    val gameType: StatsGameTypeFilter = StatsGameTypeFilter.REGULAR,
+    val memo: String = "",
+    val divisionName: String = "",
+    val errorReason: String? = null
+) {
+    val isValid: Boolean
+        get() = errorReason == null
+}
+
+data class ParsedBatterCsvRow(
+    val rowIndex: Int,
+    val rawLabel: String,
+    val matchedPlayer: Player?,
+    val line: ManualBatterLine,
+    val date: String = "",
+    val opponentName: String = "",
+    val tournamentName: String = "",
+    val divisionName: String = ""
+)
+
+data class ParsedPitcherCsvRow(
+    val rowIndex: Int,
+    val rawLabel: String,
+    val matchedPlayer: Player?,
+    val line: ManualPitcherLine,
+    val date: String = "",
+    val opponentName: String = "",
+    val tournamentName: String = "",
+    val divisionName: String = ""
+)
+
+data class CsvParseResult(
+    val mode: CsvImportMode,
+    val gameResultRows: List<ParsedGameResultCsvRow> = emptyList(),
+    val batterRows: List<ParsedBatterCsvRow> = emptyList(),
+    val pitcherRows: List<ParsedPitcherCsvRow> = emptyList(),
+    val recognizedColumns: List<String> = emptyList(),
+    val hasDateColumn: Boolean = false,
+    val hasOpponentColumn: Boolean = false,
+    val hasDivisionColumn: Boolean = false,
+    val warnings: List<String> = emptyList()
+) {
+    val totalCount: Int
+        get() = when (mode) {
+            CsvImportMode.GAME_RESULTS -> gameResultRows.size
+            CsvImportMode.BATTING -> batterRows.size
+            CsvImportMode.PITCHING -> pitcherRows.size
+        }
+
+    val matchedCount: Int
+        get() = when (mode) {
+            CsvImportMode.GAME_RESULTS -> gameResultRows.count { it.isValid }
+            CsvImportMode.BATTING -> batterRows.count { it.matchedPlayer != null }
+            CsvImportMode.PITCHING -> pitcherRows.count { it.matchedPlayer != null }
+        }
+
+    /** 複数試合まとめ取り込み時のユニーク試合数 */
+    fun distinctGameCount(fallbackDate: String, fallbackOpponent: String): Int = when (mode) {
+        CsvImportMode.GAME_RESULTS -> gameResultRows.count { it.isValid }
+        CsvImportMode.BATTING -> batterRows
+            .filter { it.matchedPlayer != null }
+            .map {
+                Triple(
+                    it.date.ifBlank { fallbackDate },
+                    it.opponentName.ifBlank { fallbackOpponent },
+                    it.divisionName.trim().lowercase()
+                )
+            }
+            .distinct()
+            .size
+        CsvImportMode.PITCHING -> pitcherRows
+            .filter { it.matchedPlayer != null }
+            .map {
+                Triple(
+                    it.date.ifBlank { fallbackDate },
+                    it.opponentName.ifBlank { fallbackOpponent },
+                    it.divisionName.trim().lowercase()
+                )
+            }
+            .distinct()
+            .size
+    }
+}
+
+object CsvStatsImporter {
+
+    fun formatGuide(mode: CsvImportMode): CsvFormatGuide = when (mode) {
+        CsvImportMode.GAME_RESULTS -> CsvFormatGuide(
+            summary = "1行＝1試合として、複数試合の試合結果（勝敗・得失点・大会名・球場・ホーム/アウェイ）をまとめて取り込みます。",
+            requiredColumns = listOf("日付（試合日）", "対戦相手（相手）", "得点（自チーム得点）", "失点（相手得点）"),
+            optionalColumns = listOf("部門", "大会名（試合名）", "球場", "ホーム/アウェイ", "試合カテゴリ", "試合形式", "試合動画", "メモ"),
+            sampleCsv = """
+                日付,大会名,対戦相手,ホーム/アウェイ,球場,得点,失点,試合形式,メモ
+                2026-04-12,春季大会,東小ベアーズ,ホーム,中央小学校,6,3,通常,1回戦
+                2026-04-19,春季大会,南ファイターズ,アウェイ,市民球場,4,4,通常,引き分け
+                2026-04-26,練習試合,西イーグルス,ホーム,中央小学校,8,2,通常,午前試合
+            """.trimIndent(),
+            templateFileName = "template_game_results.csv"
+        )
+        CsvImportMode.BATTING -> CsvFormatGuide(
+            summary = "1行＝1試合の1選手として打撃成績を取り込みます。「日付」「対戦相手」列を入れると複数試合まとめて取り込みでき、同じ試合結果に自動で紐づきます。",
+            requiredColumns = listOf("背番号 または 選手名", "打席"),
+            optionalColumns = listOf("部門", "日付", "対戦相手", "大会名", "安打", "二塁打", "三塁打", "本塁打", "四球", "死球", "三振", "得点", "打点", "盗塁", "犠打", "犠飛"),
+            sampleCsv = """
+                日付,対戦相手,大会名,背番号,選手名,打席,安打,二塁打,三塁打,本塁打,四球,死球,三振,得点,打点,盗塁
+                2026-04-12,東小ベアーズ,春季大会,4,山田 太郎,4,2,1,0,0,1,0,0,2,1,2
+                2026-04-12,東小ベアーズ,春季大会,10,佐藤 次郎,3,1,0,0,0,0,0,1,1,0,1
+                2026-04-19,南ファイターズ,春季大会,4,山田 太郎,3,1,0,0,0,1,0,0,1,0,1
+            """.trimIndent(),
+            templateFileName = "template_batting_stats.csv"
+        )
+        CsvImportMode.PITCHING -> CsvFormatGuide(
+            summary = "1行＝1試合の1投手として投球成績を取り込みます。「日付」「対戦相手」列を入れると複数試合まとめて取り込みでき、同じ試合結果に自動で紐づきます。",
+            requiredColumns = listOf("背番号 または 選手名", "投球回"),
+            optionalColumns = listOf("部門", "日付", "対戦相手", "大会名", "投球数", "被安打", "失点", "自責点", "奪三振", "与四球", "与死球"),
+            sampleCsv = """
+                日付,対戦相手,大会名,背番号,選手名,投球回,投球数,被安打,失点,自責点,奪三振,与四球,与死球
+                2026-04-12,東小ベアーズ,春季大会,10,佐藤 次郎,3.2,58,2,1,1,5,2,0
+                2026-04-19,南ファイターズ,春季大会,10,佐藤 次郎,4.0,64,4,2,2,4,1,1
+            """.trimIndent(),
+            templateFileName = "template_pitching_stats.csv"
+        )
+    }
+
+    fun parse(
+        rawText: String,
+        mode: CsvImportMode,
+        myPlayers: List<Player>
+    ): CsvParseResult {
+        val lines = rawText
+            .replace("\uFEFF", "") // BOM除去
+            .lines()
+            .map { it.trimEnd('\r') }
+            .filter { it.isNotBlank() }
+
+        if (lines.size < 2) {
+            return CsvParseResult(
+                mode = mode,
+                warnings = listOf("ヘッダー行とデータ行（2行以上）が必要です。")
+            )
+        }
+
+        val delimiter = detectDelimiter(lines.first())
+        val rawHeaders = splitLine(lines.first(), delimiter)
+        val headers = rawHeaders.map { normalizeHeader(it) }
+        val warnings = mutableListOf<String>()
+
+        return when (mode) {
+            CsvImportMode.GAME_RESULTS -> parseGameResults(lines.drop(1), headers, delimiter, warnings)
+            CsvImportMode.BATTING -> parseBatting(lines.drop(1), headers, delimiter, myPlayers, warnings)
+            CsvImportMode.PITCHING -> parsePitching(lines.drop(1), headers, delimiter, myPlayers, warnings)
+        }
+    }
+
+    private fun parseGameResults(
+        dataLines: List<String>,
+        headers: List<String>,
+        delimiter: Char,
+        warnings: MutableList<String>
+    ): CsvParseResult {
+        val idxDate = findColumn(headers, listOf("日付", "試合日", "date"))
+        val idxOpponent = findColumn(headers, listOf("対戦相手", "相手チーム", "相手", "opponent", "vs"))
+        val idxMyScore = findColumn(headers, listOf("自チーム得点", "自得点", "得点", "スコア自", "myscore", "runs"))
+        val idxOppScore = findColumn(headers, listOf("相手得点", "失点", "スコア相手", "oppscore", "runsallowed"))
+        val idxTournament = findColumn(headers, listOf("大会名", "大会", "試合名", "tournament", "gamename"))
+        val idxCategory = findColumn(headers, listOf("試合カテゴリ", "カテゴリ", "category"))
+        val idxLocation = findColumn(headers, listOf("球場", "場所", "グラウンド", "location", "venue", "stadium"))
+        val idxHomeAway = findColumn(headers, listOf("ホーム/アウェイ", "ホームアウェイ", "先攻後攻", "攻守", "homeaway", "side"))
+        val idxGameType = findColumn(headers, listOf("試合形式", "形式", "種別", "type"))
+        val idxVideoUrl = findColumn(headers, listOf("試合動画", "動画", "動画url", "video", "videourl", "youtube"))
+        val idxMemo = findColumn(headers, listOf("メモ", "備考", "memo", "note"))
+        val idxDivision = findColumn(headers, DIVISION_COLUMN_CANDIDATES)
+
+        val recognized = buildList {
+            if (idxDate >= 0) add("日付")
+            if (idxOpponent >= 0) add("対戦相手")
+            if (idxMyScore >= 0) add("得点")
+            if (idxOppScore >= 0) add("失点")
+            if (idxDivision >= 0) add("部門")
+            if (idxTournament >= 0) add("大会名")
+            if (idxCategory >= 0) add("試合カテゴリ")
+            if (idxLocation >= 0) add("球場")
+            if (idxHomeAway >= 0) add("ホーム/アウェイ")
+            if (idxGameType >= 0) add("試合形式")
+            if (idxVideoUrl >= 0) add("試合動画")
+            if (idxMemo >= 0) add("メモ")
+        }
+
+        if (idxDate < 0) warnings.add("「日付」列が見つかりません。")
+        if (idxOpponent < 0) warnings.add("「対戦相手」列が見つかりません。")
+        if (idxMyScore < 0 || idxOppScore < 0) warnings.add("「得点」「失点」列が見つかりません。")
+
+        val rows = dataLines.mapIndexedNotNull { idx, raw ->
+            val cols = splitLine(raw, delimiter)
+            if (cols.all { it.isBlank() }) return@mapIndexedNotNull null
+
+            val rawDate = cols.getOrNull(idxDate)?.trim().orEmpty()
+            val normalizedDate = normalizeDate(rawDate)
+            val opponent = cols.getOrNull(idxOpponent)?.trim().orEmpty()
+            val myScoreRaw = cols.getOrNull(idxMyScore)?.trim().orEmpty()
+            val oppScoreRaw = cols.getOrNull(idxOppScore)?.trim().orEmpty()
+            val myScore = myScoreRaw.toIntOrNull()
+            val oppScore = oppScoreRaw.toIntOrNull()
+            val rawTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
+            val rawCategory = cols.getOrNull(idxCategory)?.trim().orEmpty()
+            val tournament = normalizeTournamentName(rawTournament, rawCategory)
+            val location = cols.getOrNull(idxLocation)?.trim().orEmpty()
+            val isHome = parseIsHome(cols.getOrNull(idxHomeAway))
+            val gameType = parseGameType(cols.getOrNull(idxGameType))
+            val rawMemo = cols.getOrNull(idxMemo)?.trim().orEmpty()
+            val videoUrl = cols.getOrNull(idxVideoUrl)?.trim().orEmpty()
+            val divisionName = cols.getOrNull(idxDivision)?.trim().orEmpty()
+            val memo = buildGameResultMemo(
+                rawMemo = rawMemo,
+                category = rawCategory,
+                tournamentName = tournament,
+                videoUrl = videoUrl
+            )
+
+            val error = when {
+                normalizedDate == null -> "日付形式が不正です（例: 2026-04-12）"
+                opponent.isBlank() -> "対戦相手が空です"
+                myScore == null || oppScore == null -> "得点・失点は数値で入力してください"
+                else -> null
+            }
+
+            ParsedGameResultCsvRow(
+                rowIndex = idx + 2,
+                date = normalizedDate ?: rawDate,
+                opponentName = opponent,
+                myTeamScore = (myScore ?: 0).coerceAtLeast(0),
+                opponentScore = (oppScore ?: 0).coerceAtLeast(0),
+                tournamentName = tournament,
+                location = location,
+                isHome = isHome,
+                gameType = gameType,
+                memo = memo,
+                divisionName = divisionName,
+                errorReason = error
+            )
+        }
+
+        val invalidCount = rows.count { !it.isValid }
+        if (invalidCount > 0) {
+            warnings.add("エラーのある行が ${invalidCount} 件あります（正常な行のみ取り込まれます）。")
+        }
+
+        return CsvParseResult(
+            mode = CsvImportMode.GAME_RESULTS,
+            gameResultRows = rows,
+            recognizedColumns = recognized,
+            hasDateColumn = idxDate >= 0,
+            hasOpponentColumn = idxOpponent >= 0,
+            hasDivisionColumn = idxDivision >= 0,
+            warnings = warnings
+        )
+    }
+
+    private fun parseBatting(
+        dataLines: List<String>,
+        headers: List<String>,
+        delimiter: Char,
+        myPlayers: List<Player>,
+        warnings: MutableList<String>
+    ): CsvParseResult {
+        val idxDate = findColumn(headers, listOf("日付", "試合日", "date"))
+        val idxOpponent = findColumn(headers, listOf("対戦相手", "相手チーム", "相手", "opponent", "vs"))
+        val idxTournament = findColumn(headers, listOf("大会名", "大会", "tournament"))
+        val idxDivision = findColumn(headers, DIVISION_COLUMN_CANDIDATES)
+        val idxNumber = findColumn(headers, listOf("背番号", "#", "番号", "no", "number"))
+        val idxName = findColumn(headers, listOf("名前", "選手名", "選手", "name", "player"))
+        val idxPa = findColumn(headers, listOf("打席数", "打席", "pa"))
+        val idxHits = findColumn(headers, listOf("安打", "ヒット", "h", "hits"))
+        val idxSingles = findColumn(headers, listOf("単打", "1b"))
+        val idxDoubles = findColumn(headers, listOf("二塁打", "2塁打", "2b"))
+        val idxTriples = findColumn(headers, listOf("三塁打", "3塁打", "3b"))
+        val idxHr = findColumn(headers, listOf("本塁打", "ホームラン", "hr"))
+        val idxWalks = findColumn(headers, listOf("四球", "bb"))
+        val idxHbp = findColumn(headers, listOf("死球", "hbp"))
+        val idxBbHbp = findColumn(headers, listOf("四死球"))
+        val idxSo = findColumn(headers, listOf("三振", "k", "so"))
+        val idxRuns = findColumn(headers, listOf("得点", "r", "runs"))
+        val idxRbi = findColumn(headers, listOf("打点", "rbi"))
+        val idxSb = findColumn(headers, listOf("盗塁", "sb"))
+        val idxSacHit = findColumn(headers, listOf("犠打", "送りバント", "sh"))
+        val idxSacFly = findColumn(headers, listOf("犠飛", "sf"))
+
+        val recognized = buildList {
+            if (idxDate >= 0) add("日付")
+            if (idxOpponent >= 0) add("対戦相手")
+            if (idxTournament >= 0) add("大会名")
+            if (idxDivision >= 0) add("部門")
+            if (idxNumber >= 0) add("背番号")
+            if (idxName >= 0) add("選手名")
+            if (idxPa >= 0) add("打席")
+            if (idxHits >= 0 || idxSingles >= 0) add("安打")
+            if (idxDoubles >= 0) add("二塁打")
+            if (idxTriples >= 0) add("三塁打")
+            if (idxHr >= 0) add("本塁打")
+            if (idxWalks >= 0 || idxBbHbp >= 0) add("四球")
+            if (idxHbp >= 0) add("死球")
+            if (idxSo >= 0) add("三振")
+            if (idxRuns >= 0) add("得点")
+            if (idxRbi >= 0) add("打点")
+            if (idxSb >= 0) add("盗塁")
+            if (idxSacHit >= 0) add("犠打")
+            if (idxSacFly >= 0) add("犠飛")
+        }
+
+        if (idxNumber < 0 && idxName < 0) {
+            warnings.add("「背番号」または「選手名」列が見つかりません。")
+        }
+
+        val rows = dataLines.mapIndexedNotNull { idx, raw ->
+            val cols = splitLine(raw, delimiter)
+            if (cols.all { it.isBlank() }) return@mapIndexedNotNull null
+
+            val numberStr = cols.getOrNull(idxNumber)?.trim().orEmpty()
+            val nameStr = cols.getOrNull(idxName)?.trim().orEmpty()
+            val matched = matchPlayer(numberStr, nameStr, myPlayers)
+
+            val rowDate = normalizeDate(cols.getOrNull(idxDate)?.trim().orEmpty()).orEmpty()
+            val rowOpponent = cols.getOrNull(idxOpponent)?.trim().orEmpty()
+            val rowTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
+            val rowDivision = cols.getOrNull(idxDivision)?.trim().orEmpty()
+
+            val pa = parseIntOrZero(cols.getOrNull(idxPa))
+            val doubles = parseIntOrZero(cols.getOrNull(idxDoubles))
+            val triples = parseIntOrZero(cols.getOrNull(idxTriples))
+            val hr = parseIntOrZero(cols.getOrNull(idxHr))
+            val singlesCell = cols.getOrNull(idxSingles)
+            val singles = if (idxSingles >= 0 && !singlesCell.isNullOrBlank()) {
+                parseIntOrZero(singlesCell)
+            } else {
+                val totalHits = parseIntOrZero(cols.getOrNull(idxHits))
+                (totalHits - doubles - triples - hr).coerceAtLeast(0)
+            }
+
+            val walks: Int
+            val hbp: Int
+            if (idxWalks >= 0 || idxHbp >= 0) {
+                walks = parseIntOrZero(cols.getOrNull(idxWalks))
+                hbp = parseIntOrZero(cols.getOrNull(idxHbp))
+            } else {
+                walks = parseIntOrZero(cols.getOrNull(idxBbHbp))
+                hbp = 0
+            }
+
+            val label = buildRowLabel(numberStr, nameStr, idx + 2)
+            ParsedBatterCsvRow(
+                rowIndex = idx + 2,
+                rawLabel = label,
+                matchedPlayer = matched,
+                line = ManualBatterLine(
+                    playerId = matched?.id ?: -1L,
+                    gamesPlayed = 1,
+                    pa = pa,
+                    walks = walks,
+                    hbp = hbp,
+                    singles = singles,
+                    doubles = doubles,
+                    triples = triples,
+                    homeRuns = hr,
+                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo)),
+                    rbi = parseIntOrZero(cols.getOrNull(idxRbi)),
+                    runs = parseIntOrZero(cols.getOrNull(idxRuns)),
+                    stolenBases = parseIntOrZero(cols.getOrNull(idxSb)),
+                    sacHits = parseIntOrZero(cols.getOrNull(idxSacHit)),
+                    sacFlies = parseIntOrZero(cols.getOrNull(idxSacFly))
+                ),
+                date = rowDate,
+                opponentName = rowOpponent,
+                tournamentName = rowTournament,
+                divisionName = rowDivision
+            )
+        }
+
+        val unmatched = rows.count { it.matchedPlayer == null }
+        if (unmatched > 0) {
+            warnings.add("自チーム選手と一致しない行が ${unmatched} 件あります（一致した行のみ取り込まれます）。")
+        }
+        return CsvParseResult(
+            mode = CsvImportMode.BATTING,
+            batterRows = rows,
+            recognizedColumns = recognized,
+            hasDateColumn = idxDate >= 0,
+            hasOpponentColumn = idxOpponent >= 0,
+            hasDivisionColumn = idxDivision >= 0,
+            warnings = warnings
+        )
+    }
+
+    private fun parsePitching(
+        dataLines: List<String>,
+        headers: List<String>,
+        delimiter: Char,
+        myPlayers: List<Player>,
+        warnings: MutableList<String>
+    ): CsvParseResult {
+        val idxDate = findColumn(headers, listOf("日付", "試合日", "date"))
+        val idxOpponent = findColumn(headers, listOf("対戦相手", "相手チーム", "相手", "opponent", "vs"))
+        val idxTournament = findColumn(headers, listOf("大会名", "大会", "tournament"))
+        val idxDivision = findColumn(headers, DIVISION_COLUMN_CANDIDATES)
+        val idxNumber = findColumn(headers, listOf("背番号", "#", "番号", "no", "number"))
+        val idxName = findColumn(headers, listOf("名前", "選手名", "選手", "name", "player"))
+        val idxIp = findColumn(headers, listOf("投球回", "イニング", "ip"))
+        val idxPitches = findColumn(headers, listOf("投球数", "球数", "pitches", "np"))
+        val idxHits = findColumn(headers, listOf("被安打", "h", "hits"))
+        val idxRuns = findColumn(headers, listOf("失点", "r", "runs"))
+        val idxEr = findColumn(headers, listOf("自責点", "er"))
+        val idxSo = findColumn(headers, listOf("奪三振", "三振", "k", "so"))
+        val idxWalks = findColumn(headers, listOf("与四球", "四球", "bb"))
+        val idxHbp = findColumn(headers, listOf("与死球", "死球", "hbp"))
+
+        val recognized = buildList {
+            if (idxDate >= 0) add("日付")
+            if (idxOpponent >= 0) add("対戦相手")
+            if (idxTournament >= 0) add("大会名")
+            if (idxDivision >= 0) add("部門")
+            if (idxNumber >= 0) add("背番号")
+            if (idxName >= 0) add("選手名")
+            if (idxIp >= 0) add("投球回")
+            if (idxPitches >= 0) add("投球数")
+            if (idxHits >= 0) add("被安打")
+            if (idxRuns >= 0) add("失点")
+            if (idxEr >= 0) add("自責点")
+            if (idxSo >= 0) add("奪三振")
+            if (idxWalks >= 0) add("与四球")
+            if (idxHbp >= 0) add("与死球")
+        }
+
+        if (idxNumber < 0 && idxName < 0) {
+            warnings.add("「背番号」または「選手名」列が見つかりません。")
+        }
+
+        val rows = dataLines.mapIndexedNotNull { idx, raw ->
+            val cols = splitLine(raw, delimiter)
+            if (cols.all { it.isBlank() }) return@mapIndexedNotNull null
+
+            val numberStr = cols.getOrNull(idxNumber)?.trim().orEmpty()
+            val nameStr = cols.getOrNull(idxName)?.trim().orEmpty()
+            val matched = matchPlayer(numberStr, nameStr, myPlayers)
+
+            val rowDate = normalizeDate(cols.getOrNull(idxDate)?.trim().orEmpty()).orEmpty()
+            val rowOpponent = cols.getOrNull(idxOpponent)?.trim().orEmpty()
+            val rowTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
+            val rowDivision = cols.getOrNull(idxDivision)?.trim().orEmpty()
+
+            val outs = parseInningsToOuts(cols.getOrNull(idxIp))
+            val runs = parseIntOrZero(cols.getOrNull(idxRuns))
+            val er = if (idxEr >= 0 && !cols.getOrNull(idxEr).isNullOrBlank()) {
+                parseIntOrZero(cols.getOrNull(idxEr))
+            } else {
+                null
+            }
+
+            val label = buildRowLabel(numberStr, nameStr, idx + 2)
+            ParsedPitcherCsvRow(
+                rowIndex = idx + 2,
+                rawLabel = label,
+                matchedPlayer = matched,
+                line = ManualPitcherLine(
+                    playerId = matched?.id ?: -1L,
+                    gamesPitched = 1,
+                    outsRecorded = outs,
+                    pitchCount = parseIntOrZero(cols.getOrNull(idxPitches)),
+                    hitsAllowed = parseIntOrZero(cols.getOrNull(idxHits)),
+                    runsAllowed = runs,
+                    earnedRuns = er,
+                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo)),
+                    walks = parseIntOrZero(cols.getOrNull(idxWalks)),
+                    hbp = parseIntOrZero(cols.getOrNull(idxHbp))
+                ),
+                date = rowDate,
+                opponentName = rowOpponent,
+                tournamentName = rowTournament,
+                divisionName = rowDivision
+            )
+        }
+
+        val unmatched = rows.count { it.matchedPlayer == null }
+        if (unmatched > 0) {
+            warnings.add("自チーム選手と一致しない行が ${unmatched} 件あります（一致した行のみ取り込まれます）。")
+        }
+        return CsvParseResult(
+            mode = CsvImportMode.PITCHING,
+            pitcherRows = rows,
+            recognizedColumns = recognized,
+            hasDateColumn = idxDate >= 0,
+            hasOpponentColumn = idxOpponent >= 0,
+            hasDivisionColumn = idxDivision >= 0,
+            warnings = warnings
+        )
+    }
+
+    internal fun normalizeDate(raw: String): String? {
+        val text = raw.trim().replace('/', '-').replace('.', '-')
+        if (text.isEmpty()) return null
+        val parts = text.split("-")
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val d = parts[2].toIntOrNull() ?: return null
+        if (y !in 1900..2100 || m !in 1..12 || d !in 1..31) return null
+        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
+
+    private fun parseGameType(raw: String?): StatsGameTypeFilter {
+        val text = raw?.trim()?.lowercase().orEmpty()
+        return when {
+            text.contains("tボール") || text.contains("ティー") || text.contains("tee") -> StatsGameTypeFilter.TEE_BALL
+            text.contains("トス") || text.contains("toss") -> StatsGameTypeFilter.TOSS_BALL
+            else -> StatsGameTypeFilter.REGULAR
+        }
+    }
+
+    private fun parseIsHome(raw: String?): Boolean {
+        val text = raw?.trim()?.lowercase().orEmpty()
+        if (text.isEmpty()) return true
+        return when {
+            text.contains("アウェイ") || text.contains("ビジター") || text.contains("away") ||
+                text.contains("visitor") || text.contains("先攻") || text == "表" -> false
+            else -> true
+        }
+    }
+
+    private fun normalizeTournamentName(rawTournament: String, rawCategory: String): String {
+        val trimmed = rawTournament.trim()
+        if (trimmed.isEmpty()) return rawCategory.trim()
+        val hasDatePrefix = LEADING_DATE_PREFIX_REGEX.containsMatchIn(trimmed)
+        val withoutDate = trimmed.replaceFirst(LEADING_DATE_PREFIX_REGEX, "").trim()
+        val normalized = if (hasDatePrefix) {
+            withoutDate.replace(TRAILING_SEQ_SUFFIX_REGEX, "").trim()
+        } else {
+            withoutDate
+        }
+        return normalized.ifEmpty { rawCategory.trim() }
+    }
+
+    private fun buildGameResultMemo(
+        rawMemo: String,
+        category: String,
+        tournamentName: String,
+        videoUrl: String
+    ): String {
+        val parts = mutableListOf<String>()
+        if (category.isNotBlank() && category != tournamentName && !rawMemo.contains(category)) {
+            parts.add(category)
+        }
+        if (rawMemo.isNotBlank()) {
+            parts.add(rawMemo)
+        }
+        if (videoUrl.isNotBlank() && !rawMemo.contains(videoUrl)) {
+            parts.add(videoUrl)
+        }
+        return parts.joinToString(" / ")
+    }
+
+    private val LEADING_DATE_PREFIX_REGEX = Regex("^\\d{8}[\\s_\\-・]*")
+    private val TRAILING_SEQ_SUFFIX_REGEX = Regex("[\\s_\\-#]*\\d{1,2}$")
+
+    internal fun parseInningsToOuts(raw: String?): Int {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return 0
+        val parts = text.split(".")
+        val whole = parts[0].toIntOrNull() ?: return 0
+        val frac = if (parts.size > 1) {
+            when (parts[1].firstOrNull()) {
+                '1' -> 1
+                '2' -> 2
+                else -> 0
+            }
+        } else {
+            0
+        }
+        return (whole * 3 + frac).coerceAtLeast(0)
+    }
+
+    private fun matchPlayer(numberStr: String, nameStr: String, myPlayers: List<Player>): Player? {
+        val num = numberStr.removePrefix("#").trim().toIntOrNull()
+        if (num != null) {
+            myPlayers.firstOrNull { it.defaultUniformNumber == num }?.let { return it }
+        }
+        if (nameStr.isNotBlank()) {
+            val normalized = nameStr.replace(" ", "").replace("　", "")
+            myPlayers.firstOrNull {
+                it.name.replace(" ", "").replace("　", "") == normalized
+            }?.let { return it }
+        }
+        return null
+    }
+
+    private fun buildRowLabel(numberStr: String, nameStr: String, rowNum: Int): String = when {
+        numberStr.isNotBlank() && nameStr.isNotBlank() -> "#$numberStr $nameStr"
+        nameStr.isNotBlank() -> nameStr
+        numberStr.isNotBlank() -> "#$numberStr"
+        else -> "${rowNum}行目"
+    }
+
+    private fun detectDelimiter(headerLine: String): Char {
+        val tabs = headerLine.count { it == '\t' }
+        val commas = headerLine.count { it == ',' }
+        return if (tabs > commas) '\t' else ','
+    }
+
+    private fun splitLine(line: String, delimiter: Char): List<String> {
+        val result = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        sb.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                c == delimiter && !inQuotes -> {
+                    result.add(sb.toString().trim())
+                    sb.clear()
+                }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        result.add(sb.toString().trim())
+        return result
+    }
+
+    private fun normalizeHeader(raw: String): String = raw
+        .trim()
+        .removePrefix("Σ")
+        .removePrefix("Q")
+        .trim()
+        .lowercase()
+
+    private val RATE_HEADER_CHARS = charArrayOf('率', '/', '%', '圏')
+
+    private fun findColumn(headers: List<String>, candidates: List<String>): Int {
+        for (cand in candidates) {
+            val exact = headers.indexOfFirst { it == cand }
+            if (exact >= 0) return exact
+        }
+        for (cand in candidates) {
+            if (cand.length < 2) continue
+            // 2〜3文字の短い ASCII エイリアス（er, bb, pa, ip 等）は完全一致のみ許可
+            if (cand.length <= 3 && cand.all { it.code < 128 }) continue
+            val candHasRateChar = cand.any { it in RATE_HEADER_CHARS }
+            val partial = headers.indexOfFirst { header ->
+                if (!candHasRateChar && header.any { it in RATE_HEADER_CHARS }) {
+                    false
+                } else {
+                    header.contains(cand)
+                }
+            }
+            if (partial >= 0) return partial
+        }
+        return -1
+    }
+
+    private val DIVISION_COLUMN_CANDIDATES = listOf("部門", "チーム部門", "division", "teamdivision")
+
+    /**
+     * CSV の部門名文字列から登録済み TeamDivision の ID を解決する。
+     * 正式名・短縮名の完全一致（前後空白・大文字小文字無視）を優先し、未指定または一致しない場合は fallbackDivisionId を返す。
+     */
+    fun resolveDivisionId(
+        rawDivisionName: String,
+        divisions: List<TeamDivision>,
+        fallbackDivisionId: Long? = null
+    ): Long? {
+        val normalized = rawDivisionName.trim().lowercase()
+        if (normalized.isNotEmpty()) {
+            val matched = divisions.firstOrNull { div ->
+                div.name.trim().lowercase() == normalized ||
+                    (div.shortName.isNotBlank() && div.shortName.trim().lowercase() == normalized)
+            }
+            if (matched != null) return matched.id
+        }
+        return fallbackDivisionId
+    }
+
+    /**
+     * 指定年度に対応する SeasonPlayer スナップショットを選手一覧へ適用する。
+     * 年度スナップショットが存在する選手はその年度の背番号・属性を使い、存在しない選手は元の値を維持する。
+     */
+    fun applySeasonSnapshot(
+        players: List<Player>,
+        seasons: List<TeamSeason>,
+        seasonPlayers: List<SeasonPlayer>,
+        fiscalYear: Int?
+    ): List<Player> {
+        if (fiscalYear == null) return players
+        val targetSeason = seasons.firstOrNull { it.fiscalYear == fiscalYear } ?: return players
+        val spMap = seasonPlayers
+            .filter { it.seasonId == targetSeason.id }
+            .associateBy { it.playerId }
+        if (spMap.isEmpty()) return players
+        return players.map { p -> p.withSeason(spMap[p.id]) }
+    }
+
+    /**
+     * 指定年度に対応するデフォルトの試合日文字列（YYYY-MM-DD）を返す。
+     * 対象年度に任意期間が設定されている場合はその期間（開始年月の1日）を優先参照し、
+     * 未設定時は今年度なら todayDate、別年度なら YYYY-04-01 を返す。
+     */
+    fun defaultDateForFiscalYear(
+        fiscalYear: Int,
+        currentFiscalYear: Int,
+        todayDate: String,
+        season: TeamSeason? = null
+    ): String {
+        if (season != null && (season.startYearMonth != null || season.endYearMonth != null)) {
+            if (fiscalYear == currentFiscalYear && SeasonLogic.matchesDate(season, todayDate)) {
+                return todayDate
+            }
+            val (startDate, _) = SeasonLogic.resolveDateBounds(season)
+            if (startDate != null) return startDate
+        }
+        return if (fiscalYear == currentFiscalYear) {
+            todayDate
+        } else {
+            String.format(Locale.US, "%04d-04-01", fiscalYear)
+        }
+    }
+
+    private fun parseIntOrZero(raw: String?): Int {
+        val cleaned = raw?.trim()?.replace(",", "").orEmpty()
+        return cleaned.toIntOrNull() ?: 0
+    }
+}

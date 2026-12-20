@@ -1,0 +1,173 @@
+package com.example.baseballscoresheet.ui.detail
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScoreSheetRendererLayoutTest {
+
+    @Test
+    fun computePlaySymbolDisplayText_stripsSpecialMarkersProperly() {
+        assertEquals("K2 T.O", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("振K2 T.O"))
+        assertEquals("K", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("振K"))
+        assertEquals("RH7・8", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("RHˇ7・8"))
+        assertEquals("8", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("⌒8"))
+        assertEquals("6", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("¯6"))
+        assertEquals("6E-3", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("6E-3"))
+    }
+
+    @Test
+    fun computeFittedTextScale_scalesFontThenScaleXAndClamps() {
+        val fits = ScoreSheetLayoutHelper.computeFittedTextScale(measuredWidth = 10f, maxWidth = 12f)
+        assertEquals(1f, fits.fontScale, 0.001f)
+        assertEquals(1f, fits.scaleX, 0.001f)
+
+        val fontOnly = ScoreSheetLayoutHelper.computeFittedTextScale(measuredWidth = 20f, maxWidth = 14f)
+        assertEquals(0.7f, fontOnly.fontScale, 0.001f)
+        assertEquals(1f, fontOnly.scaleX, 0.001f)
+
+        val fontAndScaleX = ScoreSheetLayoutHelper.computeFittedTextScale(measuredWidth = 25f, maxWidth = 11f)
+        assertEquals(0.55f, fontAndScaleX.fontScale, 0.001f)
+        assertEquals(0.8f, fontAndScaleX.scaleX, 0.001f)
+
+        val clamped = ScoreSheetLayoutHelper.computeFittedTextScale(measuredWidth = 100f, maxWidth = 10f)
+        assertEquals(0.55f, clamped.fontScale, 0.001f)
+        assertEquals(0.72f, clamped.scaleX, 0.001f)
+    }
+
+    @Test
+    fun computeFirstBaseRoomLayout_reservesExtraSpaceForInningEndSlash() {
+        val normal = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
+            midX = 30f,
+            rightEdgeX = 50f,
+            bottomRoomBaseline = 40f,
+            isInningEnd = false
+        )
+        val inningEnd = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
+            midX = 30f,
+            rightEdgeX = 50f,
+            bottomRoomBaseline = 40f,
+            isInningEnd = true
+        )
+
+        assertTrue(inningEnd.maxWidth < normal.maxWidth)
+        assertTrue(inningEnd.cx < normal.cx)
+        assertTrue(inningEnd.baselineY < normal.baselineY)
+        assertTrue(inningEnd.maxWidth >= 4f)
+    }
+
+    @Test
+    fun computeTopRoomBaseline_offsetsOnlyWhenTopLabelExistsAndStaysAboveMidY() {
+        val normal = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+            topRoomBaseline = 10f,
+            midY = 20f,
+            hasTopLabel = false
+        )
+        val shifted = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+            topRoomBaseline = 10f,
+            midY = 20f,
+            hasTopLabel = true
+        )
+        val clamped = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+            topRoomBaseline = 18f,
+            midY = 20f,
+            hasTopLabel = true
+        )
+
+        assertEquals(10f, normal, 0.001f)
+        assertEquals(13.4f, shifted, 0.001f)
+        assertEquals(18.8f, clamped, 0.001f)
+    }
+
+    @Test
+    fun isLeftLineHit_distinguishesLeftAndRightLines() {
+        assertTrue(ScoreSheetLayoutHelper.isLeftLineHit("7"))
+        assertTrue(ScoreSheetLayoutHelper.isLeftLineHit("¯5"))
+        assertTrue(!ScoreSheetLayoutHelper.isLeftLineHit("9"))
+        assertTrue(!ScoreSheetLayoutHelper.isLeftLineHit("3"))
+        assertTrue(!ScoreSheetLayoutHelper.isLeftLineHit("RH"))
+    }
+
+    @Test
+    fun computeFittedTextScale_longTeamNameShrinksWithinFrame() {
+        val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(measuredWidth = 150f, maxWidth = 100f)
+        assertTrue(fitted.fontScale < 1f)
+    }
+
+    @Test
+    fun splitContiguousRowGroups_handlesContiguousWrapAndMixedGroups() {
+        assertEquals(listOf(2..3), ScoreSheetLayoutHelper.splitContiguousRowGroups(listOf(2, 3)))
+        assertEquals(listOf(0..0, 8..8), ScoreSheetLayoutHelper.splitContiguousRowGroups(listOf(0, 8)))
+        assertEquals(listOf(0..1, 8..8), ScoreSheetLayoutHelper.splitContiguousRowGroups(listOf(0, 1, 8)))
+    }
+
+    @Test
+    fun computeBraceX_separatesSlot0AndSlot1() {
+        val slot0X = ScoreSheetLayoutHelper.computeBraceX(cellRightX = 100f, slotIndex = 0)
+        val slot1X = ScoreSheetLayoutHelper.computeBraceX(cellRightX = 100f, slotIndex = 1)
+        assertTrue(slot0X != slot1X)
+        assertTrue(slot1X < slot0X)
+    }
+
+    @Test
+    fun computeOverDotY_shiftsUpWhenFlyArcPresent() {
+        val normalY = ScoreSheetLayoutHelper.computeOverDotY(rawText = "8", baselineY = 40f, textSize = 10f)
+        val flyArcY = ScoreSheetLayoutHelper.computeOverDotY(rawText = "⌒8", baselineY = 40f, textSize = 10f)
+        assertTrue(flyArcY < normalY)
+    }
+
+    @Test
+    fun computePlaySymbolDisplayText_usesCustomDroppedThirdStrikeSymbol() {
+        assertEquals(
+            "K2-3",
+            ScoreSheetLayoutHelper.computePlaySymbolDisplayText(
+                rawText = "振り逃げ2-3",
+                droppedThirdStrikeSymbol = "振り逃げ"
+            )
+        )
+        assertEquals(
+            "K",
+            ScoreSheetLayoutHelper.computePlaySymbolDisplayText(
+                rawText = "D3",
+                droppedThirdStrikeSymbol = "D3"
+            )
+        )
+    }
+
+    @Test
+    fun decodeCircledNumber_handlesRange1To20AndNonCircledChars() {
+        assertEquals(1, ScoreSheetLayoutHelper.decodeCircledNumber('①'))
+        assertEquals(9, ScoreSheetLayoutHelper.decodeCircledNumber('⑨'))
+        assertEquals(10, ScoreSheetLayoutHelper.decodeCircledNumber('⑩'))
+        assertEquals(20, ScoreSheetLayoutHelper.decodeCircledNumber('⑳'))
+        assertEquals(null, ScoreSheetLayoutHelper.decodeCircledNumber('1'))
+        assertEquals(null, ScoreSheetLayoutHelper.decodeCircledNumber('('))
+    }
+
+    @Test
+    fun tokenizeCornerText_splitsPlainAndCircledNumbers() {
+        assertEquals(
+            listOf(CornerTextSegment.CircledNumber(4)),
+            ScoreSheetLayoutHelper.tokenizeCornerText("④")
+        )
+        assertEquals(
+            listOf(
+                CornerTextSegment.Plain("S→"),
+                CornerTextSegment.CircledNumber(3)
+            ),
+            ScoreSheetLayoutHelper.tokenizeCornerText("S→③")
+        )
+        assertEquals(
+            listOf(
+                CornerTextSegment.CircledNumber(1),
+                CornerTextSegment.Plain("→"),
+                CornerTextSegment.CircledNumber(12)
+            ),
+            ScoreSheetLayoutHelper.tokenizeCornerText("①→⑫")
+        )
+        assertEquals(
+            listOf(CornerTextSegment.Plain("(4)S")),
+            ScoreSheetLayoutHelper.tokenizeCornerText("(4)S")
+        )
+    }
+}

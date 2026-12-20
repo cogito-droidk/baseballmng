@@ -1,0 +1,51 @@
+package com.example.baseballscoresheet.ui.stats
+
+import com.example.baseballscoresheet.data.ManualBatterLine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ManualGameEntryValidationTest {
+
+    @Test
+    fun validateManualBatterLines_detectsContradictionAndIgnoresValidLines() {
+        val valid = ManualBatterLine(
+            playerId = 1L,
+            pa = 4,
+            walks = 1,
+            hbp = 0,
+            singles = 2,
+            sacHits = 1
+        ) // 4 >= 1+0+1+0+2 = 4 -> OK
+        val invalid = ManualBatterLine(
+            playerId = 2L,
+            pa = 2,
+            walks = 1,
+            hbp = 1,
+            singles = 1,
+            doubles = 1
+        ) // required = 1+1+0+0+2 = 4 > 2 -> NG
+
+        val issues = validateManualBatterLines(
+            lines = listOf(valid, invalid),
+            playerNames = mapOf(1L to "山田", 2L to "佐藤")
+        )
+        assertEquals(1, issues.size)
+        assertEquals(2L, issues[0].playerId)
+        assertEquals("佐藤", issues[0].playerName)
+        assertEquals(2, issues[0].currentPa)
+        assertEquals(4, issues[0].requiredPa)
+
+        assertTrue(validateManualBatterLines(listOf(valid)).isEmpty())
+    }
+
+    @Test
+    fun autoCorrectManualBatterLines_raisesOnlyInvalidPa() {
+        val valid = ManualBatterLine(playerId = 1L, pa = 5, singles = 2, walks = 1)
+        val invalid = ManualBatterLine(playerId = 2L, pa = 1, walks = 1, hbp = 1, homeRuns = 1, sacFlies = 1)
+
+        val corrected = autoCorrectManualBatterLines(listOf(valid, invalid))
+        assertEquals(5, corrected[0].pa)
+        assertEquals(4, corrected[1].pa) // 1+1+0+1+1 = 4
+    }
+}

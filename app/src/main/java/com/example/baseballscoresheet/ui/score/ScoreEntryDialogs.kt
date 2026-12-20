@@ -1,0 +1,333 @@
+package com.example.baseballscoresheet.ui.score
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.ui.detail.ScoreSheetRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * スリーストライク時の判定ボトムシート（他の打撃・走塁・交代シートと統一した下から開く操作性）
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StrikeoutDecisionBottomSheet(
+    canUncaught: Boolean,
+    hasRunners: Boolean = false,
+    onSelectStrikeout: (detail: String, subType: String) -> Unit,
+    onOpenDetailSheet: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val options = listOf(
+        listOf(
+            Triple("空振り三振", "スイングアウト", PitchRecord.PITCH_SUB_SWING) to true,
+            Triple("見逃し三振", "コール三振", PitchRecord.PITCH_SUB_CALLED) to true
+        ),
+        listOf(
+            Triple(
+                "振り逃げ(セーフ)",
+                if (hasRunners && canUncaught) "1塁出塁＋走者確認へ" else "1塁出塁を記録",
+                PitchRecord.PITCH_SUB_SWING
+            ) to canUncaught,
+            Triple(
+                "振り逃げ(アウト)",
+                if (hasRunners && canUncaught) "送球アウト＋走者確認へ" else "捕手→1塁送球アウト",
+                PitchRecord.PITCH_SUB_SWING
+            ) to canUncaught
+        )
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.lg)
+                .navigationBarsPadding()
+                .padding(bottom = AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "三振の判定",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "3つ目のストライクの結果を選択してください",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (!canUncaught) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "1塁走者あり（0死/1死）のため振り逃げは成立しません",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                options.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    ) {
+                        rowItems.forEach { (item, enabled) ->
+                            val (detail, hint, subType) = item
+                            Surface(
+                                onClick = { onSelectStrikeout(detail, subType) },
+                                enabled = enabled,
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (enabled) {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (enabled) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = AppSpacing.md, vertical = AppSpacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = detail,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = hint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            OutlinedButton(
+                onClick = {
+                    onDismiss()
+                    onOpenDetailSheet()
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "詳細入力シートで記録（走者進塁・送球を指定）",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LiveScoreSheetPreviewDialog(
+    state: ScoreEntryUiState,
+    onDismiss: () -> Unit
+) {
+    var previewIsTop by remember { mutableStateOf(state.liveState.isTop) }
+    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(previewIsTop, state.pitchRecords, state.lineups, state.allPlayers) {
+        val model = state.buildScoreSheet(previewIsTop)
+        if (model != null) {
+            bitmap = withContext(Dispatchers.Default) {
+                ScoreSheetRenderer.renderToBitmap(model, scale = 1.6f).asImageBitmap()
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Black.copy(alpha = 0.94f)
+        ) {
+            var scale by remember { mutableFloatStateOf(1f) }
+            var offset by remember { mutableStateOf(Offset.Zero) }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                scale = (scale * zoom).coerceIn(1f, 4f)
+                                offset = if (scale > 1f) offset + pan else Offset.Zero
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val currentBitmap = bitmap
+                    if (currentBitmap != null) {
+                        Image(
+                            bitmap = currentBitmap,
+                            contentDescription = "試合中スコアシート",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offset.x,
+                                    translationY = offset.y
+                                )
+                        )
+                    } else {
+                        CircularProgressIndicator(color = Color.White)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = previewIsTop,
+                            onClick = { previewIsTop = true; scale = 1f; offset = Offset.Zero },
+                            label = { Text("先攻 (${state.visitorTeam?.abbreviation ?: "先攻"})") }
+                        )
+                        FilterChip(
+                            selected = !previewIsTop,
+                            onClick = { previewIsTop = false; scale = 1f; offset = Offset.Zero },
+                            label = { Text("後攻 (${state.homeTeam?.abbreviation ?: "後攻"})") }
+                        )
+                    }
+                    Button(onClick = onDismiss) {
+                        Text("閉じる")
+                    }
+                }
+
+                Text(
+                    text = "ピンチで拡大縮小 / ドラッグで移動",
+                    color = Color.LightGray,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(14.dp)
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+internal fun CompactScoreboardCardPreview() {
+    BaseballScoreSheetTheme {
+        CompactScoreboardCard(
+            visitorName = "相手チーム",
+            homeName = "マイチーム",
+            live = LiveGameState(
+                inning = 1,
+                isTop = false,
+                visitorInningScores = listOf(0),
+                homeInningScores = listOf(0),
+                visitorTeamStats = TeamBoxStats(runs = 0, hits = 1, errors = 0),
+                homeTeamStats = TeamBoxStats(runs = 0, hits = 0, errors = 0)
+            ),
+            isGameFinished = false
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+internal fun LiveFieldDiamondPanelPreview() {
+    BaseballScoreSheetTheme {
+        LiveFieldDiamondPanel(
+            hasRunner1 = true,
+            hasRunner2 = false,
+            hasRunner3 = true,
+            runner1Player = Player(1L, 1L, "山田", "", 1, "右投右打"),
+            runner2Player = null,
+            runner3Player = Player(2L, 1L, "佐藤", "", 10, "右投左打"),
+            onBaseClick = {},
+            modifier = Modifier.size(160.dp)
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+internal fun ContextualQuickFlickButtonPreview() {
+    BaseballScoreSheetTheme {
+        ContextualQuickFlickButton(
+            hasRunners = true,
+            onOpenRunnerEvent = {},
+            onOpenPickoff = {},
+            onOpenLiveSheet = {},
+            onOpenPitcherChange = {},
+            onOpenPinchHitter = {},
+            onUndo = {},
+            onOpenHistory = {},
+            modifier = Modifier
+                .width(156.dp)
+                .height(54.dp)
+        )
+    }
+}

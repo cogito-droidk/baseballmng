@@ -1,0 +1,155 @@
+package com.example.baseballscoresheet.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StatsExporterTest {
+
+    private fun sampleSnapshot(): TeamStatsSnapshot {
+        val team = Team(1L, "ベボマネ少年団", "ベボ", isMyTeam = true)
+        val batter = BatterStats(
+            playerId = 10L,
+            playerName = "山田 太郎",
+            uniformNumber = 4,
+            games = 5,
+            pa = 15,
+            ab = 12,
+            hits = 5,
+            singles = 4,
+            doubles = 1,
+            walks = 2,
+            hbp = 1,
+            strikeouts = 2,
+            runs = 4,
+            rbi = 3,
+            stolenBases = 3
+        )
+        val pitcher = PitcherStats(
+            playerId = 11L,
+            playerName = "佐藤 次郎",
+            uniformNumber = 1,
+            games = 3,
+            outsRecorded = 18,
+            pitchCount = 95,
+            hitsAllowed = 4,
+            runsAllowed = 2,
+            earnedRuns = 2,
+            strikeouts = 8,
+            walks = 3,
+            hbp = 1,
+            baseInnings = 5
+        )
+        return TeamStatsSnapshot(
+            myTeam = team,
+            filteredGameCount = 5,
+            record = TeamRecordSummary(games = 5, wins = 3, losses = 1, draws = 1, runsScored = 22, runsAllowed = 14),
+            teamBatting = batter.copy(playerId = -1L, playerName = team.name),
+            teamPitching = pitcher.copy(playerId = -1L, playerName = team.name),
+            batters = listOf(batter),
+            pitchers = listOf(pitcher)
+        )
+    }
+
+    @Test
+    fun exportBattingCsv_containsBomHeaderAndPlayerRow() {
+        val csv = StatsExporter.exportBattingCsv(sampleSnapshot())
+        assertTrue(csv.startsWith("\uFEFF背番号,選手名,試合数"))
+        assertTrue(csv.contains("4,山田 太郎,5,15,12,5"))
+    }
+
+    @Test
+    fun exportPitchingCsv_containsPitchCountAndInnings() {
+        val csv = StatsExporter.exportPitchingCsv(sampleSnapshot())
+        assertTrue(csv.startsWith("\uFEFF背番号,選手名,登板,投球回,投球数"))
+        assertTrue(csv.contains("1,佐藤 次郎,3,6.0,95"))
+    }
+
+    @Test
+    fun exportShareText_containsTeamRecordAndTopBatter() {
+        val text = StatsExporter.exportShareText(sampleSnapshot(), "今年度")
+        assertTrue(text.contains("ベボマネ少年団 成績まとめ（今年度）"))
+        assertTrue(text.contains("3勝 1敗 1分"))
+        assertTrue(text.contains("山田 太郎"))
+    }
+
+    @Test
+    fun export_anonymizesNamesAndAppendsCustomMetrics() {
+        val custom = listOf(
+            CustomStatsMetric(
+                id = 1L,
+                name = "四死球率",
+                target = CustomMetricTarget.BATTER,
+                formula = "(BB + HBP) / PA",
+                format = CustomMetricFormat.PERCENT1
+            )
+        )
+        val csv = StatsExporter.exportBattingCsv(sampleSnapshot(), anonymizeNames = true, customMetrics = custom)
+        assertFalse(csv.contains("山田 太郎"))
+        assertTrue(csv.contains("4,#4,5,15,12,5"))
+        assertTrue(csv.contains("四死球率"))
+        assertTrue(csv.contains("20.0%"))
+
+        val text = StatsExporter.exportShareText(sampleSnapshot(), "今年度", anonymizeNames = true)
+        assertFalse(text.contains("山田 太郎"))
+        assertFalse(text.contains("ベボマネ少年団"))
+        assertTrue(text.contains("自チーム 成績まとめ（今年度）"))
+        assertTrue(text.contains("#4:"))
+    }
+
+    @Test
+    fun exportBattingCsv_includesSacHitsAndSacFliesAndRoundTripsWithImporter() {
+        val base = sampleSnapshot()
+        val batter = base.batters.first().copy(sacHits = 2, sacFlies = 1, pa = 18)
+        val snapshot = base.copy(
+            batters = listOf(batter),
+            teamBatting = batter.copy(playerId = -1L, playerName = "ベボマネ少年団")
+        )
+        val csv = StatsExporter.exportBattingCsv(snapshot)
+        assertTrue(csv.contains(",犠打,犠飛"))
+
+        val players = listOf(Player(10L, 1L, "山田 太郎", "やまだ", 4, "右投右打"))
+        val parsed = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, players)
+        assertEquals(1, parsed.matchedCount)
+        val line = parsed.batterRows.first().line
+        assertEquals(2, line.sacHits)
+        assertEquals(1, line.sacFlies)
+    }
+
+    @Test
+    fun exportShareText_usesSameSnapshotBattersIndexForAnonymizedLabelAsBattingCsv() {
+        val base = sampleSnapshot()
+        // 打率は2人目(index 1)が高い状態にして、ランキング順ではなく snapshot.batters 基準の番号を使うことを検証
+        val lowerNoNum = BatterStats(
+            playerId = 20L,
+            playerName = "無背番号 一郎",
+            uniformNumber = Player.UNIFORM_NUMBER_NONE,
+            games = 3,
+            pa = 10,
+            ab = 10,
+            hits = 1,
+            singles = 1
+        )
+        val higherNoNum = BatterStats(
+            playerId = 21L,
+            playerName = "無背番号 二郎",
+            uniformNumber = Player.UNIFORM_NUMBER_NONE,
+            games = 3,
+            pa = 10,
+            ab = 10,
+            hits = 6,
+            singles = 6
+        )
+        val snapshot = base.copy(batters = listOf(lowerNoNum, higherNoNum))
+
+        val csv = StatsExporter.exportBattingCsv(snapshot, anonymizeNames = true)
+        val shareText = StatsExporter.exportShareText(snapshot, "今年度", anonymizeNames = true)
+
+        assertTrue(csv.contains(",選手1,3,10,10,1"))
+        assertTrue(csv.contains(",選手2,3,10,10,6"))
+        assertFalse(shareText.contains("無背番号"))
+        assertTrue(shareText.contains("1. 選手2:"))
+        assertTrue(shareText.contains("2. 選手1:"))
+    }
+}

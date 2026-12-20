@@ -1,0 +1,1315 @@
+package com.example.baseballscoresheet.ui.score
+
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Redo
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.baseballscoresheet.data.DataRepository
+import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
+import com.example.baseballscoresheet.ui.detail.ScoreSheetRenderer
+import com.example.baseballscoresheet.ui.toPositionShort
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+
+/**
+ * 投球・打撃ボタン群を視覚的にカテゴライズする枠コンポーネント
+ */
+@Composable
+internal fun ActionCategorySection(
+    title: String,
+    hint: String,
+    containerColor: Color,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = hint,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun CompactScoreboardCard(
+    visitorName: String,
+    homeName: String,
+    live: LiveGameState,
+    isGameFinished: Boolean
+) {
+    val displayInnings = maxOf(7, live.inning)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = com.example.baseballscoresheet.theme.ScoreboardBg)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "チーム",
+                    modifier = Modifier.width(56.dp),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = com.example.baseballscoresheet.theme.ScoreboardMuted
+                )
+                Row(modifier = Modifier.weight(1f)) {
+                    for (i in 1..displayInnings) {
+                        val isCur = i == live.inning
+                        Text(
+                            text = "$i",
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            fontSize = 11.sp,
+                            fontWeight = if (isCur) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (isCur) com.example.baseballscoresheet.theme.ScoreboardHighlight else com.example.baseballscoresheet.theme.ScoreboardMuted
+                        )
+                    }
+                }
+                Text("R", modifier = Modifier.width(24.dp), textAlign = TextAlign.Center, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = com.example.baseballscoresheet.theme.ScoreboardAccent)
+                Text("H", modifier = Modifier.width(22.dp), textAlign = TextAlign.Center, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.example.baseballscoresheet.theme.ScoreboardMuted)
+                Text("E", modifier = Modifier.width(22.dp), textAlign = TextAlign.Center, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.example.baseballscoresheet.theme.ScoreboardMuted)
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 3.dp), color = com.example.baseballscoresheet.theme.ScoreboardDivider)
+
+            ScoreboardTeamRow(
+                name = visitorName,
+                isTopTeam = true,
+                isActive = live.isTop && !isGameFinished,
+                live = live,
+                isGameFinished = isGameFinished,
+                displayInnings = displayInnings,
+                scores = live.visitorInningScores,
+                battedInnings = live.visitorBattedInnings,
+                runs = live.visitorTotalRuns,
+                hits = live.visitorTeamStats.hits,
+                errors = live.visitorTeamStats.errors
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            ScoreboardTeamRow(
+                name = homeName,
+                isTopTeam = false,
+                isActive = !live.isTop && !isGameFinished,
+                live = live,
+                isGameFinished = isGameFinished,
+                displayInnings = displayInnings,
+                scores = live.homeInningScores,
+                battedInnings = live.homeBattedInnings,
+                runs = live.homeTotalRuns,
+                hits = live.homeTeamStats.hits,
+                errors = live.homeTeamStats.errors
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ScoreboardTeamRow(
+    name: String,
+    isTopTeam: Boolean,
+    isActive: Boolean,
+    live: LiveGameState,
+    isGameFinished: Boolean,
+    displayInnings: Int,
+    scores: List<Int>,
+    battedInnings: Set<Int>,
+    runs: Int,
+    hits: Int,
+    errors: Int
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.width(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (isActive) {
+                Text("▶", color = com.example.baseballscoresheet.theme.ScoreboardHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                text = name,
+                fontSize = 11.sp,
+                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                color = if (isActive) Color.White else com.example.baseballscoresheet.theme.ScoreboardText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(modifier = Modifier.weight(1f)) {
+            for (i in 1..displayInnings) {
+                val isCurCell = isActive && i == live.inning
+                val score = scores.getOrNull(i - 1)
+                val label = GameStateReducer.resolveScoreboardCellText(
+                    inning = i,
+                    isTopTeam = isTopTeam,
+                    currentInning = live.inning,
+                    currentIsTop = live.isTop,
+                    isGameFinished = isGameFinished,
+                    score = score,
+                    hasTeamBattedInInning = i in battedInnings,
+                    visitorTotalRuns = live.visitorTotalRuns,
+                    homeTotalRuns = live.homeTotalRuns,
+                    emptyPlaceholder = "-"
+                )
+                val isScored = (label.toIntOrNull() ?: 0) > 0
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (isCurCell) Modifier.background(com.example.baseballscoresheet.theme.ScoreboardHighlight.copy(alpha = 0.22f), RoundedCornerShape(4.dp))
+                            else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = if (isScored || isCurCell) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = when {
+                            isCurCell -> com.example.baseballscoresheet.theme.ScoreboardHighlight
+                            isScored -> Color.White
+                            label == "0" || label == "X" -> com.example.baseballscoresheet.theme.ScoreboardText
+                            else -> com.example.baseballscoresheet.theme.ScoreboardMuted
+                        }
+                    )
+                }
+            }
+        }
+        Text("$runs", modifier = Modifier.width(24.dp), textAlign = TextAlign.Center, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = com.example.baseballscoresheet.theme.ScoreboardAccent)
+        Text("$hits", modifier = Modifier.width(22.dp), textAlign = TextAlign.Center, fontSize = 12.sp, color = Color.White)
+        Text("$errors", modifier = Modifier.width(22.dp), textAlign = TextAlign.Center, fontSize = 12.sp, color = com.example.baseballscoresheet.theme.ScoreboardText)
+    }
+}
+
+@Composable
+internal fun MatchupStatusCard(
+    state: ScoreEntryUiState,
+    topPitcherLabel: String,
+    topPitchCount: Int,
+    isTopPitcherActive: Boolean,
+    bottomPitcherLabel: String,
+    bottomPitchCount: Int,
+    isBottomPitcherActive: Boolean,
+    pitchLimitWarning: Int,
+    pitchLimitMax: Int,
+    onPitcherClick: () -> Unit,
+    onPitchLimitClick: () -> Unit,
+    onBatterClick: () -> Unit,
+    onPinchHitClick: () -> Unit = {}
+) {
+    val live = state.liveState
+    val isDark = isSystemInDarkTheme()
+    val ballColor = if (isDark) com.example.baseballscoresheet.theme.BallGreenDark else com.example.baseballscoresheet.theme.BallGreen
+    val strikeColor = if (isDark) com.example.baseballscoresheet.theme.StrikeAmberDark else com.example.baseballscoresheet.theme.StrikeAmber
+    val outColor = if (isDark) com.example.baseballscoresheet.theme.OutRedDark else com.example.baseballscoresheet.theme.OutRed
+    val inactiveColor = if (isDark) com.example.baseballscoresheet.theme.BsoInactiveDark else com.example.baseballscoresheet.theme.BsoInactive
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // 左：イニング＆打者人数＆BSOランプ
+            Column(modifier = Modifier.width(84.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Text(
+                        text = "${live.inning}回${if (live.isTop) "表" else "裏"}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    text = "打者 ${live.currentInningBatterCount}人目",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
+                )
+                BsoLampRow("B", live.balls, 3, ballColor, inactiveColor)
+                BsoLampRow("S", live.strikes, 2, strikeColor, inactiveColor)
+                BsoLampRow("O", live.outs, 2, outColor, inactiveColor)
+            }
+
+            // 右：投球数（両チーム2本）＋ 現在打者 ＋ 次打者3人
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val pStats = state.currentPitcherStats
+                // 1. 投球数カード（見出し＋現在投手成績＆編集＋両チーム投球ゲージ2本）
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onPitchLimitClick)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onPitcherClick)
+                                    .padding(horizontal = 2.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "${pStats?.inningsPitchedDisplay ?: "0"}回  四死:${pStats?.walksAllowed ?: 0}  三振:${pStats?.strikeouts ?: 0}",
+                                    fontSize = 9.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    Icons.Outlined.Edit,
+                                    contentDescription = "投手編集",
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        TeamPitchGaugeRow(
+                            teamLabel = topPitcherLabel,
+                            pitchCount = topPitchCount,
+                            isPitching = isTopPitcherActive,
+                            pitchLimitWarning = pitchLimitWarning,
+                            pitchLimitMax = pitchLimitMax
+                        )
+                        TeamPitchGaugeRow(
+                            teamLabel = bottomPitcherLabel,
+                            pitchCount = bottomPitchCount,
+                            isPitching = isBottomPitcherActive,
+                            pitchLimitWarning = pitchLimitWarning,
+                            pitchLimitMax = pitchLimitMax
+                        )
+                    }
+                }
+
+                // 2. 打者カード（打順バッジ＋選手名＋背番号＋現在守備位置タグ＋編集アイコン／打席結果バッジ＋代打ミニボタン）
+                val currentBatterQuickStats = remember(state.pitchRecords, state.currentBatter?.id, live.isTop) {
+                    state.currentBatter?.let { ScoreStatsUtils.calculateBatterStats(state.pitchRecords, it.id, isTop = live.isTop) }
+                }
+                val currentBatterPosShort = state.currentBatterLineup?.position
+                    ?.takeIf { it.isNotBlank() && it != "控え" }
+                    ?.toPositionShort()
+                    .orEmpty()
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onBatterClick)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(5.dp),
+                                color = com.example.baseballscoresheet.theme.ButtonBall
+                            ) {
+                                Text(
+                                    text = "${state.currentBattingOrderNumber}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            Text(
+                                text = state.currentBatter?.name ?: "打者",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (state.currentBatter?.hasUniformNumber == true) {
+                                Text(
+                                    text = state.currentBatter.uniformNumberTag,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            if (currentBatterPosShort.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = currentBatterPosShort,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "打者編集",
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                AtBatResultBadgesRow(
+                                    stats = currentBatterQuickStats,
+                                    emptyText = "第1打席",
+                                    showAbHits = false
+                                )
+                            }
+                            Surface(
+                                onClick = onPinchHitClick,
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = "代打",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. 次打者3人（横3列コンパクト・打撃結果バッジのみ）
+                val orderList = state.currentOrderList
+                val nextBatters = remember(orderList, state.currentBatterIndex, state.allPlayers) {
+                    if (orderList.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val count = minOf(3, orderList.size)
+                        (1..count).mapNotNull { offset ->
+                            val idx = (state.currentBatterIndex + offset) % orderList.size
+                            val lineup = orderList.getOrNull(idx)
+                            val player = lineup?.let { l -> state.allPlayers.find { it.id == l.playerId } }
+                            if (lineup != null && player != null) {
+                                val orderNum = lineup.battingOrder.takeIf { it > 0 } ?: (idx + 1)
+                                orderNum to player
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                }
+                if (nextBatters.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        nextBatters.forEach { (orderNum, nextPlayer) ->
+                            val nextStats = remember(state.pitchRecords, nextPlayer.id, live.isTop) {
+                                ScoreStatsUtils.calculateBatterStats(state.pitchRecords, nextPlayer.id, isTop = live.isTop)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = com.example.baseballscoresheet.theme.ButtonBall.copy(alpha = 0.16f)
+                                        ) {
+                                            Text(
+                                                text = "$orderNum",
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = com.example.baseballscoresheet.theme.ButtonBall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = nextPlayer.name,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    AtBatResultBadgesRow(
+                                        stats = nextStats,
+                                        emptyText = "-",
+                                        compact = true,
+                                        showAbHits = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AtBatResultBadgesRow(
+    stats: QuickBatterStats?,
+    emptyText: String,
+    compact: Boolean = false,
+    showAbHits: Boolean = true
+) {
+    if (stats == null || stats.badges.isEmpty()) {
+        Text(
+            text = emptyText,
+            fontSize = if (compact) 9.sp else 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (showAbHits) {
+            Text(
+                text = "${stats.ab}-${stats.hits}",
+                fontSize = if (compact) 9.sp else 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        stats.badges.forEach { badge ->
+            val (bg, fg) = resolvePowerProBadgeColors(badge.category)
+            Surface(
+                color = bg,
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Text(
+                    text = badge.label,
+                    fontSize = if (compact) 8.5.sp else 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BsoLampRow(
+    label: String,
+    count: Int,
+    max: Int,
+    activeColor: Color,
+    inactiveColor: Color
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Text(
+            text = label,
+            fontWeight = FontWeight.ExtraBold,
+            color = activeColor,
+            fontSize = 13.sp,
+            modifier = Modifier.width(16.dp)
+        )
+        for (i in 1..max) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 2.5.dp)
+                    .size(15.dp)
+                    .background(if (count >= i) activeColor else inactiveColor, CircleShape)
+            )
+        }
+    }
+}
+
+/**
+ * 中央左：大きめライブ・ダイヤモンド（占有ベースが鮮やかに赤く点灯＆走者名ピル表示）
+ */
+@Composable
+internal fun LiveFieldDiamondPanel(
+    hasRunner1: Boolean,
+    hasRunner2: Boolean,
+    hasRunner3: Boolean,
+    runner1Player: Player?,
+    runner2Player: Player?,
+    runner3Player: Player?,
+    onBaseClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF103416),
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+            .clickable {
+                when {
+                    hasRunner1 -> onBaseClick(1)
+                    hasRunner2 -> onBaseClick(2)
+                    hasRunner3 -> onBaseClick(3)
+                }
+            }
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val minSide = minOf(w, h)
+                val cx = w / 2f
+                val cy = h * 0.51f
+                val r = minSide * 0.27f
+                val lineStroke = with(density) { 2.dp.toPx() }
+                val baseSizePx = with(density) { 10.5.dp.toPx() }
+
+                val home = Offset(cx, cy + r)
+                val first = Offset(cx + r, cy)
+                val second = Offset(cx, cy - r)
+                val third = Offset(cx - r, cy)
+                val mound = Offset(cx, cy)
+
+                val grassLight = Color(0xFF236B2E)
+                val grassDark = Color(0xFF1C5A26)
+                val dirtColor = Color(0xFFB87B4B)
+                val dirtTrackColor = Color(0xFF8C5A34)
+                val moundDirtColor = Color(0xFFC48858)
+
+                // 1. 外野ウォーニングトラック（外野フェンス内側の帯：パネル下端まで覆いフェアゾーン欠けを防止）
+                val fenceEdgeY = h * 0.42f
+                val fenceCtrlY = -h * 0.22f
+                val trackOffset = h * 0.065f
+                val warningTrackPath = Path().apply {
+                    moveTo(-w * 0.15f, h * 1.05f)
+                    lineTo(-w * 0.15f, fenceEdgeY)
+                    quadraticTo(w * 0.5f, fenceCtrlY, w * 1.15f, fenceEdgeY)
+                    lineTo(w * 1.15f, h * 1.05f)
+                    close()
+                }
+                drawPath(warningTrackPath, color = dirtTrackColor)
+
+                // 2. 外野フェンス内側の天然芝ストライプ（インフィールド周囲・ファウルゾーンまで継ぎ目なく描画）
+                val outfieldGrassPath = Path().apply {
+                    moveTo(-w * 0.15f, h * 1.05f)
+                    lineTo(-w * 0.15f, fenceEdgeY + trackOffset)
+                    quadraticTo(w * 0.5f, fenceCtrlY + trackOffset * 1.35f, w * 1.15f, fenceEdgeY + trackOffset)
+                    lineTo(w * 1.15f, h * 1.05f)
+                    close()
+                }
+                clipPath(outfieldGrassPath) {
+                    val stripeCount = 12
+                    val stripeWidth = w / stripeCount
+                    for (i in 0 until stripeCount) {
+                        drawRect(
+                            color = if (i % 2 == 0) grassLight else grassDark,
+                            topLeft = Offset(i * stripeWidth, 0f),
+                            size = Size(stripeWidth + 1f, h)
+                        )
+                    }
+                }
+
+                // 外野フェンス白線アーチ
+                val fenceArcPath = Path().apply {
+                    moveTo(-w * 0.15f, fenceEdgeY)
+                    quadraticTo(w * 0.5f, fenceCtrlY, w * 1.15f, fenceEdgeY)
+                }
+                drawPath(fenceArcPath, color = Color.White.copy(alpha = 0.55f), style = Stroke(width = with(density) { 2.dp.toPx() }))
+
+                // 3. 内野ダートエリア（扇形の土）
+                val dirtPath = Path().apply {
+                    moveTo(home.x, home.y + r * 0.18f)
+                    lineTo(first.x + r * 0.32f, first.y + r * 0.08f)
+                    cubicTo(
+                        first.x + r * 0.45f, second.y - r * 0.28f,
+                        third.x - r * 0.45f, second.y - r * 0.28f,
+                        third.x - r * 0.32f, third.y + r * 0.08f
+                    )
+                    close()
+                }
+                drawPath(dirtPath, color = dirtColor)
+
+                // 4. 内野芝生ダイヤモンド
+                val innerGrass = Path().apply {
+                    val gr = r * 0.74f
+                    moveTo(cx, cy + gr)
+                    lineTo(cx + gr, cy)
+                    lineTo(cx, cy - gr)
+                    lineTo(cx - gr, cy)
+                    close()
+                }
+                drawPath(innerGrass, color = grassLight)
+
+                // マウンド＆各ベース周囲の土サークル
+                drawCircle(color = moundDirtColor, radius = r * 0.24f, center = mound)
+                drawCircle(color = dirtColor, radius = r * 0.26f, center = home)
+                drawCircle(color = dirtColor, radius = r * 0.16f, center = first)
+                drawCircle(color = dirtColor, radius = r * 0.16f, center = second)
+                drawCircle(color = dirtColor, radius = r * 0.16f, center = third)
+
+                // 5. ファウルライン
+                val foulLen = 2.6f
+                drawLine(
+                    Color.White.copy(alpha = 0.85f),
+                    home,
+                    Offset(home.x + (first.x - home.x) * foulLen, home.y + (first.y - home.y) * foulLen),
+                    strokeWidth = lineStroke
+                )
+                drawLine(
+                    Color.White.copy(alpha = 0.85f),
+                    home,
+                    Offset(home.x + (third.x - home.x) * foulLen, home.y + (third.y - home.y) * foulLen),
+                    strokeWidth = lineStroke
+                )
+
+                // 6. ベースライン
+                val lineCol = Color.White.copy(alpha = 0.88f)
+                drawLine(lineCol, home, first, strokeWidth = lineStroke)
+                drawLine(lineCol, first, second, strokeWidth = lineStroke)
+                drawLine(lineCol, second, third, strokeWidth = lineStroke)
+                drawLine(lineCol, third, home, strokeWidth = lineStroke)
+
+                // ピッチャープレート
+                val plateW = with(density) { 9.dp.toPx() }
+                val plateH = with(density) { 3.dp.toPx() }
+                drawRect(color = Color.White, topLeft = Offset(mound.x - plateW / 2f, mound.y - plateH / 2f), size = Size(plateW, plateH))
+
+                // 7. 各ベース（走者がいる塁は大きな鮮やかな赤＋白枠！）
+                fun drawDiamondBase(center: Offset, occupied: Boolean) {
+                    val s = if (occupied) baseSizePx * 1.22f else baseSizePx
+                    val path = Path().apply {
+                        moveTo(center.x, center.y - s)
+                        lineTo(center.x + s, center.y)
+                        lineTo(center.x, center.y + s)
+                        lineTo(center.x - s, center.y)
+                        close()
+                    }
+                    drawPath(
+                        path = path,
+                        color = if (occupied) com.example.baseballscoresheet.theme.RunnerHighlight else Color.White,
+                        style = Fill
+                    )
+                    drawPath(
+                        path = path,
+                        color = if (occupied) Color.White else com.example.baseballscoresheet.theme.ScoreboardMuted,
+                        style = Stroke(width = with(density) { if (occupied) 2.5.dp.toPx() else 1.2.dp.toPx() })
+                    )
+                }
+
+                // 本塁（五角形）＆バッターボックス
+                val hs = with(density) { 6.5.dp.toPx() }
+                val homePath = Path().apply {
+                    moveTo(home.x, home.y + hs * 0.45f)
+                    lineTo(home.x + hs, home.y - hs * 0.35f)
+                    lineTo(home.x + hs, home.y - hs * 1.15f)
+                    lineTo(home.x - hs, home.y - hs * 1.15f)
+                    lineTo(home.x - hs, home.y - hs * 0.35f)
+                    close()
+                }
+                drawPath(homePath, color = Color.White, style = Fill)
+                val boxW = with(density) { 5.dp.toPx() }
+                val boxH = with(density) { 10.dp.toPx() }
+                val boxOff = with(density) { 9.dp.toPx() }
+                drawRect(color = Color.White.copy(alpha = 0.6f), topLeft = Offset(home.x - boxOff - boxW, home.y - boxH * 0.7f), size = Size(boxW, boxH), style = Stroke(width = with(density) { 1.dp.toPx() }))
+                drawRect(color = Color.White.copy(alpha = 0.6f), topLeft = Offset(home.x + boxOff, home.y - boxH * 0.7f), size = Size(boxW, boxH), style = Stroke(width = with(density) { 1.dp.toPx() }))
+
+                // IDベース判定で確実に赤く点灯！
+                drawDiamondBase(first, hasRunner1)
+                drawDiamondBase(second, hasRunner2)
+                drawDiamondBase(third, hasRunner3)
+            }
+
+            // 走者ピル（赤いベースを隠さない外周位置に配置・タップでその走者のイベントへ）
+            if (hasRunner2) {
+                RunnerPillBadge(
+                    label = runner2Player?.name?.take(4) ?: "2塁走者",
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 4.dp)
+                        .clickable { onBaseClick(2) }
+                )
+            }
+            if (hasRunner1) {
+                RunnerPillBadge(
+                    label = runner1Player?.name?.take(4) ?: "1塁走者",
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 4.dp, bottom = 6.dp)
+                        .clickable { onBaseClick(1) }
+                )
+            }
+            if (hasRunner3) {
+                RunnerPillBadge(
+                    label = runner3Player?.name?.take(4) ?: "3塁走者",
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 4.dp, bottom = 6.dp)
+                        .clickable { onBaseClick(3) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RunnerPillBadge(label: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = com.example.baseballscoresheet.theme.RunnerHighlight,
+        border = BorderStroke(1.dp, Color.White),
+        shadowElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+/**
+ * 中央左下（案2）：走者状況に応じて切り替わるスワイプ（フリック）対応クイック操作ボタン
+ */
+@Composable
+internal fun ContextualQuickFlickButton(
+    hasRunners: Boolean,
+    onOpenRunnerEvent: (initialEvent: String?) -> Unit,
+    onOpenPickoff: () -> Unit,
+    onOpenLiveSheet: () -> Unit,
+    onOpenPitcherChange: () -> Unit,
+    onOpenPinchHitter: () -> Unit,
+    onUndo: () -> Unit,
+    onOpenHistory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (hasRunners) {
+        FlickActionButton(
+            label = "走塁クイック",
+            subHint = "→盗 ←DS ↑暴 ↓牽",
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            centerPopupLabel = "走塁入力",
+            flickLabels = mapOf(
+                FlickDirection.RIGHT to "盗塁 (S)",
+                FlickDirection.LEFT to "ディレード (DS)",
+                FlickDirection.UP to "暴投 (WP)",
+                FlickDirection.DOWN to "牽制"
+            ),
+            onTap = { onOpenRunnerEvent(null) },
+            onFlick = { dir ->
+                when (dir) {
+                    FlickDirection.RIGHT -> onOpenRunnerEvent("盗塁")
+                    FlickDirection.LEFT -> onOpenRunnerEvent("ディレードスチール")
+                    FlickDirection.UP -> onOpenRunnerEvent("暴投")
+                    FlickDirection.DOWN -> onOpenPickoff()
+                    else -> Unit
+                }
+            },
+            modifier = modifier
+        )
+    } else {
+        FlickActionButton(
+            label = "試合クイック",
+            subHint = "↑投 →打 ←戻 ↓歴",
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            centerPopupLabel = "スコア表",
+            flickLabels = mapOf(
+                FlickDirection.UP to "投手交代",
+                FlickDirection.RIGHT to "代打",
+                FlickDirection.LEFT to "1つ戻す",
+                FlickDirection.DOWN to "全履歴"
+            ),
+            onTap = onOpenLiveSheet,
+            onFlick = { dir ->
+                when (dir) {
+                    FlickDirection.UP -> onOpenPitcherChange()
+                    FlickDirection.RIGHT -> onOpenPinchHitter()
+                    FlickDirection.LEFT -> onUndo()
+                    FlickDirection.DOWN -> onOpenHistory()
+                    else -> Unit
+                }
+            },
+            modifier = modifier
+        )
+    }
+}
+
+/**
+ * 中央右：イニング実況ログカード（直近プレイ複数行表示＋ワンタップ戻す）
+ */
+@Composable
+internal fun InningPlayLogCard(
+    inning: Int,
+    isTop: Boolean,
+    records: List<PitchRecord>,
+    allPlayers: List<Player>,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onOpenFullHistory: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentHalfRecords = remember(records, inning, isTop) {
+        records.filter { it.inning == inning && it.isTop == isTop }
+            .sortedByDescending { it.id }
+            .take(8)
+    }
+
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${inning}${if (isTop) "表" else "裏"} 履歴",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenFullHistory)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onUndo,
+                        enabled = canUndo,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Undo,
+                            contentDescription = "1つ戻す",
+                            modifier = Modifier.size(16.dp),
+                            tint = if (canUndo) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                            }
+                        )
+                    }
+                    IconButton(
+                        onClick = onRedo,
+                        enabled = canRedo,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Redo,
+                            contentDescription = "1つやり直す",
+                            modifier = Modifier.size(16.dp),
+                            tint = if (canRedo) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                            }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenFullHistory)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (currentHalfRecords.isEmpty()) {
+                    Text(
+                        text = "この回のプレイ記録はまだありません。\n下の投球または打撃ボタンから入力してください。",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    currentHalfRecords.forEachIndexed { idx, record ->
+                        val logBadge = ScoreStatsUtils.formatPlayLogBadge(record)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            if (logBadge != null) {
+                                val (bgColor, fgColor) = resolvePowerProBadgeColors(logBadge.category)
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = bgColor,
+                                    border = BorderStroke(0.8.dp, fgColor.copy(alpha = 0.25f))
+                                ) {
+                                    Text(
+                                        text = logBadge.label,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = fgColor,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = formatRecordSummary(record, allPlayers, includeInning = false),
+                                fontSize = 11.sp,
+                                fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (idx == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (record.runsScored > 0) {
+                                Text(
+                                    text = "+${record.runsScored}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 最上部（スコアボードの上）：試合時間バー（開始〜終了時刻＋残り時間＋経過時間ゲージ、タップで設定）
+ */
+@Composable
+internal fun GameTimeBannerCard(
+    startTime: String,
+    endTime: String,
+    remainingMinutes: Int?,
+    durationMinutes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasTimeRange = startTime.isNotBlank() && endTime.isNotBlank()
+    val timeColor = when {
+        !hasTimeRange || remainingMinutes == null -> MaterialTheme.colorScheme.primary
+        remainingMinutes <= 10 -> MaterialTheme.colorScheme.error
+        remainingMinutes <= 20 -> com.example.baseballscoresheet.theme.PitchWarningOrange
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val timeProgress = if (hasTimeRange && remainingMinutes != null && durationMinutes > 0) {
+        val elapsed = (durationMinutes - remainingMinutes).coerceIn(0, durationMinutes)
+        elapsed.toFloat() / durationMinutes.toFloat()
+    } else {
+        null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.md, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "試合時間",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = if (hasTimeRange) "$startTime 〜 $endTime" else "未設定（タップで設定）",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (hasTimeRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(AppSpacing.sm))
+                Text(
+                    text = when {
+                        !hasTimeRange -> "設定"
+                        remainingMinutes == null -> "計測中"
+                        remainingMinutes > 0 -> "残 ${remainingMinutes}分"
+                        else -> "時間終了"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = timeColor,
+                    maxLines = 1
+                )
+            }
+            if (timeProgress != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(timeProgress)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(timeColor)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamPitchGaugeRow(
+    teamLabel: String,
+    pitchCount: Int,
+    isPitching: Boolean,
+    pitchLimitWarning: Int,
+    pitchLimitMax: Int
+) {
+    val gaugeColor = when {
+        pitchLimitMax > 0 && pitchCount >= pitchLimitMax -> MaterialTheme.colorScheme.error
+        pitchLimitWarning > 0 && pitchCount >= pitchLimitWarning -> com.example.baseballscoresheet.theme.PitchWarningOrange
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val progress = if (pitchLimitMax > 0) {
+        (pitchCount.toFloat() / pitchLimitMax.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = teamLabel,
+                fontSize = 12.sp,
+                fontWeight = if (isPitching) FontWeight.Bold else FontWeight.Medium,
+                color = if (isPitching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(AppSpacing.xs))
+            Text(
+                text = if (pitchLimitMax > 0) "$pitchCount/$pitchLimitMax" else "${pitchCount}球",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = gaugeColor,
+                maxLines = 1
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(gaugeColor)
+            )
+        }
+    }
+}
+

@@ -1,0 +1,700 @@
+package com.example.baseballscoresheet.ui.detail
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import com.example.baseballscoresheet.ui.icons.outlined.EditNote
+import com.example.baseballscoresheet.ui.icons.outlined.History
+import com.example.baseballscoresheet.ui.icons.outlined.Remove
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.RunnerMovement
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.EmptyStateView
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.NeutralTag
+
+/**
+ * 過去プレイ履歴の編集ロジック（テスト可能な純粋関数群）
+ */
+object PitchRecordEditHelper {
+
+    val editableResultDetails: List<Pair<String, String>> = listOf(
+        "単打" to "安打",
+        "二塁打" to "安打",
+        "エンタイトル二塁打" to "安打",
+        "三塁打" to "安打",
+        "本塁打" to "安打",
+        "ランニング本塁打" to "安打",
+        "ゴロ" to "アウト",
+        "フライ" to "アウト",
+        "ファウルフライ" to "アウト",
+        "ライナー" to "アウト",
+        "インフィールドフライ" to "アウト",
+        "併殺打" to "アウト",
+        "三重殺" to "アウト",
+        "バント失敗" to "アウト",
+        "スリーバント失敗" to "アウト",
+        "空振り三振" to "アウト",
+        "見逃し三振" to "アウト",
+        "振り逃げ(アウト)" to "アウト",
+        "振り逃げ(セーフ)" to "その他",
+        "四球" to "四死球",
+        "敬遠" to "四死球",
+        "申告敬遠" to "四死球",
+        "死球" to "四死球",
+        "犠打" to "アウト",
+        "犠飛" to "アウト",
+        "エラー" to "エラー",
+        "野選" to "野選",
+        "守備妨害" to "アウト",
+        "反則打球" to "アウト",
+        "走塁死" to "アウト",
+        "打撃妨害" to "その他",
+        "走塁妨害" to "その他"
+    )
+
+    val editableRunnerOutDetails: List<String> = listOf(
+        "盗塁死",
+        "牽制死",
+        "挟殺死",
+        "オーバーラン死",
+        "走塁死",
+        "離塁アウト",
+        "守備妨害"
+    )
+
+    val editableRunnerAdvanceDetails: List<String> = listOf(
+        "盗塁",
+        "ディレードスチール",
+        "重盗",
+        "盗塁+送球エラー",
+        "挟殺エラー",
+        "暴投",
+        "捕逸",
+        "ボーク",
+        "けん制悪送球",
+        "送球エラー進塁",
+        "送球間進塁",
+        "走塁妨害",
+        "ボールデッド",
+        "その他進塁"
+    )
+
+    val fielderOptions: List<Pair<Int?, String>> = listOf(
+        null to "なし",
+        1 to "1:投",
+        2 to "2:捕",
+        3 to "3:一",
+        4 to "4:二",
+        5 to "5:三",
+        6 to "6:遊",
+        7 to "7:左",
+        8 to "8:中",
+        9 to "9:右"
+    )
+
+    /**
+     * 履歴一覧に表示して事後編集対象とする確定プレイかどうかを判定する。
+     * 途中のボール・ストライク・ファウル単体は除外し、打席確定・走塁イベントを対象とする。
+     */
+    fun isEditablePlayRecord(record: PitchRecord): Boolean {
+        if (record.eventType == PitchRecord.EVENT_INNING_CHANGE || record.pitchResult == "チェンジ") return false
+        if (record.eventType == PitchRecord.EVENT_SUBSTITUTION || record.pitchResult == "選手交代") return false
+        if (record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント") return true
+        return !record.playResultDetail.isNullOrBlank() || !record.playResultType.isNullOrBlank()
+    }
+
+    fun resolvePlayResultType(detail: String): String {
+        return editableResultDetails.firstOrNull { it.first == detail }?.second ?: when {
+            detail in editableRunnerAdvanceDetails -> "その他"
+            detail in editableRunnerOutDetails -> "アウト"
+            detail.contains("守備妨害") -> "アウト"
+            detail.contains("振り逃げ") && detail.contains("アウト") -> "アウト"
+            detail.contains("反則打球") -> "アウト"
+            detail.contains("打") && !detail.contains("併殺") && !detail.contains("犠打") && !detail.contains("打撃妨害") && !detail.contains("反則打球") -> "安打"
+            detail.contains("四球") || detail.contains("死球") || detail.contains("敬遠") -> "四死球"
+            detail.contains("エラー") || detail.contains("失策") -> "エラー"
+            detail.contains("野選") -> "野選"
+            detail.contains("振り逃げ") || detail.contains("妨害") -> "その他"
+            else -> "アウト"
+        }
+    }
+
+    /**
+     * 打撃結果修正時に runnerMovements（打者ID・出塁/アウト・エラー原因・自責点フラグ）と runnerStatusAfter を同期する。
+     * runnerMovements が空のレガシーレコードでは runnerStatusAfter を維持する。
+     */
+    fun syncAtBatRunnerState(
+        record: PitchRecord,
+        resolvedType: String,
+        newDetail: String,
+        newBatterId: Long,
+        newIsEarnedRun: Boolean
+    ): Pair<List<RunnerMovement>, String> {
+        if (record.runnerMovements.isEmpty()) {
+            return record.runnerMovements to record.runnerStatusAfter
+        }
+        val earnedRunChanged = newIsEarnedRun != record.isEarnedRun
+        val updatedMovements = record.runnerMovements.map { m ->
+            var updated = if (m.fromBase == 0) {
+                val baseUpdated = when {
+                    resolvedType == "アウト" ->
+                        m.copy(playerId = newBatterId, toBase = 0, isOut = true)
+                    newDetail == "本塁打" || newDetail == "ランニング本塁打" ->
+                        m.copy(playerId = newBatterId, toBase = 4, isOut = false, outCount = null)
+                    newDetail == "三塁打" ->
+                        m.copy(playerId = newBatterId, toBase = 3, isOut = false, outCount = null)
+                    newDetail == "二塁打" || newDetail == "エンタイトル二塁打" ->
+                        if (m.isOut || m.toBase < 2) {
+                            m.copy(playerId = newBatterId, toBase = 2, isOut = false, outCount = null)
+                        } else {
+                            m.copy(playerId = newBatterId, isOut = false, outCount = null)
+                        }
+                    newDetail == "単打" ||
+                        resolvedType == "四死球" ||
+                        resolvedType == "エラー" ||
+                        resolvedType == "野選" ||
+                        newDetail == "振り逃げ(セーフ)" ||
+                        newDetail == "振り逃げ" ||
+                        newDetail == "打撃妨害" ||
+                        newDetail == "走塁妨害" ->
+                        if (m.isOut || m.toBase == 0) {
+                            m.copy(playerId = newBatterId, toBase = 1, isOut = false, outCount = null)
+                        } else {
+                            m.copy(playerId = newBatterId, isOut = false, outCount = null)
+                        }
+                    else -> m.copy(playerId = newBatterId)
+                }
+                when {
+                    resolvedType == "エラー" -> baseUpdated.copy(cause = "E")
+                    baseUpdated.cause == "E" -> baseUpdated.copy(cause = "")
+                    else -> baseUpdated
+                }
+            } else {
+                m
+            }
+            if (earnedRunChanged && updated.toBase == 4 && !updated.isOut) {
+                updated = updated.copy(scoredByError = !newIsEarnedRun)
+            }
+            updated
+        }
+        val has1 = updatedMovements.any { !it.isOut && it.toBase == 1 }
+        val has2 = updatedMovements.any { !it.isOut && it.toBase == 2 }
+        val has3 = updatedMovements.any { !it.isOut && it.toBase == 3 }
+        val updatedStatusAfter = "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
+        return updatedMovements to updatedStatusAfter
+    }
+
+    fun applyPlayResultEdit(
+        record: PitchRecord,
+        newDetail: String,
+        fielderInvolved: Int?,
+        rbi: Int,
+        runsScored: Int,
+        isEarnedRun: Boolean,
+        batterId: Long,
+        pitcherId: Long
+    ): PitchRecord {
+        val resolvedType = resolvePlayResultType(newDetail)
+        val isError = resolvedType == "エラー"
+        val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
+        val updatedErrorFielder = when {
+            isError -> fielderInvolved
+            record.playResultType == "安打" && record.errorFielder != null && resolvedType == "安打" -> record.errorFielder
+            else -> null
+        }
+        val (updatedMovements, updatedStatusAfter) = if (!isRunnerEvent) {
+            syncAtBatRunnerState(
+                record = record,
+                resolvedType = resolvedType,
+                newDetail = newDetail,
+                newBatterId = batterId,
+                newIsEarnedRun = isEarnedRun
+            )
+        } else {
+            record.runnerMovements to record.runnerStatusAfter
+        }
+        return record.copy(
+            playResultType = resolvedType,
+            playResultDetail = newDetail,
+            fielderInvolved = fielderInvolved,
+            errorFielder = updatedErrorFielder,
+            rbi = rbi.coerceAtLeast(0),
+            runsScored = runsScored.coerceAtLeast(0),
+            isEarnedRun = isEarnedRun,
+            batterId = batterId,
+            pitcherId = pitcherId,
+            runnerMovements = updatedMovements,
+            runnerStatusAfter = updatedStatusAfter
+        )
+    }
+
+    fun formatFielderShort(fielder: Int?): String = when (fielder) {
+        1 -> "投"
+        2 -> "捕"
+        3 -> "一"
+        4 -> "二"
+        5 -> "三"
+        6 -> "遊"
+        7 -> "左"
+        8 -> "中"
+        9 -> "右"
+        else -> ""
+    }
+}
+
+@Composable
+fun PlayHistoryEditTab(
+    pitchRecords: List<PitchRecord>,
+    allPlayers: List<Player>,
+    visitorName: String,
+    homeName: String,
+    isGameFinished: Boolean,
+    onResumeGameClick: () -> Unit,
+    onUpdateRecord: (PitchRecord) -> Unit,
+    onDeleteRecord: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val editableRecords = remember(pitchRecords) {
+        pitchRecords.filter { PitchRecordEditHelper.isEditablePlayRecord(it) }
+    }
+    var editingRecord by remember { mutableStateOf<PitchRecord?>(null) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+    ) {
+        // 上部案内＋記録再開アクションカード
+        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(AppSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "記録の修正・見直し",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "各プレイをタップすると結果・打点・自責点・担当選手を修正できます。変更は全成績に即時反映されます。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (isGameFinished) {
+                    OutlinedButton(
+                        onClick = onResumeGameClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Outlined.EditNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
+                        Text("試合終了を解除してスコア入力画面に戻る")
+                    }
+                }
+            }
+        }
+
+        if (editableRecords.isEmpty()) {
+            EmptyStateView(
+                icon = Icons.Outlined.History,
+                title = "確定したプレイ履歴がありません",
+                description = "スコア入力画面で打席や走塁を記録すると、ここに一覧表示されます。"
+            )
+        } else {
+            val grouped = remember(editableRecords) {
+                editableRecords.groupBy { it.inning to it.isTop }
+            }
+            grouped.forEach { (inningPair, records) ->
+                val (inning, isTop) = inningPair
+                val teamLabel = if (isTop) visitorName else homeName
+                Text(
+                    text = "${inning}回${if (isTop) "表" else "裏"}（$teamLabel）",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = AppSpacing.xs)
+                )
+
+                records.forEach { record ->
+                    val batterName = allPlayers.find { it.id == record.batterId }?.name ?: "不明"
+                    val pitcherName = allPlayers.find { it.id == record.pitcherId }?.name ?: "不明"
+                    val fielderText = PitchRecordEditHelper.formatFielderShort(record.fielderInvolved)
+                    val detailLabel = buildString {
+                        if (fielderText.isNotEmpty()) append(fielderText)
+                        append(record.playResultDetail ?: record.pitchResult)
+                    }
+
+                    FlatSectionCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editingRecord = record }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                ) {
+                                    Text(
+                                        text = batterName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    NeutralTag(text = detailLabel)
+                                    if (record.rbi > 0) {
+                                        NeutralTag(text = "打点${record.rbi}")
+                                    }
+                                    if (!record.isEarnedRun) {
+                                        NeutralTag(text = "非自責")
+                                    }
+                                }
+                                Text(
+                                    text = "投手: $pitcherName" +
+                                        (if (record.runsScored > 0) " / 得点 ${record.runsScored}" else "") +
+                                        (if (!record.playSequence.isNullOrBlank()) " / ${record.playSequence}" else ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = "修正",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingRecord?.let { target ->
+        PitchRecordEditDialog(
+            record = target,
+            allPlayers = allPlayers,
+            onDismiss = { editingRecord = null },
+            onSave = { updated ->
+                onUpdateRecord(updated)
+                editingRecord = null
+            },
+            onDelete = { id ->
+                onDeleteRecord(id)
+                editingRecord = null
+            }
+        )
+    }
+}
+
+@Composable
+fun PitchRecordEditDialog(
+    record: PitchRecord,
+    allPlayers: List<Player>,
+    onDismiss: () -> Unit,
+    onSave: (PitchRecord) -> Unit,
+    onDelete: (Long) -> Unit
+) {
+    var selectedDetail by remember { mutableStateOf(record.playResultDetail ?: record.pitchResult) }
+    var selectedFielder by remember { mutableStateOf(record.fielderInvolved) }
+    var rbi by remember { mutableIntStateOf(record.rbi) }
+    var runsScored by remember { mutableIntStateOf(record.runsScored) }
+    var isEarnedRun by remember { mutableStateOf(record.isEarnedRun) }
+    var batterId by remember { mutableLongStateOf(record.batterId) }
+    var pitcherId by remember { mutableLongStateOf(record.pitcherId) }
+    val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
+    val hasRunnerOut = record.runnerMovements.any { it.isOut } || record.playResultType == "アウト"
+    val detailChoices = remember(record.id, isRunnerEvent, hasRunnerOut) {
+        val base = if (isRunnerEvent) {
+            if (hasRunnerOut) PitchRecordEditHelper.editableRunnerOutDetails else PitchRecordEditHelper.editableRunnerAdvanceDetails
+        } else {
+            PitchRecordEditHelper.editableResultDetails.map { it.first }
+        }
+        if (selectedDetail.isNotBlank() && selectedDetail !in base) listOf(selectedDetail) + base else base
+    }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val batterTeamId = remember(allPlayers, record.batterId) {
+        allPlayers.find { it.id == record.batterId }?.teamId
+    }
+    val pitcherTeamId = remember(allPlayers, record.pitcherId) {
+        allPlayers.find { it.id == record.pitcherId }?.teamId
+    }
+    val batterCandidates = remember(allPlayers, batterTeamId) {
+        if (batterTeamId != null) allPlayers.filter { it.teamId == batterTeamId } else allPlayers
+    }
+    val pitcherCandidates = remember(allPlayers, pitcherTeamId) {
+        if (pitcherTeamId != null) allPlayers.filter { it.teamId == pitcherTeamId } else allPlayers
+    }
+    var batterMenuExpanded by remember { mutableStateOf(false) }
+    var pitcherMenuExpanded by remember { mutableStateOf(false) }
+
+    AppFormBottomSheet(
+        title = "${record.inning}回${if (record.isTop) "表" else "裏"} の記録を修正",
+        onDismiss = onDismiss,
+        confirmText = "保存して再計算",
+        onConfirm = {
+            val updated = PitchRecordEditHelper.applyPlayResultEdit(
+                record = record,
+                newDetail = selectedDetail,
+                fielderInvolved = selectedFielder,
+                rbi = rbi,
+                runsScored = runsScored,
+                isEarnedRun = isEarnedRun,
+                batterId = batterId,
+                pitcherId = pitcherId
+            )
+            onSave(updated)
+        }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            // 打撃結果の選択
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                Text(
+                    text = "結果",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    detailChoices.forEach { detail ->
+                        FilterChip(
+                            selected = selectedDetail == detail,
+                            onClick = { selectedDetail = detail },
+                            label = { Text(detail) }
+                        )
+                    }
+                }
+            }
+
+            // 打球方向（野手位置）
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                Text(
+                    text = "打球方向 / 関与野手",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    PitchRecordEditHelper.fielderOptions.forEach { (num, label) ->
+                        FilterChip(
+                            selected = selectedFielder == num,
+                            onClick = { selectedFielder = num },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            // 打点・得点ステッパー
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text("打点 (RBI)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                        FilledTonalIconButton(
+                            onClick = { if (rbi > 0) rbi-- },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Outlined.Remove, contentDescription = "打点を減らす", modifier = Modifier.size(18.dp))
+                        }
+                        Text(rbi.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        FilledTonalIconButton(
+                            onClick = { if (rbi < 4) rbi++ },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "打点を増やす", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text("得点", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                        FilledTonalIconButton(
+                            onClick = { if (runsScored > 0) runsScored-- },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Outlined.Remove, contentDescription = "得点を減らす", modifier = Modifier.size(18.dp))
+                        }
+                        Text(runsScored.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        FilledTonalIconButton(
+                            onClick = { if (runsScored < 4) runsScored++ },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "得点を増やす", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            // 自責点スイッチ
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("自責点として記録", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "OFFにすると投手の自責点（防御率）から除外されます",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = isEarnedRun,
+                    onCheckedChange = { isEarnedRun = it }
+                )
+            }
+
+            // 担当打者・投手変更
+            if (batterCandidates.isNotEmpty()) {
+                Box {
+                    OutlinedButton(
+                        onClick = { batterMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val name = batterCandidates.find { it.id == batterId }?.name ?: "不明"
+                        Text("打者: $name", modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = batterMenuExpanded,
+                        onDismissRequest = { batterMenuExpanded = false }
+                    ) {
+                        batterCandidates.forEach { player ->
+                            DropdownMenuItem(
+                                text = { Text("#${player.uniformNumberDisplay} ${player.name}") },
+                                onClick = {
+                                    batterId = player.id
+                                    batterMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            if (pitcherCandidates.isNotEmpty()) {
+                Box {
+                    OutlinedButton(
+                        onClick = { pitcherMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val name = pitcherCandidates.find { it.id == pitcherId }?.name ?: "不明"
+                        Text("投手: $name", modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = pitcherMenuExpanded,
+                        onDismissRequest = { pitcherMenuExpanded = false }
+                    ) {
+                        pitcherCandidates.forEach { player ->
+                            DropdownMenuItem(
+                                text = { Text("#${player.uniformNumberDisplay} ${player.name}") },
+                                onClick = {
+                                    pitcherId = player.id
+                                    pitcherMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            TextButton(
+                onClick = { showDeleteConfirm = true },
+                modifier = Modifier.align(Alignment.Start)
+            ) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(AppSpacing.xs))
+                Text("このプレイ記録を削除", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("プレイ記録を削除しますか？") },
+            text = { Text("この記録を削除すると、試合のスコア・打撃成績・投手成績が自動で再計算されます。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(record.id)
+                    }
+                ) {
+                    Text("削除する", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("キャンセル")
+                }
+            }
+        )
+    }
+}

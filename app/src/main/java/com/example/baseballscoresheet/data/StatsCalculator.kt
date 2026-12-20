@@ -1,0 +1,1003 @@
+package com.example.baseballscoresheet.data
+
+import java.util.Calendar
+import java.util.Locale
+
+enum class StatsPeriodFilter(val label: String) {
+    THIS_FISCAL_YEAR("今年度"),
+    ALL("全期間"),
+    THIS_YEAR("今年"),
+    THIS_MONTH("今月"),
+    LAST_MONTH("先月"),
+    CUSTOM("期間指定");
+
+    companion object {
+        fun fromKey(key: String): StatsPeriodFilter =
+            entries.firstOrNull { it.name == key } ?: THIS_FISCAL_YEAR
+    }
+}
+
+enum class StatsGameTypeFilter(val label: String) {
+    ALL("すべて"),
+    REGULAR("通常試合"),
+    TEE_BALL("Tボール"),
+    TOSS_BALL("トスボール")
+}
+
+enum class EraRunBasis(val label: String) {
+    RUNS_ALLOWED("失点ベース"),
+    EARNED_RUNS("自責点ベース")
+}
+
+data class StatsFilterConfig(
+    val period: StatsPeriodFilter = StatsPeriodFilter.THIS_FISCAL_YEAR,
+    val customStartDate: String = "", // "YYYY-MM-DD"
+    val customEndDate: String = "",   // "YYYY-MM-DD"
+    val gameType: StatsGameTypeFilter = StatsGameTypeFilter.ALL,
+    val baseInnings: Int = 5,         // 5回 / 7回 / 9回換算
+    val eraRunBasis: EraRunBasis = EraRunBasis.RUNS_ALLOWED,
+    val tournamentName: String = "",  // 空なら全大会
+    val divisionId: Long? = null,     // null なら全部門（チーム全体）
+    val recentGamesLimit: Int? = null // null なら制限なし、正の整数なら直近N試合
+)
+
+enum class GameOutcome(val shortLabel: String) {
+    WIN("勝"),
+    LOSS("敗"),
+    DRAW("分")
+}
+
+data class GameResultBrief(
+    val gameId: Long,
+    val date: String,
+    val opponentName: String,
+    val myScore: Int,
+    val opponentScore: Int,
+    val outcome: GameOutcome,
+    val isManual: Boolean
+)
+
+data class TeamRecordSummary(
+    val games: Int = 0,
+    val wins: Int = 0,
+    val losses: Int = 0,
+    val draws: Int = 0,
+    val runsScored: Int = 0,
+    val runsAllowed: Int = 0,
+    val recentGames: List<GameResultBrief> = emptyList()
+) {
+    val winPct: Double?
+        get() = if (wins + losses > 0) wins.toDouble() / (wins + losses) else null
+    val runDiff: Int
+        get() = runsScored - runsAllowed
+}
+
+data class BatterStats(
+    val playerId: Long,
+    val playerName: String,
+    val uniformNumber: Int,
+    val games: Int = 0,
+    val pa: Int = 0,
+    val ab: Int = 0,
+    val hits: Int = 0,
+    val singles: Int = 0,
+    val doubles: Int = 0,
+    val triples: Int = 0,
+    val homeRuns: Int = 0,
+    val walks: Int = 0,
+    val hbp: Int = 0,
+    val strikeouts: Int = 0,
+    val runs: Int = 0,
+    val rbi: Int = 0,
+    val stolenBases: Int = 0,
+    val sacHits: Int = 0,
+    val sacFlies: Int = 0,
+    // スコア記録限定の詳細指標（マニュアル登録分は母数に含めない）
+    val rispAb: Int = 0,
+    val rispHits: Int = 0,
+    val trackedPitchesSeen: Int = 0,
+    val trackedPaForPitches: Int = 0,
+    val firstPitchAb: Int = 0,
+    val firstPitchHits: Int = 0,
+    val twoStrikeAb: Int = 0,
+    val twoStrikeHits: Int = 0,
+    val groundBalls: Int = 0,
+    val flyBalls: Int = 0,
+    val lineDrives: Int = 0,
+    val leftDirection: Int = 0,
+    val centerDirection: Int = 0,
+    val rightDirection: Int = 0
+) {
+    val bbAndHbp: Int get() = walks + hbp
+    val totalBases: Int get() = singles + doubles * 2 + triples * 3 + homeRuns * 4
+    val avgPaPerGame: Double? get() = if (games > 0) pa.toDouble() / games else null
+    val avg: Double? get() = if (ab > 0) hits.toDouble() / ab else null
+    val slg: Double? get() = if (ab > 0) totalBases.toDouble() / ab else null
+    val obp: Double?
+        get() {
+            val denom = ab + walks + hbp + sacFlies
+            return if (denom > 0) (hits + walks + hbp).toDouble() / denom else null
+        }
+    val ops: Double?
+        get() {
+            val o = obp
+            val s = slg
+            return if (o != null && s != null) o + s else null
+        }
+    val iso: Double?
+        get() {
+            val s = slg
+            val a = avg
+            return if (s != null && a != null) (s - a).coerceAtLeast(0.0) else null
+        }
+    val babip: Double?
+        get() {
+            val denom = ab - strikeouts - homeRuns + sacFlies
+            return if (denom > 0) (hits - homeRuns).toDouble() / denom else null
+        }
+    val kRate: Double? get() = if (pa > 0) strikeouts.toDouble() / pa else null
+    val bbPerK: Double?
+        get() = if (strikeouts > 0) bbAndHbp.toDouble() / strikeouts else null
+    val paPerK: Double?
+        get() = if (strikeouts > 0) pa.toDouble() / strikeouts else null
+    val rpPerGame: Double?
+        get() = if (games > 0) (runs + rbi).toDouble() / games else null
+    val rpPerPa: Double?
+        get() = if (pa > 0) (runs + rbi).toDouble() / pa else null
+
+    // スコア記録限定の新指標
+    val rispAvg: Double? get() = if (rispAb > 0) rispHits.toDouble() / rispAb else null
+    val pitchesPerPa: Double?
+        get() = if (trackedPaForPitches > 0) trackedPitchesSeen.toDouble() / trackedPaForPitches else null
+    val firstPitchAvg: Double?
+        get() = if (firstPitchAb > 0) firstPitchHits.toDouble() / firstPitchAb else null
+    val twoStrikeAvg: Double?
+        get() = if (twoStrikeAb > 0) twoStrikeHits.toDouble() / twoStrikeAb else null
+    val totalBattedBalls: Int get() = groundBalls + flyBalls + lineDrives
+    val groundBallRate: Double?
+        get() = if (totalBattedBalls > 0) groundBalls.toDouble() / totalBattedBalls else null
+    val flyBallRate: Double?
+        get() = if (totalBattedBalls > 0) flyBalls.toDouble() / totalBattedBalls else null
+    val lineDriveRate: Double?
+        get() = if (totalBattedBalls > 0) lineDrives.toDouble() / totalBattedBalls else null
+    val totalDirections: Int get() = leftDirection + centerDirection + rightDirection
+}
+
+data class PitcherStats(
+    val playerId: Long,
+    val playerName: String,
+    val uniformNumber: Int,
+    val games: Int = 0,
+    val outsRecorded: Int = 0,
+    val pitchCount: Int = 0,
+    val hitsAllowed: Int = 0,
+    val runsAllowed: Int = 0,
+    val earnedRuns: Int = 0,
+    val strikeouts: Int = 0,
+    val walks: Int = 0,
+    val hbp: Int = 0,
+    val baseInnings: Int = 5,
+    val eraRunBasis: EraRunBasis = EraRunBasis.RUNS_ALLOWED,
+    // スコア記録限定の詳細指標
+    val trackedPitches: Int = 0,
+    val strikePitches: Int = 0,
+    val battersFaced: Int = 0,
+    val firstPitchStrikes: Int = 0,
+    val groundOuts: Int = 0,
+    val flyOuts: Int = 0
+) {
+    val inningsPitched: Double get() = outsRecorded / 3.0
+    val inningsDisplay: String get() = "${outsRecorded / 3}.${outsRecorded % 3}"
+    val avgInningsPerGame: Double?
+        get() = if (games > 0) inningsPitched / games else null
+    val bbAndHbp: Int get() = walks + hbp
+    val era: Double?
+        get() {
+            if (outsRecorded <= 0) return null
+            val runs = if (eraRunBasis == EraRunBasis.EARNED_RUNS) earnedRuns else runsAllowed
+            return (runs * baseInnings.toDouble()) / inningsPitched
+        }
+    val whip: Double?
+        get() = if (outsRecorded > 0) (hitsAllowed + walks).toDouble() / inningsPitched else null
+    val kPerBase: Double?
+        get() = if (outsRecorded > 0) (strikeouts * baseInnings.toDouble()) / inningsPitched else null
+    val bbPerBase: Double?
+        get() = if (outsRecorded > 0) (walks * baseInnings.toDouble()) / inningsPitched else null
+    val bbHbpPerBase: Double?
+        get() = if (outsRecorded > 0) (bbAndHbp * baseInnings.toDouble()) / inningsPitched else null
+    val kPerBb: Double?
+        get() = if (walks > 0) strikeouts.toDouble() / walks else null
+    val kMinusBbPct: Double?
+        get() = if (outsRecorded > 0) (strikeouts - bbAndHbp).toDouble() / outsRecorded else null
+    val opw: Double?
+        get() = if (bbAndHbp > 0) outsRecorded.toDouble() / bbAndHbp else null
+    val kOutRate: Double?
+        get() = if (outsRecorded > 0) strikeouts.toDouble() / outsRecorded else null
+    val pitchesPerGame: Double?
+        get() = if (games > 0 && pitchCount > 0) pitchCount.toDouble() / games else null
+    val pitchesPerInning: Double?
+        get() = if (outsRecorded > 0 && pitchCount > 0) pitchCount.toDouble() / inningsPitched else null
+
+    // スコア記録限定の新指標
+    val strikeRate: Double?
+        get() = if (trackedPitches > 0) strikePitches.toDouble() / trackedPitches else null
+    val firstPitchStrikeRate: Double?
+        get() = if (battersFaced > 0) firstPitchStrikes.toDouble() / battersFaced else null
+    val pitchesPerBatter: Double?
+        get() = if (battersFaced > 0 && trackedPitches > 0) trackedPitches.toDouble() / battersFaced else null
+    val goAoRatio: Double?
+        get() = if (flyOuts > 0) groundOuts.toDouble() / flyOuts else null
+}
+
+data class MonthlyScorePoint(
+    val yearMonth: String, // "YYYY-MM"
+    val games: Int,
+    val runsScored: Int,
+    val runsAllowed: Int
+)
+
+data class OpponentRecordSummary(
+    val opponentName: String,
+    val games: Int,
+    val wins: Int,
+    val losses: Int,
+    val draws: Int,
+    val runsScored: Int,
+    val runsAllowed: Int,
+    val matchResults: List<GameResultBrief> = emptyList()
+) {
+    val winPct: Double?
+        get() = if (wins + losses > 0) wins.toDouble() / (wins + losses) else null
+    val runDiff: Int
+        get() = runsScored - runsAllowed
+}
+
+data class TeamStatsSnapshot(
+    val myTeam: Team?,
+    val filteredGameCount: Int,
+    val record: TeamRecordSummary,
+    val teamBatting: BatterStats,
+    val teamPitching: PitcherStats,
+    val batters: List<BatterStats>,
+    val pitchers: List<PitcherStats>,
+    val monthlyScores: List<MonthlyScorePoint> = emptyList(),
+    val opponentRecords: List<OpponentRecordSummary> = emptyList()
+)
+
+object StatsCalculator {
+
+    private data class MutableBatterAcc(
+        val playerId: Long,
+        var games: Int = 0,
+        var pa: Int = 0,
+        var ab: Int = 0,
+        var hits: Int = 0,
+        var singles: Int = 0,
+        var doubles: Int = 0,
+        var triples: Int = 0,
+        var homeRuns: Int = 0,
+        var walks: Int = 0,
+        var hbp: Int = 0,
+        var strikeouts: Int = 0,
+        var runs: Int = 0,
+        var rbi: Int = 0,
+        var stolenBases: Int = 0,
+        var sacHits: Int = 0,
+        var sacFlies: Int = 0,
+        var rispAb: Int = 0,
+        var rispHits: Int = 0,
+        var trackedPitchesSeen: Int = 0,
+        var trackedPaForPitches: Int = 0,
+        var firstPitchAb: Int = 0,
+        var firstPitchHits: Int = 0,
+        var twoStrikeAb: Int = 0,
+        var twoStrikeHits: Int = 0,
+        var groundBalls: Int = 0,
+        var flyBalls: Int = 0,
+        var lineDrives: Int = 0,
+        var leftDirection: Int = 0,
+        var centerDirection: Int = 0,
+        var rightDirection: Int = 0
+    )
+
+    private data class MutablePitcherAcc(
+        val playerId: Long,
+        var games: Int = 0,
+        var outsRecorded: Int = 0,
+        var pitchCount: Int = 0,
+        var hitsAllowed: Int = 0,
+        var runsAllowed: Int = 0,
+        var earnedRuns: Int = 0,
+        var strikeouts: Int = 0,
+        var walks: Int = 0,
+        var hbp: Int = 0,
+        var trackedPitches: Int = 0,
+        var strikePitches: Int = 0,
+        var battersFaced: Int = 0,
+        var firstPitchStrikes: Int = 0,
+        var groundOuts: Int = 0,
+        var flyOuts: Int = 0
+    )
+
+    fun calculate(
+        teams: List<Team>,
+        players: List<Player>,
+        games: List<Game>,
+        pitchRecords: List<PitchRecord>,
+        filter: StatsFilterConfig,
+        referenceDate: Calendar = Calendar.getInstance(),
+        currentSeason: TeamSeason? = null
+    ): TeamStatsSnapshot {
+        val myTeam = teams.firstOrNull { it.isMyTeam }
+            ?: return emptySnapshot(null, filter)
+
+        val teamMap = teams.associateBy { it.id }
+        val myPlayers = players.filter { it.teamId == myTeam.id && !it.isTemporary }
+        val myPlayerMap = myPlayers.associateBy { it.id }
+        val recordsByGame = pitchRecords.groupBy { it.gameId }
+
+        val dateBounds = resolveDateBounds(filter, referenceDate, currentSeason)
+        val baseFilteredGames = games
+            .filter { game ->
+                val involvesMyTeam = game.homeTeamId == myTeam.id || game.visitorTeamId == myTeam.id
+                if (!involvesMyTeam) return@filter false
+                if (!game.isFinished && game.manualStats == null) return@filter false
+                if (!matchesGameType(game, filter.gameType)) return@filter false
+                if (!matchesDateBounds(game.date, dateBounds.first, dateBounds.second)) return@filter false
+                if (filter.tournamentName.isNotBlank() &&
+                    game.tournamentName.trim() != filter.tournamentName.trim()
+                ) return@filter false
+                if (filter.divisionId != null && game.divisionId != filter.divisionId) return@filter false
+                true
+            }
+            .sortedWith(compareByDescending<Game> { it.date }.thenByDescending { it.id })
+
+        val filteredGames = filter.recentGamesLimit
+            ?.takeIf { it > 0 }
+            ?.let { limit ->
+                baseFilteredGames
+                    .filterNot { game ->
+                        recordsByGame[game.id].isNullOrEmpty() &&
+                            (game.manualStats?.gameCountOverride ?: 0) != 1
+                    }
+                    .take(limit)
+            }
+            ?: baseFilteredGames
+
+        val batterAccs = mutableMapOf<Long, MutableBatterAcc>()
+        val pitcherAccs = mutableMapOf<Long, MutablePitcherAcc>()
+
+        fun getBatter(id: Long): MutableBatterAcc =
+            batterAccs.getOrPut(id) { MutableBatterAcc(id) }
+
+        fun getPitcher(id: Long): MutablePitcherAcc =
+            pitcherAccs.getOrPut(id) { MutablePitcherAcc(id) }
+
+        var totalGamesCount = 0
+        var wins = 0
+        var losses = 0
+        var draws = 0
+        var totalRunsScored = 0
+        var totalRunsAllowed = 0
+        val recentResults = mutableListOf<GameResultBrief>()
+        val monthlyAcc = sortedMapOf<String, Triple<Int, Int, Int>>() // YYYY-MM -> (games, runsScored, runsAllowed)
+
+        fun recordMonthly(date: String, gameCount: Int, rs: Int, ra: Int) {
+            if (date.length < 7 || gameCount <= 0) return
+            val ym = date.substring(0, 7)
+            val prev = monthlyAcc[ym] ?: Triple(0, 0, 0)
+            monthlyAcc[ym] = Triple(prev.first + gameCount, prev.second + rs, prev.third + ra)
+        }
+
+        for (game in filteredGames) {
+            val gameRecords = recordsByGame[game.id].orEmpty().sortedBy { it.id }
+            val myTeamIsHome = game.homeTeamId == myTeam.id
+            val opponentTeamId = if (myTeamIsHome) game.visitorTeamId else game.homeTeamId
+            val opponentName = teamMap[opponentTeamId]?.name ?: "相手チーム"
+
+            if (gameRecords.isNotEmpty()) {
+                // 詳細スコア記録から集計
+                val myAttackIsTop = !myTeamIsHome
+                var myScore = 0
+                var oppScore = 0
+                val battersAppearedInGame = mutableSetOf<Long>()
+                val pitchersAppearedInGame = mutableSetOf<Long>()
+
+                // 打席ごとのストライク・球数追跡用
+                var currentAtBatKey: Triple<Int, Boolean, Long>? = null
+                var currentStrikes = 0
+                var currentAtBatPitches = 0
+
+                for (rec in gameRecords) {
+                    val isMyAttack = rec.isTop == myAttackIsTop
+
+                    // スコア加算
+                    val runsInEvent = rec.runsScored
+                    if (runsInEvent > 0) {
+                        if (isMyAttack) myScore += runsInEvent else oppScore += runsInEvent
+                    }
+
+                    // イニングチェンジは打席カウントをリセットして集計スキップ
+                    if (rec.pitchResult == "チェンジ" || rec.eventType == PitchRecord.EVENT_INNING_CHANGE) {
+                        currentAtBatKey = null
+                        currentStrikes = 0
+                        currentAtBatPitches = 0
+                        continue
+                    }
+                    // 選手交代は打席カウントを維持したまま集計スキップ
+                    if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
+                        continue
+                    }
+
+                    // 打席トラッキング更新
+                    val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER ||
+                        rec.pitchResult == "走塁イベント" ||
+                        rec.pitchResult == "牽制"
+                    val isPitchCountedInEvent = PlayClassification.isCountedPitch(rec)
+                    val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)
+                    val isNewAtBat = !isRunnerEvent && (
+                        rec.pitchNumberInAtBat == 1 ||
+                            currentAtBatKey != atBatKey
+                        )
+                    if (isNewAtBat) {
+                        currentAtBatKey = atBatKey
+                        currentStrikes = 0
+                        currentAtBatPitches = 0
+                    }
+
+                    val strikesBeforePitch = currentStrikes
+
+                    // 投球数・ストライク率（自チーム投手）
+                    if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
+                        pitchersAppearedInGame.add(rec.pitcherId)
+                        val pAcc = getPitcher(rec.pitcherId)
+                        if (isPitchCountedInEvent) {
+                            pAcc.pitchCount++
+                            pAcc.trackedPitches++
+                            val isStrikePitch = rec.pitchResult == "ストライク" ||
+                                rec.pitchResult == "ファウル" ||
+                                rec.pitchResult == "インプレイ"
+                            if (isStrikePitch) {
+                                pAcc.strikePitches++
+                            }
+                            if (!isRunnerEvent && rec.pitchNumberInAtBat == 1) {
+                                pAcc.battersFaced++
+                                if (isStrikePitch) pAcc.firstPitchStrikes++
+                            }
+                        }
+                        if (runsInEvent > 0) {
+                            pAcc.runsAllowed += runsInEvent
+                            pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec)
+                        }
+                        val outsThisPlay = PlayClassification.computeOutsRecorded(rec)
+                        if (outsThisPlay > 0) {
+                            pAcc.outsRecorded += outsThisPlay
+                        }
+                    }
+
+                    // 打者の投球数カウント
+                    if (isPitchCountedInEvent) {
+                        currentAtBatPitches++
+                    }
+
+                    // 走者イベント（盗塁・得点）
+                    if (isMyAttack) {
+                        if (rec.runnerMovements.isNotEmpty()) {
+                            for (mv in rec.runnerMovements) {
+                                if (mv.playerId > 0 && myPlayerMap.containsKey(mv.playerId)) {
+                                    battersAppearedInGame.add(mv.playerId)
+                                    val rAcc = getBatter(mv.playerId)
+                                    if (PlayClassification.isStolenBaseMovement(rec, mv)) {
+                                        rAcc.stolenBases++
+                                    }
+                                    if (mv.toBase == 4 && !mv.isOut) {
+                                        rAcc.runs++
+                                    }
+                                }
+                            }
+                        } else if (rec.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS &&
+                            rec.batterId > 0 && myPlayerMap.containsKey(rec.batterId)
+                        ) {
+                            battersAppearedInGame.add(rec.batterId)
+                            getBatter(rec.batterId).stolenBases++
+                        }
+                    }
+
+                    // 打席結果の確定判定
+                    val resultType = rec.playResultType
+                    val resultDetail = rec.playResultDetail
+                    val isPlateAppearanceFinish = PlayClassification.isPlateAppearance(rec)
+
+                    if (isPlateAppearanceFinish) {
+                        val isHit = PlayClassification.isHit(rec)
+                        val isWalk = PlayClassification.isWalk(rec)
+                        val isHbp = PlayClassification.isHbp(rec)
+                        val isInterference = PlayClassification.isInterference(rec)
+                        val isStrikeout = PlayClassification.isStrikeout(rec)
+                        val isSacHit = PlayClassification.isSacHit(rec)
+                        val isSacFly = PlayClassification.isSacFly(rec)
+                        val isRisp = isRunnerInScoringPosition(rec.runnerStatusBefore)
+
+                        if (isMyAttack && rec.batterId > 0 && myPlayerMap.containsKey(rec.batterId)) {
+                            battersAppearedInGame.add(rec.batterId)
+                            val bAcc = getBatter(rec.batterId)
+                            bAcc.pa++
+                            if (currentAtBatPitches > 0) {
+                                bAcc.trackedPitchesSeen += currentAtBatPitches
+                                bAcc.trackedPaForPitches++
+                            }
+                            bAcc.rbi += rec.rbi
+
+                            // 本塁打で runnerMovements が空の場合の得点補完
+                            if ((resultDetail == "本塁打" || resultDetail == "ランニング本塁打") &&
+                                rec.runnerMovements.none { it.playerId == rec.batterId && it.toBase == 4 }
+                            ) {
+                                bAcc.runs++
+                            }
+
+                            when {
+                                isWalk -> bAcc.walks++
+                                isHbp -> bAcc.hbp++
+                                isInterference -> Unit
+                                isSacHit -> bAcc.sacHits++
+                                isSacFly -> bAcc.sacFlies++
+                                else -> {
+                                    bAcc.ab++
+                                    if (isRisp) bAcc.rispAb++
+                                    if (rec.pitchNumberInAtBat == 1) bAcc.firstPitchAb++
+                                    if (strikesBeforePitch >= 2) bAcc.twoStrikeAb++
+
+                                    if (isHit) {
+                                        bAcc.hits++
+                                        if (isRisp) bAcc.rispHits++
+                                        if (rec.pitchNumberInAtBat == 1) bAcc.firstPitchHits++
+                                        if (strikesBeforePitch >= 2) bAcc.twoStrikeHits++
+                                        when (resultDetail) {
+                                            "二塁打", "エンタイトル二塁打" -> bAcc.doubles++
+                                            "三塁打" -> bAcc.triples++
+                                            "本塁打", "ランニング本塁打" -> bAcc.homeRuns++
+                                            else -> bAcc.singles++
+                                        }
+                                    }
+                                    if (isStrikeout) {
+                                        bAcc.strikeouts++
+                                    }
+                                }
+                            }
+
+                            // 打球種別・打球方向（インプレイ打球のみ対象）
+                            if (!isWalk && !isHbp && !isStrikeout && !isInterference) {
+                                val ballType = resolveBattedBallType(rec)
+                                when (ballType) {
+                                    "ゴロ" -> bAcc.groundBalls++
+                                    "フライ" -> bAcc.flyBalls++
+                                    "ライナー" -> bAcc.lineDrives++
+                                }
+                                when (rec.fielderInvolved) {
+                                    5, 6, 7 -> bAcc.leftDirection++
+                                    1, 2, 8 -> bAcc.centerDirection++
+                                    3, 4, 9 -> bAcc.rightDirection++
+                                }
+                            }
+                        }
+
+                        if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
+                            val pAcc = getPitcher(rec.pitcherId)
+                            if (isHit) pAcc.hitsAllowed++
+                            if (isWalk) pAcc.walks++
+                            if (isHbp) pAcc.hbp++
+                            if (isStrikeout) pAcc.strikeouts++
+                            if (resultType == "アウト" && !isStrikeout) {
+                                when (resolveBattedBallType(rec)) {
+                                    "ゴロ" -> pAcc.groundOuts++
+                                    "フライ", "ライナー" -> pAcc.flyOuts++
+                                }
+                            }
+                        }
+
+                        currentAtBatKey = null
+                        currentStrikes = 0
+                        currentAtBatPitches = 0
+                    } else {
+                        // カウント進行
+                        if (rec.pitchResult == "ストライク") {
+                            currentStrikes = (currentStrikes + 1).coerceAtMost(2)
+                        } else if (rec.pitchResult == "ファウル" && currentStrikes < 2) {
+                            currentStrikes++
+                        }
+                    }
+                }
+
+                for (pid in battersAppearedInGame) getBatter(pid).games++
+                for (pid in pitchersAppearedInGame) getPitcher(pid).games++
+
+                totalGamesCount++
+                totalRunsScored += myScore
+                totalRunsAllowed += oppScore
+                recordMonthly(game.date, 1, myScore, oppScore)
+                val outcome = when {
+                    myScore > oppScore -> {
+                        wins++
+                        GameOutcome.WIN
+                    }
+                    myScore < oppScore -> {
+                        losses++
+                        GameOutcome.LOSS
+                    }
+                    else -> {
+                        draws++
+                        GameOutcome.DRAW
+                    }
+                }
+                recentResults.add(
+                    GameResultBrief(
+                        gameId = game.id,
+                        date = game.date,
+                        opponentName = opponentName,
+                        myScore = myScore,
+                        opponentScore = oppScore,
+                        outcome = outcome,
+                        isManual = false
+                    )
+                )
+            } else if (game.manualStats != null) {
+                // 簡易マニュアル登録／CSV取り込みデータから加算
+                val manual = game.manualStats
+                val gamesToAdd = manual.gameCountOverride.coerceAtLeast(0)
+                totalGamesCount += gamesToAdd
+                totalRunsScored += manual.myTeamScore
+                totalRunsAllowed += manual.opponentScore
+                if (gamesToAdd == 1) {
+                    recordMonthly(game.date, 1, manual.myTeamScore, manual.opponentScore)
+                }
+
+                if (manual.winsOverride != null || manual.lossesOverride != null || manual.drawsOverride != null) {
+                    wins += manual.winsOverride ?: 0
+                    losses += manual.lossesOverride ?: 0
+                    draws += manual.drawsOverride ?: 0
+                } else if (gamesToAdd == 1) {
+                    val outcome = when {
+                        manual.myTeamScore > manual.opponentScore -> {
+                            wins++
+                            GameOutcome.WIN
+                        }
+                        manual.myTeamScore < manual.opponentScore -> {
+                            losses++
+                            GameOutcome.LOSS
+                        }
+                        else -> {
+                            draws++
+                            GameOutcome.DRAW
+                        }
+                    }
+                    recentResults.add(
+                        GameResultBrief(
+                            gameId = game.id,
+                            date = game.date,
+                            opponentName = opponentName,
+                            myScore = manual.myTeamScore,
+                            opponentScore = manual.opponentScore,
+                            outcome = outcome,
+                            isManual = true
+                        )
+                    )
+                }
+
+                for (line in manual.batterLines) {
+                    if (!myPlayerMap.containsKey(line.playerId)) continue
+                    val bAcc = getBatter(line.playerId)
+                    bAcc.games += line.gamesPlayed
+                    bAcc.pa += line.pa
+                    bAcc.ab += line.ab
+                    bAcc.hits += line.hits
+                    bAcc.singles += line.singles
+                    bAcc.doubles += line.doubles
+                    bAcc.triples += line.triples
+                    bAcc.homeRuns += line.homeRuns
+                    bAcc.walks += line.walks
+                    bAcc.hbp += line.hbp
+                    bAcc.strikeouts += line.strikeouts
+                    bAcc.runs += line.runs
+                    bAcc.rbi += line.rbi
+                    bAcc.stolenBases += line.stolenBases
+                    bAcc.sacHits += line.sacHits
+                    bAcc.sacFlies += line.sacFlies
+                }
+
+                for (line in manual.pitcherLines) {
+                    if (!myPlayerMap.containsKey(line.playerId)) continue
+                    val pAcc = getPitcher(line.playerId)
+                    pAcc.games += line.gamesPitched
+                    pAcc.outsRecorded += line.outsRecorded
+                    pAcc.pitchCount += line.pitchCount
+                    pAcc.hitsAllowed += line.hitsAllowed
+                    pAcc.runsAllowed += line.runsAllowed
+                    pAcc.earnedRuns += line.earnedRuns ?: line.runsAllowed
+                    pAcc.strikeouts += line.strikeouts
+                    pAcc.walks += line.walks
+                    pAcc.hbp += line.hbp
+                }
+            }
+        }
+
+        val batterStatsList = batterAccs.values
+            .filter { it.pa > 0 || it.games > 0 || it.runs > 0 || it.stolenBases > 0 }
+            .map { acc ->
+                val p = myPlayerMap[acc.playerId]
+                BatterStats(
+                    playerId = acc.playerId,
+                    playerName = p?.name ?: "不明",
+                    uniformNumber = p?.defaultUniformNumber ?: Player.UNIFORM_NUMBER_NONE,
+                    games = acc.games,
+                    pa = acc.pa,
+                    ab = acc.ab,
+                    hits = acc.hits,
+                    singles = acc.singles,
+                    doubles = acc.doubles,
+                    triples = acc.triples,
+                    homeRuns = acc.homeRuns,
+                    walks = acc.walks,
+                    hbp = acc.hbp,
+                    strikeouts = acc.strikeouts,
+                    runs = acc.runs,
+                    rbi = acc.rbi,
+                    stolenBases = acc.stolenBases,
+                    sacHits = acc.sacHits,
+                    sacFlies = acc.sacFlies,
+                    rispAb = acc.rispAb,
+                    rispHits = acc.rispHits,
+                    trackedPitchesSeen = acc.trackedPitchesSeen,
+                    trackedPaForPitches = acc.trackedPaForPitches,
+                    firstPitchAb = acc.firstPitchAb,
+                    firstPitchHits = acc.firstPitchHits,
+                    twoStrikeAb = acc.twoStrikeAb,
+                    twoStrikeHits = acc.twoStrikeHits,
+                    groundBalls = acc.groundBalls,
+                    flyBalls = acc.flyBalls,
+                    lineDrives = acc.lineDrives,
+                    leftDirection = acc.leftDirection,
+                    centerDirection = acc.centerDirection,
+                    rightDirection = acc.rightDirection
+                )
+            }
+            .sortedByDescending { it.pa }
+
+        val pitcherStatsList = pitcherAccs.values
+            .filter { it.outsRecorded > 0 || it.pitchCount > 0 || it.games > 0 }
+            .map { acc ->
+                val p = myPlayerMap[acc.playerId]
+                PitcherStats(
+                    playerId = acc.playerId,
+                    playerName = p?.name ?: "不明",
+                    uniformNumber = p?.defaultUniformNumber ?: Player.UNIFORM_NUMBER_NONE,
+                    games = acc.games,
+                    outsRecorded = acc.outsRecorded,
+                    pitchCount = acc.pitchCount,
+                    hitsAllowed = acc.hitsAllowed,
+                    runsAllowed = acc.runsAllowed,
+                    earnedRuns = acc.earnedRuns,
+                    strikeouts = acc.strikeouts,
+                    walks = acc.walks,
+                    hbp = acc.hbp,
+                    baseInnings = filter.baseInnings,
+                    eraRunBasis = filter.eraRunBasis,
+                    trackedPitches = acc.trackedPitches,
+                    strikePitches = acc.strikePitches,
+                    battersFaced = acc.battersFaced,
+                    firstPitchStrikes = acc.firstPitchStrikes,
+                    groundOuts = acc.groundOuts,
+                    flyOuts = acc.flyOuts
+                )
+            }
+            .sortedByDescending { it.outsRecorded }
+
+        val teamBatting = BatterStats(
+            playerId = -1L,
+            playerName = myTeam.name,
+            uniformNumber = Player.UNIFORM_NUMBER_NONE,
+            games = totalGamesCount,
+            pa = batterStatsList.sumOf { it.pa },
+            ab = batterStatsList.sumOf { it.ab },
+            hits = batterStatsList.sumOf { it.hits },
+            singles = batterStatsList.sumOf { it.singles },
+            doubles = batterStatsList.sumOf { it.doubles },
+            triples = batterStatsList.sumOf { it.triples },
+            homeRuns = batterStatsList.sumOf { it.homeRuns },
+            walks = batterStatsList.sumOf { it.walks },
+            hbp = batterStatsList.sumOf { it.hbp },
+            strikeouts = batterStatsList.sumOf { it.strikeouts },
+            runs = batterStatsList.sumOf { it.runs },
+            rbi = batterStatsList.sumOf { it.rbi },
+            stolenBases = batterStatsList.sumOf { it.stolenBases },
+            sacHits = batterStatsList.sumOf { it.sacHits },
+            sacFlies = batterStatsList.sumOf { it.sacFlies },
+            rispAb = batterStatsList.sumOf { it.rispAb },
+            rispHits = batterStatsList.sumOf { it.rispHits },
+            trackedPitchesSeen = batterStatsList.sumOf { it.trackedPitchesSeen },
+            trackedPaForPitches = batterStatsList.sumOf { it.trackedPaForPitches },
+            firstPitchAb = batterStatsList.sumOf { it.firstPitchAb },
+            firstPitchHits = batterStatsList.sumOf { it.firstPitchHits },
+            twoStrikeAb = batterStatsList.sumOf { it.twoStrikeAb },
+            twoStrikeHits = batterStatsList.sumOf { it.twoStrikeHits },
+            groundBalls = batterStatsList.sumOf { it.groundBalls },
+            flyBalls = batterStatsList.sumOf { it.flyBalls },
+            lineDrives = batterStatsList.sumOf { it.lineDrives },
+            leftDirection = batterStatsList.sumOf { it.leftDirection },
+            centerDirection = batterStatsList.sumOf { it.centerDirection },
+            rightDirection = batterStatsList.sumOf { it.rightDirection }
+        )
+
+        val teamPitching = PitcherStats(
+            playerId = -1L,
+            playerName = myTeam.name,
+            uniformNumber = Player.UNIFORM_NUMBER_NONE,
+            games = totalGamesCount,
+            outsRecorded = pitcherStatsList.sumOf { it.outsRecorded },
+            pitchCount = pitcherStatsList.sumOf { it.pitchCount },
+            hitsAllowed = pitcherStatsList.sumOf { it.hitsAllowed },
+            runsAllowed = pitcherStatsList.sumOf { it.runsAllowed },
+            earnedRuns = pitcherStatsList.sumOf { it.earnedRuns },
+            strikeouts = pitcherStatsList.sumOf { it.strikeouts },
+            walks = pitcherStatsList.sumOf { it.walks },
+            hbp = pitcherStatsList.sumOf { it.hbp },
+            baseInnings = filter.baseInnings,
+            eraRunBasis = filter.eraRunBasis,
+            trackedPitches = pitcherStatsList.sumOf { it.trackedPitches },
+            strikePitches = pitcherStatsList.sumOf { it.strikePitches },
+            battersFaced = pitcherStatsList.sumOf { it.battersFaced },
+            firstPitchStrikes = pitcherStatsList.sumOf { it.firstPitchStrikes },
+            groundOuts = pitcherStatsList.sumOf { it.groundOuts },
+            flyOuts = pitcherStatsList.sumOf { it.flyOuts }
+        )
+
+        val opponentRecords = recentResults
+            .groupBy { it.opponentName.ifBlank { "相手チーム" } }
+            .map { (oppName, matches) ->
+                OpponentRecordSummary(
+                    opponentName = oppName,
+                    games = matches.size,
+                    wins = matches.count { it.outcome == GameOutcome.WIN },
+                    losses = matches.count { it.outcome == GameOutcome.LOSS },
+                    draws = matches.count { it.outcome == GameOutcome.DRAW },
+                    runsScored = matches.sumOf { it.myScore },
+                    runsAllowed = matches.sumOf { it.opponentScore },
+                    matchResults = matches
+                )
+            }
+            .sortedWith(
+                compareByDescending<OpponentRecordSummary> { it.games }
+                    .thenByDescending { it.winPct ?: -1.0 }
+                    .thenBy { it.opponentName }
+            )
+
+        return TeamStatsSnapshot(
+            myTeam = myTeam,
+            filteredGameCount = totalGamesCount,
+            record = TeamRecordSummary(
+                games = totalGamesCount,
+                wins = wins,
+                losses = losses,
+                draws = draws,
+                runsScored = totalRunsScored,
+                runsAllowed = totalRunsAllowed,
+                recentGames = recentResults.take(5)
+            ),
+            teamBatting = teamBatting,
+            teamPitching = teamPitching,
+            batters = batterStatsList,
+            pitchers = pitcherStatsList,
+            monthlyScores = monthlyAcc.map { (ym, v) ->
+                MonthlyScorePoint(ym, v.first, v.second, v.third)
+            }.takeLast(8),
+            opponentRecords = opponentRecords
+        )
+    }
+
+    private fun emptySnapshot(myTeam: Team?, filter: StatsFilterConfig): TeamStatsSnapshot {
+        val name = myTeam?.name ?: ""
+        return TeamStatsSnapshot(
+            myTeam = myTeam,
+            filteredGameCount = 0,
+            record = TeamRecordSummary(),
+            teamBatting = BatterStats(-1L, name, Player.UNIFORM_NUMBER_NONE),
+            teamPitching = PitcherStats(
+                playerId = -1L,
+                playerName = name,
+                uniformNumber = Player.UNIFORM_NUMBER_NONE,
+                baseInnings = filter.baseInnings,
+                eraRunBasis = filter.eraRunBasis
+            ),
+            batters = emptyList(),
+            pitchers = emptyList()
+        )
+    }
+
+    private fun matchesGameType(game: Game, filter: StatsGameTypeFilter): Boolean = when (filter) {
+        StatsGameTypeFilter.ALL -> true
+        StatsGameTypeFilter.REGULAR -> !game.isTeeBall && !game.isTossBall
+        StatsGameTypeFilter.TEE_BALL -> game.isTeeBall
+        StatsGameTypeFilter.TOSS_BALL -> game.isTossBall
+    }
+
+    private fun resolveDateBounds(
+        filter: StatsFilterConfig,
+        ref: Calendar,
+        currentSeason: TeamSeason? = null
+    ): Pair<String?, String?> {
+        val year = ref.get(Calendar.YEAR)
+        val month = ref.get(Calendar.MONTH) + 1 // 1..12
+        return when (filter.period) {
+            StatsPeriodFilter.THIS_FISCAL_YEAR -> {
+                SeasonLogic.resolveFiscalYearDateBounds(currentSeason, ref)
+            }
+            StatsPeriodFilter.ALL -> null to null
+            StatsPeriodFilter.THIS_YEAR -> {
+                String.format(Locale.US, "%04d-01-01", year) to
+                    String.format(Locale.US, "%04d-12-31", year)
+            }
+            StatsPeriodFilter.THIS_MONTH -> {
+                val cal = (ref.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+                val lastDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                String.format(Locale.US, "%04d-%02d-01", year, month) to
+                    String.format(Locale.US, "%04d-%02d-%02d", year, month, lastDay)
+            }
+            StatsPeriodFilter.LAST_MONTH -> {
+                val cal = (ref.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, -1)
+                }
+                val ly = cal.get(Calendar.YEAR)
+                val lm = cal.get(Calendar.MONTH) + 1
+                val lastDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                String.format(Locale.US, "%04d-%02d-01", ly, lm) to
+                    String.format(Locale.US, "%04d-%02d-%02d", ly, lm, lastDay)
+            }
+            StatsPeriodFilter.CUSTOM -> {
+                filter.customStartDate.takeIf { it.isNotBlank() } to
+                    filter.customEndDate.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    private fun matchesDateBounds(date: String, start: String?, end: String?): Boolean {
+        return SeasonLogic.isDateInBounds(date, start, end)
+    }
+
+    private fun isRunnerInScoringPosition(runnerStatusBefore: String): Boolean {
+        if (runnerStatusBefore.length < 3) return false
+        return runnerStatusBefore[1] == '1' || runnerStatusBefore[2] == '1'
+    }
+
+    private fun resolveBattedBallType(rec: PitchRecord): String? {
+        if (!rec.battedBallType.isNullOrBlank()) return rec.battedBallType
+        return when (rec.playResultDetail) {
+            "ゴロ", "併殺打", "三重殺" -> "ゴロ"
+            "フライ", "ファウルフライ", "インフィールドフライ", "犠飛" -> "フライ"
+            "ライナー" -> "ライナー"
+            else -> null
+        }
+    }
+}
+
+object StatsFormatter {
+    fun rate3(value: Double?): String {
+        if (value == null || value.isNaN() || value.isInfinite()) return "-"
+        val formatted = String.format(Locale.US, "%.3f", value)
+        return if (formatted.startsWith("0.")) formatted.substring(1) else formatted
+    }
+
+    fun decimal2(value: Double?): String {
+        if (value == null || value.isNaN() || value.isInfinite()) return "-"
+        return String.format(Locale.US, "%.2f", value)
+    }
+
+    fun decimal1(value: Double?): String {
+        if (value == null || value.isNaN() || value.isInfinite()) return "-"
+        return String.format(Locale.US, "%.1f", value)
+    }
+
+    fun percent1(value: Double?): String {
+        if (value == null || value.isNaN() || value.isInfinite()) return "-"
+        return String.format(Locale.US, "%.1f%%", value * 100.0)
+    }
+}

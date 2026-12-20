@@ -1,0 +1,1926 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ベボマネ 画面別機能ガイド</title>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <style>
+    /* Balanced · Complete 13-Screen Visual Guide · Headline above framed hero illustration · Personal/offline notice & linkage diagram -> Scene table -> 13 real emulator app screenshots with annotated callouts -> Onboarding full-bleed band -> Pull quote · BIZ UDPGothic + BIZ UDPMincho + Plus Jakarta Sans · Crisp gallery white with deep forest green & warm amber accents · 40px image radius · Single emphasis numeral · Annotated UI mockups */
+
+    :root {
+      --paper: #FFFFFF;
+      --band: #EAF2EC;
+      --ink: #111827;
+      --ink2: #2D3748;
+      --mute: #4B5563;
+      --hair: #D1D9D3;
+      --accent: #1B5E20;
+      --accent-text: #144A18;
+      --accent-2: #B45309;
+      --accent-2-text: #7C2D12;
+      --pad-x: clamp(24px, 10.4vw, 112px);
+      --font-head: 'BIZ UDPGothic', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', sans-serif;
+      --font-callout: 'BIZ UDPMincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+      --font-body: 'BIZ UDPGothic', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', sans-serif;
+      --font-num: 'Plus Jakarta Sans', 'BIZ UDPGothic', sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      padding: 68px var(--pad-x) 92px;
+      background: var(--paper);
+      color: var(--ink);
+    }
+
+    main {
+      display: block;
+    }
+
+    .measure {
+      max-width: 68ch;
+    }
+
+    h1 {
+      margin: 0 0 24px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: clamp(38px, 5.4vw, 72px);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-wrap: pretty;
+    }
+
+    .deck {
+      margin: 0 0 40px;
+      font-size: clamp(17px, 1.8vw, 20px);
+      line-height: 1.75;
+      color: var(--ink2);
+      max-width: 64ch;
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: clamp(26px, 3.2vw, 40px);
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      text-wrap: pretty;
+    }
+
+    h3 {
+      margin: 0 0 10px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 20px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    p {
+      margin: 0 0 16px;
+      font-size: 16px;
+      line-height: 1.8;
+      color: var(--ink2);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    strong {
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .sec {
+      margin-top: 96px;
+    }
+
+    .sec-first {
+      margin-top: 64px;
+    }
+
+    .screen-block {
+      margin-top: 64px;
+      padding-top: 32px;
+      border-top: 1px solid var(--hair);
+    }
+
+    .screen-block-first {
+      margin-top: 36px;
+      padding-top: 28px;
+      border-top: 2px solid var(--ink);
+    }
+
+    .screen-desc {
+      margin: 0 0 22px;
+      max-width: 68ch;
+      font-size: 15.5px;
+      line-height: 1.75;
+      color: var(--ink2);
+    }
+
+    .hero-figure {
+      margin: 0;
+      width: 100%;
+    }
+
+    .img-wrap {
+      width: 100%;
+      border-radius: 40px;
+      overflow: hidden;
+      line-height: 0;
+    }
+
+    .img-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 40px;
+    }
+
+    figcaption {
+      margin-top: 12px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--mute);
+    }
+
+    figure {
+      margin: 0;
+      width: 100%;
+    }
+
+    .fig-title {
+      margin: 0 0 14px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 20px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    .screen-svg,
+    .flow-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Opening split */
+    .lead-split {
+      margin-top: 52px;
+      padding-top: 32px;
+      border-top: 2px solid var(--ink);
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      row-gap: 28px;
+      align-items: start;
+    }
+
+    .lead-main {
+      grid-column: 1 / 8;
+    }
+
+    .lead-emphasis {
+      grid-column: 9 / 13;
+      padding-left: 24px;
+      border-left: 1px solid var(--hair);
+    }
+
+    .big-num {
+      font-family: var(--font-num);
+      font-weight: 700;
+      font-size: clamp(54px, 6.2vw, 80px);
+      line-height: 1.0;
+      letter-spacing: -0.03em;
+      color: var(--accent-text);
+      margin-bottom: 10px;
+      white-space: nowrap;
+    }
+
+    .big-num-unit {
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 700;
+      margin-left: 4px;
+    }
+
+    .big-num-caption {
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink2);
+    }
+
+    /* Strips */
+    .strip-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px 28px;
+      margin-top: 28px;
+    }
+
+    .col-item {
+      border-top: 1px solid var(--hair);
+      padding-top: 20px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      margin-top: 24px;
+      overflow: visible;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border-top: 2px solid var(--ink);
+      border-bottom: 1px solid var(--ink);
+    }
+
+    th {
+      text-align: left;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--ink);
+      padding: 14px 16px 14px 0;
+      border-bottom: 1px solid var(--ink);
+      vertical-align: bottom;
+    }
+
+    td {
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--ink2);
+      padding: 16px 16px 16px 0;
+      border-bottom: 1px solid var(--hair);
+      vertical-align: top;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .td-role {
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .td-num {
+      font-family: var(--font-num);
+      font-weight: 700;
+      color: var(--accent-text);
+      white-space: nowrap;
+    }
+
+    /* Full-Bleed Band (max 1) */
+    .full-band {
+      margin-top: 96px;
+      margin-inline: calc(-1 * var(--pad-x));
+      padding: 64px var(--pad-x);
+      background: var(--band);
+    }
+
+    .step-num {
+      font-family: var(--font-num);
+      font-weight: 700;
+      font-size: 32px;
+      line-height: 1.1;
+      color: var(--accent-text);
+      margin-bottom: 10px;
+    }
+
+    /* Pull Quote */
+    .pull-quote {
+      margin: 88px 0 0;
+      padding: 36px 0;
+      border-top: 2px solid var(--accent);
+      border-bottom: 1px solid var(--hair);
+      max-width: 54ch;
+    }
+
+    .pull-quote blockquote {
+      margin: 0;
+      font-family: var(--font-callout);
+      font-weight: 700;
+      font-size: clamp(24px, 3vw, 34px);
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .pull-quote .quote-sub {
+      margin-top: 14px;
+      font-size: 15px;
+      color: var(--mute);
+    }
+
+    .flow-node {
+      transition: opacity 0.18s ease;
+      cursor: default;
+    }
+
+    .flow-svg:hover .flow-node {
+      opacity: 0.65;
+    }
+
+    .flow-svg .flow-node:hover {
+      opacity: 1;
+    }
+
+    
+    html {
+      scroll-behavior: smooth;
+    }
+
+
+    /* Important tournament notice (open canvas: left rule + hairlines, no card box) */
+    .notice-important {
+      margin-top: 32px;
+      padding: 18px 0 18px 20px;
+      border-left: 4px solid var(--accent-2);
+      border-top: 1px solid var(--hair);
+      border-bottom: 1px solid var(--hair);
+      max-width: 68ch;
+    }
+
+    .notice-important-title {
+      margin: 0 0 6px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--accent-2-text);
+    }
+
+    .notice-important p {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: var(--ink2);
+    }
+
+    .notice-inline {
+      margin: -10px 0 22px;
+      padding: 10px 0 10px 14px;
+      border-left: 3px solid var(--accent-2);
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--accent-2-text);
+      max-width: 68ch;
+    }
+
+
+    .shortcut-strip {
+      margin-top: 20px;
+      padding: 16px 0;
+      border-top: 1px solid var(--hair);
+      border-bottom: 1px solid var(--hair);
+      max-width: 68ch;
+    }
+
+    .shortcut-title {
+      margin: 0 0 8px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--accent-text);
+    }
+
+    .shortcut-strip p {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: var(--ink2);
+    }
+
+    .shortcut-strip p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Jump Index (TOC) - open 3-col directory with hairlines, 0 cards */
+    .toc-nav {
+      margin-top: 48px;
+      padding: 28px 0 32px;
+      border-top: 2px solid var(--ink);
+      border-bottom: 1px solid var(--hair);
+    }
+
+    .toc-title {
+      margin: 0 0 18px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 22px;
+      color: var(--ink);
+    }
+
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px 28px;
+    }
+
+    .toc-group-label {
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--accent-text);
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .toc-group-label.warm {
+      color: var(--accent-2-text);
+      border-bottom-color: var(--accent-2);
+    }
+
+    .toc-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .toc-list li {
+      margin-bottom: 8px;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .toc-list a {
+      color: var(--ink);
+      text-decoration: none;
+      border-bottom: 1px solid var(--hair);
+      padding-bottom: 1px;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      color: var(--accent-text);
+      border-bottom-color: var(--accent);
+    }
+
+    .toc-num {
+      font-family: var(--font-num);
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--accent-text);
+      margin-right: 6px;
+    }
+
+    .toc-list.warm .toc-num {
+      color: var(--accent-2-text);
+    }
+
+    /* Strong Screen Block Hierarchy */
+    .screen-block,
+    .screen-block-first {
+      scroll-margin-top: 24px;
+      margin-top: 76px;
+      padding-top: 24px;
+      border-top: 3px solid var(--accent);
+    }
+
+    .screen-block.game-accent,
+    .screen-block-first.game-accent {
+      border-top-color: var(--accent-2);
+    }
+
+    .screen-block-first {
+      margin-top: 40px;
+    }
+
+    .screen-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .screen-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .screen-num {
+      font-family: var(--font-num);
+      font-weight: 700;
+      font-size: clamp(28px, 3.2vw, 38px);
+      line-height: 1;
+      color: var(--accent-text);
+      letter-spacing: -0.02em;
+    }
+
+    .game-accent .screen-num {
+      color: var(--accent-2-text);
+    }
+
+    .screen-block h3,
+    .screen-block-first h3 {
+      margin: 0;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: clamp(24px, 2.8vw, 32px);
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .back-toc {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--mute);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .back-toc:hover {
+      color: var(--accent-text);
+      text-decoration: underline;
+    }
+
+    .fig-title {
+      margin: 0 0 12px;
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 19px;
+      line-height: 1.35;
+      color: var(--ink2);
+    }
+
+
+    /* Real Device Screenshot Showcase + Numbered Callouts */
+    .screen-showcase {
+      display: grid;
+      grid-template-columns: minmax(220px, 272px) minmax(0, 1fr);
+      gap: 28px 36px;
+      align-items: start;
+      margin-top: 8px;
+    }
+
+    .phone-shot {
+      display: block;
+      position: relative;
+      width: 100%;
+      padding: 0;
+      border: 3px solid #1E293B;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #F8FAFC;
+      cursor: zoom-in;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .phone-shot:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+    }
+
+    .phone-shot:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 4px;
+    }
+
+    .phone-shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .shot-zoom-hint {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #FFFFFF;
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+    }
+
+    .callout-list {
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .callout-item {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--hair);
+    }
+
+    .callout-item:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .callout-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      margin-top: 2px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--font-num);
+      font-weight: 700;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .callout-badge.warm {
+      background: var(--accent-2);
+    }
+
+    .callout-title {
+      display: block;
+      margin: 0 0 4px;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 16px;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+
+    .callout-body {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: var(--mute);
+    }
+
+    /* Lightbox Modal */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(4px);
+    }
+
+    .lightbox[hidden] {
+      display: none;
+    }
+
+    .lightbox-inner {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: min(92vw, 440px);
+      max-height: 92vh;
+    }
+
+    .lightbox-close {
+      align-self: flex-end;
+      margin-bottom: 10px;
+      padding: 6px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #FFFFFF;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .lightbox-close:hover {
+      background: #1E293B;
+    }
+
+    .lightbox img {
+      max-width: 100%;
+      max-height: calc(92vh - 80px);
+      width: auto;
+      height: auto;
+      border-radius: 24px;
+      border: 3px solid #334155;
+      background: #FFFFFF;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .lightbox-caption {
+      margin: 10px 0 0;
+      color: #E2E8F0;
+      font-size: 13.5px;
+      text-align: center;
+    }
+
+    .download-actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 16px;
+    }
+
+    .download-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: opacity 0.15s ease;
+    }
+
+    .download-btn:hover {
+      opacity: 0.9;
+    }
+
+    .download-meta {
+      font-size: 13px;
+      color: var(--mute);
+    }
+
+    .site-footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 1px solid var(--hair);
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--mute);
+      text-align: center;
+    }
+
+    .site-footer p {
+      margin: 0;
+    }
+
+    .site-footer p + p {
+      margin-top: 4px;
+    }
+
+    @media screen and (max-width: 900px) {
+      .lead-main,
+      .lead-emphasis {
+        grid-column: 1 / -1;
+      }
+
+      .lead-emphasis {
+        padding-left: 0;
+        padding-top: 20px;
+        border-left: none;
+        border-top: 1px solid var(--hair);
+      }
+
+      .strip-3,
+      .toc-grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+    }
+
+    @media screen and (max-width: 720px) {
+      body {
+        padding: 40px var(--pad-x) 64px;
+      }
+
+      .sec {
+        margin-top: 64px;
+      }
+
+      .screen-block {
+        margin-top: 48px;
+      }
+
+      .full-band {
+        margin-top: 64px;
+        padding: 44px var(--pad-x);
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+      }
+
+      .td-role {
+        white-space: normal;
+      }
+
+      .screen-showcase {
+        grid-template-columns: 1fr;
+        gap: 22px;
+      }
+
+      .phone-shot {
+        max-width: 280px;
+        margin: 0 auto;
+      }    }
+
+    @media print {
+      .back-toc { display: none !important; }
+      .shot-zoom-hint, .lightbox { display: none !important; }
+      .screen-showcase { grid-template-columns: 195px 1fr !important; gap: 18px !important; }
+      @page { size: A4; margin: 12mm 8mm; background: var(--paper, #fff); }
+      :root { --pad-x: 4mm; }
+      html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { margin: 0 !important; padding: 0 var(--pad-x) !important; }
+      *:not(.img-wrap) { overflow: visible !important; }
+      * { white-space: normal !important; }
+      section, .sec, .sec-s { margin-top: 32px !important; }
+      table { display: table !important; width: 100% !important; max-width: 100% !important; table-layout: auto !important; border-collapse: collapse; font-size: 12px; }
+      thead { display: table-header-group; }
+      tfoot { display: table-row-group; }
+      th, td { overflow-wrap: break-word; padding: 6px 8px !important; }
+      img, svg { max-width: 100% !important; max-height: 185mm; height: auto; }
+      pre, code { white-space: pre-wrap !important; overflow-wrap: break-word; }
+      tr, li, dt, dd, img, svg, figure, blockquote, pre, article, section > div > div, section > div:has(> h2:last-child, > h3:last-child), .col-item, .lead-split, .full-band, .screen-block, .screen-block-first { break-inside: avoid; }
+      h1, h2, h3, h4, h5, h6, dt, :first-child:has(+ h2, + h3, + h4) { break-after: avoid; break-inside: avoid; }
+      p { orphans: 3; widows: 3; }
+      main > :last-child, section:last-child, ol:last-child, ul:last-child, li:last-child { margin-bottom: 0 !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>ベボマネ 画面別機能ガイド</h1>
+      <p class="deck">出欠・配車・練習メニュー・スタメン検討・審判補助・早稲田式スコアブック・成績集計・ドリルノート・ルール図解まで。自分のスマホ1台で完結して使える、個人向け野球運営Androidアプリの全13画面を紹介します。</p>
+
+      <figure class="hero-figure">
+        <div class="img-wrap">
+          <img src="./images/hero.jpg" alt="朝のグラウンドにグローブとボール、バットが置かれた少年野球場の風景">
+        </div>
+        <figcaption>Android 7.0以降対応・個人利用＆完全オフライン動作。スマホ縦画面のほかスコア記録の横画面やタブレット大画面（2ペイン表示）にも対応し、アカウント登録やサーバー通信は不要です。</figcaption>
+      </figure>
+
+      <div class="lead-split">
+        <div class="lead-main">
+          <p><strong>このアプリは、自分のスマホの中で完結して使う「個人用」ツールです。</strong>チーム全員でサーバーを共有したりリアルタイム同期したりする仕組みはなく、データはすべて端末内に保存されます。</p>
+          <p>そのうえで、自分が作った配車表・練習メニュー・スタメン表・スコアシートなどは、<strong>画像・PDF・テキストとして書き出してLINE等でチームメンバーへ共有</strong>できます。自分のスマホ内で名簿と出欠を入れておけば、練習・配車・スタメン・スコア・成績まで一気につながります。</p>
+        </div>
+        <div class="lead-emphasis">
+          <div class="big-num">13<span class="big-num-unit">画面</span></div>
+          <div class="big-num-caption">試合・準備・学習・管理の全機能を画面ごとに整理。ルール図解88本・初期ドリルノート79件も最初からオフライン収録されています。</div>
+        </div>
+      </div>
+    
+      <aside class="notice-important" aria-label="大会・公式戦での電子機器使用に関するご注意">
+        <p class="notice-important-title">大会・公式戦で使うときの重要なご注意（ベンチ内の電子機器制限）</p>
+        <p>大会や連盟のローカルルールによっては、<strong>ベンチ内へのスマートフォン・タブレットの持ち込み台数が「1チーム1台まで」に限定されていたり、使用自体が禁止・制限されている</strong>場合があります。「スコア記録」や「試合カウント・審判」を大会で使う際は、事前に大会要項や運営本部のルールを必ずご確認ください。なお、実際の審判中にスマホを持ってグラウンドに立つことはできないため、審判モード（音声）は練習やベンチ側での参考・補助用としてご利用ください。</p>
+      </aside>
+    </header>
+
+    <nav id="toc" class="toc-nav" aria-label="画面別目次">
+      <p class="toc-title">知りたい画面へすぐジャンプ（全13画面）</p>
+      <div class="toc-grid">
+        <div>
+          <div class="toc-group-label warm">試合・成績</div>
+          <ol class="toc-list warm">
+            <li><a href="#screen-1"><span class="toc-num">01</span>ホーム画面</a></li>
+            <li><a href="#screen-2"><span class="toc-num">02</span>スコア記録（リアルタイム入力）</a></li>
+            <li><a href="#screen-3"><span class="toc-num">03</span>試合結果詳細・早稲田式スコアブック</a></li>
+            <li><a href="#screen-4"><span class="toc-num">04</span>試合カウント・審判</a></li>
+            <li><a href="#screen-5"><span class="toc-num">05</span>チーム・個人成績</a></li>
+          </ol>
+        </div>
+        <div>
+          <div class="toc-group-label">準備・練習（出欠連携）</div>
+          <ol class="toc-list">
+            <li><a href="#screen-6"><span class="toc-num">06</span>出欠管理</a></li>
+            <li><a href="#screen-7"><span class="toc-num">07</span>練習メニュー（計画・閲覧・分析）</a></li>
+            <li><a href="#screen-8"><span class="toc-num">08</span>スタメン検討</a></li>
+            <li><a href="#screen-9"><span class="toc-num">09</span>配車設定</a></li>
+          </ol>
+        </div>
+        <div>
+          <div class="toc-group-label">学習・チーム管理・設定</div>
+          <ol class="toc-list">
+            <li><a href="#screen-10"><span class="toc-num">10</span>練習ドリルノート（79件）</a></li>
+            <li><a href="#screen-11"><span class="toc-num">11</span>野球ルール図解（88本）</a></li>
+            <li><a href="#screen-12"><span class="toc-num">12</span>チーム・メンバー管理</a></li>
+            <li><a href="#screen-13"><span class="toc-num">13</span>アプリ設定 ＆ バックアップ</a></li>
+          </ol>
+        </div>
+      </div>
+    </nav>
+
+
+    <!-- Section 1: Cross-feature linkage diagram -->
+    <section class="sec sec-first">
+      <h2>アプリ内でのデータ連携のしくみ</h2>
+      <p class="measure">各画面は単体でも使えますが、端末内に登録した「名簿」と「出欠」を起点にすると、練習・配車・スタメン・試合スコア・成績まで二度手間なくデータを引き継げます。</p>
+
+      <figure style="margin-top: 26px;">
+        <p class="fig-title">自分のスマホ内で名簿と出欠を入力すれば、準備から試合・成績集計まで自動でつながる</p>
+        <svg class="flow-svg" viewBox="0 0 720 390" width="100%" role="img" aria-label="ベボマネの機能連携フロー図">
+          <defs>
+            <marker id="arrow-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="#1B5E20" />
+            </marker>
+            <marker id="arrow-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="#B45309" />
+            </marker>
+          </defs>
+
+          <line x1="205" y1="84" x2="275" y2="84" stroke="#1B5E20" stroke-width="2" marker-end="url(#arrow-g)" />
+          <path d="M 455 68 C 485 68, 485 44, 515 44" fill="none" stroke="#1B5E20" stroke-width="2" marker-end="url(#arrow-g)" />
+          <path d="M 455 84 L 515 124" fill="none" stroke="#1B5E20" stroke-width="2" marker-end="url(#arrow-g)" />
+          <path d="M 455 100 C 485 100, 485 204, 515 204" fill="none" stroke="#1B5E20" stroke-width="2" marker-end="url(#arrow-g)" />
+          <path d="M 615 240 L 615 276 C 615 292, 600 296, 560 296 L 455 296" fill="none" stroke="#B45309" stroke-width="2.2" marker-end="url(#arrow-a)" />
+          <line x1="275" y1="296" x2="205" y2="296" stroke="#B45309" stroke-width="2.2" marker-end="url(#arrow-a)" />
+
+          <text x="240" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#144A18">土台</text>
+          <text x="488" y="34" text-anchor="middle" font-size="12" font-weight="700" fill="#144A18">1タップ取込</text>
+          <text x="530" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#7C2D12">試合開始に読込</text>
+          <text x="240" y="284" text-anchor="middle" font-size="13" font-weight="700" fill="#7C2D12">自動集計</text>
+
+          <g class="flow-node">
+            <title>チーム・メンバー管理（年度・A/B部門・背番号・コーチ）</title>
+            <rect x="16" y="42" width="186" height="84" rx="12" fill="#FFFFFF" stroke="#1B5E20" stroke-width="2" />
+            <text x="109" y="76" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">チーム・メンバー管理</text>
+            <text x="109" y="102" text-anchor="middle" font-size="13" fill="#4B5563">年度・部門・背番号・コーチ</text>
+          </g>
+          <g class="flow-node">
+            <title>出欠管理（参加・欠席・遅刻早退メモ・体験生）</title>
+            <rect x="278" y="42" width="174" height="84" rx="12" fill="#EAF2EC" stroke="#1B5E20" stroke-width="2" />
+            <text x="365" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#144A18">出欠管理</text>
+            <text x="365" y="102" text-anchor="middle" font-size="13" fill="#2D3748">参加・遅刻早退・体験生</text>
+          </g>
+          <g class="flow-node">
+            <title>練習メニュー（タイムテーブル・PDF共有）</title>
+            <rect x="518" y="14" width="186" height="62" rx="12" fill="#FFFFFF" stroke="#1B5E20" stroke-width="1.6" />
+            <text x="611" y="41" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">練習メニュー</text>
+            <text x="611" y="62" text-anchor="middle" font-size="13" fill="#4B5563">タイムテーブル・PDF共有</text>
+          </g>
+          <g class="flow-node">
+            <title>配車設定（自動振り分け・車シルエット表画像）</title>
+            <rect x="518" y="92" width="186" height="62" rx="12" fill="#FFFFFF" stroke="#1B5E20" stroke-width="1.6" />
+            <text x="611" y="119" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">配車設定</text>
+            <text x="611" y="140" text-anchor="middle" font-size="13" fill="#4B5563">自動振分・配車表画像</text>
+          </g>
+          <g class="flow-node">
+            <title>スタメン検討（グラウンド図・交代プラン・写真OCR）</title>
+            <rect x="518" y="170" width="186" height="68" rx="12" fill="#FFFFFF" stroke="#B45309" stroke-width="2" />
+            <text x="611" y="199" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">スタメン検討</text>
+            <text x="611" y="221" text-anchor="middle" font-size="13" fill="#4B5563">打順・守備・交代・OCR</text>
+          </g>
+          <g class="flow-node">
+            <title>スコア記録（フリックBSO・早稲田式スコアブック）</title>
+            <rect x="278" y="256" width="174" height="80" rx="12" fill="#FEF7EC" stroke="#B45309" stroke-width="2" />
+            <text x="365" y="289" text-anchor="middle" font-size="16" font-weight="700" fill="#7C2D12">スコア記録</text>
+            <text x="365" y="314" text-anchor="middle" font-size="13" fill="#2D3748">早稲田式スコアブック</text>
+          </g>
+          <g class="flow-node">
+            <title>チーム・個人成績（自動集計＋手動登録＋CSV取込）</title>
+            <rect x="16" y="256" width="186" height="80" rx="12" fill="#FFFFFF" stroke="#B45309" stroke-width="2" />
+            <text x="109" y="289" text-anchor="middle" font-size="16" font-weight="700" fill="#111827">チーム・個人成績</text>
+            <text x="109" y="314" text-anchor="middle" font-size="13" fill="#4B5563">勝敗・打率・防御率・グラフ</text>
+          </g>
+
+          <line x1="16" y1="358" x2="704" y2="358" stroke="#D1D9D3" stroke-width="1" stroke-dasharray="4 4" />
+          <text x="360" y="382" text-anchor="middle" font-size="13" fill="#4B5563">単体でもすぐ使える画面：試合カウント・審判 ／ 練習ドリルノート（79件） ／ 野球ルール図解（88本）</text>
+        </svg>
+        <figcaption>緑が「事前準備の連携」、橙が「試合記録から成績集計への連携」。すべてのデータは端末内に保存されます。</figcaption>
+      </figure>
+    </section>
+
+    <!-- Section 2: Quick reference table (Table 1) -->
+    <section class="sec">
+      <h2>こんな場面で使える（使いどころ早見表）</h2>
+      <p class="measure">自分の担当や使いたい場面に合わせて、必要な画面だけ使えばOKです。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>使いたい場面</th>
+              <th>開く画面</th>
+              <th>できること・共有できるもの</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="td-role">練習の段取り・指導</td>
+              <td>出欠管理・練習メニュー・練習ドリルノート</td>
+              <td>タイムテーブル作成、当日の残り時間表示、PDF/画像共有、79件の初期ドリル参照</td>
+            </tr>
+            <tr>
+              <td class="td-role">遠征の配車づくり</td>
+              <td>出欠管理・配車設定</td>
+              <td>子ども自動配置、ランダム自動振り分け、車シルエット表PNGやテキストをLINEへ共有</td>
+            </tr>
+            <tr>
+              <td class="td-role">試合前のオーダー検討</td>
+              <td>スタメン検討</td>
+              <td>グラウンド図での守備・打順シミュレーション、イニング別交代プラン、写真OCR読込</td>
+            </tr>
+            <tr>
+              <td class="td-role">試合中の記録・審判</td>
+              <td>スコア記録・試合結果詳細・試合カウント・審判</td>
+              <td>フリックBSO、早稲田式スコアブック出力、音声審判、打者一巡カウント、振り返りメモ</td>
+            </tr>
+            <tr>
+              <td class="td-role">成績管理・ルール確認</td>
+              <td>チーム・個人成績・野球ルール図解</td>
+              <td>自動集計＋紙スコア手動登録＋CSV取込、88本のオフラインアニメーションルール図解</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 3: All 13 Standalone Screen Guides with Mockups -->
+    <section class="sec">
+      <h2>全13画面のキャプチャ図解と機能一覧</h2>
+      <p class="measure">アプリの実際の構成に沿って、すべての画面の見た目と各表示・ボタンの機能をまとめました。</p>
+
+      <!-- 1. Home -->
+      <article id="screen-1" class="screen-block-first">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">01</span>
+            <h3>ホーム画面</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">「試合」「準備・練習」「チーム管理」の3セクションで構成される入口画面です。記録中の試合や進行中の審判カウント、最新日付、チーム成績サマリーが自動で表示されます。</p>
+
+        <figure>
+          <p class="fig-title">3つのセクションから迷わず各画面へ移動でき、進行状況や最新日付もひと目でわかる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-01.png" data-caption="ホーム画面のアプリ画面キャプチャ" aria-label="ホーム画面のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-01.png" alt="ホーム画面のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">アプリ設定・バックアップ（右上歯車）</strong>
+                  <p class="callout-body">テーマ切替・球場/大会マスタ・バックアップ書き出しと復元。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">試合セクション（記録中・進行中を自動表示）</strong>
+                  <p class="callout-body">記録中の試合数・進行中の審判カウント・今期の勝敗/打率をホーム上で表示し、続きからすぐ再開できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">準備・練習セクション（出欠・練習・スタメン・配車）</strong>
+                  <p class="callout-body">4つの準備機能を2列に配置し、最新日付を表示。その下に練習ドリルノートと野球ルール図解が並びます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">チーム管理（初回は「はじめに」ガイドも表示）</strong>
+                  <p class="callout-body">選手・指導者数を表示。未登録時は初回案内カードが出て登録画面またはバックアップ復元へ誘導します。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>ホーム画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 2. Score Entry -->
+      <article id="screen-2" class="screen-block game-accent">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">02</span>
+            <h3>スコア記録（リアルタイム入力）</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">試合中に1球ごとの投球・打撃結果・走者イベントをリアルタイムで入力する画面です。確認頻度順に整理されたレイアウトとステップ式の入力ボトムシート、少年野球向けの特殊プレー確認ガイドを備え、試合進行を止めずに記録できます。</p>
+        <p class="notice-inline"><strong>大会でのご注意：</strong>ベンチ内への電子機器持ち込みが「1チーム1台まで」など制限されている大会があります。公式戦での使用前に必ず大会ルールをご確認ください。</p>
+
+        <figure>
+          <p class="fig-title">試合時間バー・投球数ゲージ付き対戦カード・次打者3人バッジ・ステップ式入力を1画面に集約</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-02.png" data-caption="スコア記録（リアルタイム入力）のアプリ画面キャプチャ" aria-label="スコア記録（リアルタイム入力）のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-02.png" alt="スコア記録（リアルタイム入力）のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">試合時間バー・スコアボード・対戦カード（投球数ゲージ＋次打者3人）</strong>
+                  <p class="callout-body">最上部に開始〜終了・残り時間バーを表示。対戦カード内に両チームの投手名・背番号付き投球数ゲージ、現在打者（打順バッジ付き）、次打者3人バッジを集約し、イニング履歴カードからワンタップで Undo / Redo（戻す・やり直し）も行えます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">BSOランプ・走者図・走塁クイック（同時投球カウント対応）</strong>
+                  <p class="callout-body">走者を確認しながら盗塁・ディレードスチール・暴投・捕逸・牽制をすばやく記録。走塁イベント時の同時投球カウント選択（暴投・捕逸時はボール初期提案）や、直前の打席／現在の打者の切替にも対応しています。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">フリック投球 ＆ ステップ式打撃入力（自動補完・用語ヘルプ付き）</strong>
+                  <p class="callout-body">上段固定＋下段状況フィルタのボタン構成とステップ式シートから、結果選択→打球方向／送球つなぎ（ゴロ・犠打の-3自動プリセットやエラー野手自動割当対応）→走者進塁確認を段階的に入力。シート右上の「?」から迷う用語の対比ヘルプもすぐ開けます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">「交代」統合メニュー（リエントリー対応）＆ 横画面・タブレット対応</strong>
+                  <p class="callout-body">下部バーの統合メニューから代打・代走・投手交代・守備交代（リエントリー切替）を迷わず実行。1球戻すや試合中の選手編集に加え、横画面・タブレット表示にも対応しています。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>スコア記録画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 3. Game Detail & Waseda Scorebook (SEPARATED!) -->
+      <article id="screen-3" class="screen-block game-accent">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">03</span>
+            <h3>試合結果詳細 ＆ 早稲田式スコアブック</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">記録した試合を早稲田式スコアブック・チーム別表・打撃成績で確認できる画面です。あとから打撃結果や送球経路を修正したり、画像・PDF・速報テキストで共有したりできます。</p>
+
+        <figure>
+          <p class="fig-title">早稲田式スコアシート・実況修正・画像/PDF/速報テキスト共有を1画面で操作できる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-03.png" data-caption="試合結果詳細 ＆ 早稲田式スコアブックのアプリ画面キャプチャ" aria-label="試合結果詳細 ＆ 早稲田式スコアブックのアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-03.png" alt="試合結果詳細 ＆ 早稲田式スコアブックのアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">3つの表示タブ（スコアシート・チーム別表・打撃成績）</strong>
+                  <p class="callout-body">早稲田式シートに加え、見やすいチーム別の結果表や個人打撃成績をタブで切り替えて確認できます。右上の「?」からはスコア記号の見方ヘルプも参照できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">早稲田式スコアブックを自動描画（打点丸数字・通過矢印・刺補失対応）</strong>
+                  <p class="callout-body">打点あり生還やタッチアップ進塁は丸数字（①等）、通常の進塁打順は括弧付き（(3)等）、打球方向（野手間は「・」）や送球経路（送球は「-」）は守備番号で明確に区別して自動描画。得点（自責●／非自責○）・アウト番号（Ⅰ〜Ⅲ）・左端の刺補失集計にも対応します。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">実況表からのあとからの修正に対応</strong>
+                  <p class="callout-body">試合中に押し間違えた打撃結果や送球経路も、試合後に落ち着いて該当打席だけ修正できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">画像・PDF・試合結果速報テキスト共有</strong>
+                  <p class="callout-body">スコアシート画像・PDF・チーム別表画像・速報テキストを書き出して、そのままLINE等で報告できます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>試合結果詳細・早稲田式スコアブック画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 4. Umpire / Count Mode -->
+      <article id="screen-4" class="screen-block game-accent">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">04</span>
+            <h3>試合カウント・審判</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">BSOカウント・試合経過時間バー・両チーム投手球数制限ゲージを大きく表示する画面です。音声読み上げ付きの「審判モード（参考・練習用）」、画面を見ずに<strong>物理音量ボタンで片手カウントできる</strong>消音の「カウントモード」、得点と時間だけに絞った「簡易スコア」を切り替えられ、タブレットの2ペイン表示にも対応しています。</p>
+        <p class="notice-inline"><strong>ご利用上の注意：</strong>実際の試合で審判を務めながらスマホを持ってグラウンドに立つことはできません。「審判モード（音声）」は、あくまで練習時のコール確認やベンチ・観戦側での参考用としてお使いください。また、公式戦ではベンチ内の電子機器持ち込み台数（1チーム1台まで等）が制限されている大会があるため、事前に大会規定をご確認ください。</p>
+
+        <figure>
+          <p class="fig-title">大きなBSO・経過時間バー＆球数制限ゲージ・打者一巡表示・振り返りメモを1画面に配置</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-04.png" data-caption="試合カウント・審判のアプリ画面キャプチャ" aria-label="試合カウント・審判のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-04.png" alt="試合カウント・審判のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">3モード切替（審判音声 ／ カウント ／ 簡易スコア）</strong>
+                  <p class="callout-body">審判時はストライク・ボール・残り10分/5分を音声読み上げ。簡易スコアに切り替えても得点・回・タイマーは保持されます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">経過時間バー・球数制限ゲージ ＆ 音量ボタン片手操作</strong>
+                  <p class="callout-body">試合時間の経過バーと両チームの投手球数制限ゲージを常時確認可能。消音カウント時は音量キー操作と誤リセット防止ロックも使えます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">半イニング打者人数 ＆ 「一巡」アラート</strong>
+                  <p class="callout-body">9人目に達すると「一巡」を大きく表示（攻守交代でリセット）。低学年や練習試合の打者一巡ルールの確認に便利です。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">1タップ「振り返りメモ」 ＆ 履歴・画像共有</strong>
+                  <p class="callout-body">現在の回を自動セットし、タグ・選手・一言メモを即記録。共有時は「メモを含める／含めない」を切り替えられます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>試合カウント・審判画面の実際のアプリ画面（架空データを使用・クリックで拡大）（公式戦の個人成績には影響しません）。</figcaption>
+        </figure>
+        <div class="shortcut-strip">
+          <p class="shortcut-title">画面を見ずに使える「物理音量ボタン」ショートカット（消音・カウントモード時のみ有効）</p>
+          <p><strong>音量UP（＋）：</strong>短押し＝ストライク ／ ダブル押し＝ファウル ／ 長押し＝アウト</p>
+          <p><strong>音量DOWN（ー）：</strong>短押し＝ボール ／ 長押し＝出塁 / 次打者（誤操作防止ロック中でもそのまま入力できます）</p>
+        </div>
+      </article>
+
+      <!-- 5. Team Stats (NEW MOCKUP!) -->
+      <article id="screen-5" class="screen-block game-accent">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">05</span>
+            <h3>チーム・個人成績</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">スコア記録から自動集計したチーム勝敗・打撃成績・投手成績を確認できる画面です。紙のスコアブックでつけた試合の「簡易試合登録」や「CSVインポート」にも対応しています。</p>
+
+        <figure>
+          <p class="fig-title">期間・直近N試合・大会・部門で絞り込み、チーム成績・個人ランキング・推移グラフを一覧できる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-05.png" data-caption="チーム・個人成績のアプリ画面キャプチャ" aria-label="チーム・個人成績のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-05.png" alt="チーム・個人成績のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">期間・直近N試合・試合種別・大会・部門 ＆ 規定足切り</strong>
+                  <p class="callout-body">「今年度」「直近N試合」「公式戦のみ」「Aチーム」などの絞り込みに加え、規定打席・規定投球回（係数調整対応）や打席数・登板数による足切り表示にも対応しています。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">チーム・打撃・投手・グラフの4タブ表示</strong>
+                  <p class="callout-body">基本指標のほか「選球・貢献」「制球・支配」切替や、独自に計算式を組めるカスタム指標にも対応しています。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">簡易試合登録 ＆ CSVインポート</strong>
+                  <p class="callout-body">紙のスコアブックで記録した試合も手動登録やCSV取込で合算でき、過去の通算成績をまとめて管理できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">指標ガイド ＆ 画像・CSVエクスポート</strong>
+                  <p class="callout-body">OPSやBB/Kの意味がわかる用語ガイドを内蔵。集計結果は画像共有やCSVファイル書き出しが可能です。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>チーム・個人成績画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 6. Attendance -->
+      <article id="screen-6" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">06</span>
+            <h3>出欠管理</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">練習や試合ごとの参加・欠席・未定を年度・部門別に記録する画面です。「一覧 / グラフ」タブで出席率や推移を確認でき、調整さん等のCSVファイルからの一括取り込みにも対応しています。ここで入力したメンバーと遅刻・早退メモ、体験生は、練習メニュー・スタメン検討・配車設定へ1タップで取り込めます。</p>
+
+        <figure>
+          <p class="fig-title">1タップの出欠切替と遅刻・早退チップで素早く記録し、準備系3画面へ引き継げる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-06.png" data-caption="出欠管理のアプリ画面キャプチャ" aria-label="出欠管理のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-06.png" alt="出欠管理のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">同日複数イベント ＆ 合計人数表示</strong>
+                  <p class="callout-body">午前練習・午後試合など同日に複数作成や前回複製が可能。参加・欠席・体験生の合計人数が常に上に集計されます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">選手・指導者・体験ゲストの3タブ</strong>
+                  <p class="callout-body">出席コーチを入れると配車設定でコーチの車も自動反映。体験生は選手名簿を汚さずイベントごとに追加できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">1タップ切替 ＆ 遅刻・早退メモチップ</strong>
+                  <p class="callout-body">「全員参加」から欠席者だけタップして素早く入力。早退・遅刻メモはそのまま練習メニューへ引き継がれます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">未保存確認 ＆ スタメン検討への連動</strong>
+                  <p class="callout-body">欠席情報はスタメン画面でグレーアウト・非表示に反映。保存せずに戻ろうとした場合は破棄確認ダイアログが出ます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>出欠編集画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+        <div class="shortcut-strip">
+          <p class="shortcut-title">一覧画面でできること（出席率グラフ ＆ 調整さんCSV一括取込）</p>
+          <p><strong>出欠席グラフ・出席率ビュー＆画像共有：</strong>一覧画面の「グラフ」タブから、未定を除いた出席率（参加 ÷ (参加 + 欠席)）のサマリー、イベント別・月別の推移積み上げ棒グラフ、選手・指導者別の出席率一覧（出席率順・名簿順ソート）を年度・部門フィルタと連動して確認できます。一覧画面上部の共有ボタンからは、フルスクリーンプレビュー付きで個人別一覧の同梱や氏名マスク（背番号表記）を切り替えて PNG 保存・画像共有も可能です。</p>
+          <p><strong>調整さんCSVインポート：</strong>Shift-JIS／UTF-8 や縦横レイアウトを自動判別し、「出欠」行だけを自動で選別してプレビュー表示します（お手伝い・駐車場・配車などの付随行は既定OFF）。<code>○</code>・<code>△</code> はどちらも参加として取り込み、<code>△</code> のメンバーにコメント欄がある場合は該当日の備考へ自動追記します。</p>
+          <p><strong>名寄せと紐づけ記憶：</strong><code>学年_名前</code>（例：<code>6年_山田太郎</code>）の表記から選手・指導者を自動で名寄せし、未一致のメンバーもプレビュー上で紐づけ変更できます。一度紐づけた表記パターンはチーム単位で記憶され、次回以降のCSV取込で自動適用されます。</p>
+        </div>
+      </article>
+
+      <!-- 7. Practice Plan -->
+      <article id="screen-7" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">07</span>
+            <h3>練習メニュー（計画・閲覧・分析）</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">タイムテーブルや複数班のローテーションを含めた練習計画を作成・共有できる画面です。当日は閲覧モードで現在時刻の実施中メニューがハイライトされ、残り分数が自動表示されます。</p>
+
+        <figure>
+          <p class="fig-title">現在時刻に合わせて実施中メニューを自動ハイライトし、残り分数と班分けをひと目で確認できる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-07.png" data-caption="練習メニュー（計画・閲覧・分析）のアプリ画面キャプチャ" aria-label="練習メニュー（計画・閲覧・分析）のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-07.png" alt="練習メニュー（計画・閲覧・分析）のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">文字サイズ3段階切替（Aa）</strong>
+                  <p class="callout-body">標準(100%)・やや大(115%)・大(130%)をワンタップ切替。屋外のグラウンドでも時間や班分けが見やすくなります。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">出欠からの1タップ取込（早退・体験生も表示）</strong>
+                  <p class="callout-body">参加選手・指導者・遅刻/早退メモ・体験生を一括反映し、画面上でそのまま微調整できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">実施中ハイライト ＆ ローテーション編成</strong>
+                  <p class="callout-body">当日は現在時刻のメニューへ自動スクロール＋「残り○分」。複数班のローテーションや定番テンプレート登録に対応します。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">PDF・画像・テキスト共有 ＆ 練習傾向分析</strong>
+                  <p class="callout-body">LINE共有用の画像やベンチ掲示用PDFを1タップ出力。過去の「守備・打撃・走塁」の比率も分析画面で確認できます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>練習メニュー画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 8. Lineup Simulator -->
+      <article id="screen-8" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">08</span>
+            <h3>スタメン検討</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">グラウンド図を見ながら守備位置と打順をシミュレーションできる画面です。通常9人制・Tボール・トスボールに対応し、イニング別の交代プランや紙オーダー表の写真OCR読み込みも備えています。</p>
+
+        <figure>
+          <p class="fig-title">守備マップ・打順表・交代マトリクスをまとめて保存し、試合開始へそのまま読み込める</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-08.png" data-caption="スタメン検討のアプリ画面キャプチャ" aria-label="スタメン検討のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-08.png" alt="スタメン検討のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">グラウンド図シミュレーション（9人制／T・トス対応）</strong>
+                  <p class="callout-body">守備位置をタップしながら配置を検討でき、低学年向けのTボール・トスボール形式にも対応しています。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">イニング別交代プラン（投手交代・守備変更）</strong>
+                  <p class="callout-body">球数制限や全員出場に合わせて「何回の守備で誰と代えるか」をマトリクス表で計画・保存・共有できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge warm" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">紙のオーダー表を写真から読み込む「OCR機能」</strong>
+                  <p class="callout-body">手書きや印刷のスタメン表をカメラ撮影で自動解析し、打順や守備位置へ取り込めます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">出欠連動 ＆ スコア記録へのそのまま読込</strong>
+                  <p class="callout-body">欠席選手のグレーアウト／非表示切替に対応。保存したプランは試合開始時にスコア記録へ1タップ読込できます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>スタメン検討画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 9. Dispatch Plan -->
+      <article id="screen-9" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">09</span>
+            <h3>配車設定</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">家庭ごとの車両マスタをもとに、遠征時の配車表を作成する画面です。出欠からの自動取込・子ども自動配置・ランダム振り分けに対応し、見やすい「車シルエット表PNG」やテキストをLINE等へ共有できます。</p>
+
+        <figure>
+          <p class="fig-title">出欠取込・子ども自動配置・2種類のランダム振分から車シルエット表PNG共有まで完結</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-09.png" data-caption="配車設定のアプリ画面キャプチャ" aria-label="配車設定のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-09.png" alt="配車設定のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">出欠取込 ＆ ランダム自動振り分け（2モード）</strong>
+                  <p class="callout-body">参加選手と出席コーチの車を1タップ取込。残りの選手を「学年均等ランダム」「同学年かためる」から選んで自動配置。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">車両マスタ連携（子ども自動配置・荷物・駐車区分）</strong>
+                  <p class="callout-body">車に自分の子どもを紐づけておけば選択時に自動配置。荷物あり切替・会場P/パーキング区分も設定できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">自力（現地集合）枠 ＆ 卒団時の自動非有効化</strong>
+                  <p class="callout-body">現地集合の家庭や未所属同乗者（兄弟等）もまとめて管理。卒団した家庭の車両は年度更新時に自動で候補から外れます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">車シルエット表PNG画像 ＆ 定員非表示テキスト共有</strong>
+                  <p class="callout-body">誰がどの車に乗るかひと目でわかる表画像を自動生成。LINE等へのテキスト共有時は定員数を表示しない形式です。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>配車編集画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 10. Drill Notes (NEW MOCKUP!) -->
+      <article id="screen-10" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">10</span>
+            <h3>練習ドリルノート</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">野球の指導メモや練習メニューのアイデアをストックできる画面です。最初から79件の定番ドリルが収録されており、画像添付・参考動画リンク・お気に入り登録・コピーに対応しています。</p>
+
+        <figure>
+          <p class="fig-title">カテゴリ・対象学年・キーワード検索で、初期収録79件や自分のメモをすぐ探せる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-10.png" data-caption="練習ドリルノートのアプリ画面キャプチャ" aria-label="練習ドリルノートのアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-10.png" alt="練習ドリルノートのアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">キーワード検索 ＆ カテゴリ・対象学年フィルタ</strong>
+                  <p class="callout-body">守備・打撃・走塁・バッテリー・サイン戦術・アップ・ルールの7カテゴリと対象学年（初心者/低学年/高学年）で絞り込めます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">初期収録79件 ＋ オリジナルメモの自由追加</strong>
+                  <p class="callout-body">よく使う練習ドリルが最初から79件入っています。自分の指導メモを追記したり新規作成したりできます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">画像添付・参考動画リンク・お気に入り管理</strong>
+                  <p class="callout-body">YouTubeなどの参考動画URLや図解写真を紐づけて保存。よく見返すメニューは★お気に入りですぐ呼び出せます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">詳細画面からのワンタップコピー</strong>
+                  <p class="callout-body">ノートの本文を1タップでコピーして、練習計画メモやLINEの連絡文にそのまま貼り付けられます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>練習ドリルノート一覧画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 11. Baseball Rule Guide (NEW MOCKUP!) -->
+      <article id="screen-11" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">11</span>
+            <h3>野球ルール図解</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">全88トピックの野球ルール・実戦連係・審判の動き・Tボール＆トス野球を動きのあるアニメーションで学べる画面です。ミニクイズや簡易作戦盤も含め、完全オフラインで動作します。</p>
+
+        <figure>
+          <p class="fig-title">88トピックのアニメーション図解・ミニクイズ・簡易作戦盤を電波なしで表示できる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-11.png" data-caption="野球ルール図解のアプリ画面キャプチャ" aria-label="野球ルール図解のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-11.png" alt="野球ルール図解のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">図解・ミニクイズ・簡易作戦盤の3コンテンツ</strong>
+                  <p class="callout-body">ルール解説だけでなく、理解度チェックのミニクイズや駒を動かして説明できる簡易作戦盤も使えます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">ステップ再生できるアニメーション図解（88本）</strong>
+                  <p class="callout-body">打球・送球・野手と走者の動きを順番に再生。ランナー状況やアウトカウントからの逆引き検索もできます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">完全オフライン動作 ＆ テーマ連動</strong>
+                  <p class="callout-body">データはすべてアプリ内に同梱済みで通信量ゼロ。アプリ側のライト／ダーク設定にも自動連動します。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">お父さん審判の位置・Tボール/トスも網羅</strong>
+                  <p class="callout-body">審判の立ち位置やA/Bチームのグラウンド規格、低学年向けTボール・トス野球のルールも収録しています。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>野球ルール図解画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+
+      <!-- 12. Team, Player & Coach Management (SEPARATED + NEW MOCKUP!) -->
+      <article id="screen-12" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">12</span>
+            <h3>チーム・メンバー管理</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">自チーム・相手チーム（略称対応）・所属選手・指導者を年度別に管理する画面です。進級・卒団・背番号引き継ぎやA/B部門の一括設定、学年別の人数分布バーからの絞り込みに対応しています。</p>
+
+        <figure>
+          <p class="fig-title">年度切替・学年別人数バー・4色ポジション表示で名簿と進級をすっきり管理できる</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-12.png" data-caption="チーム・メンバー管理のアプリ画面キャプチャ" aria-label="チーム・メンバー管理のアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-12.png" alt="チーム・メンバー管理のアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">年度切替・進級・卒団・背番号引き継ぎ</strong>
+                  <p class="callout-body">新年度作成時に学年を自動進級し、卒団生を整理。過去年度の選手名簿や戦績もそのまま残ります。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">学年別の人数分布バー（タップ絞り込み）</strong>
+                  <p class="callout-body">各学年の在籍人数を1本のスタックバーで可視化。凡例チップをタップすると該当学年だけを表示できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">得意ポジション4区分カラー ＆ 利き腕登録</strong>
+                  <p class="callout-body">投手・捕手・内野・外野を色分け表示。背番号や利き腕、相手チームの短縮名（略称）もここで管理します。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">A/Bチーム部門の一括設定</strong>
+                  <p class="callout-body">複数選手を選んでAチーム・Bチームなどの所属部門をまとめて変更できます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>チーム・メンバー管理画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+        <div class="shortcut-strip">
+          <p class="shortcut-title">年度管理でできること（進級・卒団・過去年度の保持）</p>
+          <p><strong>「現在」年度の切り替え：</strong>「現在」に設定した年度が、試合設定・スタメン・出欠・練習・配車の既定名簿になります。過去年度へ切り替えれば、卒団生も含めた当時の名簿・背番号をいつでも閲覧できます。</p>
+          <p><strong>新年度作成と自動進級：</strong>引き継ぎ元の年度を選ぶだけで選手を1学年進級（6年生は卒団扱い）し、背番号も引き継げます。コーチの学年表記（例：3年父→4年父）の更新や、卒団家庭の車両マスタ自動非有効化にも対応しています。</p>
+          <p><strong>学年一括（移行済・練習既定外）：</strong>秋〜冬の移行期などに、指定学年をまとめて「移行済（スタメン・練習既定から外す）」や「在籍のまま練習既定のみOFF」へ切り替えられます。</p>
+          <p><strong>部門の一括管理：</strong>A/Bチームや高学年/低学年などの部門を、対象選手に対して「追加・上書き・解除」で一括更新できます。</p>
+        </div>
+      </article>
+
+      <!-- 13. App Settings & Backup (SEPARATED + NEW MOCKUP!) -->
+      <article id="screen-13" class="screen-block">
+        <div class="screen-header">
+          <div class="screen-title-wrap">
+            <span class="screen-num">13</span>
+            <h3>アプリ設定 ＆ バックアップ</h3>
+          </div>
+          <a class="back-toc" href="#toc">↑ 目次へ戻る</a>
+        </div>
+        <p class="screen-desc">見た目のカスタマイズ、よく使う球場・大会名マスタ、スコアブック記号の調整、そして機種変更や端末保護のためのバックアップ書き出し／復元を行う画面です。</p>
+        <p class="notice-inline"><strong>バックアップファイル管理のご注意：</strong>バックアップには選手名・学年・車両情報などの機微な個人情報が含まれます。LINE等へ直接貼り付けるのではなく、<strong>ご自身で管理できるGoogleドライブ等で保存・受け渡しを行い、不要になったファイルは削除する、またはアクセス制限・有効期限を設定する</strong>などして安全に管理してください。</p>
+
+        <figure>
+          <p class="fig-title">9カテゴリから必要なデータだけを選んでバックアップ・復元でき、見た目や記号も調整可能</p>
+          <div class="screen-showcase">
+            <button type="button" class="phone-shot" data-lightbox="./images/screens/screen-13.png" data-caption="アプリ設定 ＆ バックアップのアプリ画面キャプチャ" aria-label="アプリ設定 ＆ バックアップのアプリ画面キャプチャを拡大表示">
+              <img src="./images/screens/screen-13.png" alt="アプリ設定 ＆ バックアップのアプリ画面キャプチャ" width="640" height="1422" loading="lazy">
+              <span class="shot-zoom-hint">クリックで拡大</span>
+            </button>
+            <ol class="callout-list">
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">1</span>
+                <div>
+                  <strong class="callout-title">ダークモード ＆ テーマカラー切替</strong>
+                  <p class="callout-body">ライト／ダーク切替と好みのテーマカラーを選択可能。野球ルール図解の画面配色にも自動で連動します。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">2</span>
+                <div>
+                  <strong class="callout-title">球場・大会名マスタ ＆ スコアブック記号設定</strong>
+                  <p class="callout-body">よく使う球場や大会名を登録しておくと入力がスムーズ。基本イニング数やスコアブック記号も調整できます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">3</span>
+                <div>
+                  <strong class="callout-title">9カテゴリ選択式のバックアップ ＆ 部分復元</strong>
+                  <p class="callout-body">機種変更や故障に備えてGoogleドライブ等へ手動保存可能。「名簿だけ」など必要な項目だけ選んで書き出せます。</p>
+                </div>
+              </li>
+              <li class="callout-item">
+                <span class="callout-badge" aria-hidden="true">4</span>
+                <div>
+                  <strong class="callout-title">バージョン情報の確認・コピー</strong>
+                  <p class="callout-body">画面下部で現在のバージョン（<code>X.X.X</code> 形式）・ビルド番号・ビルド日付・Gitリビジョンを確認でき、タップでそのままクリップボードへコピーできます。</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <figcaption>アプリ設定・バックアップ画面の実際のアプリ画面（架空データを使用・クリックで拡大）。</figcaption>
+        </figure>
+      </article>
+    </section>
+
+    <!-- Table 2: Sharing & Export -->
+    <section class="sec">
+      <h2>外部への共有・書き出し形式まとめ</h2>
+      <p class="measure">アプリ自体は個人端末内で完結しますが、作成した表や結果はそのままLINEや印刷に使える形式で書き出せます。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>書き出したいもの</th>
+              <th>対応形式</th>
+              <th>活用例</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="td-role">配車表</td>
+              <td class="td-num">PNG画像 / テキスト</td>
+              <td>車シルエット表PNGや定員非表示テキストをLINEグループへ送信</td>
+            </tr>
+            <tr>
+              <td class="td-role">練習メニュー</td>
+              <td class="td-num">PDF / 画像 / テキスト</td>
+              <td>ベンチ掲示用にPDF印刷、事前連絡に画像やテキストを共有</td>
+            </tr>
+            <tr>
+              <td class="td-role">スタメン表・スコア・戦績</td>
+              <td class="td-num">画像 / PDF / テキスト / CSV</td>
+              <td>早稲田式スコアシート・チーム別表・試合速報の共有や過去成績CSVの取込</td>
+            </tr>
+            <tr>
+              <td class="td-role">端末データの保存・移行</td>
+              <td class="td-num">9項目選択バックアップ</td>
+              <td>機微情報を含むためLINE貼付は避け、自己管理できるGoogleドライブ等で保存・共有（不要時の削除・アクセス制限や有効期限設定を推奨）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Full-Bleed Band: 3-step onboarding (max 1 band) -->
+    <section class="full-band">
+      <h2>使い始めの3ステップ</h2>
+      <p class="measure">自分のスマホに入れたら、まずは名簿だけ登録しておくと各画面の連携がすぐ使えるようになります。</p>
+
+      <div class="strip-3">
+        <div class="col-item" style="border-top-color: var(--accent);">
+          <div class="step-num">01</div>
+          <h3>自チームと選手・指導者を登録</h3>
+          <p>ホーム画面下の「チーム・メンバー管理」からチーム名・学年・背番号・指導者を入力します（バックアップファイルがあればアプリ設定画面から復元もできます）。</p>
+        </div>
+        <div class="col-item" style="border-top-color: var(--accent);">
+          <div class="step-num">02</div>
+          <h3>イベントの出欠を入力</h3>
+          <p>「出欠管理」で練習や試合の日程を作り、参加・欠席・遅刻早退メモをタップで入力（調整さんCSVからの一括取込にも対応）。体験生がいる日もここで一緒に登録します。</p>
+        </div>
+        <div class="col-item" style="border-top-color: var(--accent);">
+          <div class="step-num">03</div>
+          <h3>使いたい画面へ取り込んで共有</h3>
+          <p>練習・配車・スタメンの各画面で「出欠から取込」を使って作成し、必要なものだけ画像・PDF・テキストでLINE等へ共有します。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Installation Guide -->
+    <section id="download" class="sec">
+      <h2>APKダウンロード・導入手順</h2>
+      <p class="measure">ベボマネは Google Play ではなく、GitHub Releases から最新版の APK ファイルを直接ダウンロードして導入します。通信は新バージョン確認（<code>version.json</code> 読み取り）のみで、チーム・選手・試合データの外部送信は一切行いません（アプリ設定から自動確認をOFFにもできます）。</p>
+
+      <div class="shortcut-strip">
+        <p class="shortcut-title">対象環境とインストール手順（Android 7.0以上 / arm64-v8a）</p>
+        <p><strong>1. 最新APKをダウンロード：</strong>下のリンクから GitHub Releases を開き、最新リリースの <code>arm64-v8a</code> 用 APK ファイルを Android 端末へ保存します。</p>
+        <p><strong>2. 提供元不明アプリの許可：</strong>ダウンロードした APK をタップし、警告が出た場合は設定画面でブラウザ／ファイルアプリの「この提供元のアプリを許可」をオンにしてインストールします。</p>
+        <p><strong>3. 上書きアップデート：</strong>新バージョン公開時はアンインストール不要で、最新 APK をそのまま上書きインストールすればデータを保持したまま更新できます（念のため事前の JSON バックアップを推奨）。</p>
+        <div class="download-actions">
+          <a id="releases-link" class="download-btn" href="https://github.com/cogito-droidk/baseballmng/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases で最新 APK を入手 ↗</a>
+          <span class="download-meta">対応環境：Android 7.0以上（minSdk 24） / arm64-v8a</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pull Quote -->
+    <div class="pull-quote">
+      <blockquote>「自分のスマホ1台で完結。作った表やスコアだけを、そのままLINEへ共有。」</blockquote>
+      <p class="quote-sub">データはすべて端末内に保存されます（サーバー共有・ログイン不要）。バックアップには選手名などの機微情報が含まれるため、LINE等への貼付は避け、自己管理できるGoogleドライブ等でアクセス制限・有効期限管理や不要時の削除を行ってください。</p>
+    </div>
+
+    <footer class="site-footer">
+      <p>Copyright (c) 2026 cogito-droidk. All rights reserved.</p>
+      <p>個人・少年野球チーム等の非営利目的での利用は可 ／ ソースコード・APK・画像・ドキュメントの再配布・改変版配布・商用利用は禁止（詳細はリポジトリの LICENSE を参照）。</p>
+    </footer>
+  </main>
+  <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-caption">
+    <div class="lightbox-inner">
+      <button type="button" id="lightbox-close" class="lightbox-close" aria-label="拡大表示を閉じる">✕ 閉じる</button>
+      <img id="lightbox-img" src="" alt="">
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var modal = document.getElementById('lightbox');
+      var img = document.getElementById('lightbox-img');
+      var cap = document.getElementById('lightbox-caption');
+      var closeBtn = document.getElementById('lightbox-close');
+      var lastTrigger = null;
+
+      function openLightbox(src, caption, trigger) {
+        lastTrigger = trigger || null;
+        img.src = src;
+        img.alt = caption || '';
+        cap.textContent = caption || '';
+        modal.hidden = false;
+        closeBtn.focus();
+      }
+
+      function closeLightbox() {
+        modal.hidden = true;
+        img.src = '';
+        if (lastTrigger && typeof lastTrigger.focus === 'function') {
+          lastTrigger.focus();
+        }
+      }
+
+      document.querySelectorAll('[data-lightbox]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openLightbox(btn.getAttribute('data-lightbox'), btn.getAttribute('data-caption'), btn);
+        });
+      });
+
+      closeBtn.addEventListener('click', closeLightbox);
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeLightbox();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) closeLightbox();
+      });
+    })();
+  </script>
+</body>
+</html>

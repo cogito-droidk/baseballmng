@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- スコアブック1マス外枠（安全領域 26..82 内） -->
+    <path
+        android:fillColor="#14FFFFFF"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="2.0"
+        android:pathData="M30,26 L78,26 Q82,26 82,30 L82,78 Q82,82 78,82 L30,82 Q26,82 26,78 L26,30 Q26,26 30,26 Z" />
+
+    <!-- ボールカウント縦仕切り -->
+    <path
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="1.6"
+        android:pathData="M38.5,26 L38.5,82" />
+
+    <!-- ボールカウント記号（● / ○ / ●） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32.25,36.8 A2.2,2.2 0 1,0 32.25,41.2 A2.2,2.2 0 1,0 32.25,36.8 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M32.25,51.8 A2.2,2.2 0 1,0 32.25,56.2 A2.2,2.2 0 1,0 32.25,51.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32.25,66.8 A2.2,2.2 0 1,0 32.25,71.2 A2.2,2.2 0 1,0 32.25,66.8 Z" />
+
+    <!-- 四分割ガイド線 -->
+    <path
+        android:strokeColor="#55FFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M60.25,26 L60.25,39.5 M60.25,68.5 L60.25,82 M38.5,54 L45.75,54 M74.75,54 L82,54" />
+
+    <!-- ダイヤモンド 2塁・3塁・本塁進塁ライン（白） -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M74.75,54 L60.25,39.5 L45.75,54 L60.25,68.5" />
+
+    <!-- 1塁安打ライン（赤アクセント） -->
+    <path
+        android:strokeColor="#FFFF5252"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:pathData="M60.25,68.5 L74.75,54" />
+
+    <!-- 中央の得点ドット（赤アクセント） -->
+    <path
+        android:fillColor="#FFFF5252"
+        android:pathData="M60.25,50.2 A3.8,3.8 0 1,0 60.25,57.8 A3.8,3.8 0 1,0 60.25,50.2 Z" />
+</vector>

@@ -1,0 +1,1188 @@
+package com.example.baseballscoresheet.ui.detail
+
+import com.example.baseballscoresheet.ui.components.TermHelpIconButton
+import com.example.baseballscoresheet.ui.components.TermHelpTab
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import com.example.baseballscoresheet.ui.icons.outlined.EditNote
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import com.example.baseballscoresheet.data.*
+import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.AppWindowWidthClass
+import com.example.baseballscoresheet.ui.components.ClampFontScale
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
+import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.components.ResponsiveWindowPolicy
+import com.example.baseballscoresheet.ui.score.BatterGameStats
+import com.example.baseballscoresheet.ui.score.GameStateReducer
+import com.example.baseballscoresheet.ui.score.TeamBoxStats
+import com.example.baseballscoresheet.ui.share.ShareFileHelper
+import com.example.baseballscoresheet.ui.share.ShareFullScreenDialogScaffold
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.FileOutputStream
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameDetailScreen(
+    repository: DataRepository,
+    gameId: Long,
+    onBackToHome: () -> Unit,
+    onNavigateToHome: () -> Unit = onBackToHome,
+    fromGameFinished: Boolean = false,
+    onResumeScoreEntry: (Long) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val games by repository.games.collectAsState()
+    val allLineups by repository.lineups.collectAsState()
+    val rawPlayers by repository.players.collectAsState()
+    val allSeasonPlayers by repository.seasonPlayers.collectAsState()
+    val allPitchRecords by repository.pitchRecords.collectAsState()
+    val allSubstitutions by repository.substitutions.collectAsState()
+    val teams by repository.teams.collectAsState()
+
+    val game = games.find { it.id == gameId }
+    val lineups = allLineups.filter { it.gameId == gameId }
+    val allPlayers = remember(rawPlayers, lineups, game?.seasonId, allSeasonPlayers) {
+        val lineupMap = lineups.associateBy { it.playerId }
+        val spMap = game?.seasonId?.let { sid ->
+            allSeasonPlayers.filter { it.seasonId == sid }.associateBy { it.playerId }
+        } ?: emptyMap()
+        rawPlayers.map { p ->
+            p.withLineupUniform(lineupMap[p.id], spMap[p.id])
+        }
+    }
+    val pitchRecords = allPitchRecords.filter { it.gameId == gameId }.sortedBy { it.id }
+    val substitutions = allSubstitutions.filter { it.gameId == gameId }.sortedBy { it.id }
+
+    if (game == null) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("試合結果詳細") },
+                    navigationIcon = {
+                        if (fromGameFinished) {
+                            IconButton(onClick = onNavigateToHome) {
+                                Icon(Icons.Outlined.Home, contentDescription = "ホームへ戻る")
+                            }
+                        } else {
+                            IconButton(onClick = onBackToHome) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
+                            }
+                        }
+                    }
+                )
+            },
+            modifier = modifier
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "試合データが見つかりません",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
+
+    val homeTeam = teams.find { it.id == game.homeTeamId }
+    val visitorTeam = teams.find { it.id == game.visitorTeamId }
+
+    var sheetInningsOverride by remember { mutableStateOf<Int?>(null) }
+
+    val topSheetModel = remember(game, visitorTeam, homeTeam, lineups, allPlayers, pitchRecords, sheetInningsOverride) {
+        GameStateReducer.buildScoreSheetModel(
+            isTop = true,
+            game = game,
+            visitorTeam = visitorTeam,
+            homeTeam = homeTeam,
+            lineups = lineups,
+            allPlayers = allPlayers,
+            pitchRecords = pitchRecords,
+            overrideInnings = sheetInningsOverride
+        )
+    }
+    val bottomSheetModel = remember(game, visitorTeam, homeTeam, lineups, allPlayers, pitchRecords, sheetInningsOverride) {
+        GameStateReducer.buildScoreSheetModel(
+            isTop = false,
+            game = game,
+            visitorTeam = visitorTeam,
+            homeTeam = homeTeam,
+            lineups = lineups,
+            allPlayers = allPlayers,
+            pitchRecords = pitchRecords,
+            overrideInnings = sheetInningsOverride
+        )
+    }
+    val liveState = remember(game, lineups, pitchRecords) {
+        GameStateReducer.reduceGameState(game, lineups, pitchRecords)
+    }
+
+    val totalVisitor = liveState.visitorTotalRuns
+    val totalHome = liveState.homeTotalRuns
+
+    var previewIsTop by rememberSaveable { mutableStateOf(true) }
+    var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var showZoomDialog by rememberSaveable { mutableStateOf(false) }
+    var showShareDialog by rememberSaveable { mutableStateOf(false) }
+    var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
+    var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(previewIsTop, topSheetModel, bottomSheetModel, substitutions, allPlayers) {
+        val model = if (previewIsTop) topSheetModel else bottomSheetModel
+        previewBitmap = withContext(Dispatchers.Default) {
+            ScoreSheetRenderer.renderToBitmap(model, scale = 1.6f, substitutions = substitutions, allPlayers = allPlayers).asImageBitmap()
+        }
+    }
+
+    fun buildTextReport(): String {
+        val visitorName = visitorTeam?.name ?: "先攻"
+        val homeName = homeTeam?.name ?: "後攻"
+        val maxInn = maxOf(7, liveState.inning, liveState.visitorInningScores.size, liveState.homeInningScores.size)
+        val vStats = liveState.visitorTeamStats
+        val hStats = liveState.homeTeamStats
+
+        val sb = StringBuilder()
+        sb.appendLine("⚾【試合結果速報】")
+        sb.appendLine("📅 日時: ${game.date} ${game.startTime}".trim())
+        if (game.location.isNotEmpty()) sb.appendLine("🏟 球場: ${game.location}")
+        sb.appendLine("─────────────────")
+        sb.appendLine("$visitorName $totalVisitor - $totalHome $homeName")
+        sb.appendLine("─────────────────")
+        sb.appendLine("【スコア】")
+        sb.appendLine("回  : ${(1..maxInn).joinToString(" ")} | 計 安 失")
+        val vLine = (1..maxInn).joinToString(" ") { inn ->
+            GameStateReducer.resolveScoreboardCellText(
+                inning = inn, isTopTeam = true, currentInning = liveState.inning, currentIsTop = liveState.isTop,
+                isGameFinished = game.isFinished, score = liveState.visitorInningScores.getOrNull(inn - 1),
+                hasTeamBattedInInning = inn in liveState.visitorBattedInnings,
+                visitorTotalRuns = totalVisitor, homeTotalRuns = totalHome, emptyPlaceholder = "-"
+            )
+        }
+        val hLine = (1..maxInn).joinToString(" ") { inn ->
+            GameStateReducer.resolveScoreboardCellText(
+                inning = inn, isTopTeam = false, currentInning = liveState.inning, currentIsTop = liveState.isTop,
+                isGameFinished = game.isFinished, score = liveState.homeInningScores.getOrNull(inn - 1),
+                hasTeamBattedInInning = inn in liveState.homeBattedInnings,
+                visitorTotalRuns = totalVisitor, homeTotalRuns = totalHome, emptyPlaceholder = "-"
+            )
+        }
+        sb.appendLine("${visitorTeam?.abbreviation?.take(2) ?: "先"}: $vLine | ${vStats.runs} ${vStats.hits} ${vStats.errors}")
+        sb.appendLine("${homeTeam?.abbreviation?.take(2) ?: "後"}: $hLine | ${hStats.runs} ${hStats.hits} ${hStats.errors}")
+
+        val hrRecords = pitchRecords.filter { it.playResultDetail == "本塁打" || it.playResultDetail == "ランニング本塁打" }
+        if (hrRecords.isNotEmpty()) {
+            val hrText = hrRecords.joinToString("、") { r ->
+                val pName = allPlayers.find { it.id == r.batterId }?.name ?: "不明"
+                "$pName(${r.inning}回)"
+            }
+            sb.appendLine("\n【本塁打】$hrText")
+        }
+        return sb.toString()
+    }
+
+    fun copyTextReport() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("試合結果速報", buildTextReport()))
+        Toast.makeText(context, "試合結果テキストをコピーしました！", Toast.LENGTH_LONG).show()
+    }
+
+    fun shareTextReport() {
+        val shared = ShareFileHelper.sharePlainText(
+            context = context,
+            text = buildTextReport(),
+            chooserTitle = "試合結果をテキスト共有"
+        )
+        if (!shared) {
+            Toast.makeText(context, "テキスト共有に失敗しました", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    var isExporting by remember { mutableStateOf(false) }
+
+    fun launchExport(
+        errorMessage: String,
+        action: suspend () -> Unit
+    ) {
+        if (isExporting) return
+        coroutineScope.launch {
+            isExporting = true
+            try {
+                action()
+            } catch (_: OutOfMemoryError) {
+                Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            } finally {
+                isExporting = false
+            }
+        }
+    }
+
+    suspend fun shareCustomBitmapAsync(bitmap: Bitmap, fileName: String, chooserTitle: String) {
+        try {
+            val file = withContext(Dispatchers.IO) {
+                ShareFileHelper.createSharedFile(
+                    context = context,
+                    subDir = "game_images",
+                    rawFileName = fileName,
+                    extension = "png"
+                ).also { target ->
+                    FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                }
+            }
+            val shared = ShareFileHelper.shareFile(
+                context = context,
+                file = file,
+                mimeType = "image/png",
+                chooserTitle = chooserTitle
+            )
+            if (!shared) {
+                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun shareScoreSheetImage(isTop: Boolean) {
+        val model = if (isTop) topSheetModel else bottomSheetModel
+        val side = if (isTop) visitorTeam?.abbreviation ?: "visitor" else homeTeam?.abbreviation ?: "home"
+        launchExport("画像の共有に失敗しました") {
+            val bitmap = withContext(Dispatchers.Default) {
+                ScoreSheetRenderer.renderToBitmap(model, scale = 2.2f, substitutions = substitutions, allPlayers = allPlayers)
+            }
+            shareCustomBitmapAsync(bitmap, "score_${game.date}_$side.png", "スコアシート画像を共有")
+        }
+    }
+
+    suspend fun saveCustomBitmapAsync(bitmap: Bitmap, fileName: String, successMessage: String) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+                // Android 9 (API 28) 以下は WRITE_EXTERNAL_STORAGE 権限なしで MediaStore へ直接書き込めないため、FileProvider 共有へフォールバック
+                val file = withContext(Dispatchers.IO) {
+                    ShareFileHelper.createSharedFile(
+                        context = context,
+                        subDir = "game_images",
+                        rawFileName = fileName,
+                        extension = "png"
+                    ).also { target ->
+                        FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                    }
+                }
+                val shared = ShareFileHelper.shareFile(
+                    context = context,
+                    file = file,
+                    mimeType = "image/png",
+                    chooserTitle = "画像を保存・共有"
+                )
+                if (!shared) {
+                    Toast.makeText(context, "画像の保存に失敗しました", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+
+            val saved = withContext(Dispatchers.IO) {
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/BaseballScoreSheet")
+                }
+                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+                if (uri != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    } ?: false
+                } else {
+                    false
+                }
+            }
+            Toast.makeText(
+                context,
+                if (saved) successMessage else "画像の保存に失敗しました",
+                Toast.LENGTH_SHORT
+            ).show()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun exportTeamComparisonImage(share: Boolean) {
+        val fileName = "team_stats_${game.date}_${visitorTeam?.abbreviation ?: "V"}_vs_${homeTeam?.abbreviation ?: "H"}.png"
+        val visitorName = visitorTeam?.name ?: "先攻"
+        val homeName = homeTeam?.name ?: "後攻"
+        launchExport(if (share) "画像の共有に失敗しました" else "画像の保存に失敗しました") {
+            val bitmap = withContext(Dispatchers.Default) {
+                createTeamComparisonBitmap(
+                    game = game,
+                    visitorName = visitorName,
+                    homeName = homeName,
+                    visitorStats = liveState.visitorTeamStats,
+                    homeStats = liveState.homeTeamStats,
+                    totalVisitor = totalVisitor,
+                    totalHome = totalHome
+                )
+            }
+            if (share) shareCustomBitmapAsync(bitmap, fileName, "チーム別表の画像を共有")
+            else saveCustomBitmapAsync(bitmap, fileName, "チーム別表の画像を保存しました")
+        }
+    }
+
+    fun exportTeamCombinedStatsImage(isVisitor: Boolean, share: Boolean) {
+        val teamName = if (isVisitor) visitorTeam?.name ?: "先攻" else homeTeam?.name ?: "後攻"
+        val teamAbbr = if (isVisitor) visitorTeam?.abbreviation ?: "V" else homeTeam?.abbreviation ?: "H"
+        val sideLabel = if (isVisitor) "先攻" else "後攻"
+        val battingRows = if (isVisitor) topSheetModel.rows else bottomSheetModel.rows
+        val battingTotal = if (isVisitor) liveState.visitorTeamStats else liveState.homeTeamStats
+        val pitchers = if (isVisitor) bottomSheetModel.opponentPitchers else topSheetModel.opponentPitchers
+        val visitorName = visitorTeam?.name ?: "先攻"
+        val homeName = homeTeam?.name ?: "後攻"
+        val fileName = "team_result_${game.date}_${teamAbbr}.png"
+
+        launchExport(if (share) "画像の共有に失敗しました" else "画像の保存に失敗しました") {
+            val bitmap = withContext(Dispatchers.Default) {
+                createTeamStatsSummaryBitmap(
+                    game = game,
+                    teamName = teamName,
+                    sideLabel = sideLabel,
+                    visitorName = visitorName,
+                    homeName = homeName,
+                    totalVisitor = totalVisitor,
+                    totalHome = totalHome,
+                    battingRows = battingRows,
+                    teamBattingTotal = battingTotal,
+                    pitchers = pitchers
+                )
+            }
+            if (share) shareCustomBitmapAsync(bitmap, fileName, "${teamName}の打撃・投手成績を共有")
+            else saveCustomBitmapAsync(bitmap, fileName, "${teamName}の打撃・投手成績を保存しました")
+        }
+    }
+
+    fun saveScoreSheetImage(isTop: Boolean) {
+        val model = if (isTop) topSheetModel else bottomSheetModel
+        val teamName = if (isTop) visitorTeam?.name ?: "先攻" else homeTeam?.name ?: "後攻"
+        launchExport("画像の保存に失敗しました") {
+            val bitmap = withContext(Dispatchers.Default) {
+                ScoreSheetRenderer.renderToBitmap(model, scale = 2.2f, substitutions = substitutions, allPlayers = allPlayers)
+            }
+            saveCustomBitmapAsync(bitmap, "score_${game.date}_${teamName}.png", "${teamName}のスコアシート画像を保存しました")
+        }
+    }
+
+    fun exportToPdf() {
+        val fileName = "score_${game.date}_${visitorTeam?.abbreviation ?: "V"}_vs_${homeTeam?.abbreviation ?: "H"}"
+        launchExport("PDF出力に失敗しました") {
+            val file = withContext(Dispatchers.IO) {
+                val pdfDocument = PdfDocument()
+                try {
+                    val pageInfo1 = PdfDocument.PageInfo.Builder(ScoreSheetRenderer.PAGE_WIDTH, ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
+                    val page1 = pdfDocument.startPage(pageInfo1)
+                    ScoreSheetRenderer.drawScoreSheet(page1.canvas, topSheetModel, substitutions = substitutions, allPlayers = allPlayers)
+                    pdfDocument.finishPage(page1)
+
+                    val pageInfo2 = PdfDocument.PageInfo.Builder(ScoreSheetRenderer.PAGE_WIDTH, ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
+                    val page2 = pdfDocument.startPage(pageInfo2)
+                    ScoreSheetRenderer.drawScoreSheet(page2.canvas, bottomSheetModel, substitutions = substitutions, allPlayers = allPlayers)
+                    pdfDocument.finishPage(page2)
+
+                    ShareFileHelper.createSharedFile(
+                        context = context,
+                        subDir = "game_pdf",
+                        rawFileName = fileName,
+                        extension = "pdf"
+                    ).also { target ->
+                        FileOutputStream(target).use { pdfDocument.writeTo(it) }
+                    }
+                } finally {
+                    pdfDocument.close()
+                }
+            }
+            val shared = ShareFileHelper.shareFile(
+                context = context,
+                file = file,
+                mimeType = "application/pdf",
+                chooserTitle = "スコアシートPDFを共有"
+            )
+            if (!shared) {
+                Toast.makeText(context, "PDF出力に失敗しました", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var exportStatsIsVisitor by remember { mutableStateOf(visitorTeam?.isMyTeam == true || homeTeam?.isMyTeam != true) }
+    val tabs = listOf("スコアシート", "チーム別表", "打撃成績", "投手成績", "履歴・修正")
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("試合結果詳細") },
+                navigationIcon = {
+                    if (fromGameFinished) {
+                        IconButton(onClick = onNavigateToHome) {
+                            Icon(Icons.Outlined.Home, contentDescription = "ホームへ戻る")
+                        }
+                    } else {
+                        IconButton(onClick = onBackToHome) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
+                        }
+                    }
+                },
+                actions = {
+                    TermHelpIconButton(initialTab = TermHelpTab.SYMBOLS)
+                    IconButton(onClick = {
+                        if (game.isFinished) {
+                            showResumeConfirmDialog = true
+                        } else {
+                            onResumeScoreEntry(game.id)
+                        }
+                    }) {
+                        Icon(Icons.Outlined.EditNote, contentDescription = "記録を再開・修正")
+                    }
+                    IconButton(onClick = { showShareDialog = true }) {
+                        Icon(Icons.Outlined.Share, contentDescription = "スコアシートを共有")
+                    }
+                }
+            )
+        },
+        modifier = modifier
+    ) { innerPadding ->
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            val isExpandedWidth = ResponsiveWindowPolicy.resolveWindowWidthClass(maxWidth.value.toInt()) ==
+                AppWindowWidthClass.EXPANDED
+            ResponsiveContentContainer(
+                maxWidth = if (isExpandedWidth) ResponsiveMaxWidth.Wide else ResponsiveMaxWidth.List
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                edgePadding = 8.dp
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = { Text(title, maxLines = 1, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        val scoreSummarySection: @Composable () -> Unit = {
+                            Text(
+                                text = game.date,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // 得点サマリーカード
+                            FlatSectionCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                borderColor = MaterialTheme.colorScheme.primary
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .padding(16.dp)
+                                        .fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val vName = visitorTeam?.name ?: "先攻"
+                                        val hName = homeTeam?.name ?: "後攻"
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = vName,
+                                                style = if (vName.length > 6) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text("（先攻）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = "$totalVisitor - $totalHome",
+                                                style = MaterialTheme.typography.headlineLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1
+                                            )
+                                            if (game.endReason.isNotBlank()) {
+                                                Text(
+                                                    text = game.endReason,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.secondary,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = hName,
+                                                style = if (hName.length > 6) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text("（後攻）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        }
+                                    }
+                                    if (game.location.isNotEmpty() || game.memo.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (game.location.isNotEmpty()) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(game.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            if (game.memo.isNotEmpty()) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(game.memo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = { showMetaEditDialog = true },
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    ) {
+                                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("公式シート情報（大会・天候・審判等）を編集", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+
+                        val scoreSheetPreviewSection: @Composable () -> Unit = {
+                            Text("公式スコアシート（タップで拡大）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                FilterChip(
+                                    selected = previewIsTop,
+                                    onClick = { previewIsTop = true },
+                                    label = { Text("先攻 (${visitorTeam?.abbreviation ?: "先攻"})") },
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                FilterChip(
+                                    selected = !previewIsTop,
+                                    onClick = { previewIsTop = false },
+                                    label = { Text("後攻 (${homeTeam?.abbreviation ?: "後攻"})") },
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "枠数:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 4.dp)
+                                )
+                                val options = listOf<Pair<Int?, String>>(
+                                    null to "既定(${ScorebookConfig.defaultSheetInnings}回)",
+                                    7 to "7回",
+                                    9 to "9回",
+                                    12 to "12回"
+                                )
+                                options.forEach { (inn, label) ->
+                                    FilterChip(
+                                        selected = sheetInningsOverride == inn,
+                                        onClick = { sheetInningsOverride = inn },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.padding(horizontal = 2.dp)
+                                    )
+                                }
+                            }
+
+                            FlatSectionCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                                    .padding(vertical = 8.dp),
+                                onClick = { showZoomDialog = true }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.White),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val currentPreview = previewBitmap
+                                    if (currentPreview != null) {
+                                        Image(
+                                            bitmap = currentPreview,
+                                            contentDescription = "スコアシートプレビュー",
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        CircularProgressIndicator()
+                                    }
+                                }
+                            }
+                        }
+
+                        val shareButtonSection: @Composable () -> Unit = {
+                            // 他画面と統一：共有画面を開くメイン導線（TopAppBarの共有アイコンからも同じ画面が開く）
+                            Button(
+                                onClick = { showShareDialog = true },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("スコアシートを共有・保存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (isExpandedWidth) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(0.42f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    scoreSummarySection()
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    shareButtonSection()
+                                }
+                                Column(
+                                    modifier = Modifier.weight(0.58f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    scoreSheetPreviewSection()
+                                }
+                            }
+                        } else {
+                            scoreSummarySection()
+                            Spacer(modifier = Modifier.height(16.dp))
+                            scoreSheetPreviewSection()
+                            Spacer(modifier = Modifier.height(12.dp))
+                            shareButtonSection()
+                        }
+                    }
+
+                    1 -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { exportTeamComparisonImage(share = true) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            ) {
+                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("チーム別表を画像共有", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = { exportTeamComparisonImage(share = false) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(0.65f).heightIn(min = 44.dp)
+                            ) {
+                                Text("保存", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
+                        }
+                        ClampFontScale(maxFontScale = 1.15f) {
+                            TeamComparisonStatsTab(
+                                visitorName = visitorTeam?.name ?: "先攻",
+                                homeName = homeTeam?.name ?: "後攻",
+                                visitorStats = liveState.visitorTeamStats,
+                                homeStats = liveState.homeTeamStats
+                            )
+                        }
+                    }
+
+                    2 -> {
+                        Text("打撃成績サマリー", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TeamCombinedExportBar(
+                            visitorName = visitorTeam?.name ?: "先攻",
+                            homeName = homeTeam?.name ?: "後攻",
+                            selectedIsVisitor = exportStatsIsVisitor,
+                            onSelectSide = { exportStatsIsVisitor = it },
+                            onShare = { exportTeamCombinedStatsImage(isVisitor = exportStatsIsVisitor, share = true) },
+                            onSave = { exportTeamCombinedStatsImage(isVisitor = exportStatsIsVisitor, share = false) }
+                        )
+                        listOf(
+                            Triple(visitorTeam?.name ?: "先攻", topSheetModel.rows, liveState.visitorTeamStats),
+                            Triple(homeTeam?.name ?: "後攻", bottomSheetModel.rows, liveState.homeTeamStats)
+                        ).forEach { (teamName, rows, teamTotal) ->
+                            Text(
+                                text = "$teamName の打撃成績",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .align(Alignment.Start)
+                                    .padding(vertical = 8.dp)
+                            )
+                            ClampFontScale(maxFontScale = 1.15f) {
+                                BattingStatsTable(rows = rows.map { row ->
+                                    val name = row.players.joinToString(" / ") { it.name }.ifBlank { "-" }
+                                    Triple(row.battingOrder, name, row.stats)
+                                }, teamTotal = teamTotal)
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+
+                    3 -> {
+                        Text("投手成績サマリー", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TeamCombinedExportBar(
+                            visitorName = visitorTeam?.name ?: "先攻",
+                            homeName = homeTeam?.name ?: "後攻",
+                            selectedIsVisitor = exportStatsIsVisitor,
+                            onSelectSide = { exportStatsIsVisitor = it },
+                            onShare = { exportTeamCombinedStatsImage(isVisitor = exportStatsIsVisitor, share = true) },
+                            onSave = { exportTeamCombinedStatsImage(isVisitor = exportStatsIsVisitor, share = false) }
+                        )
+                        listOf(
+                            Pair(homeTeam?.name ?: "後攻", topSheetModel.opponentPitchers),
+                            Pair(visitorTeam?.name ?: "先攻", bottomSheetModel.opponentPitchers)
+                        ).forEach { (teamName, pitchers) ->
+                            Text(
+                                text = "$teamName の投手成績",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .align(Alignment.Start)
+                                    .padding(vertical = 8.dp)
+                            )
+                            ClampFontScale(maxFontScale = 1.15f) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .padding(8.dp)
+                                ) {
+                                    Text("投手名", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                                    Text("回", modifier = Modifier.width(34.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("球数", modifier = Modifier.width(42.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("被安", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("四死", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("三振", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("失点", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End, maxLines = 1)
+                                }
+                                if (pitchers.isEmpty()) {
+                                    Text(
+                                        text = "登板記録なし",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                } else {
+                                    pitchers.forEach { (pitcher, stat) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(pitcher.name, modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(stat.inningsPitchedDisplay, modifier = Modifier.width(34.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.pitchCount}", modifier = Modifier.width(42.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.hitsAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.walksAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.strikeouts}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.runsAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+                    4 -> {
+                        PlayHistoryEditTab(
+                            pitchRecords = pitchRecords,
+                            allPlayers = allPlayers,
+                            visitorName = visitorTeam?.name ?: "先攻",
+                            homeName = homeTeam?.name ?: "後攻",
+                            isGameFinished = game.isFinished,
+                            onResumeGameClick = { showResumeConfirmDialog = true },
+                            onUpdateRecord = { updated ->
+                                coroutineScope.launch {
+                                    repository.insertPitchRecord(updated)
+                                    Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onDeleteRecord = { recordId ->
+                                coroutineScope.launch {
+                                    repository.deletePitchRecord(recordId)
+                                    Toast.makeText(context, "プレイ記録を削除し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            }
+        }
+        }
+    }
+
+    if (showResumeConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResumeConfirmDialog = false },
+            title = { Text("試合終了を解除しますか？") },
+            text = { Text("試合ステータスを「記録中」に戻し、スコア入力画面を開きます。Undoや追加記録、再度の試合終了が行えます。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResumeConfirmDialog = false
+                        coroutineScope.launch {
+                            repository.insertGame(game.copy(isFinished = false))
+                            onResumeScoreEntry(game.id)
+                        }
+                    }
+                ) {
+                    Text("記録を再開する", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResumeConfirmDialog = false }) {
+                    Text("キャンセル")
+                }
+            }
+        )
+    }
+
+    if (showMetaEditDialog) {
+        var tournament by remember(game) { mutableStateOf(game.tournamentName) }
+        var startTime by remember(game) { mutableStateOf(game.startTime) }
+        var endTime by remember(game) { mutableStateOf(game.endTime) }
+        var location by remember(game) { mutableStateOf(game.location) }
+        var weather by remember(game) { mutableStateOf(game.weather) }
+        var plateUmpire by remember(game) { mutableStateOf(game.plateUmpire) }
+        var baseUmpires by remember(game) { mutableStateOf(game.baseUmpires) }
+        var lineUmpire by remember(game) { mutableStateOf(game.lineUmpire) }
+        var managerName by remember(game) { mutableStateOf(game.managerName) }
+        var announcerName by remember(game) { mutableStateOf(game.announcerName) }
+        var scorerName by remember(game) { mutableStateOf(game.scorerName) }
+        var memo by remember(game) { mutableStateOf(game.memo) }
+
+        AppFormBottomSheet(
+            title = "公式シート情報の編集",
+            onDismiss = { showMetaEditDialog = false },
+            confirmText = "保存",
+            onConfirm = {
+                val updated = game.copy(
+                    tournamentName = tournament.trim(),
+                    startTime = startTime.trim(),
+                    endTime = endTime.trim(),
+                    location = location.trim(),
+                    weather = weather.trim(),
+                    plateUmpire = plateUmpire.trim(),
+                    baseUmpires = baseUmpires.trim(),
+                    lineUmpire = lineUmpire.trim(),
+                    managerName = managerName.trim(),
+                    announcerName = announcerName.trim(),
+                    scorerName = scorerName.trim(),
+                    memo = memo.trim()
+                )
+                coroutineScope.launch {
+                    repository.insertGame(updated)
+                }
+                showMetaEditDialog = false
+                Toast.makeText(context, "公式シート情報を保存しました", Toast.LENGTH_SHORT).show()
+            }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val tournamentSuggestions = remember(games) {
+                    games.map { it.tournamentName.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                }
+                com.example.baseballscoresheet.ui.components.TournamentNameField(
+                    value = tournament,
+                    onValueChange = { tournament = it },
+                    suggestions = tournamentSuggestions,
+                    label = "大会名・回戦"
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = startTime,
+                        onValueChange = { startTime = it },
+                        label = { Text("開始時刻") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = endTime,
+                        onValueChange = { endTime = it },
+                        label = { Text("終了時刻") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = { Text("球場") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = weather,
+                        onValueChange = { weather = it },
+                        label = { Text("天候・風向") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = plateUmpire,
+                        onValueChange = { plateUmpire = it },
+                        label = { Text("球審") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = lineUmpire,
+                        onValueChange = { lineUmpire = it },
+                        label = { Text("線審") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = baseUmpires,
+                    onValueChange = { baseUmpires = it },
+                    label = { Text("塁審（① ② ③）") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = managerName,
+                        onValueChange = { managerName = it },
+                        label = { Text("監督") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = scorerName,
+                        onValueChange = { scorerName = it },
+                        label = { Text("記録者") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = announcerName,
+                        onValueChange = { announcerName = it },
+                        label = { Text("放送者") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = memo,
+                        onValueChange = { memo = it },
+                        label = { Text("メモ") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    // ── 他画面（Lineup / Practice / Umpire）と完全統一した全画面共有ダイアログ ──
+    if (showShareDialog) {
+        ScoreSheetShareDialog(
+            subtitle = "${visitorTeam?.abbreviation ?: "先攻"} $totalVisitor - $totalHome ${homeTeam?.abbreviation ?: "後攻"} (${game.date})",
+            visitorLabel = visitorTeam?.abbreviation ?: "先攻",
+            homeLabel = homeTeam?.abbreviation ?: "後攻",
+            previewIsTop = previewIsTop,
+            onPreviewSideChange = { previewIsTop = it },
+            previewBitmap = previewBitmap,
+            onShareImage = { shareScoreSheetImage(previewIsTop) },
+            onSaveImage = { saveScoreSheetImage(previewIsTop) },
+            onSharePdf = { exportToPdf() },
+            onShareText = { shareTextReport() },
+            onCopyText = { copyTextReport() },
+            onZoomPreview = { showZoomDialog = true },
+            onDismiss = { showShareDialog = false }
+        )
+    }
+
+    val zoomBitmap = previewBitmap
+    if (showZoomDialog && zoomBitmap != null) {
+        Dialog(
+            onDismissRequest = { showZoomDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.95f))
+            ) {
+                var scale by remember { mutableFloatStateOf(1f) }
+                var offset by remember { mutableStateOf(Offset.Zero) }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                scale = (scale * zoom).coerceIn(1f, 4f)
+                                offset = if (scale > 1f) offset + pan else Offset.Zero
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = zoomBitmap,
+                        contentDescription = "スコアシート拡大",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offset.x,
+                                translationY = offset.y
+                            )
+                    )
+                }
+
+                Button(
+                    onClick = { showZoomDialog = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                ) {
+                    Text("閉じる")
+                }
+
+                Text(
+                    text = "ピンチ操作で拡大縮小 / ドラッグで移動",
+                    color = Color.LightGray,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                )
+            }
+        }
+    }
+}

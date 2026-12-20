@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- allowBackup="false" のためクラウドバックアップおよび端末転送対象なし -->
+    <cloud-backup />
+    <device-transfer />
+</data-extraction-rules>
