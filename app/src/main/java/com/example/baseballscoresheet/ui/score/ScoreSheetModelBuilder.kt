@@ -206,8 +206,50 @@ internal object ScoreSheetModelBuilder {
                 continue
             }
 
-            // 走塁イベント（盗塁・暴投・捕逸・ボーク・牽制・牽制死・走塁死）
+            // 走塁イベント（盗塁・暴投・捕逸・ボーク・牽制・牽制死・走塁死・タイブレーク配置）
             if (evType == PitchRecord.EVENT_RUNNER) {
+                if (record.playResultDetail == "タイブレーク配置") {
+                    colToInning.putIfAbsent(currentCol, currentInning)
+                    if (record.memo.contains("一死満塁")) {
+                        outsInHalf = maxOf(outsInHalf, 1)
+                    }
+                    for (mv in record.runnerMovements) {
+                        val order = currentLineups.find { it.playerId == mv.playerId }?.battingOrder
+                            ?.takeIf { it in 1..orderCount }
+                            ?: orderToPlayerIds.entries.firstOrNull { mv.playerId in it.value }?.key
+                            ?: continue
+                        ensurePlayerInOrder(order, mv.playerId)
+                        val key = currentCol to order
+                        val cell = cellMap.getOrPut(key) {
+                            MutableCellBuilder(
+                                column = currentCol,
+                                battingOrder = order,
+                                inning = currentInning,
+                                batterId = mv.playerId,
+                                pitchSymbols = emptyList(),
+                                isSubstitutionBoundary = false
+                            )
+                        }
+                        when (mv.toBase) {
+                            1 -> {
+                                cell.dest1Cause = "TB"
+                                base1Key = key
+                                runnerPlayerToKey[mv.playerId] = key
+                            }
+                            2 -> {
+                                cell.dest2Cause = "TB"
+                                base2Key = key
+                                runnerPlayerToKey[mv.playerId] = key
+                            }
+                            3 -> {
+                                cell.dest3Cause = "TB"
+                                base3Key = key
+                                runnerPlayerToKey[mv.playerId] = key
+                            }
+                        }
+                    }
+                    continue
+                }
                 if (record.pitchResult == "牽制") {
                     pendingPitchSymbols.add(symbols.pickoff)
                     continue
@@ -1093,71 +1135,156 @@ internal object ScoreSheetModelBuilder {
     private fun parseFielderSequence(seq: String?): List<Int> =
         seq.orEmpty().split(Regex("[^0-9]+")).mapNotNull { it.toIntOrNull() }.filter { it in 1..9 }
 
-    /** 守備側記録から守備位置番号ごとの刺殺・補殺・失策を集計し、ラインナップ経由で打順へ変換する */
+    /** 守備側記録から守備位置番号ごとの刺殺・補殺・失策を時系列で集計し、各時点の守備選手（打順）へ帰属させる */
     internal fun computeFieldingByOrder(
         records: List<PitchRecord>,
         lineups: List<GameLineup>
     ): Map<Int, FieldingSummary> {
-        val byPos = mutableMapOf<Int, FieldingTally>()
-        fun tally(pos: Int) = byPos.getOrPut(pos) { FieldingTally() }
+        val orderToPos = mutableMapOf<Int, Int>()
+        val playerToOrder = mutableMapOf<Long, Int>()
+        lineups.forEach { l ->
+            if (l.battingOrder > 0) {
+                playerToOrder[l.playerId] = l.battingOrder
+                val pos = resolveDefensePositionNumber(l.position)
+                if (pos != null && !orderToPos.containsKey(l.battingOrder)) {
+                    orderToPos[l.battingOrder] = pos
+                }
+            }
+        }
+
+        // 守備交代・守備位置変更・投手⇔野手入替イベントを抽出し、最終lineupsからスタメン守備位置へ巻き戻す
+        data class DefensePosTransition(
+            val recordIndex: Int,
+            val updatesForward: List<Pair<Int, Int>>,  // (order -> newPos)
+            val updatesBackward: List<Pair<Int, Int>>  // (order -> oldPos)
+        )
+
+        val transitions = mutableMapOf<Int, DefensePosTransition>()
+        val subIndices = mutableListOf<Int>()
+        records.forEachIndexed { idx, rec ->
+            if (GameStateReducer.resolveEventType(rec) == PitchRecord.EVENT_SUBSTITUTION) {
+                subIndices.add(idx)
+            }
+        }
+
+        // 逆順に巻き戻して試合開始時の orderToPos を復元
+        for (idx in subIndices.asReversed()) {
+            val rec = records[idx]
+            val memo = rec.memo
+            if (!memo.contains("→")) continue
+            val fromPos = resolveDefensePositionNumber(memo.substringBefore("→").trim()) ?: continue
+            val toPos = resolveDefensePositionNumber(memo.substringAfter("→").trim()) ?: continue
+            if (fromPos == toPos) continue
+
+            val isSingleSwapPitcherChange = rec.playResultDetail == "投手交代" &&
+                rec.subNewPlayerId != null &&
+                rec.subNewPlayerId != rec.batterId &&
+                toPos == 1
+            if (isSingleSwapPitcherChange) {
+                val oldPitcherOrder = rec.battingOrder?.takeIf { it > 0 }
+                    ?: playerToOrder[rec.batterId]
+                    ?: orderToPos.entries.firstOrNull { it.value == fromPos }?.key
+                val newPitcherOrder = playerToOrder[rec.subNewPlayerId]
+                    ?: orderToPos.entries.firstOrNull { it.value == toPos }?.key
+                if (oldPitcherOrder != null && newPitcherOrder != null && oldPitcherOrder != newPitcherOrder) {
+                    if (orderToPos[oldPitcherOrder] == fromPos && orderToPos[newPitcherOrder] == toPos) {
+                        orderToPos[oldPitcherOrder] = toPos
+                        orderToPos[newPitcherOrder] = fromPos
+                    }
+                    transitions[idx] = DefensePosTransition(
+                        recordIndex = idx,
+                        updatesForward = listOf(oldPitcherOrder to fromPos, newPitcherOrder to toPos),
+                        updatesBackward = listOf(oldPitcherOrder to toPos, newPitcherOrder to fromPos)
+                    )
+                }
+            } else {
+                val targetOrder = rec.battingOrder?.takeIf { it > 0 }
+                    ?: rec.subNewPlayerId?.let { playerToOrder[it] }
+                    ?: playerToOrder[rec.batterId]
+                if (targetOrder != null) {
+                    if (orderToPos[targetOrder] == toPos) {
+                        orderToPos[targetOrder] = fromPos
+                    }
+                    transitions[idx] = DefensePosTransition(
+                        recordIndex = idx,
+                        updatesForward = listOf(targetOrder to toPos),
+                        updatesBackward = listOf(targetOrder to fromPos)
+                    )
+                }
+            }
+        }
+
+        val byOrder = mutableMapOf<Int, FieldingTally>()
+        fun tally(pos: Int): FieldingTally? {
+            val order = orderToPos.entries.firstOrNull { it.value == pos }?.key ?: return null
+            return byOrder.getOrPut(order) { FieldingTally() }
+        }
         fun applySequence(seq: List<Int>, doublePlayLike: Boolean, outsInPlay: Int = 2) {
             if (seq.isEmpty()) return
             if (seq.size == 1) {
-                tally(seq[0]).putOuts += if (doublePlayLike) outsInPlay.coerceAtLeast(2) else 1
+                tally(seq[0])?.let { it.putOuts += if (doublePlayLike) outsInPlay.coerceAtLeast(2) else 1 }
                 return
             }
             if (doublePlayLike && seq.size == 2) {
-                tally(seq[0]).putOuts++
-                tally(seq[0]).assists++
-                tally(seq[1]).putOuts++
+                tally(seq[0])?.let { it.putOuts++; it.assists++ }
+                tally(seq[1])?.let { it.putOuts++ }
                 return
             }
             seq.forEachIndexed { i, pos ->
                 when {
-                    i == 0 -> tally(pos).assists++
-                    i == seq.lastIndex -> tally(pos).putOuts++
-                    doublePlayLike -> { tally(pos).putOuts++; tally(pos).assists++ }
-                    else -> tally(pos).assists++
+                    i == 0 -> tally(pos)?.let { it.assists++ }
+                    i == seq.lastIndex -> tally(pos)?.let { it.putOuts++ }
+                    doublePlayLike -> tally(pos)?.let { it.putOuts++; it.assists++ }
+                    else -> tally(pos)?.let { it.assists++ }
                 }
             }
         }
-        for (record in records) {
+        records.forEachIndexed { idx, record ->
             val evType = GameStateReducer.resolveEventType(record)
-            if (evType != PitchRecord.EVENT_AT_BAT && evType != PitchRecord.EVENT_RUNNER && evType != PitchRecord.EVENT_PITCH) continue
+            if (evType == PitchRecord.EVENT_SUBSTITUTION) {
+                transitions[idx]?.updatesForward?.forEach { (order, newPos) ->
+                    orderToPos[order] = newPos
+                }
+                return@forEachIndexed
+            }
+            if (evType != PitchRecord.EVENT_AT_BAT && evType != PitchRecord.EVENT_RUNNER && evType != PitchRecord.EVENT_PITCH) return@forEachIndexed
             val effType = GameStateReducer.effectivePlayResultType(record)
             val errPos = record.errorFielder ?: record.fielderInvolved.takeIf { effType == "エラー" }
-            if (errPos != null && errPos in 1..9) tally(errPos).errors++
+            if (errPos != null && errPos in 1..9) tally(errPos)?.let { it.errors++ }
             val secErrPos = record.secondaryErrorFielder
-            if (secErrPos != null && secErrPos in 1..9) tally(secErrPos).errors++
-            val detail = record.playResultDetail ?: continue
+            if (secErrPos != null && secErrPos in 1..9) tally(secErrPos)?.let { it.errors++ }
+            val detail = record.playResultDetail ?: return@forEachIndexed
 
             if (evType == PitchRecord.EVENT_RUNNER) {
                 if (record.runnerMovements.any { it.isOut }) {
                     applySequence(parseFielderSequence(record.playSequence ?: record.runnerOutSequence), false)
                 }
-                continue
+                return@forEachIndexed
             }
             val batterMovement = record.runnerMovements.find { it.fromBase == 0 }
             val batterIsOut = (effType == "安打" && batterMovement?.isOut == true) ||
                 (effType != "安打" && (batterMovement?.isOut ?: (effType == "アウト")))
             val isDp = detail == "併殺打" || detail == "三重殺"
             if (batterIsOut) {
-                val seq = parseFielderSequence(
+                val seqStr = if (effType == "安打") {
+                    record.runnerOutSequence?.takeIf { it.isNotBlank() }
+                        ?: record.playSequence?.takeIf { it.isNotBlank() }
+                } else {
                     record.playSequence?.takeIf { it.isNotBlank() }
-                        ?: if (effType == "安打") record.runnerOutSequence else null
-                )
+                }
+                val seq = parseFielderSequence(seqStr)
                 val dpOuts = record.runnerMovements.count { it.isOut }.takeIf { it >= 2 }
                     ?: if (detail == "三重殺") 3 else 2
                 when {
                     seq.isNotEmpty() -> applySequence(seq, isDp, dpOuts)
-                    detail in PlayClassification.STRIKEOUT_DETAILS -> tally(2).putOuts++
+                    detail in PlayClassification.STRIKEOUT_DETAILS -> tally(2)?.let { it.putOuts++ }
                     record.fielderInvolved in 1..9 -> {
-                        val f = record.fielderInvolved!!
+                        val f = record.fielderInvolved ?: return@forEachIndexed
                         if (detail == "ゴロ" || detail == "犠打") {
-                            tally(f).assists++
-                            tally(3).putOuts++
+                            tally(f)?.let { it.assists++ }
+                            tally(3)?.let { it.putOuts++ }
                         } else {
-                            tally(f).putOuts++
+                            tally(f)?.let { it.putOuts++ }
                         }
                     }
                 }
@@ -1168,16 +1295,7 @@ internal object ScoreSheetModelBuilder {
                 applySequence(parseFielderSequence(runnerSeqStr), false)
             }
         }
-        val result = mutableMapOf<Int, FieldingSummary>()
-        val assignedPositions = mutableSetOf<Int>()
-        lineups.forEach { l ->
-            val pos = resolveDefensePositionNumber(l.position) ?: return@forEach
-            if (!assignedPositions.add(pos)) return@forEach
-            val t = byPos[pos] ?: return@forEach
-            val prev = result[l.battingOrder] ?: FieldingSummary()
-            result[l.battingOrder] = FieldingSummary(prev.putOuts + t.putOuts, prev.assists + t.assists, prev.errors + t.errors)
-        }
-        return result
+        return byOrder.mapValues { (_, t) -> FieldingSummary(t.putOuts, t.assists, t.errors) }
     }
 
     private const val PASS_THROUGH_2ND = "←"

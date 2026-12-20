@@ -199,8 +199,11 @@ object GameStateReducer {
             // 手動攻守交代（チェンジ）はレコードに次のイニングが書かれている場合があるため先に処理
             if (evType == PitchRecord.EVENT_INNING_CHANGE) {
                 val prevIsTop = isTop
-                val lobCount = listOfNotNull(runner1, runner2, runner3).size
-                if (prevIsTop) visitorStats.leftOnBase += lobCount else homeStats.leftOnBase += lobCount
+                val lobRunners = listOfNotNull(runner1, runner2, runner3)
+                if (prevIsTop) visitorStats.leftOnBase += lobRunners.size else homeStats.leftOnBase += lobRunners.size
+                lobRunners.forEach { id ->
+                    if (id > 0L) getBatter(id).leftOnBase++
+                }
                 outs = 0
                 runner1 = null
                 runner2 = null
@@ -243,6 +246,7 @@ object GameStateReducer {
                 when (record.pitchResult) {
                     "ボール" -> pStat.balls++
                     "ストライク", "ファウル", "インプレイ" -> pStat.strikes++
+                    else -> pStat.balls++
                 }
             }
 
@@ -457,7 +461,15 @@ object GameStateReducer {
                     else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
                 }
                 PitchRecord.EVENT_RUNNER -> {
-                    if (record.runnerMovements.isNotEmpty()) {
+                    if (detail == "タイブレーク配置") {
+                        val applied = applyRunnerMovements(record.runnerMovements, null, null, null)
+                        runner1 = applied.r1
+                        runner2 = applied.r2
+                        runner3 = applied.r3
+                        if (record.memo.contains("一死満塁")) {
+                            outs = maxOf(outs, 1)
+                        }
+                    } else if (record.runnerMovements.isNotEmpty()) {
                         val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
                         runner1 = applied.r1
                         runner2 = applied.r2
@@ -469,6 +481,13 @@ object GameStateReducer {
                         runner2 = legacy.r2
                         runner3 = legacy.r3
                         outs += legacy.outsAdded
+                    }
+                    if (isCountedPitch(record)) {
+                        currentAtBatPitches++
+                        when (record.pitchResult) {
+                            "ボール" -> if (balls < 3) balls++
+                            "ストライク", "ファウル" -> if (strikes < 2) strikes++
+                        }
                     }
                     val stolenRunners = record.runnerMovements
                         .filter { PlayClassification.isStolenBaseMovement(record, it) }

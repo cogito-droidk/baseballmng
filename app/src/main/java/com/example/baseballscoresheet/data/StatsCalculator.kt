@@ -424,8 +424,20 @@ object StatsCalculator {
                         currentAtBatPitches = 0
                         continue
                     }
-                    // 選手交代は打席カウントを維持したまま集計スキップ
+                    // 選手交代は打席カウントを維持したまま集計スキップ（打席途中代打時は打者IDを引き継ぐ）
                     if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
+                        val newBatterId = rec.subNewPlayerId
+                        val activeKey = currentAtBatKey
+                        val isPinchHitterSub = rec.subBase == null &&
+                            newBatterId != null &&
+                            newBatterId > 0L &&
+                            activeKey != null &&
+                            (rec.playResultDetail == "代打" ||
+                                (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") &&
+                                    activeKey.third == rec.batterId))
+                        if (isPinchHitterSub) {
+                            currentAtBatKey = Triple(activeKey.first, activeKey.second, newBatterId)
+                        }
                         continue
                     }
 
@@ -624,6 +636,14 @@ object StatsCalculator {
                         losses++
                         GameOutcome.LOSS
                     }
+                    game.endReason == "抽選勝ち" -> {
+                        wins++
+                        GameOutcome.WIN
+                    }
+                    game.endReason == "抽選負け" -> {
+                        losses++
+                        GameOutcome.LOSS
+                    }
                     else -> {
                         draws++
                         GameOutcome.DRAW
@@ -662,6 +682,14 @@ object StatsCalculator {
                             GameOutcome.WIN
                         }
                         manual.myTeamScore < manual.opponentScore -> {
+                            losses++
+                            GameOutcome.LOSS
+                        }
+                        game.endReason == "抽選勝ち" -> {
+                            wins++
+                            GameOutcome.WIN
+                        }
+                        game.endReason == "抽選負け" -> {
                             losses++
                             GameOutcome.LOSS
                         }
