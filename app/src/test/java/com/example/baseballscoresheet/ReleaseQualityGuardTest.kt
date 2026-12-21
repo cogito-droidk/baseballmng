@@ -172,4 +172,71 @@ class ReleaseQualityGuardTest {
             .map { it.relativeTo(main).path.replace('\\', '/') }
         assertTrue("Legacy handle '$legacyHandle' found: $handleHits", handleHits.isEmpty())
     }
+
+    @Test
+    fun githubWorkflows_enforceSupplyChainGuards() {
+        val workflowsDir = File("../.github/workflows")
+        assertTrue("Workflows directory not found: ${workflowsDir.absolutePath}", workflowsDir.isDirectory)
+
+        val workflowFiles = workflowsDir.listFiles()
+            ?.filter { it.isFile && (it.extension == "yml" || it.extension == "yaml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("No workflow YAML files found in ${workflowsDir.path}", workflowFiles.isNotEmpty())
+
+        val shaPinnedUsesRegex = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$""")
+        val usesLineRegex = Regex("""^\s*(?:-\s*)?uses:\s*([^\s#]+)""")
+        val checkoutUsesRegex = Regex("""^\s*(?:-\s*)?uses:\s*actions/checkout@""")
+        val persistFalseRegex = Regex("""^\s*persist-credentials:\s*false(?:\s|#|$)""")
+        val permissionsRegex = Regex("""^permissions:\s*""", RegexOption.MULTILINE)
+        val timeoutRegex = Regex("""^\s+timeout-minutes:\s*[1-9]\d*(?:\s|#|$)""", RegexOption.MULTILINE)
+
+        val violations = mutableListOf<String>()
+
+        workflowFiles.forEach { file ->
+            val content = file.readText()
+            val lines = content.lines()
+
+            if (!permissionsRegex.containsMatchIn(content)) {
+                violations.add("${file.name}: missing top-level permissions declaration")
+            }
+            if (!timeoutRegex.containsMatchIn(content)) {
+                violations.add("${file.name}: missing job-level timeout-minutes")
+            }
+
+            lines.forEachIndexed { idx, line ->
+                val trimmed = line.trimStart()
+                if (trimmed.startsWith("#")) return@forEachIndexed
+
+                val usesMatch = usesLineRegex.find(line)
+                if (usesMatch != null) {
+                    val ref = usesMatch.groupValues[1]
+                    if (!shaPinnedUsesRegex.matches(ref)) {
+                        violations.add("${file.name}:${idx + 1}: uses not pinned to 40-char commit SHA: $ref")
+                    }
+                }
+
+                if (checkoutUsesRegex.containsMatchIn(line)) {
+                    val stepLines = mutableListOf<String>()
+                    var j = idx + 1
+                    while (j < lines.size) {
+                        val next = lines[j]
+                        if (next.trimStart().startsWith("- ") || next.trimStart().startsWith("permissions:")) {
+                            break
+                        }
+                        stepLines.add(next)
+                        j++
+                    }
+                    if (stepLines.none { persistFalseRegex.containsMatchIn(it) }) {
+                        violations.add("${file.name}:${idx + 1}: actions/checkout missing persist-credentials: false")
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "GitHub workflow supply-chain violations found:\n${violations.joinToString("\n")}",
+            violations.isEmpty()
+        )
+    }
 }
