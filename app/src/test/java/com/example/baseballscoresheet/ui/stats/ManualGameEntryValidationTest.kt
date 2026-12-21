@@ -48,4 +48,15 @@ class ManualGameEntryValidationTest {
         assertEquals(5, corrected[0].pa)
         assertEquals(4, corrected[1].pa) // 1+1+0+1+1 = 4
     }
+
+    @Test
+    fun validateAndAutoCorrect_includesStrikeoutsInRequiredPa() {
+        val line = ManualBatterLine(playerId = 3L, pa = 4, singles = 2, strikeouts = 3)
+        val issues = validateManualBatterLines(listOf(line), mapOf(3L to "鈴木"))
+        assertEquals(1, issues.size)
+        assertEquals(5, issues[0].requiredPa)
+
+        val corrected = autoCorrectManualBatterLines(listOf(line))
+        assertEquals(5, corrected.single().pa)
+    }
 }

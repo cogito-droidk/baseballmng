@@ -152,4 +152,15 @@ class StatsExporterTest {
         assertTrue(shareText.contains("1. 選手2:"))
         assertTrue(shareText.contains("2. 選手1:"))
     }
+
+    @Test
+    fun csvEscape_neutralizesFormulaInjectionAfterLeadingWhitespace() {
+        assertEquals("' =1+1", StatsExporter.csvEscape(" =1+1"))
+        assertEquals("'　+SUM(A1:A2)", StatsExporter.csvEscape("　+SUM(A1:A2)"))
+        assertEquals("\"'\n=cmd\"", StatsExporter.csvEscape("\n=cmd"))
+        assertEquals("'=1+1", StatsExporter.csvEscape("=1+1"))
+        assertEquals("' -1", StatsExporter.csvEscape(" -1"))
+        assertEquals("'@cmd", StatsExporter.csvEscape("@cmd"))
+        assertEquals("'\tfoo", StatsExporter.csvEscape("\tfoo"))
+    }
 }

@@ -1180,8 +1180,10 @@ private fun RunnerEventAccompanyingPitchSection(
     accompanyingPitch: String?,
     onAccompanyingPitchChanged: (String?) -> Unit
 ) {
-    val ballLabel = if (currentBalls < 3) "ボール +1" else "投球数 +1 (3B)"
-    val strikeLabel = if (currentStrikes < 2) "ストライク +1" else "投球数 +1 (2S)"
+    val isBallEnabled = currentBalls < 3
+    val isStrikeEnabled = currentStrikes < 2
+    val ballLabel = if (isBallEnabled) "ボール +1" else "ボール (3B不可)"
+    val strikeLabel = if (isStrikeEnabled) "ストライク +1" else "ストライク (2S不可)"
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -1208,10 +1210,13 @@ private fun RunnerEventAccompanyingPitchSection(
                 )
             }
             Spacer(modifier = Modifier.height(AppSpacing.xs))
-            val helperText = if (selectedEvent in listOf("暴投", "捕逸") && accompanyingPitch == "ボール") {
-                "※暴投・捕逸のため「ボール +1」を提案中です。先に入力済みの場合は「なし (済)」を選んでください"
-            } else {
-                "※先にボール/ストライクを押している場合は「なし (済)」のままにしてください"
+            val helperText = when {
+                !isBallEnabled || !isStrikeEnabled ->
+                    "※四球/三振になる投球は打撃結果側から記録してください"
+                selectedEvent in listOf("暴投", "捕逸") && accompanyingPitch == "ボール" ->
+                    "※暴投・捕逸のため「ボール +1」を提案中です。先に入力済みの場合は「なし (済)」を選んでください"
+                else ->
+                    "※先にボール/ストライクを押している場合は「なし (済)」のままにしてください"
             }
             Text(
                 text = helperText,
@@ -1225,8 +1230,8 @@ private fun RunnerEventAccompanyingPitchSection(
             ) {
                 listOf<Triple<String?, String, Boolean>>(
                     Triple(null, "なし (済)", true),
-                    Triple("ボール", ballLabel, true),
-                    Triple("ストライク", strikeLabel, true)
+                    Triple("ボール", ballLabel, isBallEnabled),
+                    Triple("ストライク", strikeLabel, isStrikeEnabled)
                 ).forEach { (key, label, isEnabled) ->
                     val selected = accompanyingPitch == key
                     val containerColor = when {

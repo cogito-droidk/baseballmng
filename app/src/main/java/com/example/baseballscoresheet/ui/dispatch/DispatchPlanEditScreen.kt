@@ -242,11 +242,19 @@ fun DispatchPlanEditScreen(
         showDiscardDialog = true
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+
     fun saveAndExit() {
+        if (isSaving) return
+        isSaving = true
         scope.launch {
-            viewModel.savePlan(activeTeamId)
-            Toast.makeText(context, "配車計画を保存しました", Toast.LENGTH_SHORT).show()
-            onBack()
+            try {
+                viewModel.savePlan(activeTeamId)
+                Toast.makeText(context, "配車計画を保存しました", Toast.LENGTH_SHORT).show()
+                onBack()
+            } finally {
+                isSaving = false
+            }
         }
     }
 
@@ -296,7 +304,7 @@ fun DispatchPlanEditScreen(
                     IconButton(onClick = { showShareDialog = true }) {
                         Icon(Icons.Outlined.Share, contentDescription = "配車表を共有")
                     }
-                    TextButton(onClick = ::saveAndExit) {
+                    TextButton(onClick = ::saveAndExit, enabled = !isSaving) {
                         Text("保存", fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -739,11 +747,10 @@ fun DispatchPlanEditScreen(
                                 }
                             }
 
-                            // 荷物スイッチ＋駐車区分
-                            Row(
+                            // 荷物スイッチ＋駐車区分（2段構成でチップ折り返しを防止）
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                             ) {
                                 if (canLuggage) {
                                     Row(
@@ -766,14 +773,24 @@ fun DispatchPlanEditScreen(
                                     )
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                                ) {
                                     ParkingType.entries.forEach { pType ->
                                         FilterChip(
                                             selected = assignment.parkingType == pType,
                                             onClick = {
                                                 viewModel.updateAssignment(carIndex) { it.copy(parkingType = pType) }
                                             },
-                                            label = { Text(pType.label, style = MaterialTheme.typography.labelSmall) },
+                                            label = {
+                                                Text(
+                                                    text = pType.label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
                                             modifier = Modifier.height(28.dp)
                                         )
                                     }

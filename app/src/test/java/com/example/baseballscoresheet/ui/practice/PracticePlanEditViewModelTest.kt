@@ -150,4 +150,50 @@ class PracticePlanEditViewModelTest {
 
         assertTrue(repo.practicePlans.value.any { it.id == 7001L && it.title == "午前強化練習" })
     }
+
+    @Test
+    fun parseTimeToCalendar_fallsBackTo0900ForOutOfRangeValues() {
+        assertEquals("09:00", PracticePlanEditViewModel.formatCalTime(PracticePlanEditViewModel.parseTimeToCalendar("25:00")))
+        assertEquals("09:00", PracticePlanEditViewModel.formatCalTime(PracticePlanEditViewModel.parseTimeToCalendar("9:90")))
+        assertEquals("09:00", PracticePlanEditViewModel.formatCalTime(PracticePlanEditViewModel.parseTimeToCalendar("-1:30")))
+        assertEquals("14:35", PracticePlanEditViewModel.formatCalTime(PracticePlanEditViewModel.parseTimeToCalendar("14:35")))
+    }
+
+    @Test
+    fun calculateItemTimes_andBuildPresetItem_clampNegativeValuesSafely() = runBlocking {
+        val repo = createRepo()
+        val vm = PracticePlanEditViewModel(repo)
+        val times = vm.calculateItemTimes(
+            startTime = "09:00",
+            items = listOf(
+                PracticeItem(
+                    id = "neg-1",
+                    title = "負時間テスト",
+                    type = PracticeItemType.ROTATION,
+                    durationMinutes = 10,
+                    restBetweenRoundsMinutes = -5,
+                    rounds = 2
+                )
+            )
+        )
+        assertEquals("09:00" to "09:20", times.single())
+
+        val zeroRoundRot = vm.buildPresetItem(
+            title = "ローテ",
+            category = "打撃",
+            duration = 10,
+            type = PracticeItemType.ROTATION,
+            rounds = 0,
+            restMinutes = 0,
+            notes = "",
+            participatingCoaches = emptyList(),
+            participatingPlayerIds = emptyList(),
+            guestPlayerNames = emptyList(),
+            rotationStationTemplates = emptyList(),
+            existingItems = emptyList()
+        )
+        assertEquals(1, zeroRoundRot.rounds)
+        assertEquals(1, zeroRoundRot.stations.size)
+        assertEquals(1, zeroRoundRot.groups.size)
+    }
 }

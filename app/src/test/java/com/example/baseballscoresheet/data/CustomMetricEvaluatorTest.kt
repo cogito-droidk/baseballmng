@@ -91,4 +91,28 @@ class CustomMetricEvaluatorTest {
         assertNotNull(sub)
         assertEquals(2.0, sub!!, 0.0001)
     }
+
+    @Test
+    fun tokenize_normalizesFullWidthLettersAndUnicodeMinus() {
+        val batter = BatterStats(
+            playerId = 2L,
+            playerName = "佐藤",
+            uniformNumber = 7,
+            pa = 10,
+            ab = 8,
+            hits = 4,
+            singles = 2,
+            doubles = 2,
+            walks = 2
+        )
+        // （Ｈ＋ＢＢ）／ＰＡ = (4+2)/10 = 0.6
+        val obpLike = "（Ｈ＋ＢＢ）／ＰＡ"
+        assertNull(CustomMetricEvaluator.validate(obpLike, CustomMetricTarget.BATTER))
+        assertEquals(0.6, CustomMetricEvaluator.evaluateBatter(obpLike, batter)!!, 0.0001)
+
+        // ＳＬＧ−ＡＶＧ (U+2212) = (6/8) - (4/8) = 0.25
+        val iso = "ＳＬＧ\u2212ＡＶＧ"
+        assertNull(CustomMetricEvaluator.validate(iso, CustomMetricTarget.BATTER))
+        assertEquals(0.25, CustomMetricEvaluator.evaluateBatter(iso, batter)!!, 0.0001)
+    }
 }

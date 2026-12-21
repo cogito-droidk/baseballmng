@@ -245,4 +245,37 @@ class AttendanceLogicTest {
         assertEquals("10:00〜参加", result.coachAttendances["田中コーチ (6年父)"])
         assertEquals("〜12:00早退", result.coachAttendances["田中コーチ (4年父)"])
     }
+
+    @Test
+    fun toPracticeImportResult_deduplicatesUniqueNameCollidingWithHintedCoachName() {
+        val coaches = listOf(
+            Coach(301L, 1L, "田中", "コーチ", "Aチーム"),
+            Coach(302L, 1L, "田中", "コーチ", "Bチーム"),
+            Coach(303L, 1L, "田中 (Aチーム)", "コーチ", "")
+        )
+        val record = AttendanceRecord(
+            id = 21L,
+            teamId = 1L,
+            date = "2026-05-16",
+            title = "午後練習",
+            coachStatuses = mapOf(
+                301L to AttendanceStatus.PRESENT,
+                302L to AttendanceStatus.PRESENT,
+                303L to AttendanceStatus.PRESENT
+            )
+        )
+
+        val result = AttendanceLogic.toPracticeImportResult(
+            record = record,
+            teamCoaches = coaches,
+            teamPlayers = emptyList()
+        )
+
+        assertEquals(3, result.participatingCoachNames.size)
+        assertEquals(3, result.participatingCoachNames.distinct().size)
+        assertEquals(
+            listOf("田中 (Aチーム)", "田中 (Bチーム)", "田中 (Aチーム) #2"),
+            result.participatingCoachNames
+        )
+    }
 }

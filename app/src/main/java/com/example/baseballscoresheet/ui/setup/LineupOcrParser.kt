@@ -374,20 +374,18 @@ object LineupOcrParser {
             .trim()
         val circledMap = mapOf(
             "①" to 1, "②" to 2, "③" to 3, "④" to 4, "⑤" to 5,
-            "⑥" to 6, "⑦" to 7, "⑧" to 8, "⑨" to 9, "⑩" to 10
+            "⑥" to 6, "⑦" to 7, "⑧" to 8, "⑨" to 9, "⑩" to 10,
+            "⑪" to 11, "⑫" to 12, "⑬" to 13, "⑭" to 14, "⑮" to 15
         )
         circledMap[normalized]?.let { return it }
         val num = normalized.toIntOrNull() ?: return null
-        return if (num in 1..10) num else null
+        return if (num in 1..15) num else null
     }
 
     internal fun parseUniformNumber(raw: String): Int? {
         val normalized = normalizeWidth(raw)
-            .removePrefix("#")
-            .removePrefix("No.")
-            .removePrefix("NO.")
-            .removePrefix("No")
-            .removePrefix("№")
+            .trim()
+            .replaceFirst(Regex("^(?:#|no\\.?|№)\\s*", RegexOption.IGNORE_CASE), "")
             .trim()
         val num = normalized.toIntOrNull() ?: return null
         return if (num in 0..999) num else null
@@ -414,7 +412,13 @@ object LineupOcrParser {
         if (cleaned.startsWith("DH") || cleaned == "指" || cleaned == "指名打者") {
             return "ＤＨ"
         }
+        // Tボール・トスボール複合守備を通常の部分一致より先に判定する
         return when {
+            cleaned.contains("レフトセンター") || cleaned == "左中" -> "レフトセンター"
+            cleaned.contains("ライトセンター") || cleaned == "右中" -> "ライトセンター"
+            cleaned.contains("中センター") || cleaned.contains("中セン") -> "中セン"
+            cleaned.contains("第1遊撃手") || cleaned == "一遊" || cleaned == "遊1" -> "第1遊撃手"
+            cleaned.contains("第2遊撃手") || cleaned == "二遊" || cleaned == "遊2" -> "第2遊撃手"
             cleaned == "投" || cleaned.contains("投手") || cleaned.contains("ピッチャー") || cleaned == "P" -> "ピッチャー"
             cleaned == "捕" || cleaned.contains("捕手") || cleaned.contains("キャッチャー") || cleaned == "C" -> "キャッチャー"
             cleaned == "一" || cleaned.contains("一塁") || cleaned.contains("ファースト") || cleaned == "1B" -> "ファースト"

@@ -185,11 +185,16 @@ internal fun LiveScoreSheetPreviewDialog(
     var previewIsTop by remember { mutableStateOf(state.liveState.isTop) }
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(previewIsTop, state.pitchRecords, state.lineups, state.allPlayers) {
+    LaunchedEffect(previewIsTop, state.pitchRecords, state.lineups, state.substitutions, state.allPlayers) {
         val model = state.buildScoreSheet(previewIsTop)
         if (model != null) {
             bitmap = withContext(Dispatchers.Default) {
-                ScoreSheetRenderer.renderToBitmap(model, scale = 1.6f).asImageBitmap()
+                ScoreSheetRenderer.renderToBitmap(
+                    model = model,
+                    scale = 1.6f,
+                    substitutions = state.substitutions,
+                    allPlayers = state.allPlayers
+                ).asImageBitmap()
             }
         }
     }
@@ -224,7 +229,7 @@ internal fun LiveScoreSheetPreviewDialog(
                             contentDescription = "試合中スコアシート",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                                .aspectRatio(currentBitmap.width.toFloat() / currentBitmap.height.toFloat())
                                 .graphicsLayer(
                                     scaleX = scale,
                                     scaleY = scale,

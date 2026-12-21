@@ -552,15 +552,17 @@ object ChouseisanCsvImporter {
                     year = if (prevMonth - month >= 4) prevYear + 1 else prevYear
                 }
             }
-            val formattedDate = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
-            val tailRaw = rawLabel.substring(matchEnd.coerceAtMost(rawLabel.length))
-            val withoutWeekday = WEEKDAY_PARENS_REGEX.replace(tailRaw, "").trim()
-            val title = withoutWeekday.ifEmpty { "出欠" }
-            return DateTitleInfo(
-                date = formattedDate,
-                title = title,
-                hasExplicitDate = true
-            )
+            if (SeasonLogic.isValidCalendarDate(year, month, day)) {
+                val formattedDate = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
+                val tailRaw = rawLabel.substring(matchEnd.coerceAtMost(rawLabel.length))
+                val withoutWeekday = WEEKDAY_PARENS_REGEX.replace(tailRaw, "").trim()
+                val title = withoutWeekday.ifEmpty { "出欠" }
+                return DateTitleInfo(
+                    date = formattedDate,
+                    title = title,
+                    hasExplicitDate = true
+                )
+            }
         }
 
         return DateTitleInfo(

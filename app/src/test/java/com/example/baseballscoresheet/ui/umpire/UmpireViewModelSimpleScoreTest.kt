@@ -251,4 +251,37 @@ class UmpireViewModelSimpleScoreTest {
         restored.restoreState(decoded)
         assertEquals(12, restored.batterNumber)
     }
+
+    @Test
+    fun handleOut_thirdOutOfBottomAdvancesToNextTopWithTopMaxReached() {
+        val vm = UmpireViewModel()
+        repeat(3) { vm.handleOut() } // 1回表 -> 1回裏
+        assertFalse(vm.isTopInning)
+        assertEquals(1, vm.inning)
+
+        repeat(3) { vm.handleOut() } // 1回裏 -> 2回表
+        assertTrue(vm.isTopInning)
+        assertEquals(2, vm.inning)
+        assertEquals(2, vm.maxInningReached)
+        assertTrue(vm.maxIsTopReached)
+    }
+
+    @Test
+    fun restoreState_emptyPitcherListsFallbackAndAllowPitchCounting() {
+        val vm = UmpireViewModel()
+        val emptyState = vm.exportSavedState().copy(
+            visitorPitchers = emptyList(),
+            visitorCurrentPitcherIndex = 5,
+            homePitchers = emptyList(),
+            homeCurrentPitcherIndex = -1
+        )
+        vm.restoreState(emptyState)
+        assertEquals(1, vm.visitorPitchers.size)
+        assertEquals(0, vm.visitorCurrentPitcherIndex)
+        assertEquals(1, vm.homePitchers.size)
+        assertEquals(0, vm.homeCurrentPitcherIndex)
+
+        vm.incrementPitchCount()
+        assertEquals(1, vm.homePitchers.first().pitchCount)
+    }
 }

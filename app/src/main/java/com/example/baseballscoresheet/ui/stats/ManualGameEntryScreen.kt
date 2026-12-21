@@ -100,19 +100,19 @@ private data class BatterDraft(
     fun toLine(): ManualBatterLine = ManualBatterLine(
         playerId = player.id,
         gamesPlayed = 1,
-        pa = pa.toIntOrNull() ?: 0,
-        walks = walks.toIntOrNull() ?: 0,
-        hbp = hbp.toIntOrNull() ?: 0,
-        singles = singles.toIntOrNull() ?: 0,
-        doubles = doubles.toIntOrNull() ?: 0,
-        triples = triples.toIntOrNull() ?: 0,
-        homeRuns = homeRuns.toIntOrNull() ?: 0,
-        strikeouts = strikeouts.toIntOrNull() ?: 0,
-        rbi = rbi.toIntOrNull() ?: 0,
-        runs = runs.toIntOrNull() ?: 0,
-        stolenBases = stolenBases.toIntOrNull() ?: 0,
-        sacHits = sacHits.toIntOrNull() ?: 0,
-        sacFlies = sacFlies.toIntOrNull() ?: 0
+        pa = (pa.toIntOrNull() ?: 0).coerceAtLeast(0),
+        walks = (walks.toIntOrNull() ?: 0).coerceAtLeast(0),
+        hbp = (hbp.toIntOrNull() ?: 0).coerceAtLeast(0),
+        singles = (singles.toIntOrNull() ?: 0).coerceAtLeast(0),
+        doubles = (doubles.toIntOrNull() ?: 0).coerceAtLeast(0),
+        triples = (triples.toIntOrNull() ?: 0).coerceAtLeast(0),
+        homeRuns = (homeRuns.toIntOrNull() ?: 0).coerceAtLeast(0),
+        strikeouts = (strikeouts.toIntOrNull() ?: 0).coerceAtLeast(0),
+        rbi = (rbi.toIntOrNull() ?: 0).coerceAtLeast(0),
+        runs = (runs.toIntOrNull() ?: 0).coerceAtLeast(0),
+        stolenBases = (stolenBases.toIntOrNull() ?: 0).coerceAtLeast(0),
+        sacHits = (sacHits.toIntOrNull() ?: 0).coerceAtLeast(0),
+        sacFlies = (sacFlies.toIntOrNull() ?: 0).coerceAtLeast(0)
     )
 }
 
@@ -133,13 +133,13 @@ private data class PitcherDraft(
             playerId = player.id,
             gamesPitched = 1,
             outsRecorded = outs,
-            pitchCount = pitchCount.toIntOrNull() ?: 0,
-            hitsAllowed = hitsAllowed.toIntOrNull() ?: 0,
-            runsAllowed = runsAllowed.toIntOrNull() ?: 0,
+            pitchCount = (pitchCount.toIntOrNull() ?: 0).coerceAtLeast(0),
+            hitsAllowed = (hitsAllowed.toIntOrNull() ?: 0).coerceAtLeast(0),
+            runsAllowed = (runsAllowed.toIntOrNull() ?: 0).coerceAtLeast(0),
             earnedRuns = null,
-            strikeouts = strikeouts.toIntOrNull() ?: 0,
-            walks = walks.toIntOrNull() ?: 0,
-            hbp = hbp.toIntOrNull() ?: 0
+            strikeouts = (strikeouts.toIntOrNull() ?: 0).coerceAtLeast(0),
+            walks = (walks.toIntOrNull() ?: 0).coerceAtLeast(0),
+            hbp = (hbp.toIntOrNull() ?: 0).coerceAtLeast(0)
         )
     }
 }
@@ -161,6 +161,8 @@ fun ManualGameEntryScreen(
         if (editGameId > 0L) allGames.firstOrNull { it.id == editGameId && !it.isScoreSheetGame } else null
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+
     ManualGameEntryContent(
         myTeamId = uiState.snapshot.myTeam?.id,
         myTeamName = uiState.snapshot.myTeam?.name ?: "自チーム",
@@ -171,26 +173,33 @@ fun ManualGameEntryScreen(
         availableTournaments = uiState.availableTournaments,
         availableLocations = uiState.availableLocations,
         editingGame = editingGame,
+        isSaving = isSaving,
         onSave = { date, oppId, newOppName, newOppAbbr, myScore, oppScore, gameType, endReason, tournamentName, location, memo, batters, pitchers, divisionId ->
+            if (isSaving) return@ManualGameEntryContent
+            isSaving = true
             scope.launch {
-                val ok = viewModel.saveManualGame(
-                    date = date,
-                    opponentTeamId = oppId,
-                    newOpponentName = newOppName,
-                    myTeamScore = myScore,
-                    opponentScore = oppScore,
-                    gameType = gameType,
-                    tournamentName = tournamentName,
-                    location = location,
-                    memo = memo,
-                    batterLines = batters,
-                    pitcherLines = pitchers,
-                    divisionId = divisionId,
-                    newOpponentAbbr = newOppAbbr,
-                    endReason = endReason,
-                    editGameId = editingGame?.id
-                )
-                if (ok) onSaved()
+                try {
+                    val ok = viewModel.saveManualGame(
+                        date = date,
+                        opponentTeamId = oppId,
+                        newOpponentName = newOppName,
+                        myTeamScore = myScore,
+                        opponentScore = oppScore,
+                        gameType = gameType,
+                        tournamentName = tournamentName,
+                        location = location,
+                        memo = memo,
+                        batterLines = batters,
+                        pitcherLines = pitchers,
+                        divisionId = divisionId,
+                        newOpponentAbbr = newOppAbbr,
+                        endReason = endReason,
+                        editGameId = editingGame?.id
+                    )
+                    if (ok) onSaved()
+                } finally {
+                    isSaving = false
+                }
             }
         },
         onBack = onBack,
@@ -210,6 +219,7 @@ private fun ManualGameEntryContent(
     availableTournaments: List<String> = emptyList(),
     availableLocations: List<String> = emptyList(),
     editingGame: Game? = null,
+    isSaving: Boolean = false,
     onSave: (
         date: String,
         opponentTeamId: Long?,
@@ -427,7 +437,7 @@ private fun ManualGameEntryContent(
                     }
                 },
                 actions = {
-                    TextButton(onClick = triggerSave) {
+                    TextButton(onClick = triggerSave, enabled = !isSaving) {
                         Text("保存", fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -989,7 +999,7 @@ internal fun validateManualBatterLines(
     lines: List<ManualBatterLine>,
     playerNames: Map<Long, String> = emptyMap()
 ): List<ManualBatterValidationIssue> = lines.mapNotNull { line ->
-    val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits
+    val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits + line.strikeouts
     if (line.pa < requiredPa) {
         ManualBatterValidationIssue(
             playerId = line.playerId,
@@ -1005,7 +1015,7 @@ internal fun validateManualBatterLines(
 internal fun autoCorrectManualBatterLines(
     lines: List<ManualBatterLine>
 ): List<ManualBatterLine> = lines.map { line ->
-    val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits
+    val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits + line.strikeouts
     if (line.pa < requiredPa) line.copy(pa = requiredPa) else line
 }
 

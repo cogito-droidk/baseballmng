@@ -453,4 +453,25 @@ class ChouseisanCsvImporterTest {
         assertEquals(1, built.size)
         assertEquals(listOf("別ゲスト"), built.first().guestPlayerNames)
     }
+
+    @Test
+    fun parseCsv_rejectsInvalidCalendarDates() {
+        val csvText = buildString {
+            appendLine("日程,山田")
+            appendLine("2026/02/29(日) 練習,○")
+            appendLine("2026/09/31(木) 練習,○")
+            appendLine("2024/02/29(木) うるう年練習,○")
+        }
+        val result = ChouseisanCsvImporter.parseCsv(
+            bytes = csvText.toByteArray(Charsets.UTF_8),
+            defaultYear = 2026,
+            eligiblePlayers = players,
+            eligibleCoaches = coaches
+        )
+        assertEquals(3, result.events.size)
+        assertFalse(result.events[0].hasExplicitDate)
+        assertFalse(result.events[1].hasExplicitDate)
+        assertTrue(result.events[2].hasExplicitDate)
+        assertEquals("2024-02-29", result.events[2].date)
+    }
 }

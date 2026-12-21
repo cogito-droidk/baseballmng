@@ -319,48 +319,66 @@ fun GameSetupScreen(
         }
     }
 
+    var isStarting by remember { mutableStateOf(false) }
+
     // 試合開始（スタメン未設定でも仮オーダーを自動生成して即開始できる！）
     fun startGameNow() {
+        if (isStarting) return
+        isStarting = true
         scope.launch {
-            val (finalVisitorId, finalVisitorName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム", visitorTeamAbbr)
-            val (finalHomeId, finalHomeName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr)
+            try {
+                val (finalVisitorId, finalVisitorName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム", visitorTeamAbbr)
+                val (finalHomeId, finalHomeName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr)
 
-            if (finalVisitorId == finalHomeId) {
-                Toast.makeText(context, "先攻と後攻に同じチームは指定できません", Toast.LENGTH_SHORT).show()
-                return@launch
+                if (finalVisitorId == finalHomeId) {
+                    Toast.makeText(context, "先攻と後攻に同じチームは指定できません", Toast.LENGTH_SHORT).show()
+                    isStarting = false
+                    return@launch
+                }
+
+                val gameId = System.currentTimeMillis()
+
+                val visitorStarters = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
+                val visitorBench = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder <= 0 }
+                val visitorAll = if (visitorStarters.isNotEmpty()) {
+                    visitorStarters + visitorBench
+                } else {
+                    createTemporaryLineup(finalVisitorId, finalVisitorName, visitorPlanId) + visitorBench
+                }
+
+                val homeStarters = dbLineups.filter { it.gameId == homePlanId && it.battingOrder > 0 }
+                val homeBench = dbLineups.filter { it.gameId == homePlanId && it.battingOrder <= 0 }
+                val homeAll = if (homeStarters.isNotEmpty()) {
+                    homeStarters + homeBench
+                } else {
+                    createTemporaryLineup(finalHomeId, finalHomeName, homePlanId) + homeBench
+                }
+
+                val visitorFinal = visitorAll.map { it.copy(gameId = gameId, teamId = finalVisitorId) }
+                val homeFinal = homeAll.map { it.copy(gameId = gameId, teamId = finalHomeId) }
+
+                val newGame = Game(
+                    id = gameId,
+                    date = gameDate,
+                    homeTeamId = finalHomeId,
+                    visitorTeamId = finalVisitorId,
+                    location = location.trim(),
+                    memo = memo.trim(),
+                    tournamentName = tournamentName.trim(),
+                    isFinished = false,
+                    startTime = startTime.trim(),
+                    isTeeBall = isTeeBall,
+                    isTossBall = isTossBall,
+                    divisionId = selectedDivisionId
+                )
+
+                repository.insertGame(newGame)
+                repository.insertLineups(visitorFinal + homeFinal)
+                onStartGame(gameId)
+            } catch (e: Exception) {
+                isStarting = false
+                throw e
             }
-
-            val gameId = System.currentTimeMillis()
-
-            val visitorRaw = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
-                .ifEmpty { createTemporaryLineup(finalVisitorId, finalVisitorName, visitorPlanId) }
-            val homeRaw = dbLineups.filter { it.gameId == homePlanId && it.battingOrder > 0 }
-                .ifEmpty { createTemporaryLineup(finalHomeId, finalHomeName, homePlanId) }
-
-            val visitorAll = dbLineups.filter { it.gameId == visitorPlanId }.ifEmpty { visitorRaw }
-            val homeAll = dbLineups.filter { it.gameId == homePlanId }.ifEmpty { homeRaw }
-
-            val visitorFinal = visitorAll.map { it.copy(gameId = gameId, teamId = finalVisitorId) }
-            val homeFinal = homeAll.map { it.copy(gameId = gameId, teamId = finalHomeId) }
-
-            val newGame = Game(
-                id = gameId,
-                date = gameDate,
-                homeTeamId = finalHomeId,
-                visitorTeamId = finalVisitorId,
-                location = location.trim(),
-                memo = memo.trim(),
-                tournamentName = tournamentName.trim(),
-                isFinished = false,
-                startTime = startTime.trim(),
-                isTeeBall = isTeeBall,
-                isTossBall = isTossBall,
-                divisionId = selectedDivisionId
-            )
-
-            repository.insertGame(newGame)
-            repository.insertLineups(visitorFinal + homeFinal)
-            onStartGame(gameId)
         }
     }
 
@@ -758,6 +776,7 @@ fun GameSetupScreen(
             // ── 試合開始ボタン（スタメン未設定でも自動補完で即開始可能！） ──
             Button(
                 onClick = { startGameNow() },
+                enabled = !isStarting,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()

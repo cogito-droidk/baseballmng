@@ -406,4 +406,21 @@ class SeasonLogicTest {
         assertFalse(SeasonLogic.hasExplicitPeriod(noPeriodSeason))
         assertEquals(null to null, SeasonLogic.resolveExplicitDateBounds(noPeriodSeason))
     }
+
+    @Test
+    fun normalizeDateOrNull_rejectsInvalidCalendarDates() {
+        assertEquals("2024-02-29", SeasonLogic.normalizeDateOrNull("2024-02-29"))
+        assertNull(SeasonLogic.normalizeDateOrNull("2026-02-29"))
+        assertNull(SeasonLogic.normalizeDateOrNull("2026-09-31"))
+        assertNull(SeasonLogic.normalizeDateOrNull("2026-04-31"))
+    }
+
+    @Test
+    fun advanceCoachLabel_removesSixthGradeRoleTokenForSiblingCoaches() {
+        assertEquals("4年父", SeasonLogic.advanceCoachLabel("6年父・3年父"))
+        assertEquals("4年父", SeasonLogic.advanceCoachLabel("3年父・6年父"))
+        assertEquals("5年母", SeasonLogic.advanceCoachLabel("6年母/4年母"))
+        assertEquals("OB", SeasonLogic.advanceCoachLabel("6年父"))
+        assertEquals("6年父", SeasonLogic.advanceCoachLabel("5年父・6年父"))
+    }
 }

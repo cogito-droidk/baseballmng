@@ -46,4 +46,18 @@ class PositionUtilsTest {
         assertEquals("内野", PositionUtils.getPositionCategoryLabel("ショート"))
         assertEquals("外野", PositionUtils.getPositionCategoryLabel("センター"))
     }
+
+    @Test
+    fun multiToShortAndJapanese_supportSlashMiddleDotAndCommaDelimiters() {
+        assertEquals("投 遊", PositionUtils.multiToShort("ピッチャー/ショート"))
+        assertEquals("投 遊", PositionUtils.multiToShort("ピッチャー・ショート"))
+        assertEquals("投手 / 遊撃手", PositionUtils.multiToJapanese("ピッチャー、ショート"))
+    }
+
+    @Test
+    fun getPositionCategory_normalizesLowercaseAndFullWidthCodes() {
+        assertEquals(PositionCategory.OUTFIELD, PositionUtils.getPositionCategory("cf"))
+        assertEquals(PositionCategory.INFIELD, PositionUtils.getPositionCategory("ＳＳ"))
+        assertEquals(PositionCategory.INFIELD, PositionUtils.getPositionCategory("１ｂ"))
+    }
 }

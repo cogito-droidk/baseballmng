@@ -56,6 +56,9 @@ fun resolveFlickDirection(
     thresholdPx: Float,
     allowedDirections: Set<FlickDirection>
 ): FlickDirection {
+    if (!dx.isFinite() || !dy.isFinite() || !thresholdPx.isFinite() || thresholdPx <= 0f) {
+        return FlickDirection.CENTER
+    }
     val dist = hypot(dx, dy)
     if (dist < thresholdPx) return FlickDirection.CENTER
 

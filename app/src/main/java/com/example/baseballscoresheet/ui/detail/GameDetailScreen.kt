@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -106,6 +107,10 @@ fun GameDetailScreen(
     }
     val pitchRecords = allPitchRecords.filter { it.gameId == gameId }.sortedBy { it.id }
     val substitutions = allSubstitutions.filter { it.gameId == gameId }.sortedBy { it.id }
+
+    BackHandler {
+        if (fromGameFinished) onNavigateToHome() else onBackToHome()
+    }
 
     if (game == null) {
         Scaffold(
@@ -434,14 +439,28 @@ fun GameDetailScreen(
             val file = withContext(Dispatchers.IO) {
                 val pdfDocument = PdfDocument()
                 try {
-                    val pageInfo1 = PdfDocument.PageInfo.Builder(ScoreSheetRenderer.PAGE_WIDTH, ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
+                    val topPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(topSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
+                    val pageInfo1 = PdfDocument.PageInfo.Builder(topPageWidthPt.toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
                     val page1 = pdfDocument.startPage(pageInfo1)
-                    ScoreSheetRenderer.drawScoreSheet(page1.canvas, topSheetModel, substitutions = substitutions, allPlayers = allPlayers)
+                    ScoreSheetRenderer.drawScoreSheet(
+                        canvas = page1.canvas,
+                        model = topSheetModel,
+                        substitutions = substitutions,
+                        allPlayers = allPlayers,
+                        pageWidthOverride = topPageWidthPt
+                    )
                     pdfDocument.finishPage(page1)
 
-                    val pageInfo2 = PdfDocument.PageInfo.Builder(ScoreSheetRenderer.PAGE_WIDTH, ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
+                    val bottomPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(bottomSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
+                    val pageInfo2 = PdfDocument.PageInfo.Builder(bottomPageWidthPt.toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
                     val page2 = pdfDocument.startPage(pageInfo2)
-                    ScoreSheetRenderer.drawScoreSheet(page2.canvas, bottomSheetModel, substitutions = substitutions, allPlayers = allPlayers)
+                    ScoreSheetRenderer.drawScoreSheet(
+                        canvas = page2.canvas,
+                        model = bottomSheetModel,
+                        substitutions = substitutions,
+                        allPlayers = allPlayers,
+                        pageWidthOverride = bottomPageWidthPt
+                    )
                     pdfDocument.finishPage(page2)
 
                     ShareFileHelper.createSharedFile(
@@ -558,21 +577,31 @@ fun GameDetailScreen(
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .padding(16.dp)
+                                        .padding(horizontal = 12.dp, vertical = 16.dp)
                                         .fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         val vName = visitorTeam?.name ?: "先攻"
                                         val hName = homeTeam?.name ?: "後攻"
+                                        val vNameStyle = when {
+                                            vName.length <= 6 -> MaterialTheme.typography.titleMedium
+                                            vName.length <= 8 -> MaterialTheme.typography.titleSmall
+                                            else -> MaterialTheme.typography.labelLarge
+                                        }
+                                        val hNameStyle = when {
+                                            hName.length <= 6 -> MaterialTheme.typography.titleMedium
+                                            hName.length <= 8 -> MaterialTheme.typography.titleSmall
+                                            else -> MaterialTheme.typography.labelLarge
+                                        }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = vName,
-                                                style = if (vName.length > 6) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                                                style = vNameStyle,
                                                 fontWeight = FontWeight.Bold,
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 2,
@@ -601,7 +630,7 @@ fun GameDetailScreen(
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = hName,
-                                                style = if (hName.length > 6) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                                                style = hNameStyle,
                                                 fontWeight = FontWeight.Bold,
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 2,
@@ -700,7 +729,10 @@ fun GameDetailScreen(
                             FlatSectionCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                                    .aspectRatio(
+                                        previewBitmap?.let { it.width.toFloat() / it.height.toFloat() }
+                                            ?: (ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                                    )
                                     .padding(vertical = 8.dp),
                                 onClick = { showZoomDialog = true }
                             ) {
@@ -1236,7 +1268,7 @@ fun GameDetailScreen(
                         contentDescription = "スコアシート拡大",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                            .aspectRatio(zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat())
                             .graphicsLayer(
                                 scaleX = scale,
                                 scaleY = scale,

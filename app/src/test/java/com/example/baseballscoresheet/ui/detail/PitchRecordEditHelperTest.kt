@@ -484,4 +484,95 @@ class PitchRecordEditHelperTest {
         assertEquals("打撃妨害", edited.playResultDetail)
         assertEquals(2, edited.errorFielder)
     }
+
+    @Test
+    fun resolvePlayResultType_doesNotMisclassifyNonHitDetailContainingHitKanji() {
+        assertEquals("アウト", PitchRecordEditHelper.resolvePlayResultType("打球当たり"))
+        assertEquals("アウト", PitchRecordEditHelper.resolvePlayResultType("打者走塁死"))
+        assertEquals("アウト", PitchRecordEditHelper.resolvePlayResultType("打順誤り"))
+        assertEquals("安打", PitchRecordEditHelper.resolvePlayResultType("単打"))
+        assertEquals("安打", PitchRecordEditHelper.resolvePlayResultType("内野安打"))
+        assertEquals("安打", PitchRecordEditHelper.resolvePlayResultType("タイムリー"))
+    }
+
+    @Test
+    fun applyPlayResultEdit_recalculatesOutsRecordedAndDowngradesExtraBaseHitToBase() {
+        val outRecord = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "ゴロ"
+        ).copy(
+            outsBefore = 1,
+            outsRecorded = 1,
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 0, isOut = true, outCount = 2)
+            )
+        )
+        val toError = PitchRecordEditHelper.applyPlayResultEdit(
+            record = outRecord,
+            newDetail = "エラー",
+            fielderInvolved = 6,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = false,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(0, toError.outsRecorded)
+        assertEquals("100", toError.runnerStatusAfter)
+
+        val hrRecord = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "本塁打"
+        ).copy(
+            outsBefore = 0,
+            outsRecorded = 0,
+            runsScored = 1,
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 4, isOut = false)
+            ),
+            runnerStatusAfter = "000"
+        )
+        val downgradedToSingle = PitchRecordEditHelper.applyPlayResultEdit(
+            record = hrRecord,
+            newDetail = "単打",
+            fielderInvolved = 8,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(1, downgradedToSingle.runnerMovements.first().toBase)
+        assertEquals("100", downgradedToSingle.runnerStatusAfter)
+        assertEquals(0, downgradedToSingle.outsRecorded)
+
+        val downgradedToDouble = PitchRecordEditHelper.applyPlayResultEdit(
+            record = hrRecord,
+            newDetail = "二塁打",
+            fielderInvolved = 8,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(2, downgradedToDouble.runnerMovements.first().toBase)
+        assertEquals("010", downgradedToDouble.runnerStatusAfter)
+
+        val legacySafe = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(outsBefore = 1, outsRecorded = 0, runnerMovements = emptyList())
+        val legacyToOut = PitchRecordEditHelper.applyPlayResultEdit(
+            record = legacySafe,
+            newDetail = "ゴロ",
+            fielderInvolved = 6,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = false,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(1, legacyToOut.outsRecorded)
+    }
 }

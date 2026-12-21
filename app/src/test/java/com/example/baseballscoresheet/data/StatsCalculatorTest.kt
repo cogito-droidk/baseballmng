@@ -1264,4 +1264,137 @@ class StatsCalculatorTest {
         assertEquals(1, snap.record.losses)
         assertEquals(1, snap.record.draws)
     }
+
+    @Test
+    fun firstPitchFoulFlyDropError_countsBattersFacedAndFirstPitchStrike() {
+        val game = Game(
+            id = 601L, date = "2026-08-01", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val oppBatterId = 901L
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = oppBatterId, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "ファウル", playResultType = "エラー", playResultDetail = "ファウル落球エラー",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = true,
+                runnerStatusBefore = "000", runnerStatusAfter = "000"
+            ),
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true,
+                batterId = oppBatterId, pitcherId = pitcher1.id, pitchNumberInAtBat = 2,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+                eventType = PitchRecord.EVENT_AT_BAT, isPitchCounted = true,
+                runnerStatusBefore = "000", runnerStatusAfter = "000"
+            )
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1, pitcher1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val p = snap.pitchers.first { it.playerId == pitcher1.id }
+        assertEquals(1, p.battersFaced)
+        assertEquals(1, p.firstPitchStrikes)
+        assertEquals(2, p.pitchCount)
+    }
+
+    @Test
+    fun tiebreakPlacedRunner_scoringIsUnearnedWhileBatterRunIsEarned() {
+        val game = Game(
+            id = 602L, date = "2026-08-02", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val tbRunner1 = 911L
+        val tbRunner2 = 912L
+        val oppBatter = 913L
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 8, isTop = true,
+                batterId = tbRunner1, pitcherId = pitcher1.id, pitchNumberInAtBat = 0,
+                pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "タイブレーク配置",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = false,
+                runnerStatusBefore = "000", runnerStatusAfter = "110",
+                runnerMovements = listOf(
+                    RunnerMovement(tbRunner1, 0, 1),
+                    RunnerMovement(tbRunner2, 0, 2)
+                )
+            ),
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 8, isTop = true,
+                batterId = oppBatter, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                eventType = PitchRecord.EVENT_AT_BAT, isPitchCounted = true,
+                runsScored = 3, rbi = 3, isEarnedRun = true,
+                runnerStatusBefore = "110", runnerStatusAfter = "000",
+                runnerMovements = listOf(
+                    RunnerMovement(tbRunner2, 2, 4),
+                    RunnerMovement(tbRunner1, 1, 4),
+                    RunnerMovement(oppBatter, 0, 4)
+                )
+            )
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1, pitcher1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val p = snap.pitchers.first { it.playerId == pitcher1.id }
+        assertEquals(3, p.runsAllowed)
+        assertEquals(1, p.earnedRuns)
+    }
+
+    @Test
+    fun statsComputedProperties_clampNegativeOutsAndBabipSafely() {
+        val pitcher = PitcherStats(
+            playerId = 1L,
+            playerName = "投手",
+            uniformNumber = 1,
+            outsRecorded = -4
+        )
+        assertEquals("0.0", pitcher.inningsDisplay)
+
+        val batter = BatterStats(
+            playerId = 2L,
+            playerName = "打者",
+            uniformNumber = 2,
+            ab = 5,
+            hits = 1,
+            homeRuns = 2
+        )
+        assertEquals(0.0, batter.babip!!, 0.0001)
+    }
+
+    @Test
+    fun zeroPitchIntentionalWalk_countsPitcherBattersFaced() {
+        val game = Game(
+            id = 603L, date = "2026-08-03", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 921L, pitcherId = pitcher1.id, pitchNumberInAtBat = 0,
+                pitchResult = "申告敬遠", playResultType = "四死球", playResultDetail = "申告敬遠",
+                eventType = PitchRecord.EVENT_AT_BAT, isPitchCounted = false,
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                runnerMovements = listOf(RunnerMovement(921L, 0, 1))
+            )
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1, pitcher1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val p = snap.pitchers.first { it.playerId == pitcher1.id }
+        assertEquals(1, p.walks)
+        assertEquals(1, p.battersFaced)
+        assertEquals(0, p.pitchCount)
+    }
 }

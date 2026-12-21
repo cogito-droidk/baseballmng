@@ -16,7 +16,7 @@ object BackupCodec {
 
     fun decode(jsonString: String): AppBackupData? {
         return try {
-            val trimmed = jsonString.trim()
+            val trimmed = jsonString.removePrefix("\uFEFF").trim()
             if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
             val parsed = json.decodeFromString<AppBackupData>(trimmed)
             if (parsed.formatVersion !in 1..AppBackupData.CURRENT_FORMAT_VERSION) return null

@@ -371,9 +371,13 @@ fun PositionEditScreen(
         }
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+
     fun saveAndExit() {
-        if (teamId == null) return
+        if (teamId == null || isSaving) return
+        isSaving = true
         scope.launch {
+            try {
             val maxOrder = maxOf(
                 maxBattingOrder,
                 currentLineups.maxOfOrNull { it.battingOrder } ?: 9
@@ -525,6 +529,9 @@ fun PositionEditScreen(
             newSubRecords.forEach { repository.insertPitchRecord(it) }
             Toast.makeText(context, "守備配置・選手交代を保存しました", Toast.LENGTH_SHORT).show()
             onBack()
+            } finally {
+                isSaving = false
+            }
         }
     }
 
@@ -540,7 +547,7 @@ fun PositionEditScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = { saveAndExit() }) {
+                    TextButton(onClick = { saveAndExit() }, enabled = !isSaving) {
                         Text("保存", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     }
                 }

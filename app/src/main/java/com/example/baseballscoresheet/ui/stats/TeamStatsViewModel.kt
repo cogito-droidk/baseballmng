@@ -112,7 +112,7 @@ data class BatterQualificationFilter(
         fun qualifiedMinPa(
             teamGames: Int,
             factor: Double = AppSettings.DEFAULT_QUALIFIED_PA_FACTOR
-        ): Int = if (teamGames <= 0) {
+        ): Int = if (teamGames <= 0 || !factor.isFinite() || factor <= 0.0) {
             0
         } else {
             kotlin.math.ceil(teamGames * factor).toInt().coerceAtLeast(1)
@@ -169,7 +169,7 @@ data class PitcherQualificationFilter(
         fun qualifiedMinOuts(
             teamGames: Int,
             factor: Double = AppSettings.DEFAULT_QUALIFIED_INNINGS_FACTOR
-        ): Int = if (teamGames <= 0) {
+        ): Int = if (teamGames <= 0 || !factor.isFinite() || factor <= 0.0) {
             0
         } else {
             kotlin.math.round(teamGames * factor * 3.0).toInt().coerceAtLeast(3)
@@ -1125,10 +1125,14 @@ class TeamStatsViewModel(
     }
 
     private fun compareNullableDouble(a: Double?, b: Double?, desc: Boolean): Int {
-        if (a == null && b == null) return 0
-        if (a == null) return 1 // null は常に末尾
-        if (b == null) return -1
-        return if (desc) b.compareTo(a) else a.compareTo(b)
+        val aInvalid = a == null || a.isNaN()
+        val bInvalid = b == null || b.isNaN()
+        if (aInvalid && bInvalid) return 0
+        if (aInvalid) return 1 // null / NaN は常に末尾
+        if (bInvalid) return -1
+        val va = a ?: return 1
+        val vb = b ?: return -1
+        return if (desc) vb.compareTo(va) else va.compareTo(vb)
     }
 
     private fun batterMetric(s: BatterStats, key: BatterSortKey): Double? = when (key) {

@@ -225,11 +225,12 @@ object StatsExporter {
     }
 
     internal fun csvEscape(value: String): String {
-        val neutralized = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
-            "'$value"
-        } else {
-            value
+        val firstNonWhitespace = value.firstOrNull { ch ->
+            ch != ' ' && ch != '　' && ch != '\t' && ch != '\r' && ch != '\n'
         }
+        val isDangerous = (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) ||
+            (firstNonWhitespace != null && firstNonWhitespace in charArrayOf('=', '+', '-', '@'))
+        val neutralized = if (isDangerous) "'$value" else value
         return if (neutralized.contains(",") || neutralized.contains("\"") || neutralized.contains("\n") || neutralized.contains("\r")) {
             "\"${neutralized.replace("\"", "\"\"")}\""
         } else {

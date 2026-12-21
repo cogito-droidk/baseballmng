@@ -43,8 +43,15 @@ internal object BaseballRuleWebConfig {
         val host = uri.host?.lowercase(Locale.ROOT)
         if (host.isNullOrBlank()) return UrlAction.BLOCK
 
+        val normalizedPath = uri.normalize().path.orEmpty()
         return when {
-            scheme == "https" && host == ASSET_HOST -> UrlAction.LOAD_IN_WEBVIEW
+            scheme == "https" && host == ASSET_HOST -> {
+                if (uri.port == -1 && uri.userInfo == null && normalizedPath.startsWith("/assets/bebomane-rules/")) {
+                    UrlAction.LOAD_IN_WEBVIEW
+                } else {
+                    UrlAction.BLOCK
+                }
+            }
             scheme == "http" || scheme == "https" -> UrlAction.OPEN_EXTERNAL
             else -> UrlAction.BLOCK
         }

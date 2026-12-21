@@ -134,33 +134,42 @@ fun DrillNoteEditScreen(
         }
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+
     val handleSave: () -> Unit = {
-        if (title.isBlank()) {
-            Toast.makeText(context, "タイトルを入力してください", Toast.LENGTH_SHORT).show()
-        } else {
-            val trimmedVideoUrl = videoUrl.trim()
-            if (trimmedVideoUrl.isNotEmpty() && !SecurityUtils.isAllowedExternalUrl(trimmedVideoUrl)) {
-                Toast.makeText(context, "動画URLは http:// または https:// で始まる有効なURLを入力してください", Toast.LENGTH_SHORT).show()
+        if (!isSaving) {
+            if (title.isBlank()) {
+                Toast.makeText(context, "タイトルを入力してください", Toast.LENGTH_SHORT).show()
             } else {
-                val duration = estimatedMinutesText.toIntOrNull() ?: 15
-                val cleanedPoints = keyPoints.map { it.trim() }.filter { it.isNotEmpty() }
-                val newNote = DrillNote(
-                    id = if (isNew) System.currentTimeMillis() else noteId,
-                    title = title.trim(),
-                    category = category,
-                    description = description.trim(),
-                    keyPoints = cleanedPoints,
-                    imageUris = imageUris,
-                    videoUrl = trimmedVideoUrl,
-                    targetLevel = targetLevel,
-                    estimatedMinutes = duration,
-                    isFavorite = isFavorite,
-                    createdAt = existingNote?.createdAt ?: System.currentTimeMillis()
-                )
-                scope.launch {
-                    repository.insertDrillNote(newNote)
-                    Toast.makeText(context, if (isNew) "メモを保存しました" else "変更を保存しました", Toast.LENGTH_SHORT).show()
-                    onBack()
+                val trimmedVideoUrl = videoUrl.trim()
+                if (trimmedVideoUrl.isNotEmpty() && !SecurityUtils.isAllowedExternalUrl(trimmedVideoUrl)) {
+                    Toast.makeText(context, "動画URLは http:// または https:// で始まる有効なURLを入力してください", Toast.LENGTH_SHORT).show()
+                } else {
+                    isSaving = true
+                    val duration = estimatedMinutesText.toIntOrNull() ?: 15
+                    val cleanedPoints = keyPoints.map { it.trim() }.filter { it.isNotEmpty() }
+                    val newNote = DrillNote(
+                        id = if (isNew) System.currentTimeMillis() else noteId,
+                        title = title.trim(),
+                        category = category,
+                        description = description.trim(),
+                        keyPoints = cleanedPoints,
+                        imageUris = imageUris,
+                        videoUrl = trimmedVideoUrl,
+                        targetLevel = targetLevel,
+                        estimatedMinutes = duration,
+                        isFavorite = isFavorite,
+                        createdAt = existingNote?.createdAt ?: System.currentTimeMillis()
+                    )
+                    scope.launch {
+                        try {
+                            repository.insertDrillNote(newNote)
+                            Toast.makeText(context, if (isNew) "メモを保存しました" else "変更を保存しました", Toast.LENGTH_SHORT).show()
+                            onBack()
+                        } finally {
+                            isSaving = false
+                        }
+                    }
                 }
             }
         }
@@ -183,7 +192,7 @@ fun DrillNoteEditScreen(
                             tint = if (isFavorite) com.example.baseballscoresheet.theme.FavoriteStar else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    TextButton(onClick = handleSave) {
+                    TextButton(onClick = handleSave, enabled = !isSaving) {
                         Text("保存", fontWeight = FontWeight.SemiBold)
                     }
                 }

@@ -9,7 +9,9 @@ import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -276,6 +278,10 @@ fun UmpireModeScreen(
         onFoul = ::handleFoul
     )
 
+    BackHandler(enabled = viewModel.isLocked) {
+        Toast.makeText(context, "ロック解除してから戻ってください", Toast.LENGTH_SHORT).show()
+    }
+
     Scaffold(
         topBar = {
             UmpireModeTopBar(
@@ -313,7 +319,11 @@ fun UmpireModeScreen(
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
             val isCompactHeight = maxHeight < 760.dp
-            val baseMinFitHeight = if (viewModel.isSimpleScoreMode) 500f else 650f
+            val baseMinFitHeight = when {
+                viewModel.isSimpleScoreMode -> 500f
+                viewModel.isLocked -> 840f
+                else -> 800f
+            }
             val minFitHeight = (baseMinFitHeight * fontScale).dp
             val fitsInViewport = maxHeight >= minFitHeight
             val useTwoPane = ResponsiveWindowPolicy.shouldUseTwoPane(

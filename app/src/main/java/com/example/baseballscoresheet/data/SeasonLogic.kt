@@ -96,6 +96,17 @@ object SeasonLogic {
         }
     }
 
+    /** 実在するカレンダー日付（うるう年考慮）かどうかを判定する */
+    fun isValidCalendarDate(year: Int, month: Int, day: Int): Boolean {
+        if (month !in 1..12 || day < 1) return false
+        val maxDay = when (month) {
+            2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+        return day <= maxDay
+    }
+
     /** 日付文字列（"YYYY-MM-DD" / "YYYY/MM/DD" / 1桁月日）を "YYYY-MM-DD" 形式へ正規化する（不正時は null） */
     fun normalizeDateOrNull(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
@@ -104,7 +115,7 @@ object SeasonLogic {
         val year = match.groupValues[1].toIntOrNull() ?: return null
         val month = match.groupValues[2].toIntOrNull() ?: return null
         val day = match.groupValues[3].toIntOrNull() ?: return null
-        if (year !in 1900..2999 || month !in 1..12 || day !in 1..31) return null
+        if (year !in 1900..2999 || !isValidCalendarDate(year, month, day)) return null
         return String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
     }
 
@@ -247,9 +258,18 @@ object SeasonLogic {
         val hasOtherGrade = matches.any { it != "6年" }
         if (hasSixth && !hasOtherGrade) return "OB"
 
-        val replaced = gradeTokenRegex.replace(normalized) { m ->
+        val roleMatchesCount = Regex("[父母]").findAll(normalized).count()
+        val withoutSixth = if (hasSixth) {
+            if (roleMatchesCount >= 2) {
+                normalized.replace(Regex("6年(?:の?[父母])?"), "")
+            } else {
+                normalized.replace("6年", "")
+            }
+        } else {
+            normalized
+        }
+        val replaced = gradeTokenRegex.replace(withoutSixth) { m ->
             when (m.value) {
-                "6年" -> ""
                 "5年" -> "6年"
                 "4年" -> "5年"
                 "3年" -> "4年"

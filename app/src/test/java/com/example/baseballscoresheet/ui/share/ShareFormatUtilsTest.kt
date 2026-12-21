@@ -90,4 +90,17 @@ class ShareFormatUtilsTest {
             )
         )
     }
+
+    @Test
+    fun calculateScaledSizeByFactor_returnsZeroForNonFiniteScale() {
+        assertEquals(0 to 0, ShareFormatUtils.calculateScaledSizeByFactor(1000, 500, Float.NaN))
+        assertEquals(0 to 0, ShareFormatUtils.calculateScaledSizeByFactor(1000, 500, Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun truncateWithEllipsis_doesNotSplitSurrogatePairs() {
+        val text = "⚾🏆練習試合"
+        assertEquals("⚾🏆…", ShareFormatUtils.truncateWithEllipsis(text, 2))
+        assertEquals(text, ShareFormatUtils.truncateWithEllipsis(text, 6))
+    }
 }

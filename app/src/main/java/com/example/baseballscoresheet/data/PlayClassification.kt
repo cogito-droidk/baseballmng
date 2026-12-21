@@ -150,15 +150,18 @@ object PlayClassification {
     /**
      * このプレーで投手に計上される自責点数を算出する。
      */
-    fun computeEarnedRuns(record: PitchRecord): Int {
+    fun computeEarnedRuns(
+        record: PitchRecord,
+        unearnedRunnerIds: Set<Long> = emptySet()
+    ): Int {
         if (record.runsScored <= 0 || !record.isEarnedRun) return 0
         if (record.playResultType == "エラー" || record.playResultDetail == "エラー") return 0
         return if (record.runnerMovements.isNotEmpty()) {
             record.runnerMovements.count { mv ->
-                !mv.isOut && mv.toBase == 4 && !mv.scoredByError
-            }
+                !mv.isOut && mv.toBase == 4 && !mv.scoredByError && mv.playerId !in unearnedRunnerIds
+            }.coerceAtMost(record.runsScored)
         } else {
-            record.runsScored
+            if (record.batterId in unearnedRunnerIds) 0 else record.runsScored
         }
     }
 

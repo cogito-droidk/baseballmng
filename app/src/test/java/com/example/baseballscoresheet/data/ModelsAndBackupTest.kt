@@ -302,4 +302,16 @@ class ModelsAndBackupTest {
         assertNull(legacySeason?.startYearMonth)
         assertNull(legacySeason?.endYearMonth)
     }
+
+    @Test
+    fun backupCodec_decodesJsonWithLeadingUtf8Bom() {
+        val backup = AppBackupData(
+            formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
+            exportedAt = 1700000099000L
+        )
+        val withBom = "\uFEFF" + BackupCodec.encode(backup)
+        val decoded = BackupCodec.decode(withBom)
+        assertNotNull(decoded)
+        assertEquals(1700000099000L, decoded?.exportedAt)
+    }
 }

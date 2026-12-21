@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.detail
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -169,5 +170,68 @@ class ScoreSheetRendererLayoutTest {
             listOf(CornerTextSegment.Plain("(4)S")),
             ScoreSheetLayoutHelper.tokenizeCornerText("(4)S")
         )
+    }
+
+    @Test
+    fun formatSlotOrderLabel_avoidsCollisionForMoreThanNineBatters() {
+        // 9人打線は従来の早稲田式表記を維持
+        assertEquals("1", ScoreSheetLayoutHelper.formatSlotOrderLabel(1, 0, rowCount = 9))
+        assertEquals("11", ScoreSheetLayoutHelper.formatSlotOrderLabel(1, 1, rowCount = 9))
+        assertEquals("21", ScoreSheetLayoutHelper.formatSlotOrderLabel(1, 2, rowCount = 9))
+
+        // 10〜14人打線は slot>=1 を "打順-交代番号" 形式で衝突回避
+        assertEquals("1", ScoreSheetLayoutHelper.formatSlotOrderLabel(1, 0, rowCount = 12))
+        assertEquals("1-1", ScoreSheetLayoutHelper.formatSlotOrderLabel(1, 1, rowCount = 12))
+        assertEquals("11", ScoreSheetLayoutHelper.formatSlotOrderLabel(11, 0, rowCount = 12))
+        assertEquals("11-2", ScoreSheetLayoutHelper.formatSlotOrderLabel(11, 2, rowCount = 12))
+    }
+
+    @Test
+    fun computeSlotScale_scalesDownWithRowHeightAndSlotCount() {
+        assertEquals(1f, ScoreSheetLayoutHelper.computeSlotScale(slotCount = 3, rowH = 46f), 0.001f)
+        val fourteenRowScale = ScoreSheetLayoutHelper.computeSlotScale(slotCount = 3, rowH = 414f / 14f)
+        assertTrue(fourteenRowScale < 0.70f && fourteenRowScale >= 0.55f)
+        assertEquals(0.55f, ScoreSheetLayoutHelper.computeSlotScale(slotCount = 6, rowH = 20f), 0.001f)
+    }
+
+    @Test
+    fun shouldDrawFallbackSubWave_suppressesDuplicateAndLaterInningSub() {
+        assertTrue(
+            ScoreSheetLayoutHelper.shouldDrawFallbackSubWave(
+                isFirstColOfInn = true,
+                hasOrderSubInInn = true,
+                cellIsSubBoundary = false,
+                cellHasBattingSubLabel = false,
+                hasLaterSubInSameInn = false
+            )
+        )
+        assertFalse(
+            ScoreSheetLayoutHelper.shouldDrawFallbackSubWave(
+                isFirstColOfInn = true,
+                hasOrderSubInInn = true,
+                cellIsSubBoundary = false,
+                cellHasBattingSubLabel = true,
+                hasLaterSubInSameInn = false
+            )
+        )
+        assertFalse(
+            ScoreSheetLayoutHelper.shouldDrawFallbackSubWave(
+                isFirstColOfInn = true,
+                hasOrderSubInInn = true,
+                cellIsSubBoundary = false,
+                cellHasBattingSubLabel = false,
+                hasLaterSubInSameInn = true
+            )
+        )
+    }
+
+    @Test
+    fun computePitchSymbolGrid_clampsTextSizeByNarrowColumnWidth() {
+        val wide = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 15, availH = 38f, colWidth = 12f)
+        val narrow = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 15, availH = 38f, colWidth = 8.4f)
+        assertTrue(narrow.columns >= 2)
+        assertTrue(narrow.textSize <= (8.4f / narrow.columns) * 0.92f + 0.001f)
+        assertTrue(narrow.textSize >= 2.4f)
+        assertTrue(narrow.textSize <= wide.textSize)
     }
 }

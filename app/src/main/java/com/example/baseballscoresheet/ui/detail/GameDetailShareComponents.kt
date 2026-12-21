@@ -113,7 +113,10 @@ internal fun ScoreSheetShareDialog(
             FlatSectionCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat()),
+                    .aspectRatio(
+                        previewBitmap?.let { it.width.toFloat() / it.height.toFloat() }
+                            ?: (ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
+                    ),
                 onClick = onZoomPreview
             ) {
                 Box(
