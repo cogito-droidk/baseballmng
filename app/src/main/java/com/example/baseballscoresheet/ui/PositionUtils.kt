@@ -149,16 +149,16 @@ object PositionUtils {
         }
     }
 
-    /** スラッシュ区切りの複数ポジション文字列を漢字略称で変換 */
+    /** カンマ・スラッシュ・中点区切りの複数ポジション文字列を漢字略称で変換 */
     fun multiToShort(positions: String): String {
-        val parsed = positions.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val parsed = positions.split(Regex("[,/／・、]")).map { it.trim() }.filter { it.isNotEmpty() }
         val sorted = sortPositions(parsed)
         return sorted.map { toShort[it] ?: it }.joinToString(" ")
     }
 
-    /** スラッシュ区切りの複数ポジション文字列を漢字正式名で変換 */
+    /** カンマ・スラッシュ・中点区切りの複数ポジション文字列を漢字正式名で変換 */
     fun multiToJapanese(positions: String): String {
-        val parsed = positions.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val parsed = positions.split(Regex("[,/／・、]")).map { it.trim() }.filter { it.isNotEmpty() }
         val sorted = sortPositions(parsed)
         return sorted.map { toJapanese[it] ?: it }.joinToString(" / ")
     }
@@ -193,7 +193,17 @@ object PositionUtils {
 
     /** 守備位置名（カタカナ・漢字・略称）からパワプロ風4区分を判定 */
     fun getPositionCategory(posName: String): PositionCategory {
-        return when (posName.trim()) {
+        val normalized = buildString(posName.length) {
+            for (ch in posName.trim()) {
+                when (ch) {
+                    in '０'..'９' -> append(('0' + (ch - '０')))
+                    in 'Ａ'..'Ｚ' -> append(('A' + (ch - 'Ａ')))
+                    in 'ａ'..'ｚ' -> append(('a' + (ch - 'ａ')))
+                    else -> append(ch)
+                }
+            }
+        }.uppercase(java.util.Locale.ROOT)
+        return when (normalized) {
             "ピッチャー", "投手", "投", "P" -> PositionCategory.PITCHER
             "キャッチャー", "捕手", "捕", "C", "本塁手", "本" -> PositionCategory.CATCHER
             "ファースト", "一塁手", "一", "1B",

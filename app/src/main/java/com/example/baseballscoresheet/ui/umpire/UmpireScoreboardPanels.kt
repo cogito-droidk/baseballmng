@@ -563,10 +563,10 @@ private fun RowScope.UmpireTeamScorePitchCard(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .padding(horizontal = 5.dp, vertical = 2.dp)
         ) {
             Text(
                 text = if (isOffense) "攻撃中" else "守備中",

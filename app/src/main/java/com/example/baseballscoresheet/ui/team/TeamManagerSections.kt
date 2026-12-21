@@ -114,7 +114,15 @@ internal fun TeamManagerTopBar(
         )
     } else {
         TopAppBar(
-            title = { Text("チーム・メンバー管理") },
+            title = {
+                Text(
+                    text = "チーム管理",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")

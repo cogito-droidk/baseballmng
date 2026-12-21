@@ -39,7 +39,11 @@ data class PlayerInningRow(
 object LineupSubstitutionLogic {
 
     fun inningSortValue(inningStr: String): Double {
-        return inningStr.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0
+        val base = inningStr.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0
+        return when {
+            inningStr.contains("裏") -> base + 0.5
+            else -> base
+        }
     }
 
     fun inningNumber(inningStr: String): Int? {
@@ -52,20 +56,21 @@ object LineupSubstitutionLogic {
      */
     fun parseSubStepAssignments(description: String): List<SubAssignment> {
         val results = mutableListOf<SubAssignment>()
+        val leadingPrefixRegex = Regex("""^(?:守備ローテーション|守備変更|投手交代|交代)\s*[:：]\s*""")
 
         fun cleanName(raw: String): String {
-            return raw
-                .replace("守備ローテーション", "")
-                .replace("守備変更", "")
-                .replace("投手交代", "")
-                .replace("交代", "")
-                .replace(":", "")
-                .trim()
+            var s = raw.trim()
+            while (leadingPrefixRegex.containsMatchIn(s)) {
+                s = leadingPrefixRegex.replaceFirst(s, "").trim()
+            }
+            return s
         }
 
-        // 形式1: "山田 太郎 (遊→投)" や "山田 (投→控)" などの括弧表記
-        val regexBracket = Regex("""(?:交代:|投手交代:|守備変更:|守備ローテーション:|➡|↔|^)\s*([^\(]+?)\s*\(([^→\)]*)→\s*([^)\s]+)\)""")
-        for (match in regexBracket.findAll(description)) {
+        // 形式1: "山田(兄) (遊→投)" のように選手名内の括弧も保持できるようセグメント分割＋末尾括弧抽出
+        val trailingBracketRegex = Regex("""^(.*?)\s*\(([^→\)]*)→\s*([^)\s]+)\)\s*$""")
+        val segments = description.split(Regex("""[➡↔]"""))
+        for (segment in segments) {
+            val match = trailingBracketRegex.matchEntire(segment.trim()) ?: continue
             val name = cleanName(match.groupValues[1])
             val fromPos = match.groupValues[2].trim()
             val toPos = match.groupValues[3].trim()

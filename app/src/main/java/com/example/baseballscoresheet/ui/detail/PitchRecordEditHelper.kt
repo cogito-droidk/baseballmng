@@ -125,7 +125,18 @@ object PitchRecordEditHelper {
             detail.contains("守備妨害") -> "アウト"
             detail.contains("振り逃げ") && detail.contains("アウト") -> "アウト"
             detail.contains("反則打球") -> "アウト"
-            detail.contains("打") && !detail.contains("併殺") && !detail.contains("犠打") && !detail.contains("打撃妨害") && !detail.contains("反則打球") -> "安打"
+            detail.contains("打球当たり") || detail.contains("打者走塁死") || detail.contains("打順誤り") -> "アウト"
+            (detail.contains("単打") ||
+                detail.contains("二塁打") ||
+                detail.contains("三塁打") ||
+                detail.contains("本塁打") ||
+                detail.contains("内野安打") ||
+                detail.contains("安打") ||
+                detail.contains("タイムリー")) &&
+                !detail.contains("併殺") &&
+                !detail.contains("犠打") &&
+                !detail.contains("打撃妨害") &&
+                !detail.contains("反則打球") -> "安打"
             detail.contains("四球") || detail.contains("死球") || detail.contains("敬遠") -> "四死球"
             detail.contains("エラー") || detail.contains("失策") -> "エラー"
             detail.contains("野選") -> "野選"
@@ -148,6 +159,7 @@ object PitchRecordEditHelper {
         if (record.runnerMovements.isEmpty()) {
             return record.runnerMovements to record.runnerStatusAfter
         }
+        val wasExtraBaseHit = record.playResultDetail in setOf("本塁打", "ランニング本塁打", "三塁打")
         val earnedRunChanged = newIsEarnedRun != record.isEarnedRun
         val otherRunnerOuts = record.runnerMovements.filter { it.fromBase > 0 && it.isOut }
         val maxOtherOutCount = otherRunnerOuts.mapNotNull { it.outCount }.maxOrNull()
@@ -164,7 +176,7 @@ object PitchRecordEditHelper {
                     newDetail == "三塁打" ->
                         m.copy(playerId = newBatterId, toBase = 3, isOut = false, outCount = null)
                     newDetail == "二塁打" || newDetail == "エンタイトル二塁打" ->
-                        if (m.isOut || m.toBase < 2) {
+                        if (m.isOut || m.toBase < 2 || wasExtraBaseHit) {
                             m.copy(playerId = newBatterId, toBase = 2, isOut = false, outCount = null)
                         } else {
                             m.copy(playerId = newBatterId, isOut = false, outCount = null)
@@ -177,7 +189,7 @@ object PitchRecordEditHelper {
                         newDetail == "振り逃げ" ||
                         newDetail == "打撃妨害" ||
                         newDetail == "走塁妨害" ->
-                        if (m.isOut || m.toBase == 0) {
+                        if (m.isOut || m.toBase == 0 || wasExtraBaseHit) {
                             m.copy(playerId = newBatterId, toBase = 1, isOut = false, outCount = null)
                         } else {
                             m.copy(playerId = newBatterId, isOut = false, outCount = null)
@@ -234,6 +246,21 @@ object PitchRecordEditHelper {
         } else {
             record.runnerMovements to record.runnerStatusAfter
         }
+        val updatedOutsRecorded = if (!isRunnerEvent) {
+            if (updatedMovements.isNotEmpty()) {
+                updatedMovements.count { it.isOut }
+            } else {
+                val wasOut = record.playResultType == "アウト"
+                val isOut = resolvedType == "アウト"
+                when {
+                    !wasOut && isOut -> 1
+                    wasOut && !isOut -> 0
+                    else -> record.outsRecorded
+                }
+            }
+        } else {
+            record.outsRecorded
+        }
         return record.copy(
             playResultType = resolvedType,
             playResultDetail = newDetail,
@@ -245,7 +272,8 @@ object PitchRecordEditHelper {
             batterId = batterId,
             pitcherId = pitcherId,
             runnerMovements = updatedMovements,
-            runnerStatusAfter = updatedStatusAfter
+            runnerStatusAfter = updatedStatusAfter,
+            outsRecorded = updatedOutsRecorded
         )
     }
 

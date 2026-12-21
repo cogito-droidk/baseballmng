@@ -362,4 +362,35 @@ class LineupSubstitutionLogicTest {
         assertEquals(12, innings.size)
         assertEquals("12回", innings.last())
     }
+
+    @Test
+    fun inningSortValue_ordersTopBeforeBottomWithinSameInning() {
+        assertEquals(1.0, LineupSubstitutionLogic.inningSortValue("1回"), 0.0001)
+        assertEquals(1.0, LineupSubstitutionLogic.inningSortValue("1回表"), 0.0001)
+        assertEquals(1.5, LineupSubstitutionLogic.inningSortValue("1回裏"), 0.0001)
+        assertTrue(
+            LineupSubstitutionLogic.inningSortValue("1回表") <
+                LineupSubstitutionLogic.inningSortValue("1回裏")
+        )
+    }
+
+    @Test
+    fun parseSubStepAssignments_preservesParenthesesAndColonsInPlayerNames() {
+        val parsed = LineupSubstitutionLogic.parseSubStepAssignments(
+            "交代: 山田(兄) (遊→投) ➡ 佐藤(6年) (投→遊)"
+        )
+        assertEquals(
+            listOf(
+                SubAssignment("山田(兄)", "遊", "投"),
+                SubAssignment("佐藤(6年)", "投", "遊")
+            ),
+            parsed
+        )
+
+        val colonName = LineupSubstitutionLogic.parseSubStepAssignments("交代: 田中:兄 (一→控)")
+        assertEquals(
+            listOf(SubAssignment("田中:兄", "一", "控")),
+            colonName
+        )
+    }
 }

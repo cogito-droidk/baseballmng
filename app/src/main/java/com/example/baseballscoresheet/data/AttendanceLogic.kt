@@ -232,20 +232,20 @@ object AttendanceLogic {
         val usedDisplayNames = mutableSetOf<String>()
         val resolvedCoachDisplayPairs = matchedCoaches.map { coach ->
             val baseName = coach.name.trim()
-            val displayName = if ((nameCounts[baseName] ?: 0) <= 1) {
+            val candidate = if ((nameCounts[baseName] ?: 0) <= 1) {
                 baseName
             } else {
                 val hint = coach.label.trim().ifEmpty { coach.role.trim() }
-                val candidate = if (hint.isNotEmpty()) "$baseName ($hint)" else baseName
-                if (candidate !in usedDisplayNames) {
-                    candidate
-                } else {
-                    var suffix = 2
-                    while ("$candidate #$suffix" in usedDisplayNames) {
-                        suffix++
-                    }
-                    "$candidate #$suffix"
+                if (hint.isNotEmpty()) "$baseName ($hint)" else baseName
+            }
+            val displayName = if (candidate !in usedDisplayNames) {
+                candidate
+            } else {
+                var suffix = 2
+                while ("$candidate #$suffix" in usedDisplayNames) {
+                    suffix++
                 }
+                "$candidate #$suffix"
             }
             usedDisplayNames.add(displayName)
             coach to displayName

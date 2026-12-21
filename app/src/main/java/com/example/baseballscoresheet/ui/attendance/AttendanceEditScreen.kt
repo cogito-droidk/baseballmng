@@ -223,7 +223,11 @@ fun AttendanceEditScreen(
         )
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+
     fun saveAndExit() {
+        if (isSaving) return
+        isSaving = true
         val targetId = if (recordId == 0L || isCopy) 0L else recordId
         val cleanedPlayerNotes = playerNotes
             .mapValues { it.value.trim() }
@@ -246,9 +250,13 @@ fun AttendanceEditScreen(
             updatedAt = System.currentTimeMillis()
         )
         scope.launch {
-            repository.insertAttendanceRecord(record)
-            Toast.makeText(context, "出欠を保存しました", Toast.LENGTH_SHORT).show()
-            onBack()
+            try {
+                repository.insertAttendanceRecord(record)
+                Toast.makeText(context, "出欠を保存しました", Toast.LENGTH_SHORT).show()
+                onBack()
+            } finally {
+                isSaving = false
+            }
         }
     }
 
@@ -308,6 +316,7 @@ fun AttendanceEditScreen(
         },
         onRemoveGuest = { guestName -> guestPlayerNames.remove(guestName) },
         onSave = ::saveAndExit,
+        isSaving = isSaving,
         onBack = handleBack,
         modifier = modifier
     )
@@ -339,7 +348,7 @@ fun AttendanceEditScreen(
 private enum class AttendanceMemberTab(val label: String) {
     PLAYERS("選手"),
     COACHES("指導者"),
-    GUESTS("体験・ゲスト")
+    GUESTS("ゲスト")
 }
 
 private data class NoteEditTarget(
@@ -380,6 +389,7 @@ private fun AttendanceEditContent(
     onAddGuest: (String) -> Unit,
     onRemoveGuest: (String) -> Unit,
     onSave: () -> Unit,
+    isSaving: Boolean = false,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -439,7 +449,7 @@ private fun AttendanceEditContent(
                     }
                 },
                 actions = {
-                    TextButton(onClick = onSave) {
+                    TextButton(onClick = onSave, enabled = !isSaving) {
                         Text(
                             text = "保存",
                             fontWeight = FontWeight.SemiBold

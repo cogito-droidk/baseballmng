@@ -23,11 +23,16 @@ internal fun parseIsoDateToUtcMillis(dateStr: String): Long? {
     if (year !in 1900..2100 || month !in 1..12 || day !in 1..31) return null
     val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         clear()
+        isLenient = false
         set(Calendar.YEAR, year)
         set(Calendar.MONTH, month - 1)
         set(Calendar.DAY_OF_MONTH, day)
     }
-    return cal.timeInMillis
+    return try {
+        cal.timeInMillis
+    } catch (_: Exception) {
+        null
+    }
 }
 
 /**

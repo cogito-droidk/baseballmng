@@ -101,3 +101,35 @@
    - 押せるボタン（`Button` / `OutlinedButton` 等）で `Color.White` 等の色直書きを禁止し、`MaterialTheme.colorScheme.surface` ＋ `primary` 枠線・文字色などセマンティックカラーでライト／ダーク双方の視認性を保証する（共有画像カード本体の白紙背景のみ例外）。
    - 編集画面の TopAppBar は「左：戻る／右：共有・保存」で統一し、保存ボタンは右端の `TextButton("保存", fontWeight = FontWeight.SemiBold)` とする。履歴やメモ等の見返し導線は設定の奥に隠さず画面から 1 タップで開ける位置に置く。
    - 完了・エラー通知はアプリ全体で `Toast`（`Toast.makeText(..., Toast.LENGTH_SHORT).show()`）に統一する。
+
+---
+
+## 5. レイアウト検証基準 ＆ GitHub Pages スクリーンショット撮影規約
+
+### 5.1 レイアウト検証基準（Compose `@Preview` / 実機確認）
+- **主流端末幅**: `412dp × 915dp`（Pixel 8 / 9 / 9a、Galaxy S24 / S25 等の標準サイズ）
+- **最小安全基準**: `360dp × 800dp`（`fontScale = 1.0f` および `1.15f`）で、文字見切れ・不自然な1文字折り返し・下部クリップが起きないこと。
+- **TopAppBar 原則**: タイトルは短い名称＋`MaterialTheme.typography.titleMedium`＋`maxLines = 1, overflow = TextOverflow.Ellipsis` を原則とし、アクションボタンやサブタイトルと干渉しないようにする。
+- **チップ／タブ原則**: 複数の `FilterChip` やタブを横並びにする場合は `maxLines = 1, softWrap = false` を基本とし、横幅が逼迫する場合はスイッチ行と分離して 2 段構成にするか短いラベルを採用する。
+
+### 5.2 GitHub Pages（`docs/images/screens/screen-*.png`）撮影規約
+- **撮影端末 / エミュレータ**: 縦横比 `9:20`（例: `412dp × 915dp` / `1080 × 2400px`）、OS文字サイズ標準（`fontScale = 1.0`）、ライトテーマ
+- **出力形式・サイズ**: **幅 `640px`（`640 × 1422px` 基準、アスペクト比維持）の PNG**
+- **撮影データ・目視チェック**: 個人情報を含む実データではなくダミーデータ（青葉サンダース等）で撮影し、撮影後に文字切れ・縦クリップ・ステータスバー被りがないことを目視確認する。
+
+### 5.3 スクリーンショットファイル対応表
+| ファイル名 | 画面名 |
+| --- | --- |
+| `screen-01.png` | ホーム画面 |
+| `screen-02.png` | スコア記録（リアルタイム入力） |
+| `screen-03.png` | 試合結果詳細 ＆ 早稲田式スコアブック |
+| `screen-04.png` | 試合カウント・審判 |
+| `screen-05.png` | チーム・個人成績 |
+| `screen-06.png` | 出欠管理 |
+| `screen-07.png` | 練習メニュー（計画・閲覧・分析） |
+| `screen-08.png` | スタメン検討 |
+| `screen-09.png` | 配車設定 |
+| `screen-10.png` | 練習ドリルノート |
+| `screen-11.png` | 野球ルール図解 |
+| `screen-12.png` | チーム・メンバー管理 |
+| `screen-13.png` | アプリ設定 ＆ バックアップ |

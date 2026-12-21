@@ -35,4 +35,13 @@ class FlickDirectionTest {
         assertEquals(FlickDirection.UP, resolveFlickDirection(40f, -45f, 30f, verticalOnly))
         assertEquals(FlickDirection.DOWN, resolveFlickDirection(-30f, 35f, 30f, verticalOnly))
     }
+
+    @Test
+    fun nonFiniteOrNonPositiveThreshold_returnsCenter() {
+        assertEquals(FlickDirection.CENTER, resolveFlickDirection(Float.NaN, 50f, 30f, allFour))
+        assertEquals(FlickDirection.CENTER, resolveFlickDirection(50f, Float.NaN, 30f, allFour))
+        assertEquals(FlickDirection.CENTER, resolveFlickDirection(Float.POSITIVE_INFINITY, 0f, 30f, allFour))
+        assertEquals(FlickDirection.CENTER, resolveFlickDirection(0f, 0f, 0f, allFour))
+        assertEquals(FlickDirection.CENTER, resolveFlickDirection(-10f, 0f, -5f, allFour))
+    }
 }

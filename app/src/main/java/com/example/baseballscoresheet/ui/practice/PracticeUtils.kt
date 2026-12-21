@@ -183,13 +183,20 @@ fun resolveCoachOptions(
  * 他のローテーション等の班分け（選手IDおよび体験生名）をコピーして新しい班リストを生成する。
  * コピー先の班名（A班, B班...）を維持しつつ、現在参加中の選手・体験生のみを反映する（filterByCurrent=trueの場合）。
  */
+internal fun groupLabelForIndex(idx: Int): String {
+    return if (idx in 0..25) {
+        "${('A'.code + idx).toChar()}班"
+    } else {
+        "第${idx + 1}班"
+    }
+}
+
 fun copyRotationGroups(
     sourceGroups: List<RotationGroup>,
     validPlayerIds: Set<Long>? = null,
     validGuestNames: Set<String>? = null
 ): List<RotationGroup> {
     return sourceGroups.mapIndexed { idx, src ->
-        val letter = ('A'.code + idx).toChar()
         val filteredIds = if (validPlayerIds != null) {
             src.playerIds.filter { it in validPlayerIds }
         } else {
@@ -201,7 +208,7 @@ fun copyRotationGroups(
             src.customPlayerNames
         }
         RotationGroup(
-            groupName = src.groupName.ifBlank { "${letter}班" },
+            groupName = src.groupName.ifBlank { groupLabelForIndex(idx) },
             playerIds = filteredIds,
             customPlayerNames = filteredGuests
         )
@@ -244,9 +251,8 @@ fun distributePlayersAndGuestsToGroups(
     }
 
     return (0 until count).map { idx ->
-        val letter = ('A'.code + idx).toChar()
         RotationGroup(
-            groupName = "${letter}班",
+            groupName = groupLabelForIndex(idx),
             playerIds = idBuckets[idx],
             customPlayerNames = guestBuckets[idx]
         )
@@ -327,12 +333,14 @@ internal fun computeShareBitmapScale(
     maxEdgePx: Float = 6144f,
     maxTotalPixels: Float = 16_000_000f
 ): Float {
-    val safeW = widthPx.coerceAtLeast(1f)
-    val safeH = heightPx.coerceAtLeast(1f)
+    val safeW = if (widthPx.isFinite()) widthPx.coerceAtLeast(1f) else 1f
+    val safeH = if (heightPx.isFinite()) heightPx.coerceAtLeast(1f) else 1f
     val edgeLimitScale = minOf(maxEdgePx / safeW, maxEdgePx / safeH)
     val areaLimitScale = kotlin.math.sqrt(maxTotalPixels / (safeW * safeH))
-    val maxAllowed = minOf(edgeLimitScale, areaLimitScale).coerceAtLeast(1f)
-    return qualityScale.coerceIn(1f, maxAllowed)
+    val maxAllowed = minOf(edgeLimitScale, areaLimitScale).coerceAtLeast(0.05f)
+    if (maxAllowed < 1f) return maxAllowed
+    val safeQuality = if (qualityScale.isFinite()) qualityScale else 1f
+    return safeQuality.coerceIn(1f, maxAllowed)
 }
 
 /**
@@ -525,7 +533,7 @@ internal fun parseTimeToMinutesOrNull(timeStr: String): Int? {
 internal fun calculatePracticeItemDurationMinutes(item: PracticeItem): Int {
     return if (item.type == PracticeItemType.ROTATION) {
         val roundCount = if (item.rounds > 0) item.rounds else 1
-        (item.durationMinutes + item.restBetweenRoundsMinutes).coerceAtLeast(0) * roundCount
+        (item.durationMinutes.coerceAtLeast(0) + item.restBetweenRoundsMinutes.coerceAtLeast(0)) * roundCount
     } else {
         item.durationMinutes.coerceAtLeast(0)
     }

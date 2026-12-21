@@ -25,13 +25,29 @@ data class YearMonthSection<T>(
 )
 
 private const val UNKNOWN_YEAR_MONTH_KEY = "0000-00"
-private val YEAR_MONTH_REGEX = Regex("""(\d{4})[-/](\d{1,2})""")
+private val YEAR_MONTH_REGEX = Regex("""(\d{4})[-/.年](\d{1,2})""")
+private val FULL_DATE_SORT_REGEX = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})""")
 
 fun extractYearMonthKey(date: String): String {
     val match = YEAR_MONTH_REGEX.find(date.trim()) ?: return UNKNOWN_YEAR_MONTH_KEY
     val year = match.groupValues[1]
-    val month = match.groupValues[2].padStart(2, '0')
+    val monthInt = match.groupValues[2].toIntOrNull() ?: return UNKNOWN_YEAR_MONTH_KEY
+    if (monthInt !in 1..12) return UNKNOWN_YEAR_MONTH_KEY
+    val month = monthInt.toString().padStart(2, '0')
     return "$year-$month"
+}
+
+private fun normalizedDateSortKey(date: String): String {
+    val trimmed = date.trim()
+    val match = FULL_DATE_SORT_REGEX.find(trimmed)
+    return if (match != null) {
+        val y = match.groupValues[1]
+        val m = match.groupValues[2].padStart(2, '0')
+        val d = match.groupValues[3].padStart(2, '0')
+        "$y-$m-$d"
+    } else {
+        trimmed
+    }
 }
 
 fun formatYearMonthLabel(key: String): String {
@@ -52,7 +68,7 @@ fun <T> List<T>.groupByYearMonthDesc(dateSelector: (T) -> String): List<YearMont
             YearMonthSection(
                 key = key,
                 label = formatYearMonthLabel(key),
-                items = list.sortedByDescending { dateSelector(it) }
+                items = list.sortedByDescending { normalizedDateSortKey(dateSelector(it)) }
             )
         }
 }

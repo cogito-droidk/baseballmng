@@ -34,11 +34,21 @@ data class JapaneseVoiceOption(
 object UmpireVoiceTuner {
 
     fun classifyCall(text: String): UmpireCallTone {
+        val isCountReadout = text.contains("ボール") && text.contains("ストライク")
+        val isInfieldFly = text.contains("インフィールドフライ")
         return when {
-            text.contains("バッターアウト") || text.contains("三振") -> UmpireCallTone.STRIKEOUT
-            text.contains("ストライク") -> UmpireCallTone.STRIKE
-            text.contains("フォアボール") || text.contains("四球") -> UmpireCallTone.WALK
+            text.contains("プレイボール") ||
+                text.contains("ゲームセット") ||
+                text.contains("デッドボール") ||
+                text.contains("チェンジ") ||
+                isCountReadout -> UmpireCallTone.ANNOUNCEMENT
+            isInfieldFly -> UmpireCallTone.OUT
+            text.contains("バッターアウト") ||
+                text.contains("三振") ||
+                (text.contains("ストライクスリー") && text.contains("アウト")) -> UmpireCallTone.STRIKEOUT
             text.contains("ファウル") -> UmpireCallTone.FOUL
+            text.contains("フォアボール") || text.contains("四球") -> UmpireCallTone.WALK
+            text.contains("ストライク") -> UmpireCallTone.STRIKE
             text.contains("アウト") -> UmpireCallTone.OUT
             text.contains("ボール") -> UmpireCallTone.BALL
             else -> UmpireCallTone.ANNOUNCEMENT

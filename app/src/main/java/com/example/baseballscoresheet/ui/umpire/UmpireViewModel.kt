@@ -199,10 +199,12 @@ class UmpireViewModel : ViewModel() {
             strikes = 0
             balls = 0
             batterNumber = 1
-            if (!isTopInning) {
+            if (isTopInning) {
+                isTopInning = false
+            } else {
+                isTopInning = true
                 inning++
             }
-            isTopInning = !isTopInning
         }
         return warningLimit
     }
@@ -466,11 +468,15 @@ class UmpireViewModel : ViewModel() {
         isTopInning = state.isTopInning
         isHomeBattingFirst = state.isHomeBattingFirst
         
-        visitorPitchers = state.visitorPitchers.map { PitcherState(it.uniformNumber, it.pitchCount) }
-        visitorCurrentPitcherIndex = state.visitorCurrentPitcherIndex
-        
-        homePitchers = state.homePitchers.map { PitcherState(it.uniformNumber, it.pitchCount) }
-        homeCurrentPitcherIndex = state.homeCurrentPitcherIndex
+        visitorPitchers = state.visitorPitchers
+            .map { PitcherState(it.uniformNumber, it.pitchCount) }
+            .ifEmpty { listOf(PitcherState()) }
+        visitorCurrentPitcherIndex = state.visitorCurrentPitcherIndex.coerceIn(0, visitorPitchers.lastIndex)
+
+        homePitchers = state.homePitchers
+            .map { PitcherState(it.uniformNumber, it.pitchCount) }
+            .ifEmpty { listOf(PitcherState()) }
+        homeCurrentPitcherIndex = state.homeCurrentPitcherIndex.coerceIn(0, homePitchers.lastIndex)
         
         visitorInningScores = state.visitorInningScores
         homeInningScores = state.homeInningScores

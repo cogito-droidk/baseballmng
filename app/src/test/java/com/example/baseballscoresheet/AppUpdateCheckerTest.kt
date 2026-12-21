@@ -27,6 +27,14 @@ class AppUpdateCheckerTest {
         assertFalse(AppUpdateChecker.isNewerVersion("1.0.0", "1.0.1-beta"))
         assertFalse(AppUpdateChecker.isNewerVersion("1.0.0", "abc"))
         assertFalse(AppUpdateChecker.isNewerVersion("invalid", "1.0.1"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0.0", "１.２.３"))
+    }
+
+    @Test
+    fun isNewerVersion_handlesTwoSegmentAndBuildMetadata() {
+        assertTrue(AppUpdateChecker.isNewerVersion("1.0.0", "1.1"))
+        assertTrue(AppUpdateChecker.isNewerVersion("1.0.0", "1.0.1+build.42"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0.1", "1.0.1+build.99"))
     }
 
     @Test

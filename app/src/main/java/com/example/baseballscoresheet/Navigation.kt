@@ -129,6 +129,9 @@ fun MainNavigation(repository: DataRepository) {
               backStack.add(PlayerManager(teamId))
             },
             onStartGame = { gameId ->
+              if (backStack.lastOrNull() is GameSetup) {
+                backStack.removeLastOrNull()
+              }
               backStack.add(ScoreEntry(gameId))
             },
             onBack = handleBack,
@@ -168,6 +171,9 @@ fun MainNavigation(repository: DataRepository) {
               }
             },
             onResumeScoreEntry = { resumeGameId ->
+              if (backStack.lastOrNull() is GameDetail) {
+                backStack.removeLastOrNull()
+              }
               backStack.add(ScoreEntry(resumeGameId))
             },
             modifier = Modifier.safeDrawingPadding().padding(16.dp)

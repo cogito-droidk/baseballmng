@@ -154,6 +154,8 @@ fun StatsImportScreen(
         if (rawText.isBlank()) null else viewModel.parseCsv(rawText, mode, selectedFiscalYear)
     }
 
+    var isImporting by remember { mutableStateOf(false) }
+
     StatsImportContent(
         mode = mode,
         rawText = rawText,
@@ -166,6 +168,7 @@ fun StatsImportScreen(
         selectedDivisionId = selectedDivisionId,
         opponentTeams = uiState.opponentTeams,
         availableTournaments = uiState.availableTournaments,
+        isImporting = isImporting,
         onModeChange = { mode = it },
         onFiscalYearChange = { selectedFiscalYear = it },
         onDivisionChange = { selectedDivisionId = it },
@@ -186,17 +189,23 @@ fun StatsImportScreen(
             fileLoadError = null
         },
         onImport = { fallbackDate, fallbackOpponent, fallbackTournament, divisionId, result ->
+            if (isImporting) return@StatsImportContent
+            isImporting = true
             scope.launch {
-                val count = viewModel.saveImportedCsvGames(
-                    fallbackDate = fallbackDate,
-                    fallbackOpponentName = fallbackOpponent,
-                    fallbackTournamentName = fallbackTournament,
-                    parseResult = result,
-                    fallbackDivisionId = divisionId
-                )
-                if (count > 0) {
-                    Toast.makeText(context, "${count}試合分のデータを取り込みました", Toast.LENGTH_SHORT).show()
-                    onImported()
+                try {
+                    val count = viewModel.saveImportedCsvGames(
+                        fallbackDate = fallbackDate,
+                        fallbackOpponentName = fallbackOpponent,
+                        fallbackTournamentName = fallbackTournament,
+                        parseResult = result,
+                        fallbackDivisionId = divisionId
+                    )
+                    if (count > 0) {
+                        Toast.makeText(context, "${count}試合分のデータを取り込みました", Toast.LENGTH_SHORT).show()
+                        onImported()
+                    }
+                } finally {
+                    isImporting = false
                 }
             }
         },
@@ -219,6 +228,7 @@ private fun StatsImportContent(
     selectedDivisionId: Long?,
     opponentTeams: List<Team> = emptyList(),
     availableTournaments: List<String> = emptyList(),
+    isImporting: Boolean = false,
     onModeChange: (CsvImportMode) -> Unit,
     onFiscalYearChange: (Int) -> Unit,
     onDivisionChange: (Long?) -> Unit,
@@ -728,7 +738,7 @@ private fun StatsImportContent(
                         )
                     }
                 },
-                enabled = (parseResult?.matchedCount ?: 0) > 0,
+                enabled = !isImporting && (parseResult?.matchedCount ?: 0) > 0,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("有効な ${parseResult?.matchedCount ?: 0} 件を取り込む")

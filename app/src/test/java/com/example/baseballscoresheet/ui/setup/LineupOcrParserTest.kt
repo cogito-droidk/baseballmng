@@ -2,6 +2,7 @@ package com.example.baseballscoresheet.ui.setup
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -182,5 +183,34 @@ class LineupOcrParserTest {
         val reserve = result.rows.first { it.isReserve }
         assertEquals("山田 次郎", reserve.name)
         assertEquals(12, reserve.uniformNumber)
+    }
+
+    @Test
+    fun parseBattingOrder_supportsUpTo15AndCircledNumbers() {
+        assertEquals(11, LineupOcrParser.parseBattingOrder("11"))
+        assertEquals(15, LineupOcrParser.parseBattingOrder("15番"))
+        assertEquals(11, LineupOcrParser.parseBattingOrder("⑪"))
+        assertEquals(15, LineupOcrParser.parseBattingOrder("⑮"))
+        assertNull(LineupOcrParser.parseBattingOrder("16"))
+    }
+
+    @Test
+    fun parseUniformNumber_supportsCaseInsensitivePrefixes() {
+        assertEquals(34, LineupOcrParser.parseUniformNumber("no.34"))
+        assertEquals(9, LineupOcrParser.parseUniformNumber("NO9"))
+        assertEquals(7, LineupOcrParser.parseUniformNumber(" # 7 "))
+        assertEquals(12, LineupOcrParser.parseUniformNumber("№12"))
+    }
+
+    @Test
+    fun normalizePosition_matchesCompositePositionsBeforeSimpleMatches() {
+        assertEquals("レフトセンター", LineupOcrParser.normalizePosition("レフトセンター"))
+        assertEquals("レフトセンター", LineupOcrParser.normalizePosition("左中"))
+        assertEquals("ライトセンター", LineupOcrParser.normalizePosition("ライトセンター"))
+        assertEquals("ライトセンター", LineupOcrParser.normalizePosition("右中"))
+        assertEquals("中セン", LineupOcrParser.normalizePosition("中セン"))
+        assertEquals("第1遊撃手", LineupOcrParser.normalizePosition("第1遊撃手"))
+        assertEquals("第1遊撃手", LineupOcrParser.normalizePosition("一遊"))
+        assertEquals("第2遊撃手", LineupOcrParser.normalizePosition("遊2"))
     }
 }

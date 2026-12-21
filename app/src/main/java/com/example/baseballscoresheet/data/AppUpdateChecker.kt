@@ -204,12 +204,14 @@ object AppUpdateChecker {
 
     private fun parseSemVer(raw: String): Triple<Int, Int, Int>? {
         val trimmed = raw.trim().removePrefix("v").removePrefix("V")
-        val parts = trimmed.split(".")
-        if (parts.size != 3) return null
-        if (parts.any { it.isEmpty() || !it.all(Char::isDigit) }) return null
+        val withoutBuild = trimmed.substringBefore('+')
+        if (withoutBuild.contains('-')) return null
+        val parts = withoutBuild.split(".")
+        if (parts.size !in 2..3) return null
+        if (parts.any { it.isEmpty() || !it.all { ch -> ch in '0'..'9' } }) return null
         val major = parts[0].toIntOrNull() ?: return null
         val minor = parts[1].toIntOrNull() ?: return null
-        val patch = parts[2].toIntOrNull() ?: return null
+        val patch = if (parts.size == 3) (parts[2].toIntOrNull() ?: return null) else 0
         if (major < 0 || minor < 0 || patch < 0) return null
         return Triple(major, minor, patch)
     }

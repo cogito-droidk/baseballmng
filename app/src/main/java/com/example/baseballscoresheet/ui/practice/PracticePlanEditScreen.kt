@@ -392,17 +392,25 @@ fun PracticePlanEditScreen(
         dialogState.showDiscardDialog = true
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+
     fun savePlan(onSaved: () -> Unit = { onBack() }) {
+        if (isSaving) return
         if (title.isBlank()) {
             Toast.makeText(context, "練習名を入力してください", Toast.LENGTH_SHORT).show()
             return
         }
+        isSaving = true
         val plan = buildPlan()
         scope.launch {
-            viewModel.savePlan(plan)
-            initialPlanSnapshot = currentComparablePlan()
-            Toast.makeText(context, "練習計画を保存しました", Toast.LENGTH_SHORT).show()
-            onSaved()
+            try {
+                viewModel.savePlan(plan)
+                initialPlanSnapshot = currentComparablePlan()
+                Toast.makeText(context, "練習計画を保存しました", Toast.LENGTH_SHORT).show()
+                onSaved()
+            } finally {
+                isSaving = false
+            }
         }
     }
 
@@ -442,7 +450,8 @@ fun PracticePlanEditScreen(
                         },
                         onBackClick = { handleBack() },
                         onShareClick = { dialogState.showShareDialog = true },
-                        onSaveClick = { savePlan() }
+                        onSaveClick = { savePlan() },
+                        isSaving = isSaving
                     )
                 }
             },
@@ -660,7 +669,8 @@ private fun PracticePlanEditTopBar(
     onSelectFontScale: (Float) -> Unit,
     onBackClick: () -> Unit,
     onShareClick: () -> Unit,
-    onSaveClick: () -> Unit
+    onSaveClick: () -> Unit,
+    isSaving: Boolean = false
 ) {
     TopAppBar(
         title = { Text(if (isNewOrCopy) "練習計画の新規作成" else "練習計画の編集") },
@@ -710,7 +720,7 @@ private fun PracticePlanEditTopBar(
             IconButton(onClick = onShareClick) {
                 Icon(Icons.Outlined.Share, contentDescription = "練習メニュー画像を共有")
             }
-            TextButton(onClick = onSaveClick) {
+            TextButton(onClick = onSaveClick, enabled = !isSaving) {
                 Text("保存", fontWeight = FontWeight.SemiBold)
             }
         }

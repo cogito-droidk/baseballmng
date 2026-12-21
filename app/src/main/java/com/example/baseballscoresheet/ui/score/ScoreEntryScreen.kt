@@ -4,6 +4,7 @@ import android.app.TimePickerDialog
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -183,6 +184,35 @@ fun ScoreEntryScreen(
         }
     }
 
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = !state.isLoading && state.game != null) {
+        showExitConfirmDialog = true
+    }
+
+    if (showExitConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirmDialog = false },
+            title = { Text("スコア入力を閉じますか？") },
+            text = { Text("ここまでの記録は保存されています。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitConfirmDialog = false
+                        onBack()
+                    }
+                ) {
+                    Text("閉じる")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirmDialog = false }) {
+                    Text("続ける")
+                }
+            }
+        )
+    }
+
     if (state.isLoading || state.game == null) {
         Scaffold(
             topBar = {
@@ -241,7 +271,7 @@ fun ScoreEntryScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { showExitConfirmDialog = true }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
                     }
                 },

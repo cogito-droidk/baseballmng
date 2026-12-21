@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.setup
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -303,6 +304,8 @@ fun LineupSimulatorScreen(
             onSaved?.invoke()
         }
     }
+
+    BackHandler { saveSimulatorLineup(onSaved = onBack) }
 
     Scaffold(
         topBar = {

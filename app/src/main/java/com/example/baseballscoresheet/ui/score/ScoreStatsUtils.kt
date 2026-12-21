@@ -379,6 +379,11 @@ object ScoreStatsUtils {
      */
     fun calculateRemainingMinutes(endTime: String, nowMinutes: Int): Int? {
         val endMin = parseClockTimeToMinutes(endTime) ?: return null
-        return (endMin - nowMinutes).coerceAtLeast(0)
+        val adjustedEnd = if (endMin < nowMinutes && (nowMinutes - endMin) > 720) {
+            endMin + 1440
+        } else {
+            endMin
+        }
+        return (adjustedEnd - nowMinutes).coerceAtLeast(0)
     }
 }

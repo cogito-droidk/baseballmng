@@ -20,6 +20,9 @@ class CalendarDatePickerDialogTest {
         assertNull(parseIsoDateToUtcMillis(""))
         assertNull(parseIsoDateToUtcMillis("2026/04/01"))
         assertNull(parseIsoDateToUtcMillis("2026-13-01"))
+        assertNull(parseIsoDateToUtcMillis("2026-02-29"))
+        assertNull(parseIsoDateToUtcMillis("2026-04-31"))
         assertNull(parseIsoDateToUtcMillis("invalid"))
+        assertNotNull(parseIsoDateToUtcMillis("2024-02-29"))
     }
 }

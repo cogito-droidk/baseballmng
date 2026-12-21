@@ -33,9 +33,10 @@ class PracticePlanEditViewModel(
         for (item in items) {
             val startStr = formatCalTime(cal)
             val duration = if (item.type == PracticeItemType.ROTATION) {
-                (item.durationMinutes + item.restBetweenRoundsMinutes) * (if (item.rounds > 0) item.rounds else 1)
+                (item.durationMinutes.coerceAtLeast(0) + item.restBetweenRoundsMinutes.coerceAtLeast(0)) *
+                    (if (item.rounds > 0) item.rounds else 1)
             } else {
-                item.durationMinutes
+                item.durationMinutes.coerceAtLeast(0)
             }
             cal.add(Calendar.MINUTE, duration)
             val endStr = formatCalTime(cal)
@@ -200,7 +201,7 @@ class PracticePlanEditViewModel(
                 )
             }
             PracticeItemType.ROTATION -> {
-                val numStations = rounds
+                val numStations = rounds.coerceAtLeast(1)
                 val parsedCats = parsePracticeCategories(category)
                 val matchingCats = parsedCats.filter { it in STATION_TEMPLATE_CATEGORY_OPTIONS }
                 val preferredTemplates = if (matchingCats.isEmpty()) {
@@ -245,8 +246,7 @@ class PracticePlanEditViewModel(
                     copyRotationGroups(existingSameCount.groups)
                 } else {
                     (1..numStations).map { idx ->
-                        val gName = "${('A'.code + idx - 1).toChar()}班"
-                        RotationGroup(groupName = gName)
+                        RotationGroup(groupName = groupLabelForIndex(idx - 1))
                     }
                 }
                 PracticeItem(
@@ -255,7 +255,7 @@ class PracticePlanEditViewModel(
                     title = title,
                     category = category,
                     durationMinutes = duration,
-                    rounds = rounds,
+                    rounds = numStations,
                     notes = notes,
                     restBetweenRoundsMinutes = restMinutes,
                     stations = defaultStations,
@@ -282,18 +282,13 @@ class PracticePlanEditViewModel(
     companion object {
         fun parseTimeToCalendar(timeStr: String): Calendar {
             val cal = Calendar.getInstance()
-            val parts = timeStr.split(":")
-            if (parts.size >= 2) {
-                val h = parts[0].toIntOrNull() ?: 9
-                val m = parts[1].toIntOrNull() ?: 0
-                cal.set(Calendar.HOUR_OF_DAY, h)
-                cal.set(Calendar.MINUTE, m)
-                cal.set(Calendar.SECOND, 0)
-            } else {
-                cal.set(Calendar.HOUR_OF_DAY, 9)
-                cal.set(Calendar.MINUTE, 0)
-                cal.set(Calendar.SECOND, 0)
-            }
+            val parts = timeStr.trim().split(":")
+            val parsedH = if (parts.size >= 2) parts[0].trim().toIntOrNull() else null
+            val parsedM = if (parts.size >= 2) parts[1].trim().toIntOrNull() else null
+            val valid = parsedH != null && parsedM != null && parsedH in 0..23 && parsedM in 0..59
+            cal.set(Calendar.HOUR_OF_DAY, if (valid && parsedH != null) parsedH else 9)
+            cal.set(Calendar.MINUTE, if (valid && parsedM != null) parsedM else 0)
+            cal.set(Calendar.SECOND, 0)
             return cal
         }
 

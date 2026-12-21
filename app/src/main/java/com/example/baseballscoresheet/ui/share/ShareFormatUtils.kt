@@ -82,7 +82,7 @@ object ShareFormatUtils {
         scale: Float,
         maxDimension: Int = 4096
     ): Pair<Int, Int> {
-        if (baseWidth <= 0 || baseHeight <= 0 || scale <= 0f || maxDimension <= 0) {
+        if (baseWidth <= 0 || baseHeight <= 0 || !scale.isFinite() || scale <= 0f || maxDimension <= 0) {
             return 0 to 0
         }
         val desiredW = (baseWidth * scale).roundToInt().coerceAtLeast(1)
@@ -96,7 +96,7 @@ object ShareFormatUtils {
     }
 
     /**
-     * 指定文字数を超える場合に省略記号を付与する。
+     * 指定文字数を超える場合に省略記号を付与する（サロゲートペアを分断しないコードポイント単位）。
      */
     fun truncateWithEllipsis(
         text: String,
@@ -104,8 +104,10 @@ object ShareFormatUtils {
         ellipsis: String = "…"
     ): String {
         if (maxChars <= 0) return ""
-        if (text.length <= maxChars) return text
-        return text.take(maxChars) + ellipsis
+        val codePointLen = text.codePointCount(0, text.length)
+        if (codePointLen <= maxChars) return text
+        val endOffset = text.offsetByCodePoints(0, maxChars)
+        return text.substring(0, endOffset) + ellipsis
     }
 
     /**

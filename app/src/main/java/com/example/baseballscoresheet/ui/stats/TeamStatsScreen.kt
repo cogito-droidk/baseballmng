@@ -286,9 +286,11 @@ private fun TeamStatsScreenContent(
                 title = {
                     Column {
                         Text(
-                            text = "チーム・個人成績",
+                            text = "成績",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         val teamLabel = snapshot.myTeam?.name ?: "自チーム未設定"
                         val activeDivLabel = uiState.filter.divisionId?.let { id ->

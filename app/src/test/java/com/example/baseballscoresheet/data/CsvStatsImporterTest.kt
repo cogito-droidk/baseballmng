@@ -1,8 +1,10 @@
 package com.example.baseballscoresheet.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CsvStatsImporterTest {
@@ -259,5 +261,46 @@ class CsvStatsImporterTest {
         val row2 = result.batterRows[1].line
         // 単打明示ありなので 1 をそのまま使う
         assertEquals(1, row2.singles)
+    }
+
+    @Test
+    fun parse_supportsQuotedNewlinesAndRejectsNegativeScoresAndInvalidDates() {
+        val csv = "日付,対戦相手,得点,失点,メモ\n" +
+            "2026-04-12,東小ベアーズ,5,2,\"1行目\n2行目\"\n" +
+            "2026-04-19,西小ファイターズ,-1,3,負スコア\n" +
+            "2026-02-31,南クラブ,4,1,存在しない日付"
+        val result = CsvStatsImporter.parse(csv, CsvImportMode.GAME_RESULTS, players)
+        assertEquals(3, result.gameResultRows.size)
+
+        assertTrue(result.gameResultRows[0].isValid)
+        assertEquals("1行目\n2行目", result.gameResultRows[0].memo)
+
+        assertFalse(result.gameResultRows[1].isValid)
+        assertTrue(result.gameResultRows[1].errorReason?.contains("0以上") == true)
+
+        assertFalse(result.gameResultRows[2].isValid)
+        assertTrue(result.gameResultRows[2].errorReason?.contains("日付") == true)
+    }
+
+    @Test
+    fun parseInningsToOuts_supportsDecimalThirdsAndMixedFractions() {
+        assertEquals(6, CsvStatsImporter.parseInningsToOuts("2"))
+        assertEquals(7, CsvStatsImporter.parseInningsToOuts("2.1"))
+        assertEquals(8, CsvStatsImporter.parseInningsToOuts("2.2"))
+        assertEquals(7, CsvStatsImporter.parseInningsToOuts("2.33"))
+        assertEquals(8, CsvStatsImporter.parseInningsToOuts("2.66"))
+        assertEquals(8, CsvStatsImporter.parseInningsToOuts("2.67"))
+        assertEquals(7, CsvStatsImporter.parseInningsToOuts("2 1/3"))
+        assertEquals(8, CsvStatsImporter.parseInningsToOuts("2 2/3"))
+        assertEquals(1, CsvStatsImporter.parseInningsToOuts("1/3"))
+        assertEquals(2, CsvStatsImporter.parseInningsToOuts("2/3"))
+    }
+
+    @Test
+    fun normalizeDate_rejectsNonExistentCalendarDates() {
+        assertEquals("2024-02-29", CsvStatsImporter.normalizeDate("2024-02-29"))
+        assertNull(CsvStatsImporter.normalizeDate("2026-02-29"))
+        assertNull(CsvStatsImporter.normalizeDate("2026-02-31"))
+        assertNull(CsvStatsImporter.normalizeDate("2026-04-31"))
     }
 }

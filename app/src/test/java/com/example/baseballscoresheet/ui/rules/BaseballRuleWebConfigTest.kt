@@ -80,4 +80,28 @@ class BaseballRuleWebConfigTest {
         assertTrue(js.contains("stopPropagation()"))
         assertTrue(js.contains("brand-secret-icon"))
     }
+
+    @Test
+    fun classify_allowsOnlyNormalizedRulesAssetPathWithoutCustomPortOrUserInfo() {
+        assertEquals(
+            BaseballRuleWebConfig.UrlAction.LOAD_IN_WEBVIEW,
+            BaseballRuleWebConfig.classify("https://${BaseballRuleWebConfig.ASSET_HOST}/assets/bebomane-rules/index.html")
+        )
+        assertEquals(
+            BaseballRuleWebConfig.UrlAction.BLOCK,
+            BaseballRuleWebConfig.classify("https://${BaseballRuleWebConfig.ASSET_HOST}/assets/other/secret.html")
+        )
+        assertEquals(
+            BaseballRuleWebConfig.UrlAction.BLOCK,
+            BaseballRuleWebConfig.classify("https://${BaseballRuleWebConfig.ASSET_HOST}/assets/bebomane-rules/../other/secret.html")
+        )
+        assertEquals(
+            BaseballRuleWebConfig.UrlAction.BLOCK,
+            BaseballRuleWebConfig.classify("https://${BaseballRuleWebConfig.ASSET_HOST}:8443/assets/bebomane-rules/index.html")
+        )
+        assertEquals(
+            BaseballRuleWebConfig.UrlAction.BLOCK,
+            BaseballRuleWebConfig.classify("https://user@${BaseballRuleWebConfig.ASSET_HOST}/assets/bebomane-rules/index.html")
+        )
+    }
 }

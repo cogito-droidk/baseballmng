@@ -133,7 +133,7 @@ data class BatterStats(
     val babip: Double?
         get() {
             val denom = ab - strikeouts - homeRuns + sacFlies
-            return if (denom > 0) (hits - homeRuns).toDouble() / denom else null
+            return if (denom > 0) (hits - homeRuns).coerceAtLeast(0).toDouble() / denom else null
         }
     val kRate: Double? get() = if (pa > 0) strikeouts.toDouble() / pa else null
     val bbPerK: Double?
@@ -187,7 +187,11 @@ data class PitcherStats(
     val flyOuts: Int = 0
 ) {
     val inningsPitched: Double get() = outsRecorded / 3.0
-    val inningsDisplay: String get() = "${outsRecorded / 3}.${outsRecorded % 3}"
+    val inningsDisplay: String
+        get() {
+            val safeOuts = outsRecorded.coerceAtLeast(0)
+            return "${safeOuts / 3}.${safeOuts % 3}"
+        }
     val avgInningsPerGame: Double?
         get() = if (games > 0) inningsPitched / games else null
     val bbAndHbp: Int get() = walks + hbp
@@ -407,9 +411,16 @@ object StatsCalculator {
                 var currentAtBatKey: Triple<Int, Boolean, Long>? = null
                 var currentStrikes = 0
                 var currentAtBatPitches = 0
+                var currentHalfKey: Pair<Int, Boolean>? = null
+                val tiebreakRunnerIds = mutableSetOf<Long>()
 
                 for (rec in gameRecords) {
                     val isMyAttack = rec.isTop == myAttackIsTop
+                    val halfKey = Pair(rec.inning, rec.isTop)
+                    if (currentHalfKey != halfKey && rec.eventType != PitchRecord.EVENT_INNING_CHANGE && rec.pitchResult != "チェンジ") {
+                        currentHalfKey = halfKey
+                        tiebreakRunnerIds.clear()
+                    }
 
                     // スコア加算
                     val runsInEvent = rec.runsScored
@@ -422,11 +433,16 @@ object StatsCalculator {
                         currentAtBatKey = null
                         currentStrikes = 0
                         currentAtBatPitches = 0
+                        currentHalfKey = null
+                        tiebreakRunnerIds.clear()
                         continue
                     }
                     // 選手交代は打席カウントを維持したまま集計スキップ（打席途中代打時は打者IDを引き継ぐ）
                     if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
                         val newBatterId = rec.subNewPlayerId
+                        if (rec.subBase != null && newBatterId != null && newBatterId > 0L && rec.batterId in tiebreakRunnerIds) {
+                            tiebreakRunnerIds.add(newBatterId)
+                        }
                         val activeKey = currentAtBatKey
                         val isPinchHitterSub = rec.subBase == null &&
                             newBatterId != null &&
@@ -445,6 +461,11 @@ object StatsCalculator {
                     val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER ||
                         rec.pitchResult == "走塁イベント" ||
                         rec.pitchResult == "牽制"
+                    if (isRunnerEvent && rec.playResultDetail == "タイブレーク配置") {
+                        rec.runnerMovements.forEach { mv ->
+                            if (mv.playerId > 0L) tiebreakRunnerIds.add(mv.playerId)
+                        }
+                    }
                     val isPitchCountedInEvent = PlayClassification.isCountedPitch(rec)
                     val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)
                     val isNewAtBat = !isRunnerEvent && (
@@ -472,14 +493,17 @@ object StatsCalculator {
                             if (isStrikePitch) {
                                 pAcc.strikePitches++
                             }
-                            if (!isRunnerEvent && rec.pitchNumberInAtBat == 1) {
+                            val isFoulFlyDropErrorFirstPitch = isRunnerEvent &&
+                                rec.playResultDetail == "ファウル落球エラー" &&
+                                rec.pitchNumberInAtBat == 1
+                            if ((!isRunnerEvent && rec.pitchNumberInAtBat == 1) || isFoulFlyDropErrorFirstPitch) {
                                 pAcc.battersFaced++
                                 if (isStrikePitch) pAcc.firstPitchStrikes++
                             }
                         }
                         if (runsInEvent > 0) {
                             pAcc.runsAllowed += runsInEvent
-                            pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec)
+                            pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec, tiebreakRunnerIds)
                         }
                         val outsThisPlay = PlayClassification.computeOutsRecorded(rec)
                         if (outsThisPlay > 0) {
@@ -595,6 +619,9 @@ object StatsCalculator {
 
                         if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
                             val pAcc = getPitcher(rec.pitcherId)
+                            if (isWalk && !isPitchCountedInEvent && currentAtBatPitches == 0) {
+                                pAcc.battersFaced++
+                            }
                             if (isHit) pAcc.hitsAllowed++
                             if (isWalk) pAcc.walks++
                             if (isHbp) pAcc.hbp++

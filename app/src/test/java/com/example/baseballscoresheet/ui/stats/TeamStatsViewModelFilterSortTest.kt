@@ -491,4 +491,14 @@ class TeamStatsViewModelFilterSortTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun qualificationFilters_returnZeroForNonFiniteOrNonPositiveFactors() {
+        assertEquals(0, BatterQualificationFilter.qualifiedMinPa(10, Double.NaN))
+        assertEquals(0, BatterQualificationFilter.qualifiedMinPa(10, Double.POSITIVE_INFINITY))
+        assertEquals(0, BatterQualificationFilter.qualifiedMinPa(10, -1.0))
+        assertEquals(0, PitcherQualificationFilter.qualifiedMinOuts(10, Double.NaN))
+        assertEquals(0, PitcherQualificationFilter.qualifiedMinOuts(10, Double.POSITIVE_INFINITY))
+        assertEquals(0, PitcherQualificationFilter.qualifiedMinOuts(10, 0.0))
+    }
 }

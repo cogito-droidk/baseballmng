@@ -28,4 +28,16 @@ class UmpireVoiceTunerTest {
         assertTrue(strikeout.pitch < 1.0f)
         assertTrue(fastStrike.speechRate > energeticStrike.speechRate)
     }
+
+    @Test
+    fun classifyCall_prioritizesAnnouncementsFoulAndInfieldFlyProperly() {
+        assertEquals(UmpireCallTone.ANNOUNCEMENT, UmpireVoiceTuner.classifyCall("プレイボール！"))
+        assertEquals(UmpireCallTone.ANNOUNCEMENT, UmpireVoiceTuner.classifyCall("ゲームセット！"))
+        assertEquals(UmpireCallTone.ANNOUNCEMENT, UmpireVoiceTuner.classifyCall("デッドボール！"))
+        assertEquals(UmpireCallTone.ANNOUNCEMENT, UmpireVoiceTuner.classifyCall("チェンジ！"))
+        assertEquals(UmpireCallTone.ANNOUNCEMENT, UmpireVoiceTuner.classifyCall("1ボール、2ストライク"))
+        assertEquals(UmpireCallTone.OUT, UmpireVoiceTuner.classifyCall("インフィールドフライ、バッターアウト！"))
+        assertEquals(UmpireCallTone.STRIKEOUT, UmpireVoiceTuner.classifyCall("ストライクスリー！アウト！"))
+        assertEquals(UmpireCallTone.FOUL, UmpireVoiceTuner.classifyCall("ファウル、2ストライク"))
+    }
 }

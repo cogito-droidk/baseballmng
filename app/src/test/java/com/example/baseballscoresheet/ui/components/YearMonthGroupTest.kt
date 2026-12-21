@@ -35,4 +35,21 @@ class YearMonthGroupTest {
         assertEquals(listOf(4L, 1L), grouped[1].items.map { it.id })
         assertEquals(listOf(5L), grouped[2].items.map { it.id })
     }
+
+    @Test
+    fun extractAndGroup_supportsDotAndKanjiDatesRejectsInvalidMonthsAndSortsDaysNumerically() {
+        assertEquals("2026-04", extractYearMonthKey("2026.04.15"))
+        assertEquals("2026-04", extractYearMonthKey("2026年4月15日"))
+        assertEquals("0000-00", extractYearMonthKey("2025-00-01"))
+        assertEquals("0000-00", extractYearMonthKey("2025-13-01"))
+
+        val records = listOf(
+            DummyRecord(1L, "2026-04-5"),
+            DummyRecord(2L, "2026-04-24"),
+            DummyRecord(3L, "2026年4月15日")
+        )
+        val grouped = records.groupByYearMonthDesc { it.date }
+        assertEquals(listOf("2026-04"), grouped.map { it.key })
+        assertEquals(listOf(2L, 3L, 1L), grouped[0].items.map { it.id })
+    }
 }

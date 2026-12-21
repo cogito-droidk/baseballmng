@@ -493,4 +493,12 @@ class ScoreStatsUtilsTest {
         assertEquals(1, stats.walks)
         assertEquals("0.667", stats.obpDisplay)
     }
+
+    @Test
+    fun calculateRemainingMinutes_handlesMidnightWrapAround() {
+        // 23:30 (1410) -> 00:30 (30) は日跨ぎで残り60分
+        assertEquals(60, ScoreStatsUtils.calculateRemainingMinutes("00:30", 23 * 60 + 30))
+        // 通常の日中（12:00 -> 10:00 終了済み）は0分
+        assertEquals(0, ScoreStatsUtils.calculateRemainingMinutes("10:00", 12 * 60))
+    }
 }

@@ -154,11 +154,7 @@ object CsvStatsImporter {
         mode: CsvImportMode,
         myPlayers: List<Player>
     ): CsvParseResult {
-        val lines = rawText
-            .replace("\uFEFF", "") // BOM除去
-            .lines()
-            .map { it.trimEnd('\r') }
-            .filter { it.isNotBlank() }
+        val lines = splitRecords(rawText.replace("\uFEFF", "")) // BOM除去
 
         if (lines.size < 2) {
             return CsvParseResult(
@@ -248,6 +244,7 @@ object CsvStatsImporter {
                 normalizedDate == null -> "日付形式が不正です（例: 2026-04-12）"
                 opponent.isBlank() -> "対戦相手が空です"
                 myScore == null || oppScore == null -> "得点・失点は数値で入力してください"
+                myScore < 0 || oppScore < 0 -> "得点・失点は0以上の数値で入力してください"
                 else -> null
             }
 
@@ -528,7 +525,7 @@ object CsvStatsImporter {
         val y = parts[0].toIntOrNull() ?: return null
         val m = parts[1].toIntOrNull() ?: return null
         val d = parts[2].toIntOrNull() ?: return null
-        if (y !in 1900..2100 || m !in 1..12 || d !in 1..31) return null
+        if (y !in 1900..2100 || !SeasonLogic.isValidCalendarDate(y, m, d)) return null
         return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
     }
 
@@ -585,20 +582,38 @@ object CsvStatsImporter {
 
     private val LEADING_DATE_PREFIX_REGEX = Regex("^\\d{8}[\\s_\\-・]*")
     private val TRAILING_SEQ_SUFFIX_REGEX = Regex("[\\s_\\-#]*\\d{1,2}$")
+    private val MIXED_FRACTION_INNINGS_REGEX = Regex("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$")
+    private val FRACTION_ONLY_INNINGS_REGEX = Regex("^(\\d+)\\s*/\\s*(\\d+)$")
 
     internal fun parseInningsToOuts(raw: String?): Int {
-        val text = raw?.trim().orEmpty()
+        val text = raw?.trim()
+            ?.replace('　', ' ')
+            ?.replace('／', '/')
+            .orEmpty()
         if (text.isEmpty()) return 0
+
+        MIXED_FRACTION_INNINGS_REGEX.matchEntire(text)?.let { m ->
+            val whole = m.groupValues[1].toIntOrNull() ?: return 0
+            val num = m.groupValues[2].toIntOrNull() ?: return 0
+            val den = m.groupValues[3].toIntOrNull() ?: return 0
+            val fracOuts = if (den == 3 && num in 1..2) num else 0
+            return (whole * 3 + fracOuts).coerceAtLeast(0)
+        }
+        FRACTION_ONLY_INNINGS_REGEX.matchEntire(text)?.let { m ->
+            val num = m.groupValues[1].toIntOrNull() ?: return 0
+            val den = m.groupValues[2].toIntOrNull() ?: return 0
+            return if (den == 3 && num in 1..2) num else 0
+        }
+
         val parts = text.split(".")
         val whole = parts[0].toIntOrNull() ?: return 0
-        val frac = if (parts.size > 1) {
-            when (parts[1].firstOrNull()) {
-                '1' -> 1
-                '2' -> 2
-                else -> 0
-            }
-        } else {
-            0
+        val fracPart = parts.getOrNull(1).orEmpty()
+        val frac = when {
+            fracPart.startsWith("33") -> 1
+            fracPart.startsWith("66") || fracPart.startsWith("67") -> 2
+            fracPart.firstOrNull() == '1' -> 1
+            fracPart.firstOrNull() == '2' -> 2
+            else -> 0
         }
         return (whole * 3 + frac).coerceAtLeast(0)
     }
@@ -622,6 +637,47 @@ object CsvStatsImporter {
         nameStr.isNotBlank() -> nameStr
         numberStr.isNotBlank() -> "#$numberStr"
         else -> "${rowNum}行目"
+    }
+
+    /**
+     * RFC4180 準拠でレコード分割する。ダブルクォート内の改行は保持し、空レコードを除外する。
+     */
+    private fun splitRecords(text: String): List<String> {
+        val records = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                c == '"' -> {
+                    sb.append(c)
+                    if (inQuotes && i + 1 < text.length && text[i + 1] == '"') {
+                        sb.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                (c == '\n' || c == '\r') && !inQuotes -> {
+                    if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') {
+                        i++
+                    }
+                    val rec = sb.toString()
+                    if (rec.isNotBlank()) {
+                        records.add(rec)
+                    }
+                    sb.clear()
+                }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        val tail = sb.toString()
+        if (tail.isNotBlank()) {
+            records.add(tail)
+        }
+        return records
     }
 
     private fun detectDelimiter(headerLine: String): Char {

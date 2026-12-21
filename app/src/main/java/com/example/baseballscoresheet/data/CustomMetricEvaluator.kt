@@ -170,10 +170,12 @@ object CustomMetricEvaluator {
             for (ch in input) {
                 when (ch) {
                     in '０'..'９' -> append(('0' + (ch - '０')))
+                    in 'Ａ'..'Ｚ' -> append(('A' + (ch - 'Ａ')))
+                    in 'ａ'..'ｚ' -> append(('a' + (ch - 'ａ')))
                     '（' -> append('(')
                     '）' -> append(')')
                     '＋' -> append('+')
-                    '－' -> append('-')
+                    '－', '\u2212' -> append('-')
                     '＊' -> append('*')
                     '／' -> append('/')
                     '．' -> append('.')

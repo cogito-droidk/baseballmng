@@ -262,4 +262,35 @@ class PracticeUtilsTest {
         // 不正な時刻文字列 -> null
         assertNull(findActivePracticeItem("2026-12-13", "invalid", items, "2026-12-13", 9 * 60 + 10))
     }
+
+    @Test
+    fun calculatePracticeItemDurationMinutes_doesNotOffsetDurationWithNegativeRest() {
+        val item = PracticeItem(
+            id = "rot-neg-rest",
+            title = "打撃ローテ",
+            type = PracticeItemType.ROTATION,
+            durationMinutes = 10,
+            restBetweenRoundsMinutes = -5,
+            rounds = 3
+        )
+        assertEquals(30, calculatePracticeItemDurationMinutes(item))
+    }
+
+    @Test
+    fun groupLabelForIndex_handles27OrMoreGroupsWithoutSymbols() {
+        assertEquals("A班", groupLabelForIndex(0))
+        assertEquals("Z班", groupLabelForIndex(25))
+        assertEquals("第27班", groupLabelForIndex(26))
+        assertEquals("第28班", groupLabelForIndex(27))
+
+        val groups = distributePlayersAndGuestsToGroups(
+            players = emptyList(),
+            guestNames = emptyList(),
+            groupCount = 28,
+            byGrade = false
+        )
+        assertEquals("Z班", groups[25].groupName)
+        assertEquals("第27班", groups[26].groupName)
+        assertEquals("第28班", groups[27].groupName)
+    }
 }

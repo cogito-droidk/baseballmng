@@ -1925,4 +1925,37 @@ class GameStateReducerTest {
         assertEquals(1, live.batterStatsMap[f.vPlayers[1].id]?.leftOnBase)
         assertEquals(0, live.batterStatsMap[f.vPlayers[2].id]?.leftOnBase ?: 0)
     }
+
+    @Test
+    fun tiebreakPlacedRunners_areExcludedFromPitcherEarnedRuns() {
+        val f = fixture()
+        val tbPlace = PitchRecord(
+            id = 1L, gameId = f.game.id, inning = 8, isTop = true,
+            batterId = f.vPlayers[0].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 0,
+            pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "タイブレーク配置",
+            eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = false,
+            runnerStatusBefore = "000", runnerStatusAfter = "110",
+            runnerMovements = listOf(
+                RunnerMovement(f.vPlayers[0].id, 0, 1),
+                RunnerMovement(f.vPlayers[1].id, 0, 2)
+            )
+        )
+        val hr = PitchRecord(
+            id = 2L, gameId = f.game.id, inning = 8, isTop = true,
+            batterId = f.vPlayers[2].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 3, isPitchCounted = true,
+            runsScored = 3, rbi = 3, isEarnedRun = true,
+            runnerStatusBefore = "110", runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(f.vPlayers[1].id, 2, 4),
+                RunnerMovement(f.vPlayers[0].id, 1, 4),
+                RunnerMovement(f.vPlayers[2].id, 0, 4)
+            )
+        )
+        val live = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(tbPlace, hr))
+        val pStats = live.pitcherStatsMap[f.hPlayers[0].id]!!
+        assertEquals(3, pStats.runsAllowed)
+        assertEquals(1, pStats.earnedRuns)
+    }
 }

@@ -161,6 +161,7 @@ object GameStateReducer {
         var homeBatterIndex = 0
         var currentAtBatPitches = 0
         var currentInningBatterCount = 1
+        val tiebreakRunnerIds = mutableSetOf<Long>()
 
         // 集計用マップ
         val batterStats = mutableMapOf<Long, MutableBatterStats>()
@@ -185,6 +186,7 @@ object GameStateReducer {
             strikes = 0
             currentAtBatPitches = 0
             currentInningBatterCount = 1
+            tiebreakRunnerIds.clear()
             if (battingIsTop) {
                 isTop = false
             } else {
@@ -212,6 +214,7 @@ object GameStateReducer {
                 strikes = 0
                 currentAtBatPitches = 0
                 currentInningBatterCount = 1
+                tiebreakRunnerIds.clear()
                 inning = record.inning
                 isTop = record.isTop
                 continue
@@ -219,6 +222,7 @@ object GameStateReducer {
 
             if (record.inning != inning || record.isTop != isTop) {
                 currentInningBatterCount = 1
+                tiebreakRunnerIds.clear()
             }
             inning = record.inning
             isTop = record.isTop
@@ -230,10 +234,14 @@ object GameStateReducer {
             if (evType == PitchRecord.EVENT_SUBSTITUTION) {
                 val newId = record.subNewPlayerId
                 if (newId != null) {
-                    when (record.subBase) {
-                        1 -> runner1 = newId
-                        2 -> runner2 = newId
-                        3 -> runner3 = newId
+                    val replacedId = when (record.subBase) {
+                        1 -> runner1.also { runner1 = newId }
+                        2 -> runner2.also { runner2 = newId }
+                        3 -> runner3.also { runner3 = newId }
+                        else -> null
+                    }
+                    if (replacedId != null && replacedId in tiebreakRunnerIds && newId > 0L) {
+                        tiebreakRunnerIds.add(newId)
                     }
                 }
                 continue
@@ -275,7 +283,7 @@ object GameStateReducer {
             if (record.runsScored > 0) {
                 attackTeamStats.runs += record.runsScored
                 if (record.pitcherId > 0L) {
-                    getPitcher(record.pitcherId).earnedRuns += PlayClassification.computeEarnedRuns(record)
+                    getPitcher(record.pitcherId).earnedRuns += PlayClassification.computeEarnedRuns(record, tiebreakRunnerIds)
                     getPitcher(record.pitcherId).runsAllowed += record.runsScored
                 }
             }
@@ -466,6 +474,9 @@ object GameStateReducer {
                         runner1 = applied.r1
                         runner2 = applied.r2
                         runner3 = applied.r3
+                        record.runnerMovements.forEach { mv ->
+                            if (mv.playerId > 0L) tiebreakRunnerIds.add(mv.playerId)
+                        }
                         if (record.memo.contains("一死満塁")) {
                             outs = maxOf(outs, 1)
                         }
