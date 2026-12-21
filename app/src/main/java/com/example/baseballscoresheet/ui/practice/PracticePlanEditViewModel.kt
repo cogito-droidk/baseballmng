@@ -46,9 +46,13 @@ class PracticePlanEditViewModel(
 
     fun buildSuggestedLocations(
         practicePlans: List<PracticePlan>,
-        games: List<Game>
+        games: List<Game>,
+        savedLocations: List<String> = emptyList()
     ): List<String> {
         val list = mutableListOf<String>()
+        savedLocations.mapNotNull { it.trim().takeIf { loc -> loc.isNotEmpty() } }.forEach {
+            if (!list.contains(it)) list.add(it)
+        }
         practicePlans.mapNotNull { it.location.trim().takeIf { loc -> loc.isNotEmpty() } }.forEach {
             if (!list.contains(it)) list.add(it)
         }
@@ -58,7 +62,7 @@ class PracticePlanEditViewModel(
         return if (list.isEmpty()) {
             listOf("本拠地グラウンド", "第一グラウンド", "学校校庭", "河川敷グラウンド")
         } else {
-            list.take(6)
+            list
         }
     }
 

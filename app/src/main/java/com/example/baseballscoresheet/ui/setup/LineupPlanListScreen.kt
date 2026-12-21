@@ -511,7 +511,7 @@ fun LineupPlanListScreen(
                                     newIsTeeBall = false
                                     newIsTossBall = false
                                 },
-                                label = { Text("通常 (9人)") }
+                                label = { Text("通常(9人)") }
                             )
                             FilterChip(
                                 selected = newIsTeeBall,
@@ -519,7 +519,7 @@ fun LineupPlanListScreen(
                                     newIsTeeBall = true
                                     newIsTossBall = false
                                 },
-                                label = { Text("Tボール (10人)") }
+                                label = { Text("Tボール(10人)") }
                             )
                             FilterChip(
                                 selected = newIsTossBall,
@@ -527,7 +527,7 @@ fun LineupPlanListScreen(
                                     newIsTeeBall = false
                                     newIsTossBall = true
                                 },
-                                label = { Text("トスボール (10人)") }
+                                label = { Text("トスボール(10人)") }
                             )
                         }
 

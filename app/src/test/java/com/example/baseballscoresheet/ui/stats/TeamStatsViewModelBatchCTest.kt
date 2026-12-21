@@ -194,4 +194,97 @@ class TeamStatsViewModelBatchCTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun saveManualGame_createsVisibleOpponent_andSavesEndReason() = runBlocking {
+        val (repo, vm, scope) = setupRepoAndVm("batch_c_manual_visible_end")
+        try {
+            val ok = vm.saveManualGame(
+                date = "2026-10-05",
+                opponentTeamId = null,
+                newOpponentName = "新規ビジターズ",
+                newOpponentAbbr = "新規",
+                myTeamScore = 10,
+                opponentScore = 0,
+                gameType = StatsGameTypeFilter.REGULAR,
+                memo = "コールド勝ち",
+                batterLines = emptyList(),
+                pitcherLines = emptyList(),
+                endReason = "点差コールド"
+            )
+            assertTrue(ok)
+
+            val opponent = repo.teams.first().firstOrNull { it.name == "新規ビジターズ" }
+            assertNotNull(opponent)
+            assertEquals(false, opponent?.isHiddenFromPicker)
+
+            val stateAfter = vm.uiState.first { s -> s.opponentTeams.any { it.name == "新規ビジターズ" } }
+            assertTrue(stateAfter.opponentTeams.any { it.id == opponent?.id })
+
+            val savedGame = repo.games.first().firstOrNull { it.date == "2026-10-05" }
+            assertNotNull(savedGame)
+            assertEquals("点差コールド", savedGame?.endReason)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun saveManualGame_withEditGameId_overwritesWithoutDuplicate_andPreservesSourceLabel() = runBlocking {
+        val (repo, vm, scope) = setupRepoAndVm("batch_c_manual_edit")
+        try {
+            val myTeamId = vm.uiState.value.snapshot.myTeam!!.id
+            val p1 = Player(9201L, myTeamId, "編集 太郎", "へんしゅう", 71, "右投右打")
+            repo.insertPlayer(p1)
+
+            val csv = """
+                日付,対戦相手,背番号,打席,安打
+                2026-11-01,CSV相手,71,3,1
+            """.trimIndent()
+            val parsed = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, listOf(p1))
+            val importedCount = vm.saveImportedCsvGames("2026-11-01", "CSV相手", "秋季大会", parsed)
+            assertEquals(1, importedCount)
+
+            val original = repo.games.first().first { it.date == "2026-11-01" }
+            assertEquals("csv_import", original.manualStats?.sourceLabel)
+            val originalOpponentId = original.visitorTeamId
+
+            val updatedOk = vm.saveManualGame(
+                date = "2026-11-02",
+                opponentTeamId = originalOpponentId,
+                newOpponentName = "CSV相手",
+                newOpponentAbbr = "CS変",
+                myTeamScore = 6,
+                opponentScore = 2,
+                gameType = StatsGameTypeFilter.TEE_BALL,
+                tournamentName = "秋季大会決勝",
+                location = "市民球場",
+                memo = "編集済みメモ",
+                batterLines = listOf(ManualBatterLine(playerId = 9201L, pa = 4, singles = 2)),
+                pitcherLines = emptyList(),
+                endReason = "時間切れ",
+                editGameId = original.id
+            )
+            assertTrue(updatedOk)
+
+            val allGames = repo.games.first().filter { !it.isScoreSheetGame }
+            assertEquals(1, allGames.size)
+            val edited = allGames.first()
+            assertEquals(original.id, edited.id)
+            assertEquals("2026-11-02", edited.date)
+            assertEquals(6, edited.manualStats?.myTeamScore)
+            assertEquals(2, edited.manualStats?.opponentScore)
+            assertEquals("csv_import", edited.manualStats?.sourceLabel)
+            assertEquals("時間切れ", edited.endReason)
+            assertEquals(true, edited.isTeeBall)
+            assertEquals("秋季大会決勝", edited.tournamentName)
+            assertEquals("市民球場", edited.location)
+            assertEquals("編集済みメモ", edited.memo)
+
+            val updatedTeam = repo.teams.first().first { it.id == originalOpponentId }
+            assertEquals("CS変", updatedTeam.abbreviation)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

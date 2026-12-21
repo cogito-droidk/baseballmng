@@ -348,16 +348,18 @@ fun MainNavigation(repository: DataRepository) {
         entry<TeamStats> {
           TeamStatsScreen(
             repository = repository,
-            onNavigateToManualEntry = { backStack.add(ManualGameEntry) },
+            onNavigateToManualEntry = { backStack.add(ManualGameEntry()) },
+            onNavigateToManualEdit = { gameId -> backStack.add(ManualGameEntry(editGameId = gameId)) },
             onNavigateToImport = { backStack.add(StatsImport) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
         }
-        // 簡易試合・成績登録
-        entry<ManualGameEntry> {
+        // 簡易試合・成績登録 / 再編集
+        entry<ManualGameEntry> { key ->
           ManualGameEntryScreen(
             repository = repository,
+            editGameId = key.editGameId,
             onSaved = handleBack,
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)

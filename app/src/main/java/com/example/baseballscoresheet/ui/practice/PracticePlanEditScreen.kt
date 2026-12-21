@@ -114,12 +114,19 @@ fun PracticePlanEditScreen(
     // 基本設定のアコーディオン開閉ステート（新規作成時は開く、既存編集時は折りたたみ）
     var isBasicExpanded by rememberSaveable { mutableStateOf(planId == 0L || isCopy) }
 
+    val appSettings by repository.appSettings.collectAsState()
+    val allGames by repository.games.collectAsState()
+
     // 過去のグラウンド履歴サジェスト用リスト（基本設定を開いたときのみ算出して初期遷移負荷を抑制）
-    val suggestedLocations = remember(isBasicExpanded, practicePlans) {
+    val suggestedLocations = remember(isBasicExpanded, practicePlans, allGames, appSettings.savedLocations) {
         if (!isBasicExpanded) {
             emptyList()
         } else {
-            viewModel.buildSuggestedLocations(practicePlans, repository.games.value)
+            viewModel.buildSuggestedLocations(
+                practicePlans = practicePlans,
+                games = allGames,
+                savedLocations = appSettings.savedLocations
+            )
         }
     }
 
