@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.0",
+  "latestVersion": "1.1.0",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "初回公開リリース"
+  "summary": "入力UI・候補ソース統一、手動登録試合の再編集・終了種別対応、タイブレーク機能追加およびスコア記録不具合修正"
 }
