@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import com.example.baseballscoresheet.ui.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,6 +87,7 @@ internal fun ManualGamesManageDialog(
     onRequestSingleDelete: (Game) -> Unit,
     onBulkDelete: (Set<Long>) -> Unit,
     onUpdateDivision: (Set<Long>, Long?) -> Unit,
+    onEditGame: (Game) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val allIds = remember(manualGames) { manualGames.map { it.id }.toSet() }
@@ -282,6 +284,13 @@ internal fun ManualGamesManageDialog(
                                     )
                                 }
                             }
+                            IconButton(onClick = { onEditGame(g) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "試合を編集",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             if (myTeamDivisions.isNotEmpty()) {
                                 IconButton(
                                     onClick = {
@@ -290,7 +299,7 @@ internal fun ManualGamesManageDialog(
                                     }
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Edit,
+                                        imageVector = Icons.Outlined.Tune,
                                         contentDescription = "部門を変更",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

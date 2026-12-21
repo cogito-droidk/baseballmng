@@ -61,6 +61,7 @@ import com.example.baseballscoresheet.data.CsvParseResult
 import com.example.baseballscoresheet.data.CsvStatsImporter
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.SeasonLogic
+import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
@@ -68,9 +69,11 @@ import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.components.SectionLabel
+import com.example.baseballscoresheet.ui.components.TournamentNameField
 import com.example.baseballscoresheet.util.InputSizeLimitExceededException
 import com.example.baseballscoresheet.util.SecurityUtils
 import kotlinx.coroutines.launch
@@ -161,6 +164,8 @@ fun StatsImportScreen(
         selectedFiscalYear = selectedFiscalYear,
         myTeamDivisions = uiState.myTeamDivisions,
         selectedDivisionId = selectedDivisionId,
+        opponentTeams = uiState.opponentTeams,
+        availableTournaments = uiState.availableTournaments,
         onModeChange = { mode = it },
         onFiscalYearChange = { selectedFiscalYear = it },
         onDivisionChange = { selectedDivisionId = it },
@@ -212,6 +217,8 @@ private fun StatsImportContent(
     selectedFiscalYear: Int,
     myTeamDivisions: List<TeamDivision>,
     selectedDivisionId: Long?,
+    opponentTeams: List<Team> = emptyList(),
+    availableTournaments: List<String> = emptyList(),
     onModeChange: (CsvImportMode) -> Unit,
     onFiscalYearChange: (Int) -> Unit,
     onDivisionChange: (Long?) -> Unit,
@@ -511,21 +518,20 @@ private fun StatsImportContent(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
+                        OpponentTeamField(
                             value = fallbackOpponent,
+                            teams = opponentTeams,
                             onValueChange = { fallbackOpponent = it },
-                            label = { Text("対戦相手名（例: 東小ベアーズ）") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            onSelectTeam = { team -> fallbackOpponent = team.name },
+                            label = "対戦相手名（例: 東小ベアーズ）",
+                            placeholder = "入力または登録済みチームを選択"
                         )
-                        OutlinedTextField(
+                        TournamentNameField(
                             value = fallbackTournament,
                             onValueChange = { fallbackTournament = it },
-                            label = { Text("大会名（任意）") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            suggestions = availableTournaments,
+                            label = "大会名（任意）",
+                            placeholder = "例: 春季大会、練習試合"
                         )
                     }
                 }

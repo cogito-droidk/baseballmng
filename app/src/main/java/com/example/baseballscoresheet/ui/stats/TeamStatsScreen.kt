@@ -148,6 +148,7 @@ internal enum class PitcherColumnPreset(val label: String) {
 fun TeamStatsScreen(
     repository: DataRepository,
     onNavigateToManualEntry: () -> Unit,
+    onNavigateToManualEdit: (Long) -> Unit = {},
     onNavigateToImport: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -181,6 +182,7 @@ fun TeamStatsScreen(
         onSaveCustomMetric = viewModel::upsertCustomMetric,
         onDeleteCustomMetric = viewModel::deleteCustomMetric,
         onNavigateToManualEntry = onNavigateToManualEntry,
+        onNavigateToManualEdit = onNavigateToManualEdit,
         onNavigateToImport = onNavigateToImport,
         onBack = onBack,
         modifier = modifier
@@ -219,6 +221,7 @@ private fun TeamStatsScreenContent(
     ) -> Unit,
     onDeleteCustomMetric: (Long) -> Unit,
     onNavigateToManualEntry: () -> Unit,
+    onNavigateToManualEdit: (Long) -> Unit = {},
     onNavigateToImport: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -739,6 +742,10 @@ private fun TeamStatsScreenContent(
                 onUpdateManualGamesDivision(ids, divisionId)
                 val divLabel = SeasonLogic.resolveDivisionName(divisionId, uiState.myTeamDivisions) ?: "全体・未設定"
                 Toast.makeText(context, "${ids.size}件の部門を「$divLabel」に変更しました", Toast.LENGTH_SHORT).show()
+            },
+            onEditGame = { game ->
+                showManualGamesDialog = false
+                onNavigateToManualEdit(game.id)
             },
             onDismiss = { showManualGamesDialog = false }
         )

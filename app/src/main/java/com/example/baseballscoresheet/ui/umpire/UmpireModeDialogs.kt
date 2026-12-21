@@ -239,7 +239,7 @@ internal fun UmpireModeDialogsHost(
             defaultHomeTeamName = viewModel.defaultHomeTeamName,
             homeTeamName = dialogStates.editingHomeTeamName,
             visitorTeamName = dialogStates.editingVisitorTeamName,
-            otherRegisteredTeamNames = teams.filter { !it.isMyTeam }.map { it.name },
+            opponentTeams = teams.filter { it.isSelectableOpponent }.sortedBy { it.name },
             onHomeTeamNameChange = { dialogStates.editingHomeTeamName = it },
             onVisitorTeamNameChange = { dialogStates.editingVisitorTeamName = it },
             onSave = {
@@ -1072,7 +1072,7 @@ internal fun UmpireTeamNameDialog(
     defaultHomeTeamName: String,
     homeTeamName: String,
     visitorTeamName: String,
-    otherRegisteredTeamNames: List<String>,
+    opponentTeams: List<Team>,
     onHomeTeamNameChange: (String) -> Unit,
     onVisitorTeamNameChange: (String) -> Unit,
     onSave: () -> Unit,
@@ -1105,32 +1105,14 @@ internal fun UmpireTeamNameDialog(
                     )
                 }
             }
-            OutlinedTextField(
+            com.example.baseballscoresheet.ui.components.OpponentTeamField(
                 value = visitorTeamName,
+                teams = opponentTeams,
                 onValueChange = onVisitorTeamNameChange,
-                label = { Text("相手チーム名") },
-                placeholder = { Text("相手チーム") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                onSelectTeam = { team -> onVisitorTeamNameChange(team.name) },
+                label = "相手チーム名",
+                placeholder = "相手チームを入力または選択"
             )
-            if (otherRegisteredTeamNames.isNotEmpty()) {
-                Text(
-                    text = "登録チームから選択:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    otherRegisteredTeamNames.take(3).forEach { teamName ->
-                        AssistChip(
-                            onClick = { onVisitorTeamNameChange(teamName) },
-                            label = { Text(teamName, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                        )
-                    }
-                }
-            }
         }
     }
 }

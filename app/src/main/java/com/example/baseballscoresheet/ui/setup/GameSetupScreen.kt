@@ -31,8 +31,12 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.LocationNameField
+import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.components.TournamentNameField
+import com.example.baseballscoresheet.ui.icons.outlined.Schedule
 import com.example.baseballscoresheet.ui.toPositionJapanese
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -418,12 +422,12 @@ fun GameSetupScreen(
                         FilterChip(
                             selected = formatType == 1,
                             onClick = { formatType = 1 },
-                            label = { Text("Tボール(10)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                            label = { Text("Tボール(10人)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = formatType == 2,
                             onClick = { formatType = 2 },
-                            label = { Text("トス(10)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                            label = { Text("トスボール(10人)", fontSize = 12.sp, maxLines = 1, softWrap = false) }
                         )
                     }
 
@@ -508,7 +512,32 @@ fun GameSetupScreen(
                             value = startTime,
                             onValueChange = { startTime = it },
                             label = { Text("開始時間") },
+                            singleLine = true,
                             shape = RoundedCornerShape(12.dp),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        val parts = startTime.trim().split(":")
+                                        val cal = Calendar.getInstance()
+                                        val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
+                                        val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
+                                        android.app.TimePickerDialog(
+                                            context,
+                                            { _, hourOfDay, minute ->
+                                                startTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+                                            },
+                                            initH,
+                                            initM,
+                                            true
+                                        ).show()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Schedule,
+                                        contentDescription = "開始時刻を選択"
+                                    )
+                                }
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -551,31 +580,15 @@ fun GameSetupScreen(
                     }
 
                     if (optionalDetailsExpanded) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = location,
-                                onValueChange = { location = it; locationExpanded = true },
-                                label = { Text("球場・場所（任意）") },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (locationSuggestions.isNotEmpty() && locationExpanded) {
-                                val filtered = locationSuggestions.filter { it.contains(location, ignoreCase = true) }
-                                if (filtered.isNotEmpty()) {
-                                    DropdownMenu(
-                                        expanded = locationExpanded,
-                                        onDismissRequest = { locationExpanded = false },
-                                        properties = androidx.compose.ui.window.PopupProperties(focusable = false)
-                                    ) {
-                                        filtered.forEach { sug ->
-                                            DropdownMenuItem(text = { Text(sug) }, onClick = { location = sug; locationExpanded = false })
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        LocationNameField(
+                            value = location,
+                            onValueChange = { location = it },
+                            suggestions = locationSuggestions,
+                            label = "球場・場所（任意）",
+                            placeholder = "例: 中央小学校、市民球場"
+                        )
 
-                        com.example.baseballscoresheet.ui.components.TournamentNameField(
+                        TournamentNameField(
                             value = tournamentName,
                             onValueChange = { tournamentName = it },
                             suggestions = tournamentSuggestions,
@@ -637,19 +650,16 @@ fun GameSetupScreen(
                     }
 
                     // 先攻
-                    TeamInputField(
+                    OpponentTeamField(
                         label = "先攻 (ビジター) チーム名",
                         placeholder = "未入力なら「先攻チーム」",
                         value = visitorTeamName,
                         onValueChange = { visitorTeamName = it; visitorTeamId = null },
-                        expanded = expandedVisitor,
-                        onExpandChange = { expandedVisitor = it },
                         teams = selectableTeams.filter { it.id != homeTeamId },
                         onSelectTeam = { team ->
                             visitorTeamId = team.id
                             visitorTeamName = team.name
                             visitorTeamAbbr = team.abbreviation
-                            expandedVisitor = false
                         }
                     )
                     if (visitorTeamId != myTeam?.id) {
@@ -665,19 +675,16 @@ fun GameSetupScreen(
                     }
 
                     // 後攻
-                    TeamInputField(
+                    OpponentTeamField(
                         label = "後攻 (ホーム) チーム名",
                         placeholder = "未入力なら「後攻チーム」",
                         value = homeTeamName,
                         onValueChange = { homeTeamName = it; homeTeamId = null },
-                        expanded = expandedHome,
-                        onExpandChange = { expandedHome = it },
                         teams = selectableTeams.filter { it.id != visitorTeamId },
                         onSelectTeam = { team ->
                             homeTeamId = team.id
                             homeTeamName = team.name
                             homeTeamAbbr = team.abbreviation
-                            expandedHome = false
                         }
                     )
                     if (homeTeamId != myTeam?.id) {
@@ -975,43 +982,6 @@ fun GameSetupScreen(
             onDateSelected = { gameDate = it },
             onDismiss = { showDatePicker = false }
         )
-    }
-}
-
-@Composable
-private fun TeamInputField(
-    label: String,
-    placeholder: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    expanded: Boolean,
-    onExpandChange: (Boolean) -> Unit,
-    teams: List<Team>,
-    onSelectTeam: (Team) -> Unit
-) {
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            trailingIcon = {
-                IconButton(onClick = { onExpandChange(true) }) {
-                    Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "登録済みチームから選択")
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandChange(false) }) {
-            teams.forEach { team ->
-                DropdownMenuItem(
-                    text = { Text(if (team.isMyTeam) "★ ${team.name} (自チーム)" else team.name) },
-                    onClick = { onSelectTeam(team) }
-                )
-            }
-        }
     }
 }
 

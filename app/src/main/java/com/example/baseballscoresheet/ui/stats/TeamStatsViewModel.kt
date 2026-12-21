@@ -617,15 +617,23 @@ class TeamStatsViewModel(
         batterLines: List<ManualBatterLine>,
         pitcherLines: List<ManualPitcherLine>,
         divisionId: Long? = null,
-        newOpponentAbbr: String = ""
+        newOpponentAbbr: String = "",
+        endReason: String = "",
+        editGameId: Long? = null
     ): Boolean {
         val myTeam = uiState.value.snapshot.myTeam ?: return false
         val nowId = System.currentTimeMillis()
+        val trimmedAbbr = newOpponentAbbr.trim()
         val resolvedOpponentId = if (opponentTeamId != null && opponentTeamId > 0L) {
+            if (trimmedAbbr.isNotEmpty()) {
+                val existing = repository.teams.first().firstOrNull { it.id == opponentTeamId }
+                if (existing != null && existing.abbreviation != trimmedAbbr) {
+                    repository.insertTeam(existing.copy(abbreviation = trimmedAbbr))
+                }
+            }
             opponentTeamId
         } else {
             val name = newOpponentName.trim().ifEmpty { "対戦相手" }
-            val trimmedAbbr = newOpponentAbbr.trim()
             val existing = repository.teams.first().firstOrNull { !it.isMyTeam && it.name == name }
             if (existing != null) {
                 if (trimmedAbbr.isNotEmpty() && existing.abbreviation != trimmedAbbr) {
@@ -639,15 +647,47 @@ class TeamStatsViewModel(
                     name = name,
                     abbreviation = abbr,
                     isMyTeam = false,
-                    isHiddenFromPicker = true
+                    isHiddenFromPicker = false
                 )
                 repository.insertTeam(newTeam)
                 newTeam.id
             }
         }
 
-        val game = Game(
+        val existingGame = if (editGameId != null && editGameId > 0L) {
+            repository.games.first().firstOrNull { it.id == editGameId && !it.isScoreSheetGame }
+        } else {
+            null
+        }
+        val preservedSourceLabel = existingGame?.manualStats?.sourceLabel?.ifBlank { "manual" } ?: "manual"
+        val filteredBatters = batterLines.filter {
+            it.pa > 0 || it.ab > 0 || it.hits > 0 || it.rbi > 0 || it.runs > 0 ||
+                it.stolenBases > 0 || it.walks > 0 || it.hbp > 0 || it.sacHits > 0 || it.sacFlies > 0
+        }
+        val filteredPitchers = pitcherLines.filter {
+            it.outsRecorded > 0 || it.pitchCount > 0 || it.hitsAllowed > 0 || it.runsAllowed > 0 ||
+                (it.earnedRuns ?: 0) > 0 || it.walks > 0 || it.hbp > 0 || it.strikeouts > 0
+        }
+        val updatedManualStats = (existingGame?.manualStats ?: ManualGameStats(
+            myTeamScore = 0,
+            opponentScore = 0
+        )).copy(
+            myTeamScore = myTeamScore.coerceAtLeast(0),
+            opponentScore = opponentScore.coerceAtLeast(0),
+            batterLines = filteredBatters,
+            pitcherLines = filteredPitchers,
+            sourceLabel = preservedSourceLabel
+        )
+
+        val game = (existingGame ?: Game(
             id = nowId + 1L,
+            date = date.trim(),
+            homeTeamId = myTeam.id,
+            visitorTeamId = resolvedOpponentId,
+            location = location.trim(),
+            memo = memo.trim(),
+            isFinished = true
+        )).copy(
             date = date.trim(),
             homeTeamId = myTeam.id,
             visitorTeamId = resolvedOpponentId,
@@ -658,19 +698,8 @@ class TeamStatsViewModel(
             isTeeBall = gameType == StatsGameTypeFilter.TEE_BALL,
             isTossBall = gameType == StatsGameTypeFilter.TOSS_BALL,
             divisionId = divisionId,
-            manualStats = ManualGameStats(
-                myTeamScore = myTeamScore.coerceAtLeast(0),
-                opponentScore = opponentScore.coerceAtLeast(0),
-                batterLines = batterLines.filter {
-                    it.pa > 0 || it.ab > 0 || it.hits > 0 || it.rbi > 0 || it.runs > 0 ||
-                        it.stolenBases > 0 || it.walks > 0 || it.hbp > 0 || it.sacHits > 0 || it.sacFlies > 0
-                },
-                pitcherLines = pitcherLines.filter {
-                    it.outsRecorded > 0 || it.pitchCount > 0 || it.hitsAllowed > 0 || it.runsAllowed > 0 ||
-                        (it.earnedRuns ?: 0) > 0 || it.walks > 0 || it.hbp > 0 || it.strikeouts > 0
-                },
-                sourceLabel = "manual"
-            )
+            endReason = endReason.trim(),
+            manualStats = updatedManualStats
         )
         repository.insertGame(game)
         return true

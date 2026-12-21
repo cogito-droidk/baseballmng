@@ -60,7 +60,15 @@ fun DispatchPlanEditScreen(
     val allSeasonVehicles by repository.seasonVehicles.collectAsState()
     val allPlans by repository.dispatchPlans.collectAsState()
     val allAttendanceRecords by repository.attendanceRecords.collectAsState()
+    val allGames by repository.games.collectAsState()
     val appSettings by repository.appSettings.collectAsState()
+    val locationSuggestions = remember(appSettings.savedLocations, allPlans, allGames) {
+        (appSettings.savedLocations.map { it.trim() } +
+            allPlans.map { it.destination.trim() } +
+            allGames.map { it.location.trim() })
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
 
     val myTeam = remember(teams, teamId) {
         teams.find { it.id == teamId } ?: teams.find { it.isMyTeam } ?: teams.firstOrNull()
@@ -444,27 +452,13 @@ fun DispatchPlanEditScreen(
                             )
                         }
 
-                        OutlinedTextField(
+                        com.example.baseballscoresheet.ui.components.LocationNameField(
                             value = destination,
                             onValueChange = viewModel::updateDestination,
-                            label = { Text("行き先・球場") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            suggestions = locationSuggestions,
+                            label = "行き先・球場",
+                            placeholder = "例: 中央小学校、市民球場"
                         )
-                        if (appSettings.savedLocations.isNotEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                            ) {
-                                appSettings.savedLocations.take(8).forEach { loc ->
-                                    SuggestionChip(
-                                        onClick = { viewModel.updateDestination(loc) },
-                                        label = { Text(loc, style = MaterialTheme.typography.labelSmall) }
-                                    )
-                                }
-                            }
-                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -52,9 +52,12 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppWindowWidthClass
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.components.ResponsiveWindowPolicy
+import com.example.baseballscoresheet.ui.components.TournamentNameField
+import com.example.baseballscoresheet.ui.icons.outlined.Schedule
 import com.example.baseballscoresheet.ui.score.BatterGameStats
 import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.TeamBoxStats
@@ -64,6 +67,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.FileOutputStream
+import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +91,7 @@ fun GameDetailScreen(
     val allPitchRecords by repository.pitchRecords.collectAsState()
     val allSubstitutions by repository.substitutions.collectAsState()
     val teams by repository.teams.collectAsState()
+    val appSettings by repository.appSettings.collectAsState()
 
     val game = games.find { it.id == gameId }
     val lineups = allLineups.filter { it.gameId == gameId }
@@ -957,6 +963,7 @@ fun GameDetailScreen(
         var endTime by remember(game) { mutableStateOf(game.endTime) }
         var location by remember(game) { mutableStateOf(game.location) }
         var weather by remember(game) { mutableStateOf(game.weather) }
+        var endReason by remember(game) { mutableStateOf(game.endReason) }
         var plateUmpire by remember(game) { mutableStateOf(game.plateUmpire) }
         var baseUmpires by remember(game) { mutableStateOf(game.baseUmpires) }
         var lineUmpire by remember(game) { mutableStateOf(game.lineUmpire) }
@@ -976,6 +983,7 @@ fun GameDetailScreen(
                     endTime = endTime.trim(),
                     location = location.trim(),
                     weather = weather.trim(),
+                    endReason = endReason.trim(),
                     plateUmpire = plateUmpire.trim(),
                     baseUmpires = baseUmpires.trim(),
                     lineUmpire = lineUmpire.trim(),
@@ -995,10 +1003,17 @@ fun GameDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val tournamentSuggestions = remember(games) {
-                    games.map { it.tournamentName.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                val tournamentSuggestions = remember(games, appSettings.savedTournaments) {
+                    (appSettings.savedTournaments.map { it.trim() } + games.map { it.tournamentName.trim() })
+                        .filter { it.isNotEmpty() }
+                        .distinct()
                 }
-                com.example.baseballscoresheet.ui.components.TournamentNameField(
+                val locationSuggestions = remember(games, appSettings.savedLocations) {
+                    (appSettings.savedLocations.map { it.trim() } + games.map { it.location.trim() })
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                }
+                TournamentNameField(
                     value = tournament,
                     onValueChange = { tournament = it },
                     suggestions = tournamentSuggestions,
@@ -1011,6 +1026,30 @@ fun GameDetailScreen(
                         label = { Text("開始時刻") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val parts = startTime.trim().split(":")
+                                    val cal = Calendar.getInstance()
+                                    val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
+                                    val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
+                                    android.app.TimePickerDialog(
+                                        context,
+                                        { _, hourOfDay, minute ->
+                                            startTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+                                        },
+                                        initH,
+                                        initM,
+                                        true
+                                    ).show()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = "開始時刻を選択"
+                                )
+                            }
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
@@ -1019,26 +1058,68 @@ fun GameDetailScreen(
                         label = { Text("終了時刻") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val parts = endTime.trim().split(":")
+                                    val cal = Calendar.getInstance()
+                                    val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
+                                    val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
+                                    android.app.TimePickerDialog(
+                                        context,
+                                        { _, hourOfDay, minute ->
+                                            endTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+                                        },
+                                        initH,
+                                        initM,
+                                        true
+                                    ).show()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = "終了時刻を選択"
+                                )
+                            }
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = location,
-                        onValueChange = { location = it },
-                        label = { Text("球場") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                LocationNameField(
+                    value = location,
+                    onValueChange = { location = it },
+                    suggestions = locationSuggestions,
+                    label = "球場",
+                    placeholder = "例: 中央小学校、市民球場"
+                )
+                OutlinedTextField(
+                    value = weather,
+                    onValueChange = { weather = it },
+                    label = { Text("天候・風向") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "終了種別",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedTextField(
-                        value = weather,
-                        onValueChange = { weather = it },
-                        label = { Text("天候・風向") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Game.END_REASON_OPTIONS.forEach { (value, label) ->
+                            FilterChip(
+                                selected = endReason == value,
+                                onClick = { endReason = value },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(

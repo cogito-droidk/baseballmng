@@ -551,29 +551,13 @@ private fun PracticeBasicExpandedForm(
     }
 
     // グラウンド名（履歴サジェスト付き）
-    Column {
-        OutlinedTextField(
-            value = location,
-            onValueChange = onLocationChange,
-            label = { Text("グラウンド・場所") },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (suggestedLocations.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("履歴候補: ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(suggestedLocations, key = { it }) { loc ->
-                        SuggestionChip(
-                            onClick = { onLocationChange(loc) },
-                            label = { Text(loc, fontSize = 11.sp) }
-                        )
-                    }
-                }
-            }
-        }
-    }
+    com.example.baseballscoresheet.ui.components.LocationNameField(
+        value = location,
+        onValueChange = onLocationChange,
+        suggestions = suggestedLocations,
+        label = "グラウンド・場所",
+        placeholder = "例: 本拠地グラウンド、第一グラウンド"
+    )
 
     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 

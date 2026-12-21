@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import com.example.baseballscoresheet.ui.icons.outlined.CalendarToday
 import com.example.baseballscoresheet.ui.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -37,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -51,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.DataRepository
+import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.ManualBatterLine
 import com.example.baseballscoresheet.data.ManualPitcherLine
 import com.example.baseballscoresheet.data.Player
@@ -61,12 +66,16 @@ import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.components.SectionLabel
+import com.example.baseballscoresheet.ui.components.TournamentNameField
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
@@ -138,6 +147,7 @@ private data class PitcherDraft(
 @Composable
 fun ManualGameEntryScreen(
     repository: DataRepository,
+    editGameId: Long = 0L,
     onSaved: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -145,15 +155,23 @@ fun ManualGameEntryScreen(
     val scope = rememberCoroutineScope()
     val viewModel = remember(repository) { TeamStatsViewModel(repository, scope) }
     val uiState by viewModel.uiState.collectAsState()
+    val allGames by repository.games.collectAsState()
+    val allTeams by repository.teams.collectAsState()
+    val editingGame = remember(editGameId, allGames) {
+        if (editGameId > 0L) allGames.firstOrNull { it.id == editGameId && !it.isScoreSheetGame } else null
+    }
 
     ManualGameEntryContent(
+        myTeamId = uiState.snapshot.myTeam?.id,
         myTeamName = uiState.snapshot.myTeam?.name ?: "自チーム",
         myPlayers = uiState.myPlayers,
         myTeamDivisions = uiState.myTeamDivisions,
         opponentTeams = uiState.opponentTeams,
+        allTeams = allTeams,
         availableTournaments = uiState.availableTournaments,
         availableLocations = uiState.availableLocations,
-        onSave = { date, oppId, newOppName, newOppAbbr, myScore, oppScore, gameType, tournamentName, location, memo, batters, pitchers, divisionId ->
+        editingGame = editingGame,
+        onSave = { date, oppId, newOppName, newOppAbbr, myScore, oppScore, gameType, endReason, tournamentName, location, memo, batters, pitchers, divisionId ->
             scope.launch {
                 val ok = viewModel.saveManualGame(
                     date = date,
@@ -168,7 +186,9 @@ fun ManualGameEntryScreen(
                     batterLines = batters,
                     pitcherLines = pitchers,
                     divisionId = divisionId,
-                    newOpponentAbbr = newOppAbbr
+                    newOpponentAbbr = newOppAbbr,
+                    endReason = endReason,
+                    editGameId = editingGame?.id
                 )
                 if (ok) onSaved()
             }
@@ -178,15 +198,18 @@ fun ManualGameEntryScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ManualGameEntryContent(
+    myTeamId: Long? = null,
     myTeamName: String,
     myPlayers: List<Player>,
     myTeamDivisions: List<TeamDivision> = emptyList(),
     opponentTeams: List<Team>,
+    allTeams: List<Team> = opponentTeams,
     availableTournaments: List<String> = emptyList(),
     availableLocations: List<String> = emptyList(),
+    editingGame: Game? = null,
     onSave: (
         date: String,
         opponentTeamId: Long?,
@@ -195,6 +218,7 @@ private fun ManualGameEntryContent(
         myTeamScore: Int,
         opponentScore: Int,
         gameType: StatsGameTypeFilter,
+        endReason: String,
         tournamentName: String,
         location: String,
         memo: String,
@@ -223,30 +247,128 @@ private fun ManualGameEntryContent(
     var myScoreStr by remember { mutableStateOf("0") }
     var oppScoreStr by remember { mutableStateOf("0") }
     var gameType by remember { mutableStateOf(StatsGameTypeFilter.REGULAR) }
+    var endReason by remember { mutableStateOf("") }
     var selectedDivisionId by remember { mutableStateOf<Long?>(null) }
     var tournamentName by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var memo by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     val batterDrafts = remember { mutableStateListOf<BatterDraft>() }
     val pitcherDrafts = remember { mutableStateListOf<PitcherDraft>() }
     var pickerMode by remember { mutableStateOf<String?>(null) } // "batter" / "pitcher"
 
     var optionalDetailsExpanded by remember { mutableStateOf(false) }
+    var initializedGameId by remember { mutableStateOf<Long?>(null) }
+    var linesInitializedGameId by remember { mutableStateOf<Long?>(null) }
 
-    val hasUnsavedChanges = date != todayStr ||
-        selectedOpponentId != null ||
-        newOpponentName.isNotEmpty() ||
-        newOpponentAbbr.isNotEmpty() ||
-        myScoreStr != "0" ||
-        oppScoreStr != "0" ||
-        gameType != StatsGameTypeFilter.REGULAR ||
-        selectedDivisionId != null ||
-        tournamentName.isNotEmpty() ||
-        location.isNotEmpty() ||
-        memo.isNotEmpty() ||
-        batterDrafts.isNotEmpty() ||
-        pitcherDrafts.isNotEmpty()
+    LaunchedEffect(editingGame?.id, allTeams, myTeamId) {
+        val game = editingGame ?: return@LaunchedEffect
+        if (initializedGameId == game.id) return@LaunchedEffect
+        date = game.date.ifBlank { todayStr }
+        val oppId = if (myTeamId != null && game.visitorTeamId == myTeamId) game.homeTeamId else game.visitorTeamId
+        val oppTeam = allTeams.firstOrNull { it.id == oppId }
+        if (oppTeam != null && oppTeam.isSelectableOpponent) {
+            selectedOpponentId = oppTeam.id
+            newOpponentName = oppTeam.name
+            newOpponentAbbr = oppTeam.abbreviation
+        } else if (oppTeam != null) {
+            selectedOpponentId = oppTeam.id
+            newOpponentName = oppTeam.name
+            newOpponentAbbr = oppTeam.abbreviation
+        } else {
+            selectedOpponentId = null
+            newOpponentName = ""
+            newOpponentAbbr = ""
+        }
+        val ms = game.manualStats
+        myScoreStr = (ms?.myTeamScore ?: 0).toString()
+        oppScoreStr = (ms?.opponentScore ?: 0).toString()
+        gameType = when {
+            game.isTeeBall -> StatsGameTypeFilter.TEE_BALL
+            game.isTossBall -> StatsGameTypeFilter.TOSS_BALL
+            else -> StatsGameTypeFilter.REGULAR
+        }
+        endReason = game.endReason
+        selectedDivisionId = game.divisionId
+        tournamentName = game.tournamentName
+        location = game.location
+        memo = game.memo
+        if (tournamentName.isNotBlank() || location.isNotBlank() || memo.isNotBlank()) {
+            optionalDetailsExpanded = true
+        }
+        initializedGameId = game.id
+    }
+
+    LaunchedEffect(editingGame?.id, myPlayers) {
+        val game = editingGame ?: return@LaunchedEffect
+        if (linesInitializedGameId == game.id || myPlayers.isEmpty()) return@LaunchedEffect
+        val playerById = myPlayers.associateBy { it.id }
+        val ms = game.manualStats
+        batterDrafts.clear()
+        ms?.batterLines?.forEach { line ->
+            val player = playerById[line.playerId] ?: return@forEach
+            batterDrafts.add(
+                BatterDraft(
+                    player = player,
+                    pa = line.pa.takeIf { it > 0 }?.toString() ?: "",
+                    walks = line.walks.takeIf { it > 0 }?.toString() ?: "",
+                    hbp = line.hbp.takeIf { it > 0 }?.toString() ?: "",
+                    singles = line.singles.takeIf { it > 0 }?.toString() ?: "",
+                    doubles = line.doubles.takeIf { it > 0 }?.toString() ?: "",
+                    triples = line.triples.takeIf { it > 0 }?.toString() ?: "",
+                    homeRuns = line.homeRuns.takeIf { it > 0 }?.toString() ?: "",
+                    strikeouts = line.strikeouts.takeIf { it > 0 }?.toString() ?: "",
+                    runs = line.runs.takeIf { it > 0 }?.toString() ?: "",
+                    rbi = line.rbi.takeIf { it > 0 }?.toString() ?: "",
+                    stolenBases = line.stolenBases.takeIf { it > 0 }?.toString() ?: "",
+                    sacHits = line.sacHits.takeIf { it > 0 }?.toString() ?: "",
+                    sacFlies = line.sacFlies.takeIf { it > 0 }?.toString() ?: "",
+                    showSacFields = line.sacHits > 0 || line.sacFlies > 0
+                )
+            )
+        }
+        pitcherDrafts.clear()
+        ms?.pitcherLines?.forEach { line ->
+            val player = playerById[line.playerId] ?: return@forEach
+            val whole = line.outsRecorded / 3
+            val partial = line.outsRecorded % 3
+            pitcherDrafts.add(
+                PitcherDraft(
+                    player = player,
+                    wholeInnings = whole.takeIf { it > 0 }?.toString() ?: "",
+                    partialOuts = partial,
+                    pitchCount = line.pitchCount.takeIf { it > 0 }?.toString() ?: "",
+                    hitsAllowed = line.hitsAllowed.takeIf { it > 0 }?.toString() ?: "",
+                    runsAllowed = line.runsAllowed.takeIf { it > 0 }?.toString() ?: "",
+                    strikeouts = line.strikeouts.takeIf { it > 0 }?.toString() ?: "",
+                    walks = line.walks.takeIf { it > 0 }?.toString() ?: "",
+                    hbp = line.hbp.takeIf { it > 0 }?.toString() ?: ""
+                )
+            )
+        }
+        linesInitializedGameId = game.id
+    }
+
+    val isEditMode = editingGame != null
+    val hasUnsavedChanges = if (isEditMode) {
+        false
+    } else {
+        date != todayStr ||
+            selectedOpponentId != null ||
+            newOpponentName.isNotEmpty() ||
+            newOpponentAbbr.isNotEmpty() ||
+            myScoreStr != "0" ||
+            oppScoreStr != "0" ||
+            gameType != StatsGameTypeFilter.REGULAR ||
+            endReason.isNotEmpty() ||
+            selectedDivisionId != null ||
+            tournamentName.isNotEmpty() ||
+            location.isNotEmpty() ||
+            memo.isNotEmpty() ||
+            batterDrafts.isNotEmpty() ||
+            pitcherDrafts.isNotEmpty()
+    }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var batterValidationIssues by remember { mutableStateOf<List<ManualBatterValidationIssue>>(emptyList()) }
     val handleBack: () -> Unit = {
@@ -265,6 +387,7 @@ private fun ManualGameEntryContent(
             myScoreStr.toIntOrNull() ?: 0,
             oppScoreStr.toIntOrNull() ?: 0,
             gameType,
+            endReason,
             tournamentName,
             location,
             memo,
@@ -290,7 +413,7 @@ private fun ManualGameEntryContent(
             TopAppBar(
                 title = {
                     Text(
-                        text = "簡易試合・成績登録",
+                        text = if (isEditMode) "簡易試合・成績の編集" else "簡易試合・成績登録",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -335,6 +458,14 @@ private fun ManualGameEntryContent(
                         label = { Text("試合日 (YYYY-MM-DD)") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        trailingIcon = {
+                            IconButton(onClick = { showDatePicker = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarToday,
+                                    contentDescription = "カレンダーから日付を選択"
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -353,46 +484,30 @@ private fun ManualGameEntryContent(
                         }
                     }
 
-                    if (opponentTeams.isNotEmpty()) {
-                        Text("対戦相手を選択", style = MaterialTheme.typography.labelMedium)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                        ) {
-                            FilterChip(
-                                selected = selectedOpponentId == null,
-                                onClick = { selectedOpponentId = null },
-                                label = { Text("新規入力") }
-                            )
-                            opponentTeams.forEach { team ->
-                                FilterChip(
-                                    selected = selectedOpponentId == team.id,
-                                    onClick = { selectedOpponentId = team.id },
-                                    label = { Text(team.name) }
-                                )
-                            }
-                        }
-                    }
-
-                    if (selectedOpponentId == null) {
-                        OutlinedTextField(
-                            value = newOpponentName,
-                            onValueChange = { newOpponentName = it },
-                            label = { Text("対戦相手チーム名") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = newOpponentAbbr,
-                            onValueChange = { newOpponentAbbr = it },
-                            label = { Text("短縮名・略称（任意・例: 東町）") },
-                            placeholder = { Text("未入力時は先頭3文字") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    OpponentTeamField(
+                        value = newOpponentName,
+                        teams = opponentTeams,
+                        onValueChange = { next ->
+                            selectedOpponentId = null
+                            newOpponentName = next
+                        },
+                        onSelectTeam = { team ->
+                            selectedOpponentId = team.id
+                            newOpponentName = team.name
+                            newOpponentAbbr = team.abbreviation
+                        },
+                        label = "対戦相手チーム名",
+                        placeholder = "入力または登録済みチームを選択"
+                    )
+                    OutlinedTextField(
+                        value = newOpponentAbbr,
+                        onValueChange = { newOpponentAbbr = it },
+                        label = { Text("短縮名・略称（任意・例: 東町）") },
+                        placeholder = { Text("未入力時は先頭3文字") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -423,15 +538,36 @@ private fun ManualGameEntryContent(
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                     ) {
                         listOf(
-                            StatsGameTypeFilter.REGULAR,
-                            StatsGameTypeFilter.TEE_BALL,
-                            StatsGameTypeFilter.TOSS_BALL
-                        ).forEach { gt ->
+                            StatsGameTypeFilter.REGULAR to "通常(9人)",
+                            StatsGameTypeFilter.TEE_BALL to "Tボール(10人)",
+                            StatsGameTypeFilter.TOSS_BALL to "トスボール(10人)"
+                        ).forEach { (gt, label) ->
                             FilterChip(
                                 selected = gameType == gt,
                                 onClick = { gameType = gt },
-                                label = { Text(gt.label) }
+                                label = { Text(label) }
                             )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                        Text(
+                            text = "終了種別",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            Game.END_REASON_OPTIONS.forEach { (value, label) ->
+                                FilterChip(
+                                    selected = endReason == value,
+                                    onClick = { endReason = value },
+                                    label = { Text(label) }
+                                )
+                            }
                         }
                     }
 
@@ -472,7 +608,7 @@ private fun ManualGameEntryContent(
                     }
 
                     if (optionalDetailsExpanded) {
-                        com.example.baseballscoresheet.ui.components.TournamentNameField(
+                        TournamentNameField(
                             value = tournamentName,
                             onValueChange = { tournamentName = it },
                             suggestions = availableTournaments,
@@ -480,7 +616,7 @@ private fun ManualGameEntryContent(
                             placeholder = "例: 春季大会、練習試合"
                         )
 
-                        com.example.baseballscoresheet.ui.components.LocationNameField(
+                        LocationNameField(
                             value = location,
                             onValueChange = { location = it },
                             suggestions = availableLocations,
@@ -792,6 +928,14 @@ private fun ManualGameEntryContent(
         )
     }
 
+    if (showDatePicker) {
+        CalendarDatePickerDialog(
+            initialDate = date,
+            onDateSelected = { date = it },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
@@ -875,7 +1019,7 @@ private fun ManualGameEntryPreview() {
             opponentTeams = listOf(Team(2L, "東小ベアーズ", "東小")),
             availableTournaments = listOf("春季大会", "練習試合"),
             availableLocations = listOf("中央小学校", "市民球場"),
-            onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+            onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
             onBack = {}
         )
     }

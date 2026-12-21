@@ -74,6 +74,14 @@ class PracticePlanEditViewModelTest {
             Game(id = 1L, date = "2026-05-03", homeTeamId = 1L, visitorTeamId = 2L, location = "河川敷", memo = "")
         )
         assertEquals(listOf("市民球場", "河川敷"), vm.buildSuggestedLocations(plans, games))
+        assertEquals(
+            listOf("登録グラウンド", "市民球場", "河川敷"),
+            vm.buildSuggestedLocations(
+                practicePlans = plans,
+                games = games,
+                savedLocations = listOf(" 登録グラウンド ", "市民球場", "")
+            )
+        )
     }
 
     @Test
