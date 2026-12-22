@@ -79,6 +79,32 @@ class ScoreStatsUtilsTest {
     }
 
     @Test
+    fun formatRbiCircled_and_formatAtBatBadge_rbiPropagation() {
+        assertEquals("", ScoreStatsUtils.formatRbiCircled(-1))
+        assertEquals("", ScoreStatsUtils.formatRbiCircled(0))
+        assertEquals("①", ScoreStatsUtils.formatRbiCircled(1))
+        assertEquals("②", ScoreStatsUtils.formatRbiCircled(2))
+        assertEquals("③", ScoreStatsUtils.formatRbiCircled(3))
+        assertEquals("④", ScoreStatsUtils.formatRbiCircled(4))
+        assertEquals("(5)", ScoreStatsUtils.formatRbiCircled(5))
+
+        val rbi0 = sampleRecord(1L, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 8, rbi = 0)
+        assertEquals(0, ScoreStatsUtils.formatAtBatBadge(rbi0)?.rbi)
+
+        val rbi1 = sampleRecord(2L, playResultType = "アウト", playResultDetail = "犠飛", fielderInvolved = 8, rbi = 1)
+        assertEquals(1, ScoreStatsUtils.formatAtBatBadge(rbi1)?.rbi)
+
+        val rbi2 = sampleRecord(3L, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 8, rbi = 2)
+        assertEquals(2, ScoreStatsUtils.formatAtBatBadge(rbi2)?.rbi)
+
+        val rbi3 = sampleRecord(4L, playResultType = "安打", playResultDetail = "二塁打", fielderInvolved = 7, rbi = 3)
+        assertEquals(3, ScoreStatsUtils.formatAtBatBadge(rbi3)?.rbi)
+
+        val rbi4 = sampleRecord(5L, playResultType = "安打", playResultDetail = "本塁打", fielderInvolved = 7, rbi = 4)
+        assertEquals(4, ScoreStatsUtils.formatAtBatBadge(rbi4)?.rbi)
+    }
+
+    @Test
     fun calculateBatterStats_countsHitsAtBatsWalksAndStrikeoutsAccurately() {
         val records = listOf(
             sampleRecord(1L, pitchResult = "ボール", pitchNumberInAtBat = 1),

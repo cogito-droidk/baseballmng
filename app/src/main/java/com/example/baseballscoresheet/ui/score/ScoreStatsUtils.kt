@@ -16,7 +16,8 @@ enum class AtBatBadgeCategory {
 
 data class AtBatBadge(
     val label: String,
-    val category: AtBatBadgeCategory
+    val category: AtBatBadgeCategory,
+    val rbi: Int = 0
 )
 
 data class QuickBatterStats(
@@ -95,12 +96,21 @@ object ScoreStatsUtils {
         }
     }
 
+    fun formatRbiCircled(rbi: Int): String = when {
+        rbi <= 0 -> ""
+        rbi == 1 -> "①"
+        rbi == 2 -> "②"
+        rbi == 3 -> "③"
+        rbi == 4 -> "④"
+        else -> "($rbi)"
+    }
+
     fun formatAtBatBadge(record: PitchRecord): AtBatBadge? {
         if (!isPlateAppearanceRecord(record)) return null
         val dir = fielderShortLabel(record.fielderInvolved)
         val errDir = fielderShortLabel(record.errorFielder ?: record.fielderInvolved)
         val detail = record.playResultDetail.orEmpty()
-        return when {
+        val badge = when {
             detail == "単打" -> AtBatBadge(if (dir.isNotEmpty()) "${dir}安" else "安打", AtBatBadgeCategory.HIT)
             detail == "二塁打" || detail == "エンタイトル二塁打" -> AtBatBadge(if (dir.isNotEmpty()) "${dir}2" else "二塁", AtBatBadgeCategory.HIT)
             detail == "三塁打" -> AtBatBadge(if (dir.isNotEmpty()) "${dir}3" else "三塁", AtBatBadgeCategory.HIT)
@@ -135,6 +145,7 @@ object ScoreStatsUtils {
             record.playResultType == "アウト" -> AtBatBadge("凡退", AtBatBadgeCategory.OUT)
             else -> AtBatBadge(detail.ifBlank { "打席" }, AtBatBadgeCategory.OTHER)
         }
+        return badge.copy(rbi = record.rbi.coerceAtLeast(0))
     }
 
     /**

@@ -108,4 +108,13 @@ class ScoreEntryLayoutPolicyTest {
             ScoreEntryLayoutPolicy.resolveLayoutMode(maxWidthDp = 411, maxHeightDp = 820, fontScale = 1.25f)
         )
     }
+
+    @Test
+    fun isCompactPortrait_checksHeightAndFontScaleBoundaries() {
+        org.junit.Assert.assertTrue(ScoreEntryLayoutPolicy.isCompactPortrait(maxHeightDp = 779, fontScale = 1.0f))
+        org.junit.Assert.assertFalse(ScoreEntryLayoutPolicy.isCompactPortrait(maxHeightDp = 780, fontScale = 1.0f))
+        org.junit.Assert.assertFalse(ScoreEntryLayoutPolicy.isCompactPortrait(maxHeightDp = 780, fontScale = 1.05f))
+        org.junit.Assert.assertTrue(ScoreEntryLayoutPolicy.isCompactPortrait(maxHeightDp = 780, fontScale = 1.1f))
+        org.junit.Assert.assertTrue(ScoreEntryLayoutPolicy.isCompactPortrait(maxHeightDp = 900, fontScale = 1.1f))
+    }
 }

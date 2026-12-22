@@ -47,10 +47,13 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,6 +83,7 @@ internal fun ActionCategorySection(
     title: String,
     hint: String,
     containerColor: Color,
+    isCompact: Boolean = false,
     content: @Composable () -> Unit
 ) {
     Surface(
@@ -89,8 +93,11 @@ internal fun ActionCategorySection(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.padding(
+                horizontal = if (isCompact) 7.dp else 8.dp,
+                vertical = if (isCompact) 4.dp else 6.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -277,6 +284,7 @@ internal fun MatchupStatusCard(
     isBottomPitcherActive: Boolean,
     pitchLimitWarning: Int,
     pitchLimitMax: Int,
+    isCompact: Boolean = false,
     onPitcherClick: () -> Unit,
     onPitchLimitClick: () -> Unit,
     onBatterClick: () -> Unit,
@@ -294,64 +302,67 @@ internal fun MatchupStatusCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(if (isCompact) 6.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 4.dp)
         ) {
-            // 左：イニング＆打者人数＆BSOランプ
-            Column(modifier = Modifier.width(84.dp)) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.padding(bottom = 2.dp)
-                ) {
+            // 上段：左（イニング・打者人数・BSOランプ）＋ 右（投球数カードのみ）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
+            ) {
+                Column(modifier = Modifier.width(80.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "${live.inning}回${if (live.isTop) "表" else "裏"}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     Text(
-                        text = "${live.inning}回${if (live.isTop) "表" else "裏"}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        text = "打者 ${live.currentInningBatterCount}人目",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(start = 1.dp, bottom = 2.dp)
                     )
+                    BsoLampRow("B", live.balls, 3, ballColor, inactiveColor)
+                    BsoLampRow("S", live.strikes, 2, strikeColor, inactiveColor)
+                    BsoLampRow("O", live.outs, 2, outColor, inactiveColor)
                 }
-                Text(
-                    text = "打者 ${live.currentInningBatterCount}人目",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
-                )
-                BsoLampRow("B", live.balls, 3, ballColor, inactiveColor)
-                BsoLampRow("S", live.strikes, 2, strikeColor, inactiveColor)
-                BsoLampRow("O", live.outs, 2, outColor, inactiveColor)
-            }
 
-            // 右：投球数（両チーム2本）＋ 現在打者 ＋ 次打者3人
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
                 val pStats = state.currentPitcherStats
-                // 1. 投球数カード（見出し＋現在投手成績＆編集＋両チーム投球ゲージ2本）
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .clickable(onClick = onPitchLimitClick)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                            .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -404,208 +415,200 @@ internal fun MatchupStatusCard(
                         )
                     }
                 }
+            }
 
-                // 2. 打者カード（打順バッジ＋選手名＋背番号＋現在守備位置タグ＋編集アイコン／打席結果バッジ＋代打ミニボタン）
-                val currentBatterQuickStats = remember(state.pitchRecords, state.currentBatter?.id, live.isTop) {
-                    state.currentBatter?.let { ScoreStatsUtils.calculateBatterStats(state.pitchRecords, it.id, isTop = live.isTop) }
-                }
-                val currentBatterPosShort = state.currentBatterLineup?.position
-                    ?.takeIf { it.isNotBlank() && it != "控え" }
-                    ?.toPositionShort()
-                    .orEmpty()
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            // 下段①：カード全幅・現在打者カード（2行タイト）
+            val currentBatterQuickStats = remember(state.pitchRecords, state.currentBatter?.id, live.isTop) {
+                state.currentBatter?.let { ScoreStatsUtils.calculateBatterStats(state.pitchRecords, it.id, isTop = live.isTop) }
+            }
+            val currentBatterPosShort = state.currentBatterLineup?.position
+                ?.takeIf { it.isNotBlank() && it != "控え" }
+                ?.toPositionShort()
+                .orEmpty()
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onBatterClick)
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onBatterClick)
+                        .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = com.example.baseballscoresheet.theme.ButtonBall
                         ) {
+                            Text(
+                                text = "${state.currentBattingOrderNumber}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(
+                            text = state.currentBatter?.name ?: "打者",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (state.currentBatter?.hasUniformNumber == true) {
+                            Text(
+                                text = state.currentBatter.uniformNumberTag,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (currentBatterPosShort.isNotBlank()) {
                             Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = com.example.baseballscoresheet.theme.ButtonBall
+                                shape = RoundedCornerShape(4.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    text = "${state.currentBattingOrderNumber}",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
+                                    text = currentBatterPosShort,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     maxLines = 1,
                                     softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                 )
                             }
-                            Text(
-                                text = state.currentBatter?.name ?: "打者",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (state.currentBatter?.hasUniformNumber == true) {
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "打者編集",
+                            modifier = Modifier.size(12.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            onClick = onPinchHitClick,
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(12.dp)
+                                )
                                 Text(
-                                    text = state.currentBatter.uniformNumberTag,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "代打",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
-                            Spacer(modifier = Modifier.weight(1f))
-                            if (currentBatterPosShort.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
-                                    Text(
-                                        text = currentBatterPosShort,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "打者編集",
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    }
+                    AtBatResultBadgesRow(
+                        stats = currentBatterQuickStats,
+                        emptyText = "第1打席",
+                        showAbHits = false
+                    )
+                }
+            }
+
+            // 下段②：カード全幅・次打者3人（2行タイト）
+            val orderList = state.currentOrderList
+            val nextBatters = remember(orderList, state.currentBatterIndex, state.allPlayers) {
+                if (orderList.isEmpty()) {
+                    emptyList()
+                } else {
+                    val count = minOf(3, orderList.size)
+                    (1..count).mapNotNull { offset ->
+                        val idx = (state.currentBatterIndex + offset) % orderList.size
+                        val lineup = orderList.getOrNull(idx)
+                        val player = lineup?.let { l -> state.allPlayers.find { it.id == l.playerId } }
+                        if (lineup != null && player != null) {
+                            val orderNum = lineup.battingOrder.takeIf { it > 0 } ?: (idx + 1)
+                            orderNum to player
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+            if (nextBatters.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    nextBatters.forEach { (orderNum, nextPlayer) ->
+                        val nextStats = remember(state.pitchRecords, nextPlayer.id, live.isTop) {
+                            ScoreStatsUtils.calculateBatterStats(state.pitchRecords, nextPlayer.id, isTop = live.isTop)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                AtBatResultBadgesRow(
-                                    stats = currentBatterQuickStats,
-                                    emptyText = "第1打席",
-                                    showAbHits = false
-                                )
-                            }
-                            Surface(
-                                onClick = onPinchHitClick,
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 5.dp, vertical = if (isCompact) 2.5.dp else 3.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.SwapHoriz,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "代打",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. 次打者3人（横3列コンパクト・打撃結果バッジのみ）
-                val orderList = state.currentOrderList
-                val nextBatters = remember(orderList, state.currentBatterIndex, state.allPlayers) {
-                    if (orderList.isEmpty()) {
-                        emptyList()
-                    } else {
-                        val count = minOf(3, orderList.size)
-                        (1..count).mapNotNull { offset ->
-                            val idx = (state.currentBatterIndex + offset) % orderList.size
-                            val lineup = orderList.getOrNull(idx)
-                            val player = lineup?.let { l -> state.allPlayers.find { it.id == l.playerId } }
-                            if (lineup != null && player != null) {
-                                val orderNum = lineup.battingOrder.takeIf { it > 0 } ?: (idx + 1)
-                                orderNum to player
-                            } else {
-                                null
-                            }
-                        }
-                    }
-                }
-                if (nextBatters.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        nextBatters.forEach { (orderNum, nextPlayer) ->
-                            val nextStats = remember(state.pitchRecords, nextPlayer.id, live.isTop) {
-                                ScoreStatsUtils.calculateBatterStats(state.pitchRecords, nextPlayer.id, isTop = live.isTop)
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 5.dp, vertical = 3.dp),
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = com.example.baseballscoresheet.theme.ButtonBall.copy(alpha = 0.16f)
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = com.example.baseballscoresheet.theme.ButtonBall.copy(alpha = 0.16f)
-                                        ) {
-                                            Text(
-                                                text = "$orderNum",
-                                                fontSize = 8.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = com.example.baseballscoresheet.theme.ButtonBall,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
-                                            )
-                                        }
                                         Text(
-                                            text = nextPlayer.name,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                            text = "$orderNum",
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = com.example.baseballscoresheet.theme.ButtonBall,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
                                         )
                                     }
-                                    AtBatResultBadgesRow(
-                                        stats = nextStats,
-                                        emptyText = "-",
-                                        compact = true,
-                                        showAbHits = false
+                                    Text(
+                                        text = nextPlayer.name,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                AtBatResultBadgesRow(
+                                    stats = nextStats,
+                                    emptyText = "-",
+                                    compact = true,
+                                    showAbHits = false
+                                )
                             }
                         }
                     }
@@ -632,6 +635,8 @@ internal fun AtBatResultBadgesRow(
         )
         return
     }
+    val isDark = isSystemInDarkTheme()
+    val rbiAccentColor = if (isDark) Color(0xFFFFE066) else Color(0xFFB45309)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -649,15 +654,26 @@ internal fun AtBatResultBadgesRow(
         }
         stats.badges.forEach { badge ->
             val (bg, fg) = resolvePowerProBadgeColors(badge.category)
+            val rbiText = ScoreStatsUtils.formatRbiCircled(badge.rbi)
+            val annotatedLabel = buildAnnotatedString {
+                append(badge.label)
+                if (rbiText.isNotEmpty()) {
+                    withStyle(SpanStyle(color = rbiAccentColor, fontWeight = FontWeight.ExtraBold)) {
+                        append(rbiText)
+                    }
+                }
+            }
             Surface(
                 color = bg,
                 shape = RoundedCornerShape(4.dp)
             ) {
                 Text(
-                    text = badge.label,
+                    text = annotatedLabel,
                     fontSize = if (compact) 8.5.sp else 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = fg,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
