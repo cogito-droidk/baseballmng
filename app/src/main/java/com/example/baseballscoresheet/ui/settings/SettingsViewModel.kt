@@ -89,6 +89,12 @@ class SettingsViewModel(private val repository: DataRepository) : ViewModel() {
         }
     }
 
+    fun updateScoreInputMode(mode: com.example.baseballscoresheet.data.ScoreInputMode) {
+        viewModelScope.launch {
+            repository.updateScoreInputMode(mode)
+        }
+    }
+
     fun updateScorebookSymbols(symbols: ScorebookSymbols) {
         viewModelScope.launch {
             repository.updateScorebookSymbols(symbols)

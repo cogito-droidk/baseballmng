@@ -114,4 +114,48 @@ class ScoreInputAssistTest {
         )
         assertEquals(7, ScoreInputAssist.previousAtBatOrder(withLegacySub, 1, true, 0))
     }
+
+    @Test
+    fun autoLinkedRunnerOutSequence_linksFirstTwoFieldersForTargetDetailsIncludingFieldersChoice() {
+        listOf("併殺打", "三重殺", "ゴロ", "犠打", "バント失敗", "野選").forEach { detail ->
+            assertEquals(
+                "detail=$detail should link first 2 fielders",
+                listOf(6, 4),
+                ScoreInputAssist.autoLinkedRunnerOutSequence(detail, listOf(6, 4, 3))
+            )
+            assertEquals(
+                "detail=$detail with 2 fielders should link both",
+                listOf(1, 4),
+                ScoreInputAssist.autoLinkedRunnerOutSequence(detail, listOf(1, 4))
+            )
+            assertNull(
+                "detail=$detail with 1 fielder should not auto-link",
+                ScoreInputAssist.autoLinkedRunnerOutSequence(detail, listOf(6))
+            )
+            assertNull(
+                "detail=$detail with empty fielders should not auto-link",
+                ScoreInputAssist.autoLinkedRunnerOutSequence(detail, emptyList())
+            )
+        }
+        listOf("フライ", "ライナー", "犠飛", "ファウルフライ", "単打", "四球").forEach { detail ->
+            assertNull(
+                "detail=$detail should not auto-link",
+                ScoreInputAssist.autoLinkedRunnerOutSequence(detail, listOf(7, 2))
+            )
+        }
+    }
+
+    @Test
+    fun prioritizeExtraErrorFielders_placesGapAndSelectedFieldersFirstWithoutDuplicates() {
+        val leftCenter = ScoreInputAssist.prioritizeExtraErrorFielders(listOf(7, 8))
+        assertEquals(listOf(7, 8, 1, 2, 3, 4, 5, 6, 9), leftCenter)
+
+        val rightCenter = ScoreInputAssist.prioritizeExtraErrorFielders(listOf(8, 9))
+        assertEquals(listOf(8, 9, 1, 2, 3, 4, 5, 6, 7), rightCenter)
+
+        val withDupAndInvalid = ScoreInputAssist.prioritizeExtraErrorFielders(listOf(7, 7, 0, 10, 8))
+        assertEquals(listOf(7, 8, 1, 2, 3, 4, 5, 6, 9), withDupAndInvalid)
+
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9), ScoreInputAssist.prioritizeExtraErrorFielders(emptyList()))
+    }
 }

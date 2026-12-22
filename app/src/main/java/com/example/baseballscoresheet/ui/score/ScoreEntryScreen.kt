@@ -71,6 +71,7 @@ import com.example.baseballscoresheet.ui.detail.ScoreSheetRenderer
 import com.example.baseballscoresheet.ui.toPositionShort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
@@ -98,6 +99,8 @@ fun ScoreEntryScreen(
         factory = ScoreEntryViewModelFactory(repository, gameId)
     )
     val state by vm.uiState.collectAsState()
+    val appSettings by repository.appSettings.collectAsState()
+    val scope = rememberCoroutineScope()
 
     // ローカルUI状態（ダイアログ・シート表示フラグ）
     var activePlaySheetRequest by remember { mutableStateOf<Pair<PlayCategory, String?>?>(null) }
@@ -348,6 +351,21 @@ fun ScoreEntryScreen(
                                 onClick = {
                                     showOverflowMenu = false
                                     showTieBreakerDialog = true
+                                }
+                            )
+                            HorizontalDivider()
+                            ScoreInputModeMenuItems(
+                                currentMode = appSettings.scoreInputMode,
+                                onSelectMode = { mode ->
+                                    showOverflowMenu = false
+                                    scope.launch {
+                                        repository.updateScoreInputMode(mode)
+                                        Toast.makeText(
+                                            context,
+                                            "入力モードを「${mode.label}」に切り替えました",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
                             )
                             HorizontalDivider()
@@ -890,6 +908,7 @@ fun ScoreEntryScreen(
             initialCategory = cat,
             initialDetail = initialDetail,
             startOnRunnerStep = activePlaySheetStartOnRunner,
+            scoreInputMode = appSettings.scoreInputMode,
             outs = live.outs,
             batterName = state.currentBatter?.name ?: "${state.currentBattingOrderNumber}番打者",
             runner1 = state.runner1Player,

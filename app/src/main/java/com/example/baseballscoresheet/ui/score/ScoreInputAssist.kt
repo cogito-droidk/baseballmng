@@ -3,13 +3,16 @@ package com.example.baseballscoresheet.ui.score
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.ScoreInputMode
 
 /** 記録操作の自動補完・誤入力防止ロジック（UI から分離した純関数群）。 */
 internal object ScoreInputAssist {
@@ -33,6 +36,34 @@ internal object ScoreInputAssist {
         if (current.isNotEmpty()) return current
         val first = battedFielders.firstOrNull() ?: return current
         return listOf(first)
+    }
+
+    /** ステップ2の送球経路（2野手以上）からステップ3の走者アウト送球繋ぎへ自動連動させる対象プレー。 */
+    private val AUTO_LINK_RUNNER_OUT_DETAILS: Set<String> =
+        setOf("併殺打", "三重殺", "ゴロ", "犠打", "バント失敗", "野選")
+
+    /**
+     * 対象プレー（併殺打・三重殺・ゴロ・犠打・バント失敗・野選）かつステップ2で2野手以上の送球経路が入力済みの場合、
+     * 走者アウト送球繋ぎへ自動連動させる先頭2野手（例: 6-4）を返す。フライ・ライナー・犠飛・ファウルフライ等は null。
+     */
+    fun autoLinkedRunnerOutSequence(
+        detail: String,
+        selectedFielders: List<Int>
+    ): List<Int>? =
+        if (detail in AUTO_LINK_RUNNER_OUT_DETAILS && selectedFielders.size >= 2) {
+            selectedFielders.take(2)
+        } else {
+            null
+        }
+
+    /**
+     * 安打後の追加エラー候補野手リスト（1..9）を返す。
+     * ステップ2で選択した打球方向の野手（例: 左中間 [7, 8] → [7, 8, ...]）を先頭に優先配置する。
+     */
+    fun prioritizeExtraErrorFielders(selectedFielders: List<Int>): List<Int> {
+        val preferred = selectedFielders.filter { it in 1..9 }.distinct()
+        val rest = (1..9).filter { it !in preferred }
+        return preferred + rest
     }
 
     /**
@@ -81,6 +112,38 @@ internal fun PendingQuickToggle(
             selected = isPending,
             onClick = onToggle,
             label = { Text("あとで確認（?）", style = MaterialTheme.typography.labelMedium) }
+        )
+    }
+}
+
+/** スコア入力画面の右上メニューに表示する入力モード切替項目。 */
+@Composable
+internal fun ScoreInputModeMenuItems(
+    currentMode: ScoreInputMode,
+    onSelectMode: (ScoreInputMode) -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = "入力モード（現在: ${currentMode.label}）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        enabled = false,
+        onClick = {}
+    )
+    ScoreInputMode.entries.forEach { mode ->
+        val isCurrent = currentMode == mode
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = if (isCurrent) "✓ ${mode.label}" else "　${mode.label}",
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            },
+            onClick = { onSelectMode(mode) }
         )
     }
 }

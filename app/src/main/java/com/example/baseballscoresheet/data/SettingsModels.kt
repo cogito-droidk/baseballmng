@@ -106,6 +106,13 @@ data class CustomStatsMetric(
 )
 
 @Serializable
+enum class ScoreInputMode(val label: String, val description: String) {
+    SIMPLE("かんたん", "打球方向を任意スキップし、最小タップで素早く記録"),
+    STANDARD("標準", "打球種別を常時表示し、詳細オプションは折りたたみ"),
+    DETAIL("詳細", "打球種別・落下位置・バント安打・はじき・カバーを最初から展開")
+}
+
+@Serializable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeColor: AppThemeColor = AppThemeColor.GREEN,
@@ -126,7 +133,8 @@ data class AppSettings(
     val savedTournaments: List<String> = emptyList(),
     val statsQualifiedPaFactor: Double = DEFAULT_QUALIFIED_PA_FACTOR,
     val statsQualifiedInningsFactor: Double = DEFAULT_QUALIFIED_INNINGS_FACTOR,
-    val autoCheckAppUpdate: Boolean = true
+    val autoCheckAppUpdate: Boolean = true,
+    val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD
 ) {
     companion object {
         const val DEFAULT_SHEET_INNINGS = 7

@@ -39,16 +39,18 @@ internal enum class PlayInputStep {
 @Composable
 internal fun PlayStepBreadcrumbBar(
     currentStep: PlayInputStep,
+    category: PlayCategory,
     detail: String,
     routePreview: String?,
     needsFieldPicker: Boolean,
     needsRunnerStep: Boolean,
     onStepSelected: (PlayInputStep) -> Unit
 ) {
+    val fieldStepTitle = if (category == PlayCategory.HIT) "打球方向" else "守備・送球"
     val steps = buildList {
         add(Triple(PlayInputStep.RESULT, "結果", detail))
         if (needsFieldPicker) {
-            add(Triple(PlayInputStep.FIELD, "方向", routePreview ?: "任意"))
+            add(Triple(PlayInputStep.FIELD, fieldStepTitle, routePreview ?: "任意"))
         }
         if (needsRunnerStep) {
             add(Triple(PlayInputStep.RUNNERS, "走者", "確認"))
@@ -317,6 +319,7 @@ internal fun PlayResultCategoryAndDetailSection(
 
 @Composable
 internal fun PlayResultFieldPickerSection(
+    scoreInputMode: com.example.baseballscoresheet.data.ScoreInputMode = com.example.baseballscoresheet.data.ScoreInputMode.STANDARD,
     category: PlayCategory,
     detail: String,
     errorBattedBallType: String,
@@ -330,8 +333,6 @@ internal fun PlayResultFieldPickerSection(
     hitBattedBallType: String?,
     isBuntHit: Boolean,
     hitLocation: String?,
-    hitExtraErrorFielder: Int?,
-    showHitExtraErrorPicker: Boolean,
     showFieldOptionsExpanded: Boolean,
     onToggleFieldOptionsExpanded: () -> Unit,
     onDeflectionBoundaryToggle: (Int) -> Unit,
@@ -340,13 +341,12 @@ internal fun PlayResultFieldPickerSection(
     onClearFielders: () -> Unit,
     onSuggestionSelected: (List<Int>) -> Unit,
     onChainDragged: (List<Int>) -> Unit,
+    onGapTapped: (List<Int>) -> Unit = {},
     onBaseCoverSuffixChanged: (String?) -> Unit,
     onHitBattedBallTypeChanged: (String?) -> Unit,
     onBuntHitToggle: () -> Unit,
     onHitLocationChanged: (String?) -> Unit,
-    onTexasHitToggle: () -> Unit,
-    onToggleHitExtraErrorPicker: () -> Unit,
-    onHitExtraErrorFielderChanged: (Int?) -> Unit
+    onTexasHitToggle: () -> Unit
 ) {
     val hint = when {
         detail == "エラー" && errorBattedBallType == "送球" -> "送球元をタップ（自動-3補完）：投げた野手のエラーになります"
@@ -355,7 +355,7 @@ internal fun PlayResultFieldPickerSection(
         detail == "打撃妨害" -> "妨害した野手をタップ（既定: 2=捕手）"
         autoCompleteGroundOut -> "1人目タップで「-3」自動補完 ／ なぞって一筆書き送球も可"
         detail == "併殺打" || detail == "三重殺" -> "候補タップ、または守備位置を指で一筆書きドラッグ（例:6→4→3）"
-        category == PlayCategory.HIT -> "打球方向をタップ（2野手選択で左中間7・8や内野安打5-3も表現可）"
+        category == PlayCategory.HIT -> "打球方向をタップ（左中間・右中間は1タップ可）"
         detail == "野選" -> "処理野手→送球先の順にタップ（例: 1→4 で 1FC4）"
         else -> "打球方向をタップ（省略可）"
     }
@@ -368,18 +368,51 @@ internal fun PlayResultFieldPickerSection(
         quickSuggestions = quickSuggestions,
         onSuggestionSelected = onSuggestionSelected,
         onChainDragged = onChainDragged,
+        showOutfieldGapButtons = category == PlayCategory.HIT,
+        hitLocation = hitLocation,
+        onGapTapped = onGapTapped,
         helperHint = hint
     )
 
+    // かんたんモードでは詳細オプション（打球種別・落下位置・バント安打・はじき・ベースカバー）を非表示
+    if (scoreInputMode == com.example.baseballscoresheet.data.ScoreInputMode.SIMPLE) {
+        return
+    }
+
+    val hasHitOptions = category == PlayCategory.HIT
+    // 標準・詳細モード: 安打時は「打球種別（ゴロ / フライ / ライナー）」の横1行をフィールド図直下に常時表示
+    if (hasHitOptions) {
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            Text(
+                text = "打球種別",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 2.dp)
+            )
+            listOf("ゴロ", "フライ", "ライナー").forEach { bt ->
+                HitOptionToggleCell(
+                    label = bt,
+                    selected = hitBattedBallType == bt,
+                    onClick = { onHitBattedBallTypeChanged(if (hitBattedBallType == bt) null else bt) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
     val hasDeflectionOption = allowChaining && category != PlayCategory.HIT && selectedFielders.size >= 2
     val hasBaseCoverOption = showBaseCoverSelector && selectedFielders.isNotEmpty()
-    val hasHitOptions = category == PlayCategory.HIT
     if (hasDeflectionOption || hasBaseCoverOption || hasHitOptions) {
         Spacer(modifier = Modifier.height(AppSpacing.sm))
         val activeBadges = buildList {
             if (deflectedBoundaryIndices.isNotEmpty()) add("はじき")
             if (baseCoverSuffix != null) add("カバー$baseCoverSuffix")
-            if (hitBattedBallType != null) add(hitBattedBallType)
             if (isBuntHit) add("バント安打")
             when (hitLocation) {
                 "TEXAS" -> add("テキサス")
@@ -390,10 +423,9 @@ internal fun PlayResultFieldPickerSection(
                 null -> Unit
                 else -> add(hitLocation)
             }
-            if (hitExtraErrorFielder != null) add("E$hitExtraErrorFielder")
         }
         CollapsibleOptionCard(
-            title = if (hasHitOptions) "打球種別・落下位置・追加エラー" else "はじき・ベースカバー",
+            title = if (hasHitOptions) "落下位置・バント安打" else "はじき・ベースカバー",
             summary = activeBadges.joinToString(" / "),
             expanded = showFieldOptionsExpanded,
             onToggle = onToggleFieldOptionsExpanded
@@ -450,18 +482,11 @@ internal fun PlayResultFieldPickerSection(
             if (hasHitOptions) {
                 PlayResultHitOptionsSection(
                     detail = detail,
-                    selectedFielders = selectedFielders,
-                    hitBattedBallType = hitBattedBallType,
                     isBuntHit = isBuntHit,
                     hitLocation = hitLocation,
-                    hitExtraErrorFielder = hitExtraErrorFielder,
-                    showHitExtraErrorPicker = showHitExtraErrorPicker,
-                    onHitBattedBallTypeChanged = onHitBattedBallTypeChanged,
                     onBuntHitToggle = onBuntHitToggle,
                     onHitLocationChanged = onHitLocationChanged,
-                    onTexasHitToggle = onTexasHitToggle,
-                    onToggleHitExtraErrorPicker = onToggleHitExtraErrorPicker,
-                    onHitExtraErrorFielderChanged = onHitExtraErrorFielderChanged
+                    onTexasHitToggle = onTexasHitToggle
                 )
             }
         }
@@ -542,6 +567,16 @@ internal fun PlayResultRunnerAdvanceSection(
     onRunnerOutRouteSelected: (List<Int>) -> Unit,
     memo: String = "",
     onMemoChanged: (String) -> Unit = {},
+    supportsExtraError: Boolean = false,
+    hitExtraErrorFielder: Int? = null,
+    shouldHighlightExtraError: Boolean = false,
+    showExtraErrorCard: Boolean = false,
+    onToggleExtraErrorCard: () -> Unit = {},
+    onHitExtraErrorFielderChanged: (Int?) -> Unit = {},
+    autoLinkedRunnerOutRoute: List<Int>? = null,
+    isRunnerOutManualOverride: Boolean = false,
+    onEnableRunnerOutManualOverride: () -> Unit = {},
+    onResetRunnerOutAutoLink: () -> Unit = {},
     isHitWithExtraError: Boolean = false,
     scoredByErrorBases: Set<Int> = emptySet(),
     onToggleScoredByError: (Int) -> Unit = {},
@@ -702,8 +737,13 @@ internal fun PlayResultRunnerAdvanceSection(
             if (hasAnyRunnerOut) {
                 PlayResultRunnerOutChainSection(
                     firstHitDir = selectedFielders.firstOrNull(),
+                    step2Route = selectedFielders,
                     runnerOutFielders = runnerOutFielders,
                     showRunnerOutFieldPicker = showRunnerOutFieldPicker,
+                    autoLinkedRunnerOutRoute = autoLinkedRunnerOutRoute,
+                    isRunnerOutManualOverride = isRunnerOutManualOverride,
+                    onEnableManualOverride = onEnableRunnerOutManualOverride,
+                    onResetAutoLink = onResetRunnerOutAutoLink,
                     isForceOut = isForceOut,
                     runnerOutIsInterference = runnerOutIsInterference,
                     forceOutSymbol = forceOutSymbol,
@@ -717,6 +757,37 @@ internal fun PlayResultRunnerAdvanceSection(
                     onClear = onRunnerOutClear,
                     onRouteSelected = onRunnerOutRouteSelected
                 )
+            }
+
+            // 安打後の追加エラー（後逸・悪送球）カード（ステップ2から移設）
+            if (supportsExtraError) {
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
+                val isExpanded = showExtraErrorCard || shouldHighlightExtraError || hitExtraErrorFielder != null
+                if (!isExpanded) {
+                    TextButton(
+                        onClick = onToggleExtraErrorCard,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = "＋ 安打後の追加エラー（後逸・悪送球）を付ける",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    PlayResultExtraErrorCard(
+                        selectedFielders = selectedFielders,
+                        hitExtraErrorFielder = hitExtraErrorFielder,
+                        shouldHighlight = shouldHighlightExtraError,
+                        onHitExtraErrorFielderChanged = onHitExtraErrorFielderChanged,
+                        onClose = {
+                            onHitExtraErrorFielderChanged(null)
+                            if (showExtraErrorCard) onToggleExtraErrorCard()
+                        }
+                    )
+                }
             }
 
             // タイムプレイ注意喚起（第3アウトがフォース/打者アウトでなく、かつ3アウト到達かつ得点時）
@@ -844,8 +915,13 @@ internal fun CollapsibleOptionCard(
 @Composable
 private fun PlayResultRunnerOutChainSection(
     firstHitDir: Int?,
+    step2Route: List<Int> = emptyList(),
     runnerOutFielders: List<Int>,
     showRunnerOutFieldPicker: Boolean,
+    autoLinkedRunnerOutRoute: List<Int>? = null,
+    isRunnerOutManualOverride: Boolean = false,
+    onEnableManualOverride: () -> Unit = {},
+    onResetAutoLink: () -> Unit = {},
     isForceOut: Boolean,
     runnerOutIsInterference: Boolean,
     forceOutSymbol: String,
@@ -892,6 +968,45 @@ private fun PlayResultRunnerOutChainSection(
             modifier = Modifier.height(28.dp)
         )
     }
+
+    if (autoLinkedRunnerOutRoute != null && !isRunnerOutManualOverride) {
+        val outTypeSymbol = when {
+            runnerOutIsInterference -> interferenceSymbol
+            isForceOut -> forceOutSymbol
+            else -> touchOutSymbol
+        }
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpacing.sm, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "ステップ2（${step2Route.joinToString("-")}）から自動連動：$outTypeSymbol ${autoLinkedRunnerOutRoute.joinToString("-")}（再入力不要）",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onEnableManualOverride,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text("手動で変更", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        return
+    }
+
     val runnerOutSuggestions = remember(firstHitDir) {
         if (firstHitDir != null) {
             filterValidThrowSuggestions(
@@ -928,6 +1043,15 @@ private fun PlayResultRunnerOutChainSection(
             modifier = Modifier.weight(1f)
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (autoLinkedRunnerOutRoute != null && isRunnerOutManualOverride) {
+                TextButton(
+                    onClick = onResetAutoLink,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text("自動連動に戻す", fontSize = 10.sp)
+                }
+            }
             TextButton(
                 onClick = onTogglePicker,
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -1068,60 +1192,17 @@ internal fun PlayResultPendingMemoSection(
 @Composable
 internal fun PlayResultHitOptionsSection(
     detail: String,
-    selectedFielders: List<Int> = emptyList(),
-    hitBattedBallType: String?,
     isBuntHit: Boolean,
     hitLocation: String?,
-    hitExtraErrorFielder: Int?,
-    showHitExtraErrorPicker: Boolean,
-    onHitBattedBallTypeChanged: (String?) -> Unit,
     onBuntHitToggle: () -> Unit,
     onHitLocationChanged: (String?) -> Unit,
-    onTexasHitToggle: () -> Unit,
-    onToggleHitExtraErrorPicker: () -> Unit,
-    onHitExtraErrorFielderChanged: (Int?) -> Unit
+    onTexasHitToggle: () -> Unit
 ) {
-    val uniqueRouteFielders = remember(selectedFielders.toList()) { selectedFielders.distinct() }
-    val showAllFieldersGrid = showHitExtraErrorPicker ||
-        (hitExtraErrorFielder != null && hitExtraErrorFielder !in uniqueRouteFielders)
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
     ) {
-        // 1. 打球種別
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-            Text(
-                text = "打球種別（任意）",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-            ) {
-                listOf("ゴロ", "フライ", "ライナー").forEach { bt ->
-                    HitOptionToggleCell(
-                        label = bt,
-                        selected = hitBattedBallType == bt,
-                        onClick = { onHitBattedBallTypeChanged(if (hitBattedBallType == bt) null else bt) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            if (detail == "単打") {
-                HitOptionToggleCell(
-                    label = "バント安打 (BH)",
-                    selected = isBuntHit,
-                    onClick = onBuntHitToggle
-                )
-            }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-        // 2. 落下位置
+        // 1. 落下位置
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
             Text(
                 text = "落下位置（任意）",
@@ -1148,102 +1229,122 @@ internal fun PlayResultHitOptionsSection(
                     }
                 }
             }
-            if (detail == "単打") {
+        }
+
+        // 2. バント安打・テキサスヒット（単打のみ）
+        if (detail == "単打") {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+            ) {
+                HitOptionToggleCell(
+                    label = "バント安打 (BH)",
+                    selected = isBuntHit,
+                    onClick = onBuntHitToggle,
+                    modifier = Modifier.weight(1f)
+                )
                 HitOptionToggleCell(
                     label = "テキサスヒット (T)",
                     selected = hitLocation == "TEXAS",
-                    onClick = onTexasHitToggle
+                    onClick = onTexasHitToggle,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
+    }
+}
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+@Composable
+internal fun PlayResultExtraErrorCard(
+    selectedFielders: List<Int>,
+    hitExtraErrorFielder: Int?,
+    shouldHighlight: Boolean,
+    onHitExtraErrorFielderChanged: (Int?) -> Unit,
+    onClose: () -> Unit
+) {
+    val preferredSet = remember(selectedFielders.toList()) {
+        selectedFielders.filter { it in 1..9 }.toSet()
+    }
+    val orderedFielders = remember(selectedFielders.toList()) {
+        ScoreInputAssist.prioritizeExtraErrorFielders(selectedFielders)
+    }
 
-        // 3. 安打後の追加エラー（後逸・悪送球・捕球ミス）
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+    val borderColor = when {
+        shouldHighlight || hitExtraErrorFielder != null -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    val containerColor = when {
+        shouldHighlight -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        border = BorderStroke(if (shouldHighlight || hitExtraErrorFielder != null) 1.5.dp else 1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "安打後の追加エラー（後逸・悪送球・捕球ミス）",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (shouldHighlight) "安打後の追加エラー？（進塁オーバー）" else "安打後の追加エラー（後逸・悪送球）",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (shouldHighlight || hitExtraErrorFielder != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    if (preferredSet.isNotEmpty()) {
+                        Text(
+                            text = "※ 打球方向の野手（${preferredSet.sorted().joinToString("・") { "E$it" }}）を先頭に表示中",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
                     text = hitExtraErrorFielder?.let { "E$it 選択中" } ?: "なし",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (hitExtraErrorFielder != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-
-            if (uniqueRouteFielders.isNotEmpty()) {
-                Text(
-                    text = "※ 送球つなぎ（例 7→2）で受け手を選ぶと、捕球エラー候補も並びます",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                    uniqueRouteFielders.chunked(2).forEachIndexed { rowIdx, rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                        ) {
-                            rowItems.forEachIndexed { colIdx, f ->
-                                val orderIndex = rowIdx * 2 + colIdx
-                                val baseLabel = FIELDER_CHIP_OPTIONS.find { it.first == f }?.second ?: f.toString()
-                                val roleHint = if (orderIndex == 0) "後逸/送球" else "捕球/中継"
-                                HitOptionToggleCell(
-                                    label = "$baseLabel $roleHint (E$f)",
-                                    selected = hitExtraErrorFielder == f,
-                                    isErrorStyle = true,
-                                    onClick = { onHitExtraErrorFielderChanged(if (hitExtraErrorFielder == f) null else f) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
+                TextButton(
+                    onClick = onClose,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text("閉じる", fontSize = 10.sp)
                 }
             }
 
-            TextButton(
-                onClick = onToggleHitExtraErrorPicker,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                modifier = Modifier.height(28.dp)
-            ) {
-                Text(
-                    text = if (showAllFieldersGrid) "別の野手（1〜9）を閉じる" else "別の野手（1〜9）を選ぶ",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            if (showAllFieldersGrid) {
-                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                    FIELDER_CHIP_OPTIONS.chunked(3).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                        ) {
-                            rowItems.forEach { (num, label) ->
-                                HitOptionToggleCell(
-                                    label = "$label (E$num)",
-                                    selected = hitExtraErrorFielder == num,
-                                    isErrorStyle = true,
-                                    onClick = { onHitExtraErrorFielderChanged(if (hitExtraErrorFielder == num) null else num) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+            orderedFielders.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    rowItems.forEach { num ->
+                        val baseLabel = FIELDER_CHIP_OPTIONS.find { it.first == num }?.second ?: num.toString()
+                        val isPreferred = num in preferredSet
+                        val prefix = if (isPreferred) "★" else ""
+                        HitOptionToggleCell(
+                            label = "$prefix$baseLabel (E$num)",
+                            selected = hitExtraErrorFielder == num,
+                            isErrorStyle = true,
+                            onClick = { onHitExtraErrorFielderChanged(if (hitExtraErrorFielder == num) null else num) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

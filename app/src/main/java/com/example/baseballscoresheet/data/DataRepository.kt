@@ -152,6 +152,7 @@ interface DataRepository {
     suspend fun updateThemeColor(color: AppThemeColor) {}
     suspend fun updateAutoCheckAppUpdate(enabled: Boolean) {}
     suspend fun updateDefaultSheetInnings(innings: Int)
+    suspend fun updateScoreInputMode(mode: ScoreInputMode) {}
     suspend fun updateScorebookSymbols(symbols: ScorebookSymbols)
     suspend fun resetScorebookSymbols()
     suspend fun updateDefaultStatsPeriod(
@@ -585,6 +586,7 @@ class DefaultDataRepository(
     override suspend fun updateSavedLocations(locations: List<String>) = afterInit { settingsStore.updateSavedLocations(locations) }
     override suspend fun updateSavedTournaments(tournaments: List<String>) = afterInit { settingsStore.updateSavedTournaments(tournaments) }
     override suspend fun updateDefaultSheetInnings(innings: Int) = afterInit { settingsStore.updateDefaultSheetInnings(innings) }
+    override suspend fun updateScoreInputMode(mode: ScoreInputMode) = afterInit { settingsStore.updateScoreInputMode(mode) }
     override suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = afterInit { settingsStore.updateScorebookSymbols(symbols) }
     override suspend fun resetScorebookSymbols() = afterInit { settingsStore.resetScorebookSymbols() }
 

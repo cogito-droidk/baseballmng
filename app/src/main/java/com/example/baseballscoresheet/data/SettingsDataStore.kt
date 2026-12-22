@@ -104,6 +104,10 @@ internal class SettingsDataStore(
         it.copy(defaultSheetInnings = innings.coerceIn(1, 15))
     }
 
+    suspend fun updateScoreInputMode(mode: ScoreInputMode) = updateAndSave {
+        it.copy(scoreInputMode = mode)
+    }
+
     suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = updateAndSave(applyScorebookConfig = true) {
         it.copy(scorebookSymbols = symbols)
     }

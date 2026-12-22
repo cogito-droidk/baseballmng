@@ -107,6 +107,7 @@ class ModelsAndBackupTest {
     fun appSettings_defaultsAndLegacyJsonCompatibility() {
         val defaultSettings = AppSettings()
         assertEquals(7, defaultSettings.defaultSheetInnings)
+        assertEquals(ScoreInputMode.STANDARD, defaultSettings.scoreInputMode)
         assertEquals("△", defaultSettings.scorebookSymbols.foul)
         assertEquals("SO", defaultSettings.scorebookSymbols.strikeoutSwinging)
         assertEquals("K", defaultSettings.scorebookSymbols.strikeoutLooking)
@@ -120,6 +121,7 @@ class ModelsAndBackupTest {
             appSettings = AppSettings(
                 themeMode = ThemeMode.LIGHT,
                 defaultSheetInnings = 12,
+                scoreInputMode = ScoreInputMode.DETAIL,
                 scorebookSymbols = ScorebookSymbols(
                     foul = "V",
                     walk = "BB",
@@ -136,6 +138,7 @@ class ModelsAndBackupTest {
         assertNotNull(legacyDecoded)
         assertEquals(ThemeMode.DARK, legacyDecoded?.appSettings?.themeMode)
         assertEquals(7, legacyDecoded?.appSettings?.defaultSheetInnings)
+        assertEquals(ScoreInputMode.STANDARD, legacyDecoded?.appSettings?.scoreInputMode)
         assertEquals(ScorebookSymbols(), legacyDecoded?.appSettings?.scorebookSymbols)
     }
 

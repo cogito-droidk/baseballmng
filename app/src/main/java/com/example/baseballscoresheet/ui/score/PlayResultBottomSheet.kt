@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.ScoreInputMode
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
 
@@ -29,6 +30,7 @@ fun PlayResultBottomSheet(
     initialCategory: PlayCategory,
     initialDetail: String? = null,
     startOnRunnerStep: Boolean = false,
+    scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD,
     outs: Int,
     batterName: String,
     runner1: Player?,
@@ -55,6 +57,7 @@ fun PlayResultBottomSheet(
     val selectedFielders = remember { mutableStateListOf<Int>() }
     val runnerOutFielders = remember { mutableStateListOf<Int>() }
     var showRunnerOutFieldPicker by remember { mutableStateOf(false) }
+    var isRunnerOutManualOverride by remember { mutableStateOf(false) }
     var autoAppendedFirstBase by remember { mutableStateOf(false) }
     var errorBattedBallType by remember { mutableStateOf("ゴロ") } // エラー時の打球/送球種別 ("ゴロ", "フライ", "ライナー", "送球", "捕球")
     var hitBattedBallType by remember { mutableStateOf<String?>(null) } // 安打時の打球種別 ("ゴロ", "フライ", "ライナー")
@@ -92,7 +95,7 @@ fun PlayResultBottomSheet(
     var memo by remember { mutableStateOf("") }
     var scoredByErrorBases by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var currentStep by remember { mutableStateOf(if (startOnRunnerStep) PlayInputStep.RUNNERS else PlayInputStep.RESULT) }
-    var showFieldOptionsExpanded by remember { mutableStateOf(false) }
+    var showFieldOptionsExpanded by remember(scoreInputMode) { mutableStateOf(scoreInputMode == ScoreInputMode.DETAIL) }
     var showRunnerDetailsExpanded by remember { mutableStateOf(false) }
     var isRbiManuallyEdited by remember { mutableStateOf(false) }
 
@@ -105,6 +108,7 @@ fun PlayResultBottomSheet(
         }
         runnerOutFielders.clear()
         showRunnerOutFieldPicker = false
+        isRunnerOutManualOverride = false
         autoAppendedFirstBase = false
         hitBattedBallType = null
         hitExtraErrorFielder = null
@@ -300,16 +304,39 @@ fun PlayResultBottomSheet(
         }
     }
 
-    // 単打で打者走者が2塁以上へ進んだら、エラー野手選択UIを自動展開する（二塁打/三塁打は対象外）
-    LaunchedEffect(detail, batterDest) {
-        if (ScoreInputAssist.shouldExpandHitError(detail, batterDest)) {
+    // 単打で2塁以上・二塁打で3塁以上・三塁打で本塁へ進んだ場合、ステップ3で追加エラーカードを強調＆自動展開
+    val shouldHighlightExtraError = supportsExtraError && ScoreInputAssist.shouldExpandHitError(detail, batterDest)
+    LaunchedEffect(shouldHighlightExtraError) {
+        if (shouldHighlightExtraError) {
             showHitExtraErrorPicker = true
         }
     }
 
-    // 走者がアウトになったら返球経路入力を展開し、打球方向の野手を先頭にプリセット（打球方向側は変更しない）
+    // 併殺打・三重殺・ゴロ・犠打・バント失敗・野選でステップ2に2野手以上の送球経路がある場合、走者アウト送球繋ぎを先頭2野手に自動連動
+    val autoLinkedRunnerOutRoute = remember(detail, selectedFielders.toList()) {
+        ScoreInputAssist.autoLinkedRunnerOutSequence(detail, selectedFielders.toList())
+    }
+    LaunchedEffect(autoLinkedRunnerOutRoute, isRunnerOutManualOverride) {
+        if (autoLinkedRunnerOutRoute != null && !isRunnerOutManualOverride) {
+            if (runnerOutFielders.toList() != autoLinkedRunnerOutRoute) {
+                runnerOutFielders.clear()
+                runnerOutFielders.addAll(autoLinkedRunnerOutRoute)
+            }
+            showRunnerOutFieldPicker = false
+        }
+    }
+
+    // 走者がアウトになったら返球経路入力を展開（自動連動が有効な場合は重複フィールド図を開かない）
     fun onRunnerMarkedOut(dest: Int) {
         if (dest != 0) return
+        if (autoLinkedRunnerOutRoute != null && !isRunnerOutManualOverride) {
+            if (runnerOutFielders.toList() != autoLinkedRunnerOutRoute) {
+                runnerOutFielders.clear()
+                runnerOutFielders.addAll(autoLinkedRunnerOutRoute)
+            }
+            showRunnerOutFieldPicker = false
+            return
+        }
         showRunnerOutFieldPicker = true
         val preset = ScoreInputAssist.presetRunnerOutSequence(runnerOutFielders.toList(), selectedFielders.toList())
         if (preset != runnerOutFielders.toList()) {
@@ -390,8 +417,18 @@ fun PlayResultBottomSheet(
     } else {
         null
     }
+    val isSimpleSkipStep = scoreInputMode == ScoreInputMode.SIMPLE &&
+        currentStep == PlayInputStep.RESULT &&
+        !hasAnyRunner &&
+        needsFieldPicker
     val buttonLabel = buildString {
-        append(if (isPending) "保留として記録：$detail" else "記録する：$detail")
+        append(
+            when {
+                isPending -> "保留として記録：$detail"
+                isSimpleSkipStep -> "そのまま確定：$detail（方向省略）"
+                else -> "記録する：$detail"
+            }
+        )
         if (detail == "エラー") append("[$errorBattedBallType]")
         if (routePreview != null) {
             if (detail == "エラー" && resolvedErrorFielder != null && selectedFielders.size >= 2) {
@@ -502,6 +539,7 @@ fun PlayResultBottomSheet(
             // ステップ・パンくずバー
             PlayStepBreadcrumbBar(
                 currentStep = currentStep,
+                category = category,
                 detail = detail,
                 routePreview = routePreview,
                 needsFieldPicker = needsFieldPicker,
@@ -543,6 +581,7 @@ fun PlayResultBottomSheet(
                                 )
                                 currentStep = when {
                                     chosen == "エラー" -> PlayInputStep.RESULT
+                                    scoreInputMode == ScoreInputMode.SIMPLE && !hasAnyRunner -> PlayInputStep.RESULT
                                     nextNeedsField -> PlayInputStep.FIELD
                                     hasAnyRunner -> PlayInputStep.RUNNERS
                                     else -> PlayInputStep.RESULT
@@ -580,6 +619,7 @@ fun PlayResultBottomSheet(
 
                     PlayInputStep.FIELD -> {
                         PlayResultFieldPickerSection(
+                            scoreInputMode = scoreInputMode,
                             category = category,
                             detail = detail,
                             errorBattedBallType = errorBattedBallType,
@@ -593,8 +633,6 @@ fun PlayResultBottomSheet(
                             hitBattedBallType = hitBattedBallType,
                             isBuntHit = isBuntHit,
                             hitLocation = hitLocation,
-                            hitExtraErrorFielder = hitExtraErrorFielder,
-                            showHitExtraErrorPicker = showHitExtraErrorPicker,
                             showFieldOptionsExpanded = showFieldOptionsExpanded,
                             onToggleFieldOptionsExpanded = { showFieldOptionsExpanded = !showFieldOptionsExpanded },
                             onDeflectionBoundaryToggle = { boundaryIdx ->
@@ -616,24 +654,45 @@ fun PlayResultBottomSheet(
                                 selectedFielders.clear()
                                 selectedFielders.addAll(nextRoute)
                                 autoAppendedFirstBase = nextAutoAppended
+                                if (hitLocation == "GAP") {
+                                    hitLocation = null
+                                }
                             },
                             onUndoFielder = {
                                 selectedFielders.removeLastOrNull()
                                 autoAppendedFirstBase = false
+                                if (hitLocation == "GAP" && selectedFielders.size < 2) {
+                                    hitLocation = null
+                                }
                             },
                             onClearFielders = {
                                 selectedFielders.clear()
                                 autoAppendedFirstBase = false
+                                if (hitLocation == "GAP") {
+                                    hitLocation = null
+                                }
                             },
                             onSuggestionSelected = { route ->
                                 selectedFielders.clear()
                                 selectedFielders.addAll(route)
                                 autoAppendedFirstBase = false
+                                if (hitLocation == "GAP" && route != listOf(7, 8) && route != listOf(8, 9)) {
+                                    hitLocation = null
+                                }
                             },
                             onChainDragged = { chain ->
                                 selectedFielders.clear()
                                 selectedFielders.addAll(chain)
                                 autoAppendedFirstBase = false
+                                if (hitLocation == "GAP" && chain != listOf(7, 8) && chain != listOf(8, 9)) {
+                                    hitLocation = null
+                                }
+                            },
+                            onGapTapped = { gapRoute ->
+                                selectedFielders.clear()
+                                selectedFielders.addAll(gapRoute)
+                                autoAppendedFirstBase = false
+                                hitLocation = "GAP"
                             },
                             onBaseCoverSuffixChanged = { baseCoverSuffix = it },
                             onHitBattedBallTypeChanged = { hitBattedBallType = it },
@@ -645,16 +704,7 @@ fun PlayResultBottomSheet(
                             onTexasHitToggle = {
                                 hitLocation = if (hitLocation == "TEXAS") null else "TEXAS"
                                 if (hitLocation == "TEXAS") isBuntHit = false
-                            },
-                            onToggleHitExtraErrorPicker = {
-                                if (showHitExtraErrorPicker) {
-                                    showHitExtraErrorPicker = false
-                                    hitExtraErrorFielder = null
-                                } else {
-                                    showHitExtraErrorPicker = true
-                                }
-                            },
-                            onHitExtraErrorFielderChanged = { hitExtraErrorFielder = it }
+                            }
                         )
 
                         if (!needsRunnerStep) {
@@ -812,9 +862,14 @@ fun PlayResultBottomSheet(
                 playDetail = detail
             )
 
+            val fieldStepNextLabel = if (category == PlayCategory.HIT) {
+                if (isSimpleSkipStep) "打球方向も入力する（任意） →" else "次へ：打球方向を選ぶ →"
+            } else {
+                if (isSimpleSkipStep) "守備・送球も入力する（任意） →" else "次へ：守備・送球を選ぶ →"
+            }
             val (nextStepLabel, onNextStepAction) = when (currentStep) {
                 PlayInputStep.RESULT -> when {
-                    needsFieldPicker -> "次へ：守備位置・方向を選ぶ →" to { currentStep = PlayInputStep.FIELD }
+                    needsFieldPicker -> fieldStepNextLabel to { currentStep = PlayInputStep.FIELD }
                     needsRunnerStep -> "次へ：走者・打点を確認する →" to { currentStep = PlayInputStep.RUNNERS }
                     else -> null to null
                 }
