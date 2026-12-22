@@ -166,6 +166,7 @@ fun SettingsScreen(
         themeMode = appSettings.themeMode,
         themeColor = appSettings.themeColor,
         defaultSheetInnings = appSettings.defaultSheetInnings,
+        scoreInputMode = appSettings.scoreInputMode,
         scorebookSymbols = appSettings.scorebookSymbols,
         savedLocations = appSettings.savedLocations,
         savedTournaments = appSettings.savedTournaments,
@@ -178,6 +179,7 @@ fun SettingsScreen(
         onSelectThemeMode = { viewModel.updateThemeMode(it) },
         onSelectThemeColor = { viewModel.updateThemeColor(it) },
         onSelectDefaultSheetInnings = { viewModel.updateDefaultSheetInnings(it) },
+        onSelectScoreInputMode = { viewModel.updateScoreInputMode(it) },
         onToggleAutoCheckAppUpdate = { viewModel.updateAutoCheckAppUpdate(it) },
         onCheckUpdateNowClick = {
             if (!isCheckingUpdate) {
@@ -529,6 +531,7 @@ private fun SettingsScreenContent(
     themeMode: ThemeMode,
     themeColor: AppThemeColor,
     defaultSheetInnings: Int,
+    scoreInputMode: com.example.baseballscoresheet.data.ScoreInputMode = com.example.baseballscoresheet.data.ScoreInputMode.STANDARD,
     scorebookSymbols: ScorebookSymbols,
     savedLocations: List<String>,
     savedTournaments: List<String>,
@@ -541,6 +544,7 @@ private fun SettingsScreenContent(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemeColor: (AppThemeColor) -> Unit,
     onSelectDefaultSheetInnings: (Int) -> Unit,
+    onSelectScoreInputMode: (com.example.baseballscoresheet.data.ScoreInputMode) -> Unit = {},
     onToggleAutoCheckAppUpdate: (Boolean) -> Unit = {},
     onCheckUpdateNowClick: () -> Unit = {},
     onEditSymbolCategory: (SymbolCategory) -> Unit,
@@ -718,6 +722,40 @@ private fun SettingsScreenContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "スコア入力モード",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val inputModes = com.example.baseballscoresheet.data.ScoreInputMode.entries
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            inputModes.forEachIndexed { index, mode ->
+                                SegmentedButton(
+                                    selected = scoreInputMode == mode,
+                                    onClick = { onSelectScoreInputMode(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = inputModes.size
+                                    ),
+                                    label = {
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        Text(
+                            text = scoreInputMode.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    HorizontalDivider()
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(

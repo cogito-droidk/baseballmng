@@ -56,6 +56,9 @@ fun FieldDirectionPicker(
     quickSuggestions: List<Pair<String, List<Int>>> = emptyList(),
     onSuggestionSelected: (List<Int>) -> Unit = {},
     onChainDragged: (List<Int>) -> Unit = onSuggestionSelected,
+    showOutfieldGapButtons: Boolean = false,
+    hitLocation: String? = null,
+    onGapTapped: (List<Int>) -> Unit = {},
     helperHint: String = "グラウンドの守備位置をタップ／なぞって選択"
 ) {
     // 守備位置の定義 (番号, 略称, 正規化座標 X: 0..1, Y: 0..1)
@@ -113,10 +116,11 @@ fun FieldDirectionPicker(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val routeText = if (displayedFielders.isEmpty()) {
-                    helperHint
-                } else {
-                    displayedFielders.joinToString(" → ") { num ->
+                val routeText = when {
+                    displayedFielders.isEmpty() -> helperHint
+                    showOutfieldGapButtons && hitLocation == "GAP" && displayedFielders == listOf(7, 8) -> "左中間 (7・8)"
+                    showOutfieldGapButtons && hitLocation == "GAP" && displayedFielders == listOf(8, 9) -> "右中間 (8・9)"
+                    else -> displayedFielders.joinToString(" → ") { num ->
                         val name = positions.find { it.first == num }?.second ?: ""
                         "$num($name)"
                     }
@@ -526,6 +530,52 @@ fun FieldDirectionPicker(
                             textAlign = TextAlign.Center,
                             lineHeight = 12.sp
                         )
+                    }
+                }
+            }
+
+            // 安打時の「左中間」「右中間」1タップボタン（7-8間・8-9間）
+            if (showOutfieldGapButtons) {
+                val gapButtons = listOf(
+                    Triple("左中間", listOf(7, 8), Offset(0.35f, 0.18f)),
+                    Triple("右中間", listOf(8, 9), Offset(0.65f, 0.18f))
+                )
+                gapButtons.forEach { (label, gapRoute, normOffset) ->
+                    val isGapSelected = hitLocation == "GAP" && displayedFielders == gapRoute
+                    val btnWidth = 52.dp
+                    val btnHeight = 26.dp
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onGapTapped(gapRoute)
+                        },
+                        shape = RoundedCornerShape(13.dp),
+                        color = if (isGapSelected) {
+                            com.example.baseballscoresheet.theme.FieldNodeFirst
+                        } else {
+                            Color.Black.copy(alpha = 0.58f)
+                        },
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = if (isGapSelected) 1.5.dp else 1.dp,
+                            color = if (isGapSelected) Color.White else Color.White.copy(alpha = 0.65f)
+                        ),
+                        shadowElevation = if (isGapSelected) 6.dp else 2.dp,
+                        modifier = Modifier
+                            .offset(
+                                x = (maxWidth * normOffset.x) - (btnWidth / 2),
+                                y = (maxHeight * normOffset.y) - (btnHeight / 2)
+                            )
+                            .size(width = btnWidth, height = btnHeight)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
