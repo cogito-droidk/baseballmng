@@ -234,4 +234,65 @@ class ScoreSheetRendererLayoutTest {
         assertTrue(narrow.textSize >= 2.4f)
         assertTrue(narrow.textSize <= wide.textSize)
     }
+
+    @Test
+    fun computePlaySymbolDisplayText_stripsMultipleTrajectoryMarkers() {
+        assertEquals("6 3", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("⌒6 ¯3"))
+        assertEquals("7→8", ScoreSheetLayoutHelper.computePlaySymbolDisplayText("⌒7→ˇ8"))
+    }
+
+    @Test
+    fun computePitchSymbolGrid_supportsFourColumnsAndTracksMaxVisible() {
+        val grid = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 24, availH = 12f, colWidth = 8.8f)
+        assertEquals(4, grid.columns)
+        assertTrue(grid.rowPitch >= 2.0f)
+        assertTrue(grid.maxVisible >= 4)
+        assertTrue(grid.maxVisible <= 24)
+    }
+
+    @Test
+    fun computeTopRoomBaseline_respectsMinBaselineYAndClampsBelowMidY() {
+        val pushed = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+            topRoomBaseline = 10f,
+            midY = 30f,
+            hasTopLabel = true,
+            minBaselineY = 18f
+        )
+        assertEquals(18f, pushed, 0.001f)
+
+        val clamped = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+            topRoomBaseline = 10f,
+            midY = 16f,
+            hasTopLabel = true,
+            minBaselineY = 22f
+        )
+        assertEquals(14.8f, clamped, 0.001f)
+    }
+
+    @Test
+    fun computeEffectiveBitmapScale_clampsToMaxDimensionPx() {
+        val normalScale = ScoreSheetLayoutHelper.computeEffectiveBitmapScale(
+            pageWidthPt = 842f,
+            pageHeightPt = 595f,
+            requestedScale = 2.0f,
+            maxDimensionPx = 4096
+        )
+        assertEquals(2.0f, normalScale, 0.001f)
+
+        val clampedPreview = ScoreSheetLayoutHelper.computeEffectiveBitmapScale(
+            pageWidthPt = 2500f,
+            pageHeightPt = 595f,
+            requestedScale = 2.2f,
+            maxDimensionPx = 4096
+        )
+        assertTrue(2500f * clampedPreview <= 4096.01f)
+
+        val clampedPng = ScoreSheetLayoutHelper.computeEffectiveBitmapScale(
+            pageWidthPt = 5000f,
+            pageHeightPt = 595f,
+            requestedScale = 2.2f,
+            maxDimensionPx = 8192
+        )
+        assertTrue(5000f * clampedPng <= 8192.01f)
+    }
 }

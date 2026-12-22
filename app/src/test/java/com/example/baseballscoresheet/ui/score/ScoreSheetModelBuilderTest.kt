@@ -1,0 +1,418 @@
+package com.example.baseballscoresheet.ui.score
+
+import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.RunnerMovement
+import com.example.baseballscoresheet.data.Team
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * ScoreSheetModelBuilder の監査修正（PH境界・タイブレーク非自責/残塁・ファウル落球エラー球数・
+ * 通常本塁打方向・リエントリー二重計上防止・重盗グループID分離）のリグレッションテスト。
+ */
+class ScoreSheetModelBuilderTest {
+
+    private val visitorTeam = Team(id = 1L, name = "ビジター", abbreviation = "ビ", isMyTeam = false)
+    private val homeTeam = Team(id = 2L, name = "ホーム", abbreviation = "ホ", isMyTeam = true)
+    private val game = Game(
+        id = 900L,
+        date = "2026-10-01",
+        homeTeamId = homeTeam.id,
+        visitorTeamId = visitorTeam.id,
+        location = "市民球場",
+        memo = "ScoreSheet監査",
+        isFinished = true
+    )
+
+    private fun teamPlayers(teamId: Long, offset: Long, count: Int = 10): List<Player> =
+        (1..count).map { i ->
+            Player(
+                id = offset + i,
+                teamId = teamId,
+                name = "選手${teamId}_$i",
+                kana = "",
+                defaultUniformNumber = i,
+                throwBat = "右投右打"
+            )
+        }
+
+    private fun starterLineups(teamId: Long, players: List<Player>): List<GameLineup> {
+        val pos = listOf("ピッチャー", "キャッチャー", "ファースト", "セカンド", "サード", "ショート", "レフト", "センター", "ライト")
+        return players.take(9).mapIndexed { idx, p ->
+            GameLineup(game.id, p.id, teamId, idx + 1, pos[idx], isStarter = true)
+        }
+    }
+
+    private fun atBat(
+        id: Long,
+        inning: Int,
+        battingOrder: Int,
+        batterId: Long,
+        pitcherId: Long = 2001L,
+        playResultType: String,
+        playResultDetail: String,
+        fielderInvolved: Int? = null,
+        battedBallType: String? = null,
+        runsScored: Int = 0,
+        rbi: Int = 0,
+        runnerMovements: List<RunnerMovement> = emptyList(),
+        isTop: Boolean = true
+    ) = PitchRecord(
+        id = id,
+        gameId = game.id,
+        inning = inning,
+        isTop = isTop,
+        batterId = batterId,
+        pitcherId = pitcherId,
+        pitchNumberInAtBat = 1,
+        pitchResult = "インプレイ",
+        playResultType = playResultType,
+        playResultDetail = playResultDetail,
+        fielderInvolved = fielderInvolved,
+        battedBallType = battedBallType,
+        runnerStatusBefore = "000",
+        runnerStatusAfter = "000",
+        runsScored = runsScored,
+        rbi = rbi,
+        battingOrder = battingOrder,
+        eventType = PitchRecord.EVENT_AT_BAT,
+        isPitchCounted = true,
+        runnerMovements = runnerMovements
+    )
+
+    // 1a. 代打選手が3打席立った場合、初回のみ isSubstitutionBoundary == true / battingSubLabel == "PH"、2打席目以降は false / null
+    @Test
+    fun pinchHitter_threeAtBats_onlyFirstHasBoundaryAndLabel() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 10)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val starter = vPlayers[0]
+        val ph = vPlayers[9]
+
+        val records = listOf(
+            // 1回表: 先発が打席完了
+            atBat(1L, 1, 1, starter.id, playResultType = "アウト", playResultDetail = "ゴロ", fielderInvolved = 6),
+            // 2回表: 代打交代 → 初回PH打席
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 2, isTop = true,
+                batterId = starter.id, pitcherId = 2001L, pitchNumberInAtBat = 0,
+                pitchResult = "選手交代", playResultDetail = "代打",
+                subNewPlayerId = ph.id, battingOrder = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION, isPitchCounted = false
+            ),
+            atBat(3L, 2, 1, ph.id, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 7),
+            // 3回表: 同じ代打選手の2打席目
+            atBat(4L, 3, 1, ph.id, playResultType = "アウト", playResultDetail = "フライ", fielderInvolved = 8),
+            // 4回表: 同じ代打選手の3打席目
+            atBat(5L, 4, 1, ph.id, playResultType = "安打", playResultDetail = "二塁打", fielderInvolved = 9)
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val order1Cells = model.cells.values
+            .filter { it.battingOrder == 1 }
+            .sortedBy { it.column }
+        assertEquals(4, order1Cells.size)
+
+        // 0: 先発
+        assertFalse(order1Cells[0].isSubstitutionBoundary)
+        assertNull(order1Cells[0].battingSubLabel)
+        // 1: PH初回
+        assertTrue(order1Cells[1].isSubstitutionBoundary)
+        assertEquals("PH", order1Cells[1].battingSubLabel)
+        // 2: PH2打席目
+        assertFalse(order1Cells[2].isSubstitutionBoundary)
+        assertNull(order1Cells[2].battingSubLabel)
+        // 3: PH3打席目
+        assertFalse(order1Cells[3].isSubstitutionBoundary)
+        assertNull(order1Cells[3].battingSubLabel)
+    }
+
+    // 1b. 先発が1度も打席に立たずに代打が出た場合でも、初回に PH が付くこと
+    @Test
+    fun pinchHitter_whenStarterNeverBatted_firstAtBatHasPhLabel() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 10)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val starter = vPlayers[0]
+        val ph = vPlayers[9]
+
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = starter.id, pitcherId = 2001L, pitchNumberInAtBat = 0,
+                pitchResult = "選手交代", playResultDetail = "代打",
+                subNewPlayerId = ph.id, battingOrder = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION, isPitchCounted = false
+            ),
+            atBat(2L, 1, 1, ph.id, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 8),
+            atBat(3L, 2, 1, ph.id, playResultType = "アウト", playResultDetail = "ゴロ", fielderInvolved = 4)
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val order1Cells = model.cells.values
+            .filter { it.battingOrder == 1 }
+            .sortedBy { it.column }
+        assertEquals(2, order1Cells.size)
+        assertTrue(order1Cells[0].isSubstitutionBoundary)
+        assertEquals("PH", order1Cells[0].battingSubLabel)
+        assertFalse(order1Cells[1].isSubstitutionBoundary)
+        assertNull(order1Cells[1].battingSubLabel)
+    }
+
+    // 2. タイブレーク配置走者が後続単打で生還した場合は scored == true && isEarnedRun == false、
+    //    未打席タイブレーク走者が残塁になった場合は該当打順の leftOnBase >= 1
+    @Test
+    fun tiebreakRunners_scoredIsUnearned_andUnbattedLobIsCounted() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+
+        val tb2ndRunner = vPlayers[7] // 8番打者（未打席で2塁配置 → 単打で生還）
+        val tb1stRunner = vPlayers[8] // 9番打者（未打席で1塁配置 → そのまま残塁）
+        val batter1 = vPlayers[0]
+
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 8, isTop = true,
+                batterId = batter1.id, pitcherId = 2001L, pitchNumberInAtBat = 0,
+                pitchResult = "走塁イベント", playResultDetail = "タイブレーク配置",
+                runnerStatusBefore = "000", runnerStatusAfter = "110",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = false,
+                runnerMovements = listOf(
+                    RunnerMovement(playerId = tb2ndRunner.id, fromBase = 0, toBase = 2),
+                    RunnerMovement(playerId = tb1stRunner.id, fromBase = 0, toBase = 1)
+                )
+            ),
+            atBat(
+                id = 2L, inning = 8, battingOrder = 1, batterId = batter1.id,
+                playResultType = "安打", playResultDetail = "単打", fielderInvolved = 8,
+                runsScored = 1, rbi = 1,
+                runnerMovements = listOf(
+                    RunnerMovement(playerId = tb2ndRunner.id, fromBase = 2, toBase = 4, cause = "(1)"),
+                    RunnerMovement(playerId = tb1stRunner.id, fromBase = 1, toBase = 2, cause = "(1)"),
+                    RunnerMovement(playerId = batter1.id, fromBase = 0, toBase = 1)
+                )
+            )
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val scoredTbCell = model.cells[7 to 8]
+        assertNotNull(scoredTbCell)
+        assertTrue(scoredTbCell!!.scored)
+        assertFalse(scoredTbCell.isEarnedRun)
+
+        val lobTbCell = model.cells[7 to 9]
+        assertNotNull(lobTbCell)
+        assertTrue(lobTbCell!!.isLeftOnBase)
+        assertFalse(lobTbCell.isEarnedRun)
+
+        val order9Row = model.rows.first { it.battingOrder == 9 }
+        assertEquals(0, order9Row.stats.plateAppearances)
+        assertTrue(order9Row.stats.leftOnBase >= 1)
+    }
+
+    // 3. ファウル落球エラー後に三振した場合、pitchSymbols.size と打席投球数・cumulativePitchCount が一致すること
+    @Test
+    fun foulDropError_thenStrikeout_pitchSymbolsMatchCumulativePitchCount() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val batter = vPlayers[0]
+
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = batter.id, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "ストライク", battingOrder = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_PITCH, isPitchCounted = true
+            ),
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true,
+                batterId = batter.id, pitcherId = 2001L, pitchNumberInAtBat = 2,
+                pitchResult = "ファウル", playResultDetail = "ファウル落球エラー",
+                errorFielder = 3, battingOrder = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = true
+            ),
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = true,
+                batterId = batter.id, pitcherId = 2001L, pitchNumberInAtBat = 3,
+                pitchResult = "ストライク", battingOrder = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_PITCH, isPitchCounted = true
+            ),
+            PitchRecord(
+                id = 4L, gameId = game.id, inning = 1, isTop = true,
+                batterId = batter.id, pitcherId = 2001L, pitchNumberInAtBat = 4,
+                pitchResult = "ストライク", playResultDetail = "空振り三振", battingOrder = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_PITCH, isPitchCounted = true
+            )
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val cell = model.cells[0 to 1]
+        assertNotNull(cell)
+        assertEquals(4, cell!!.pitchSymbols.size)
+        assertEquals(4, cell.cumulativePitchCount)
+    }
+
+    // 4. 通常本塁打（レフト方向 fielderInvolved = 7）で dest1Cause に方向（7）が含まれること
+    @Test
+    fun regularHomeRun_includesDirectionInDest1Cause() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val batter = vPlayers[0]
+
+        val records = listOf(
+            atBat(
+                id = 1L, inning = 1, battingOrder = 1, batterId = batter.id,
+                playResultType = "安打", playResultDetail = "本塁打",
+                fielderInvolved = 7, battedBallType = "フライ",
+                runsScored = 1, rbi = 1
+            )
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val cell = model.cells[0 to 1]
+        assertNotNull(cell)
+        assertEquals(4, cell!!.hitBases)
+        assertFalse(cell.isRunningHomeRun)
+        assertTrue(
+            "Expected dest1Cause to contain '7', but was '${cell.dest1Cause}'",
+            cell.dest1Cause?.contains("7") == true
+        )
+    }
+
+    // 5. リエントリーで別打順に出た選手がいても、右端チーム合計が二重計上されないこと
+    @Test
+    fun reentryInDifferentOrder_doesNotDoubleCountTeamTotals() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val reusedPlayer = vPlayers[0]
+
+        val records = listOf(
+            atBat(1L, 1, 1, reusedPlayer.id, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 7),
+            // 同一選手がリエントリー等で5番打順にも出場してヒットを打ったケース
+            atBat(2L, 2, 5, reusedPlayer.id, playResultType = "安打", playResultDetail = "二塁打", fielderInvolved = 9)
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        assertEquals(model.visitorTeamStats.atBats, model.rows.sumOf { it.stats.atBats })
+        assertEquals(model.visitorTeamStats.hits, model.rows.sumOf { it.stats.hits })
+        assertEquals(2, model.rows.sumOf { it.stats.plateAppearances })
+        assertEquals(2, model.rows.sumOf { it.stats.hits })
+        assertEquals(1, model.rows.first { it.battingOrder == 1 }.stats.hits)
+        assertEquals(1, model.rows.first { it.battingOrder == 5 }.stats.hits)
+    }
+
+    // 6. 同列で別々の重盗（1・2番と3・4番）が発生した場合、doubleStealGroupId が異なる値になり誤結合しないこと
+    @Test
+    fun multipleDoubleStealsInSameColumn_haveDistinctGroupIds() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+
+        val p1 = vPlayers[0]
+        val p2 = vPlayers[1]
+        val p3 = vPlayers[2]
+        val p4 = vPlayers[3]
+
+        val records = listOf(
+            // 1番・2番が出塁
+            atBat(1L, 1, 1, p1.id, playResultType = "安打", playResultDetail = "二塁打", fielderInvolved = 8,
+                runnerMovements = listOf(RunnerMovement(p1.id, 0, 2))),
+            atBat(2L, 1, 2, p2.id, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 7,
+                runnerMovements = listOf(RunnerMovement(p2.id, 0, 1))),
+            // 1つ目の重盗（1番: 2->3, 2番: 1->2）
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = true,
+                batterId = p3.id, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultDetail = "重盗", battingOrder = 3,
+                runnerStatusBefore = "110", runnerStatusAfter = "011",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = false,
+                runnerMovements = listOf(
+                    RunnerMovement(p1.id, 2, 3, cause = "DS"),
+                    RunnerMovement(p2.id, 1, 2, cause = "DS")
+                )
+            ),
+            // 1番・2番が生還後、3番・4番が出塁
+            atBat(4L, 1, 3, p3.id, playResultType = "安打", playResultDetail = "二塁打", fielderInvolved = 9,
+                runsScored = 2, rbi = 2,
+                runnerMovements = listOf(
+                    RunnerMovement(p1.id, 3, 4, cause = "(3)"),
+                    RunnerMovement(p2.id, 2, 4, cause = "(3)"),
+                    RunnerMovement(p3.id, 0, 2)
+                )),
+            atBat(5L, 1, 4, p4.id, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 8,
+                runnerMovements = listOf(RunnerMovement(p4.id, 0, 1))),
+            // 2つ目の重盗（3番: 2->3, 4番: 1->2）
+            PitchRecord(
+                id = 6L, gameId = game.id, inning = 1, isTop = true,
+                batterId = vPlayers[4].id, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultDetail = "重盗", battingOrder = 5,
+                runnerStatusBefore = "110", runnerStatusAfter = "011",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = false,
+                runnerMovements = listOf(
+                    RunnerMovement(p3.id, 2, 3, cause = "DS"),
+                    RunnerMovement(p4.id, 1, 2, cause = "DS")
+                )
+            )
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val c1 = model.cells[0 to 1]!!
+        val c2 = model.cells[0 to 2]!!
+        val c3 = model.cells[0 to 3]!!
+        val c4 = model.cells[0 to 4]!!
+
+        assertTrue(c1.isDoubleStealPart && c2.isDoubleStealPart)
+        assertTrue(c3.isDoubleStealPart && c4.isDoubleStealPart)
+        assertNotNull(c1.doubleStealGroupId)
+        assertNotNull(c3.doubleStealGroupId)
+        assertEquals(c1.doubleStealGroupId, c2.doubleStealGroupId)
+        assertEquals(c3.doubleStealGroupId, c4.doubleStealGroupId)
+        assertNotEquals(c1.doubleStealGroupId, c3.doubleStealGroupId)
+    }
+}

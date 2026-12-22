@@ -104,6 +104,12 @@ fun RunnerEventBottomSheet(
     var stealWithError by remember(runner1?.id, runner2?.id, runner3?.id, context, initialEventName) {
         mutableStateOf(false)
     }
+    var isStealErrorManuallySelected by remember(runner1?.id, runner2?.id, runner3?.id, context, initialEventName) {
+        mutableStateOf(false)
+    }
+    var manuallyEditedDestBases by remember(runner1?.id, runner2?.id, runner3?.id, context, initialEventName) {
+        mutableStateOf<Set<Int>>(emptySet())
+    }
     // 同時記録する投球: 暴投・捕逸（3ボール未満）は "ボール" を初期提案、それ以外は null(なし)
     var accompanyingPitch by remember(runner1?.id, runner2?.id, runner3?.id, context) {
         mutableStateOf(defaultAccompanyingPitchForRunnerEvent(selectedEvent, context, currentBalls))
@@ -149,10 +155,12 @@ fun RunnerEventBottomSheet(
         accompanyingPitch = defaultAccompanyingPitchForRunnerEvent(selectedEvent, context, currentBalls)
     }
 
-    // イベントまたは対象走者変更時に自然な移動先・デフォルト失策野手を自動プリセット
-    LaunchedEffect(selectedEvent, isRundownErrorSafe, selectedBase, runner1?.id, runner2?.id, runner3?.id) {
+    // イベント種別や走者構成変更時は手動編集フラグをリセットしてデフォルトプリセットへ戻す
+    LaunchedEffect(selectedEvent, isRundownErrorSafe, runner1?.id, runner2?.id, runner3?.id) {
+        manuallyEditedDestBases = emptySet()
         if (selectedEvent != "盗塁") {
             stealWithError = false
+            isStealErrorManuallySelected = false
         }
         if (!isRundownEvent) {
             isRundownErrorSafe = false
@@ -174,14 +182,6 @@ fun RunnerEventBottomSheet(
             secondaryErrorFielder = null
             showSecondaryErrorPicker = false
         }
-        pickoffErrorTargetFielder = if (selectedEvent == "けん制悪送球") {
-            when (selectedBase) {
-                1 -> 3
-                2 -> 4
-                3 -> 5
-                else -> 3
-            }
-        } else null
         if (!isOutEvent && !isRundownEvent) {
             outFielders.clear()
             outBaseCoverSuffix = null
@@ -191,7 +191,6 @@ fun RunnerEventBottomSheet(
             outFielders.add(first)
         }
         val isAllAdvance = selectedEvent in listOf("重盗", "暴投", "捕逸", "ボーク", "ボールデッド", "けん制悪送球", "送球エラー進塁")
-
         r1Dest = runner1?.let {
             when {
                 isOutEvent && selectedBase == 1 -> 0
@@ -218,6 +217,49 @@ fun RunnerEventBottomSheet(
         }
     }
 
+    // 対象走者切替時は、手動編集済みの他走者進塁先を上書きしない
+    LaunchedEffect(selectedBase) {
+        pickoffErrorTargetFielder = if (selectedEvent == "けん制悪送球") {
+            when (selectedBase) {
+                1 -> 3
+                2 -> 4
+                3 -> 5
+                else -> 3
+            }
+        } else null
+        val isAllAdvance = selectedEvent in listOf("重盗", "暴投", "捕逸", "ボーク", "ボールデッド", "けん制悪送球", "送球エラー進塁")
+        if (1 !in manuallyEditedDestBases) {
+            r1Dest = runner1?.let {
+                when {
+                    isOutEvent && selectedBase == 1 -> 0
+                    isRundownEvent && isRundownErrorSafe && selectedBase == 1 -> 1
+                    isAllAdvance || (!isOutEvent && !isRundownEvent && selectedBase == 1) -> 2
+                    else -> 1
+                }
+            }
+        }
+        if (2 !in manuallyEditedDestBases) {
+            r2Dest = runner2?.let {
+                when {
+                    isOutEvent && selectedBase == 2 -> 0
+                    isRundownEvent && isRundownErrorSafe && selectedBase == 2 -> 2
+                    isAllAdvance || (!isOutEvent && !isRundownEvent && selectedBase == 2) -> 3
+                    else -> 2
+                }
+            }
+        }
+        if (3 !in manuallyEditedDestBases) {
+            r3Dest = runner3?.let {
+                when {
+                    isOutEvent && selectedBase == 3 -> 0
+                    isRundownEvent && isRundownErrorSafe && selectedBase == 3 -> 3
+                    isAllAdvance || (!isOutEvent && !isRundownEvent && selectedBase == 3) -> 4
+                    else -> 3
+                }
+            }
+        }
+    }
+
     // 盗塁で対象走者が2つ以上進んだ時（1→3/本, 2→本）は送球エラー(S+E2)を自動提案
     val targetRunnerDest = when (selectedBase) {
         1 -> r1Dest
@@ -231,7 +273,7 @@ fun RunnerEventBottomSheet(
             if (basesAdvanced >= 2) {
                 stealWithError = true
                 if (errorFielder == null) errorFielder = 2
-            } else if (basesAdvanced <= 1 && stealWithError) {
+            } else if (basesAdvanced <= 1 && stealWithError && !isStealErrorManuallySelected) {
                 stealWithError = false
                 errorFielder = null
             }
@@ -362,11 +404,22 @@ fun RunnerEventBottomSheet(
                                 selectedEvent = if (context == RunnerEventContext.GENERAL) effectiveEventName else selectedEvent,
                                 onSelectEvent = { ev ->
                                     when (ev) {
-                                        "盗塁+送球エラー" -> { selectedEvent = "盗塁"; stealWithError = true }
+                                        "盗塁+送球エラー" -> {
+                                            selectedEvent = "盗塁"
+                                            stealWithError = true
+                                            isStealErrorManuallySelected = true
+                                        }
                                         "挟殺エラー" -> { selectedEvent = "挟殺"; isRundownErrorSafe = true }
                                         "挟殺死", "挟殺" -> { selectedEvent = "挟殺"; isRundownErrorSafe = false }
-                                        "盗塁" -> { selectedEvent = ev; stealWithError = false }
-                                        else -> selectedEvent = ev
+                                        "盗塁" -> {
+                                            selectedEvent = ev
+                                            stealWithError = false
+                                            isStealErrorManuallySelected = false
+                                        }
+                                        else -> {
+                                            selectedEvent = ev
+                                            isStealErrorManuallySelected = false
+                                        }
                                     }
                                     currentStep = RunnerInputStep.DETAIL
                                 }
@@ -392,8 +445,10 @@ fun RunnerEventBottomSheet(
                                 FilterChip(
                                     selected = stealWithError,
                                     onClick = {
-                                        stealWithError = !stealWithError
-                                        errorFielder = if (stealWithError) (errorFielder ?: 2) else null
+                                        val next = !stealWithError
+                                        stealWithError = next
+                                        isStealErrorManuallySelected = true
+                                        errorFielder = if (next) (errorFielder ?: 2) else null
                                     },
                                     label = {
                                         Text(
@@ -439,9 +494,9 @@ fun RunnerEventBottomSheet(
                                 isDuplicated = isDuplicated,
                                 isOvertaken = isOvertaken,
                                 isOutsExceeded = isOutsExceeded,
-                                onR1DestSelected = { r1Dest = it },
-                                onR2DestSelected = { r2Dest = it },
-                                onR3DestSelected = { r3Dest = it }
+                                onR1DestSelected = { r1Dest = it; manuallyEditedDestBases = manuallyEditedDestBases + 1 },
+                                onR2DestSelected = { r2Dest = it; manuallyEditedDestBases = manuallyEditedDestBases + 2 },
+                                onR3DestSelected = { r3Dest = it; manuallyEditedDestBases = manuallyEditedDestBases + 3 }
                             )
 
                             if (showPitchSection) {
@@ -1182,10 +1237,10 @@ private fun RunnerEventAccompanyingPitchSection(
     accompanyingPitch: String?,
     onAccompanyingPitchChanged: (String?) -> Unit
 ) {
-    val isBallEnabled = currentBalls < 3
-    val isStrikeEnabled = currentStrikes < 2
-    val ballLabel = if (isBallEnabled) "ボール +1" else "ボール (3B不可)"
-    val strikeLabel = if (isStrikeEnabled) "ストライク +1" else "ストライク (2S不可)"
+    val isBallAtFull = currentBalls >= 3
+    val isStrikeAtFull = currentStrikes >= 2
+    val ballLabel = if (isBallAtFull) "ボール (+1球)" else "ボール +1"
+    val strikeLabel = if (isStrikeAtFull) "ストライク (+1球)" else "ストライク +1"
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -1213,8 +1268,8 @@ private fun RunnerEventAccompanyingPitchSection(
             }
             Spacer(modifier = Modifier.height(AppSpacing.xs))
             val helperText = when {
-                !isBallEnabled || !isStrikeEnabled ->
-                    "※四球/三振になる投球は打撃結果側から記録してください"
+                isBallAtFull || isStrikeAtFull ->
+                    "※四球/三振になる投球は打撃結果側から記録してください（ここでの選択は投球数+1のみ）"
                 selectedEvent in listOf("暴投", "捕逸") && accompanyingPitch == "ボール" ->
                     "※暴投・捕逸のため「ボール +1」を提案中です。先に入力済みの場合は「なし (済)」を選んでください"
                 else ->
@@ -1232,8 +1287,8 @@ private fun RunnerEventAccompanyingPitchSection(
             ) {
                 listOf<Triple<String?, String, Boolean>>(
                     Triple(null, "なし (済)", true),
-                    Triple("ボール", ballLabel, isBallEnabled),
-                    Triple("ストライク", strikeLabel, isStrikeEnabled)
+                    Triple("ボール", ballLabel, true),
+                    Triple("ストライク", strikeLabel, true)
                 ).forEach { (key, label, isEnabled) ->
                     val selected = accompanyingPitch == key
                     val containerColor = when {

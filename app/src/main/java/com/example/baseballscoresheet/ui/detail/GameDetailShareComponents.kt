@@ -296,15 +296,25 @@ internal fun createTeamStatsSummaryBitmap(
         strokeWidth = 1.5f
     }
 
+    fun fitText(text: String, paint: android.graphics.Paint, maxW: Float): String {
+        if (text.isEmpty() || maxW <= 0f || paint.measureText(text) <= maxW) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxW) {
+            end--
+        }
+        return text.substring(0, maxOf(1, end)) + "…"
+    }
+    val maxHeaderTextW = (width - 80f).coerceAtLeast(100f)
+
     var y = 62f
-    canvas.drawText("$teamName 試合成績（$sideLabel）", 40f, y, titlePaint)
+    canvas.drawText(fitText("$teamName 試合成績（$sideLabel）", titlePaint, maxHeaderTextW), 40f, y, titlePaint)
     y += 38f
     val matchLine = buildString {
         append(game.date)
         if (game.location.isNotBlank()) append("  ${game.location}")
         append("  |  $visitorName $totalVisitor - $totalHome $homeName")
     }
-    canvas.drawText(matchLine, 40f, y, subPaint)
+    canvas.drawText(fitText(matchLine, subPaint, maxHeaderTextW), 40f, y, subPaint)
     y += 46f
 
     // ── セクション1: 打撃成績 ──
@@ -324,7 +334,7 @@ internal fun createTeamStatsSummaryBitmap(
     y += 38f
 
     battingRows.forEach { row ->
-        val name = row.players.joinToString("/") { it.name }.ifBlank { "-" }
+        val name = row.players.joinToString(" / ") { it.name }.ifBlank { "-" }
         val st = row.stats
         val textY = y + 30f
         canvas.drawText("${row.battingOrder}", 56f, textY, cellPaint)

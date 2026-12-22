@@ -108,7 +108,11 @@ internal object ScoreSheetModelBuilder {
         val pendingDefenseChanges = mutableListOf<String>()
         val errorsByCol = mutableMapOf<Int, Int>()
         val pitchesByCol = mutableMapOf<Int, Int>()
+        val runsByCol = mutableMapOf<Int, Int>()
         var pendingAtBatPitches = 0
+        var nextDoublePlayGroupId = 1
+        var nextDoubleStealGroupId = 1
+        val orderStatsMap = mutableMapOf<Int, OrderStatsTally>()
 
         fun flushPendingPitches() {
             if (pendingAtBatPitches > 0) {
@@ -192,9 +196,19 @@ internal object ScoreSheetModelBuilder {
                         else -> null
                     }
                     if (newId != null && oldKey != null) {
+                        if (record.batterId > 0L) {
+                            runnerPlayerToKey.remove(record.batterId)
+                        }
                         runnerPlayerToKey[newId] = oldKey
                         ensurePlayerInOrder(oldKey.second, newId)
-                        cellMap[oldKey]?.battingSubLabel = symbols.pinchRunner
+                        cellMap[oldKey]?.let { existingCell ->
+                            val prev = existingCell.battingSubLabel?.takeIf { it.isNotBlank() }
+                            existingCell.battingSubLabel = if (prev != null && !prev.endsWith(symbols.pinchRunner)) {
+                                "${prev}→${symbols.pinchRunner}"
+                            } else {
+                                symbols.pinchRunner
+                            }
+                        }
                     }
                 } else if (record.playResultDetail == "代打") {
                     val subOrder = record.battingOrder
@@ -230,6 +244,7 @@ internal object ScoreSheetModelBuilder {
                                 isSubstitutionBoundary = false
                             )
                         }
+                        cell.isEarnedRun = false
                         when (mv.toBase) {
                             1 -> {
                                 cell.dest1Cause = "TB"
@@ -257,6 +272,9 @@ internal object ScoreSheetModelBuilder {
                 if (GameStateReducer.isCountedPitch(record)) {
                     inningPitchCount++
                     pendingAtBatPitches++
+                    if (record.playResultDetail == "ファウル落球エラー" || record.pitchResult == "ファウル") {
+                        pendingPitchSymbols.add(symbols.foul)
+                    }
                 }
                 val runnerEffType = GameStateReducer.effectivePlayResultType(record)
                 if (runnerEffType == "エラー" || record.errorFielder != null) {
@@ -292,6 +310,12 @@ internal object ScoreSheetModelBuilder {
                     "送球間進塁", "その他進塁" -> "進"
                     else -> "進"
                 }
+                if (record.runsScored > 0) {
+                    colToInning.putIfAbsent(currentCol, currentInning)
+                    runsByCol[currentCol] = (runsByCol[currentCol] ?: 0) + record.runsScored
+                }
+                val runnerOutSeq = record.runnerOutSequence?.takeIf { it.isNotBlank() }
+                    ?: record.playSequence?.takeIf { it.isNotBlank() }
                 val causeText = if (detail in listOf("重盗", "ボーク", "ボールデッド")) {
                     baseCode
                 } else {
@@ -305,6 +329,21 @@ internal object ScoreSheetModelBuilder {
                     var localOuts = outsInHalf
                     var lastOutCell: MutableCellBuilder? = null
                     val movedFromBases = mutableSetOf<Int>()
+                    var eventDsGroupId: Int? = null
+                    val stolenRunners = record.runnerMovements
+                        .filter { PlayClassification.isStolenBaseMovement(record, it) }
+                    for (mv in stolenRunners) {
+                        val stealOrder = when (mv.fromBase) {
+                            1 -> base1Key
+                            2 -> base2Key
+                            3 -> base3Key
+                            else -> runnerPlayerToKey[mv.playerId]
+                        }?.second
+                            ?: orderToPlayerIds.entries.firstOrNull { mv.playerId in it.value }?.key
+                        if (stealOrder != null) {
+                            orderStatsMap.getOrPut(stealOrder) { OrderStatsTally() }.stolenBases++
+                        }
+                    }
 
                     for (mv in record.runnerMovements) {
                         movedFromBases.add(mv.fromBase)
@@ -320,11 +359,13 @@ internal object ScoreSheetModelBuilder {
                             detail in GameStateReducer.RUNNER_OUT_DETAILS
                         } else {
                             detail in setOf(
-                                "盗塁", "ディレードスチール", "重盗", "盗塁+送球エラー",
-                                "暴投", "捕逸", "ボーク", "ボールデッド", "けん制悪送球", "送球エラー進塁"
+                                "盗塁", "ディレードスチール", "盗塁+送球エラー",
+                                "暴投", "捕逸", "けん制悪送球", "送球エラー進塁"
                             )
                         }
                         val mvCause = when {
+                            mv.cause.isBlank() && mv.isOut && runnerOutSeq != null ->
+                                if (detail in GameStateReducer.RUNNER_OUT_DETAILS) "($runnerBatterOrder)$runnerOutSeq" else runnerOutSeq
                             mv.cause.isBlank() -> causeText
                             needsOrderPrefix && !mv.cause.startsWith("(") -> "($runnerBatterOrder)${mv.cause}"
                             else -> mv.cause
@@ -344,9 +385,11 @@ internal object ScoreSheetModelBuilder {
                             lastOutCell = cell
                         } else {
                             if (detail == "重盗" && mv.toBase > mv.fromBase) {
+                                val gid = eventDsGroupId ?: (nextDoubleStealGroupId++).also { eventDsGroupId = it }
                                 cell.isDoubleStealPart = true
+                                cell.doubleStealGroupId = gid
                             }
-                            if (detail == "挟殺エラー" && mv.toBase == mv.fromBase && mv.playerId == record.batterId) {
+                            if (detail == "挟殺エラー" && mv.toBase == mv.fromBase) {
                                 when (mv.fromBase) {
                                     1 -> cell.dest1Cause = appendAdvanceCause(cell.dest1Cause, mvCause)
                                     2 -> cell.dest2Cause = appendAdvanceCause(cell.dest2Cause, mvCause)
@@ -446,6 +489,12 @@ internal object ScoreSheetModelBuilder {
                             base2Key = base1Key
                             base1Key = null
                         }
+                        if (detail in PlayClassification.STEAL_EVENT_DETAILS) {
+                            val stealOrder = record.battingOrder?.takeIf { it in 1..orderCount }
+                                ?: base2Key?.second ?: base1Key?.second ?: base3Key?.second
+                                ?: ((simulatedBatterIndex % orderCount) + 1)
+                            orderStatsMap.getOrPut(stealOrder) { OrderStatsTally() }.stolenBases++
+                        }
                     }
                 }
 
@@ -502,8 +551,62 @@ internal object ScoreSheetModelBuilder {
             flushPendingPitches()
 
             val isSub = ensurePlayerInOrder(order, record.batterId)
-            val isSubBoundary = isSub && cellMap.keys.any {
-                it.second == order && it.first < currentCol && cellMap[it]?.batterId != record.batterId
+            val prevCell = cellMap.entries
+                .filter { (k, _) -> k.second == order && k.first < currentCol }
+                .maxByOrNull { (k, _) -> k.first }
+                ?.value
+            val isSubBoundary = if (prevCell != null) {
+                prevCell.batterId != record.batterId
+            } else {
+                isSub
+            }
+            val alreadyHasSubLabelInInningOrder = cellMap.values.any {
+                it.inning == currentInning && it.battingOrder == order && !it.battingSubLabel.isNullOrBlank()
+            }
+
+            // 打順別打撃成績の集計（リエントリー等による二重計上を防止）
+            val os = orderStatsMap.getOrPut(order) { OrderStatsTally() }
+            if (evType == PitchRecord.EVENT_PITCH) {
+                os.plateAppearances++
+                os.rbi += record.rbi
+                when (record.pitchResult) {
+                    "ボール" -> os.walks++
+                    "ストライク" -> {
+                        os.atBats++
+                        os.strikeouts++
+                    }
+                }
+            } else if (evType == PitchRecord.EVENT_AT_BAT) {
+                val isHit = PlayClassification.isHit(record)
+                val isWalkOrHbp = PlayClassification.isWalkOrHbp(record)
+                val isInterference = PlayClassification.isInterference(record)
+                val isSacrifice = PlayClassification.isSacrifice(record)
+                val isSacFly = PlayClassification.isSacFly(record)
+                val isStrikeout = PlayClassification.isStrikeout(record)
+                os.plateAppearances++
+                os.rbi += record.rbi
+                when {
+                    isHit -> {
+                        os.atBats++
+                        os.hits++
+                        when (record.playResultDetail) {
+                            "二塁打", "エンタイトル二塁打" -> os.doubles++
+                            "三塁打" -> os.triples++
+                            "本塁打", "ランニング本塁打" -> os.homeRuns++
+                        }
+                    }
+                    isWalkOrHbp -> os.walks++
+                    isInterference -> { /* 打撃妨害・走塁妨害は打数に含めない */ }
+                    isSacrifice -> {
+                        os.sacrifices++
+                        if (isSacFly) os.sacrificeFlies++ else os.sacrificeBunts++
+                    }
+                    isStrikeout -> {
+                        os.atBats++
+                        os.strikeouts++
+                    }
+                    else -> os.atBats++
+                }
             }
 
             // 投手交代検知
@@ -534,23 +637,32 @@ internal object ScoreSheetModelBuilder {
                 cumulativePitchCount = if (inningPitchCount > 0) inningPitchCount else null,
                 pitcherChangeLabel = pitcherChangeLabel,
                 defenseChangeLabel = defenseChangeLabel,
-                battingSubLabel = if (isSubBoundary) symbols.pinchHitter else null
+                battingSubLabel = if (isSubBoundary && !alreadyHasSubLabelInInningOrder) symbols.pinchHitter else null
             ).apply {
                 isPending = record.isPending
             }
             cellMap[atBatKey] = cell
 
-            val effType = GameStateReducer.effectivePlayResultType(record)
+            val inferredFinishDetail = PlayClassification.inferCountFinishDetail(record, balls, strikes)
+            val effType = when {
+                inferredFinishDetail == "四球" -> "四死球"
+                inferredFinishDetail != null -> "アウト"
+                else -> PlayClassification.effectivePlayResultType(record)
+            }
             if (effType == "エラー" || record.errorFielder != null) {
                 errorsByCol[currentCol] = (errorsByCol[currentCol] ?: 0) + 1
             }
             if (record.secondaryErrorFielder != null) {
                 errorsByCol[currentCol] = (errorsByCol[currentCol] ?: 0) + 1
             }
-            val detail = record.playResultDetail ?: ""
+            if (record.runsScored > 0) {
+                runsByCol[currentCol] = (runsByCol[currentCol] ?: 0) + record.runsScored
+            }
+            val detail = record.playResultDetail?.takeIf { it.isNotBlank() } ?: inferredFinishDetail.orEmpty()
             val pSeq = record.playSequence
             val isFlyTagUpContext = detail in setOf("フライ", "ファウルフライ", "犠飛", "インフィールドフライ")
             val orderStr = if (isFlyTagUpContext) circledOrderNumber(order) else "($order)"
+            val eventDpGroupId = if (detail == "併殺打" || detail == "三重殺") nextDoublePlayGroupId++ else null
 
             // 1. まず既存走者の進塁・生還・アウトを処理（r3 -> r2 -> r1 の順！これで単打上書きバグを完全防止）
             var next1: Pair<Int, Int>? = null
@@ -571,7 +683,9 @@ internal object ScoreSheetModelBuilder {
                     } ?: continue
                     val rCell = cellMap[rKey] ?: continue
                     val rawCause = if (mv.cause.isBlank() || mv.cause == "$order") orderStr else mv.cause
-                    val causeLabel = if (isFlyTagUpContext && !mv.isOut && mv.toBase > mv.fromBase) {
+                    val causeLabel = if (isFlyTagUpContext && !mv.isOut && mv.toBase > mv.fromBase &&
+                        !mv.scoredByError && (mv.cause.isBlank() || mv.cause == "$order")
+                    ) {
                         orderStr
                     } else {
                         rawCause
@@ -582,8 +696,14 @@ internal object ScoreSheetModelBuilder {
                         rCell.isOut = true
                         rCell.outCount = mv.outCount ?: localOuts
                         rCell.outOnBase = if (mv.toBase in 2..4) mv.toBase else (mv.fromBase + 1).coerceIn(2, 4)
-                        if (detail == "併殺打") rCell.isDoublePlayPart = true
-                        if (detail == "三重殺") rCell.isTriplePlayPart = true
+                        if (detail == "併殺打") {
+                            rCell.isDoublePlayPart = true
+                            rCell.doublePlayGroupId = eventDpGroupId
+                        }
+                        if (detail == "三重殺") {
+                            rCell.isTriplePlayPart = true
+                            rCell.doublePlayGroupId = eventDpGroupId
+                        }
                         if (rCell.outText.isNullOrBlank()) {
                             rCell.outText = when (detail) {
                                 "三重殺" -> if (rawCause.contains(symbols.forceOut) || rawCause.contains(symbols.touchOut)) rawCause else symbols.triplePlay
@@ -737,6 +857,7 @@ internal object ScoreSheetModelBuilder {
                                     outOnBase = 2
                                     dest2Cause = sym
                                     if (isTp) isTriplePlayPart = true else isDoublePlayPart = true
+                                    doublePlayGroupId = eventDpGroupId
                                 }
                             } else if (a1 && effType == "アウト") {
                                 next1 = base1Key
@@ -802,7 +923,7 @@ internal object ScoreSheetModelBuilder {
                         }
                         cell.dest1Cause = when {
                             isRunningHr -> if (fielderToken != null) "${symbols.runningHomeRun}$ballPrefix$fielderToken" else symbols.runningHomeRun
-                            bases == 4 -> symbols.homeRun
+                            bases == 4 -> if (fielderToken != null) "${symbols.homeRun}$ballPrefix$fielderToken" else symbols.homeRun
                             else -> dirText
                         }
                         cell.dest1IsHit = true
@@ -881,7 +1002,18 @@ internal object ScoreSheetModelBuilder {
                                 }
                             }
                             "捕球" -> if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym"
-                            else -> if (!seq.isNullOrBlank() && seq.contains("-")) "$seq$errSym" else "${ef ?: ""}$errSym"
+                            else -> if (!seq.isNullOrBlank() && seq.contains("-")) {
+                                val parts = seq.split("-").filter { it.isNotBlank() }
+                                val efStr = ef?.toString()
+                                val matchIdx = if (efStr != null) parts.indexOfFirst { it == efStr } else -1
+                                if (matchIdx >= 0) {
+                                    parts.mapIndexed { idx, p -> if (idx == matchIdx) "$p$errSym" else p }.joinToString("-")
+                                } else {
+                                    "$seq$errSym"
+                                }
+                            } else {
+                                "${ef ?: ""}$errSym"
+                            }
                         }
                         cell.dest1Cause = errLabel
                         assignBatterAdvance(cell, targetBase, ef?.let { "$errSym$it" } ?: errSym)
@@ -899,7 +1031,15 @@ internal object ScoreSheetModelBuilder {
                     else -> {
                         if (!record.isEarnedRun) cell.isEarnedRun = false
                         cell.dest1Cause = when (detail) {
-                            "振り逃げ(セーフ)", "振り逃げ" -> "${symbols.droppedThirdStrike}'"
+                            "振り逃げ(セーフ)", "振り逃げ" -> {
+                                val memoUpper = record.memo.uppercase()
+                                val suffix = when {
+                                    PlayClassification.isWildPitchRecord(record) -> " ${symbols.wildPitch}"
+                                    record.memo.contains("捕逸") || memoUpper.contains("PB") -> " ${symbols.passedBall}"
+                                    else -> ""
+                                }
+                                "${symbols.droppedThirdStrike}'$suffix"
+                            }
                             "打撃妨害" -> "${record.fielderInvolved ?: ""}${symbols.interference}"
                             "走塁妨害" -> "${record.fielderInvolved ?: ""}${symbols.obstruction}"
                             "バント失敗" -> symbols.sacrificeBuntFail + (pSeq ?: record.fielderInvolved?.toString() ?: "")
@@ -924,8 +1064,14 @@ internal object ScoreSheetModelBuilder {
                 localOuts++
                 cell.isOut = true
                 cell.outCount = batterMovement?.outCount ?: localOuts
-                if (detail == "併殺打") cell.isDoublePlayPart = true
-                if (detail == "三重殺") cell.isTriplePlayPart = true
+                if (detail == "併殺打") {
+                    cell.isDoublePlayPart = true
+                    cell.doublePlayGroupId = eventDpGroupId
+                }
+                if (detail == "三重殺") {
+                    cell.isTriplePlayPart = true
+                    cell.doublePlayGroupId = eventDpGroupId
+                }
                 cell.outText = when (detail) {
                     "ゴロ" -> pSeq ?: record.fielderInvolved?.let { "$it-3" } ?: "ゴロ"
                     "フライ" -> "⌒" + (pSeq ?: record.fielderInvolved?.toString() ?: "飛")
@@ -1013,28 +1159,27 @@ internal object ScoreSheetModelBuilder {
                     isStarter = lineup?.isStarter ?: (idx == 0)
                 )
             }
-            // この打順の合算打撃成績
+            // この打順の合算打撃成績（打順単位集計によりリエントリー時の二重計上を防止し、未打席TB残塁も反映）
             val lobForOrder = cellMap.values.count { it.battingOrder == order && it.isLeftOnBase }
-            val combined = pIds.fold(BatterGameStats(pIds.firstOrNull() ?: -1L)) { acc, pid ->
-                val s = liveState.batterStatsMap[pid] ?: return@fold acc
-                acc.copy(
-                    plateAppearances = acc.plateAppearances + s.plateAppearances,
-                    atBats = acc.atBats + s.atBats,
-                    hits = acc.hits + s.hits,
-                    doubles = acc.doubles + s.doubles,
-                    triples = acc.triples + s.triples,
-                    homeRuns = acc.homeRuns + s.homeRuns,
-                    rbi = acc.rbi + s.rbi,
-                    runs = acc.runs + s.runs,
-                    walks = acc.walks + s.walks,
-                    strikeouts = acc.strikeouts + s.strikeouts,
-                    sacrifices = acc.sacrifices + s.sacrifices,
-                    stolenBases = acc.stolenBases + s.stolenBases,
-                    sacrificeBunts = acc.sacrificeBunts + s.sacrificeBunts,
-                    sacrificeFlies = acc.sacrificeFlies + s.sacrificeFlies,
-                    leftOnBase = lobForOrder
-                )
-            }
+            val runsForOrder = cellMap.values.count { it.battingOrder == order && it.scored }
+            val os = orderStatsMap[order]
+            val combined = BatterGameStats(
+                playerId = pIds.firstOrNull() ?: -1L,
+                plateAppearances = os?.plateAppearances ?: 0,
+                atBats = os?.atBats ?: 0,
+                hits = os?.hits ?: 0,
+                doubles = os?.doubles ?: 0,
+                triples = os?.triples ?: 0,
+                homeRuns = os?.homeRuns ?: 0,
+                rbi = os?.rbi ?: 0,
+                runs = runsForOrder,
+                walks = os?.walks ?: 0,
+                strikeouts = os?.strikeouts ?: 0,
+                sacrifices = os?.sacrifices ?: 0,
+                stolenBases = os?.stolenBases ?: 0,
+                sacrificeBunts = os?.sacrificeBunts ?: 0,
+                sacrificeFlies = os?.sacrificeFlies ?: 0
+            ).copy(leftOnBase = lobForOrder)
             val fielding = fieldingByOrder[order]
             ScoreSheetRow(
                 battingOrder = order,
@@ -1075,15 +1220,19 @@ internal object ScoreSheetModelBuilder {
             val colCells = cellMap.values.filter { it.column == col }
             val addedPitches = pitchesByCol[col] ?: 0
             val errorsInCol = errorsByCol[col] ?: 0
-            val hasActivity = colCells.isNotEmpty() || inn in battedInnings || addedPitches > 0 || errorsInCol > 0
+            val runsFromEvents = runsByCol[col] ?: 0
+            val hasActivity = colCells.isNotEmpty() || inn in battedInnings || addedPitches > 0 || errorsInCol > 0 || runsFromEvents > 0
             if (!hasActivity) continue
 
             val hitsInCol = colCells.count { it.dest1IsHit }
             val walksInCol = colCells.count { it.isCountedWalk }
 
-            val runsInCol = if (inn !in processedInningsForRun) {
+            val runsInCol = if (runsByCol.containsKey(col)) {
+                runsFromEvents
+            } else if (inn !in processedInningsForRun) {
                 processedInningsForRun.add(inn)
-                inningScores.getOrElse(inn - 1) { 0 }
+                val otherColsHaveRuns = colToInning.entries.any { (c, i) -> i == inn && runsByCol.containsKey(c) }
+                if (otherColsHaveRuns) 0 else inningScores.getOrElse(inn - 1) { 0 }
             } else {
                 0
             }
@@ -1172,8 +1321,8 @@ internal object ScoreSheetModelBuilder {
             val rec = records[idx]
             val memo = rec.memo
             if (!memo.contains("→")) continue
-            val fromPos = resolveDefensePositionNumber(memo.substringBefore("→").trim()) ?: continue
-            val toPos = resolveDefensePositionNumber(memo.substringAfter("→").trim()) ?: continue
+            val fromPos = extractPositionTokenBeforeArrow(memo) ?: continue
+            val toPos = extractPositionTokenAfterArrow(memo) ?: continue
             if (fromPos == toPos) continue
 
             val isSingleSwapPitcherChange = rec.playResultDetail == "投手交代" &&
@@ -1181,8 +1330,8 @@ internal object ScoreSheetModelBuilder {
                 rec.subNewPlayerId != rec.batterId &&
                 toPos == 1
             if (isSingleSwapPitcherChange) {
-                val oldPitcherOrder = rec.battingOrder?.takeIf { it > 0 }
-                    ?: playerToOrder[rec.batterId]
+                val oldPitcherOrder = playerToOrder[rec.batterId]
+                    ?: rec.battingOrder?.takeIf { it > 0 }
                     ?: orderToPos.entries.firstOrNull { it.value == fromPos }?.key
                 val newPitcherOrder = playerToOrder[rec.subNewPlayerId]
                     ?: orderToPos.entries.firstOrNull { it.value == toPos }?.key
@@ -1198,9 +1347,9 @@ internal object ScoreSheetModelBuilder {
                     )
                 }
             } else {
-                val targetOrder = rec.battingOrder?.takeIf { it > 0 }
-                    ?: rec.subNewPlayerId?.let { playerToOrder[it] }
+                val targetOrder = rec.subNewPlayerId?.let { playerToOrder[it] }
                     ?: playerToOrder[rec.batterId]
+                    ?: rec.battingOrder?.takeIf { it > 0 }
                 if (targetOrder != null) {
                     if (orderToPos[targetOrder] == toPos) {
                         orderToPos[targetOrder] = fromPos
@@ -1226,17 +1375,23 @@ internal object ScoreSheetModelBuilder {
                 return
             }
             if (doublePlayLike && seq.size == 2) {
+                val totalOuts = outsInPlay.coerceAtLeast(2)
                 tally(seq[0])?.let { it.putOuts++; it.assists++ }
-                tally(seq[1])?.let { it.putOuts++ }
+                tally(seq[1])?.let { it.putOuts += (totalOuts - 1).coerceAtLeast(1) }
                 return
             }
+            var recordedPutOuts = 0
             seq.forEachIndexed { i, pos ->
                 when {
                     i == 0 -> tally(pos)?.let { it.assists++ }
-                    i == seq.lastIndex -> tally(pos)?.let { it.putOuts++ }
-                    doublePlayLike -> tally(pos)?.let { it.putOuts++; it.assists++ }
+                    i == seq.lastIndex -> tally(pos)?.let { it.putOuts++; recordedPutOuts++ }
+                    doublePlayLike -> tally(pos)?.let { it.putOuts++; it.assists++; recordedPutOuts++ }
                     else -> tally(pos)?.let { it.assists++ }
                 }
+            }
+            if (doublePlayLike && outsInPlay > recordedPutOuts) {
+                val deficit = outsInPlay - recordedPutOuts
+                tally(seq.last())?.let { it.putOuts += deficit }
             }
         }
         records.forEachIndexed { idx, record ->
@@ -1248,7 +1403,7 @@ internal object ScoreSheetModelBuilder {
                 return@forEachIndexed
             }
             if (evType != PitchRecord.EVENT_AT_BAT && evType != PitchRecord.EVENT_RUNNER && evType != PitchRecord.EVENT_PITCH) return@forEachIndexed
-            val effType = GameStateReducer.effectivePlayResultType(record)
+            val effType = PlayClassification.effectivePlayResultType(record)
             val errPos = record.errorFielder ?: record.fielderInvolved.takeIf { effType == "エラー" }
             if (errPos != null && errPos in 1..9) tally(errPos)?.let { it.errors++ }
             val secErrPos = record.secondaryErrorFielder
@@ -1256,8 +1411,15 @@ internal object ScoreSheetModelBuilder {
             val detail = record.playResultDetail ?: return@forEachIndexed
 
             if (evType == PitchRecord.EVENT_RUNNER) {
-                if (record.runnerMovements.any { it.isOut }) {
-                    applySequence(parseFielderSequence(record.playSequence ?: record.runnerOutSequence), false)
+                val runnerOuts = record.runnerMovements.count { it.isOut }
+                if (runnerOuts > 0) {
+                    val seqStr = record.playSequence?.takeIf { it.isNotBlank() }
+                        ?: record.runnerOutSequence?.takeIf { it.isNotBlank() }
+                    applySequence(
+                        seq = parseFielderSequence(seqStr),
+                        doublePlayLike = runnerOuts >= 2,
+                        outsInPlay = runnerOuts
+                    )
                 }
                 return@forEachIndexed
             }
@@ -1280,8 +1442,10 @@ internal object ScoreSheetModelBuilder {
                     detail in PlayClassification.STRIKEOUT_DETAILS -> tally(2)?.let { it.putOuts++ }
                     record.fielderInvolved in 1..9 -> {
                         val f = record.fielderInvolved ?: return@forEachIndexed
-                        if (detail == "ゴロ" || detail == "犠打") {
-                            tally(f)?.let { it.assists++ }
+                        if (isDp) {
+                            tally(f)?.let { it.putOuts += dpOuts }
+                        } else if (detail == "ゴロ" || detail == "犠打") {
+                            if (f != 3) tally(f)?.let { it.assists++ }
                             tally(3)?.let { it.putOuts++ }
                         } else {
                             tally(f)?.let { it.putOuts++ }
@@ -1291,7 +1455,7 @@ internal object ScoreSheetModelBuilder {
             }
             if (!isDp && record.runnerMovements.any { it.fromBase > 0 && it.isOut }) {
                 val runnerSeqStr = record.runnerOutSequence?.takeIf { it.isNotBlank() }
-                    ?: record.playSequence.takeIf { !batterIsOut }
+                    ?: record.playSequence?.takeIf { !batterIsOut && it.isNotBlank() }
                 applySequence(parseFielderSequence(runnerSeqStr), false)
             }
         }
@@ -1315,6 +1479,22 @@ internal object ScoreSheetModelBuilder {
             "($order)"
         }
     }
+
+    private class OrderStatsTally(
+        var plateAppearances: Int = 0,
+        var atBats: Int = 0,
+        var hits: Int = 0,
+        var doubles: Int = 0,
+        var triples: Int = 0,
+        var homeRuns: Int = 0,
+        var rbi: Int = 0,
+        var walks: Int = 0,
+        var strikeouts: Int = 0,
+        var sacrifices: Int = 0,
+        var stolenBases: Int = 0,
+        var sacrificeBunts: Int = 0,
+        var sacrificeFlies: Int = 0
+    )
 
     private class MutableCellBuilder(
         val column: Int,
@@ -1348,6 +1528,8 @@ internal object ScoreSheetModelBuilder {
         var isDoublePlayPart: Boolean = false
         var isTriplePlayPart: Boolean = false
         var isDoubleStealPart: Boolean = false
+        var doublePlayGroupId: Int? = null
+        var doubleStealGroupId: Int? = null
         var isRunningHomeRun: Boolean = false
         var isEarnedRun: Boolean = true
         var hitBases: Int = 0
@@ -1383,6 +1565,8 @@ internal object ScoreSheetModelBuilder {
             isDoublePlayPart = isDoublePlayPart,
             isTriplePlayPart = isTriplePlayPart,
             isDoubleStealPart = isDoubleStealPart,
+            doublePlayGroupId = doublePlayGroupId,
+            doubleStealGroupId = doubleStealGroupId,
             isRunningHomeRun = isRunningHomeRun,
             isEarnedRun = isEarnedRun,
             hitBases = hitBases,
@@ -1394,6 +1578,22 @@ internal object ScoreSheetModelBuilder {
             battingSubLabel = battingSubLabel,
             isPending = isPending
         )
+    }
+
+    private val DEFENSE_POS_TOKEN_REGEX = Regex("(投|捕|一|二|三|遊|左|中|右|DH|[1-9]|ピッチャー|投手|キャッチャー|捕手|ファースト|一塁手?|セカンド|二塁手?|サード|三塁手?|ショート|遊撃手|レフト|左翼手|センター|中堅手|ライト|右翼手|P|C|1B|2B|3B|SS|LF|CF|RF)")
+
+    private fun extractPositionTokenBeforeArrow(memo: String): Int? {
+        val before = memo.substringBefore("→").trim()
+        resolveDefensePositionNumber(before)?.let { return it }
+        val match = DEFENSE_POS_TOKEN_REGEX.findAll(before).lastOrNull()?.value ?: return null
+        return resolveDefensePositionNumber(match)
+    }
+
+    private fun extractPositionTokenAfterArrow(memo: String): Int? {
+        val after = memo.substringAfter("→").trim()
+        resolveDefensePositionNumber(after)?.let { return it }
+        val match = DEFENSE_POS_TOKEN_REGEX.find(after)?.value ?: return null
+        return resolveDefensePositionNumber(match)
     }
 
     private fun resolveDefensePositionNumber(position: String?): Int? {

@@ -112,6 +112,40 @@ object PlayClassification {
     }
 
     /**
+     * レコードの実効的な playResultType を返す（旧データの誤分類バグを救済）。
+     * GameStateReducer / StatsCalculator / ScoreSheetModelBuilder で共通利用する単一ソース。
+     */
+    fun effectivePlayResultType(record: PitchRecord): String? {
+        val detail = record.playResultDetail
+        if (detail != null) {
+            when (detail) {
+                in HIT_DETAILS -> return "安打"
+                in WALK_AND_HBP_DETAILS -> return "四死球"
+                "エラー" -> return "エラー"
+                "野選" -> return "野選"
+                "振り逃げ(セーフ)", "振り逃げ" -> return "その他"
+                in STRIKEOUT_DETAILS -> return "アウト"
+            }
+        }
+        return record.playResultType
+    }
+
+    /**
+     * メタデータ（playResultType / playResultDetail）が欠落した EVENT_PITCH の4球目ボール／3球目ストライクを推定する。
+     */
+    fun inferCountFinishDetail(record: PitchRecord, ballsBefore: Int, strikesBefore: Int): String? {
+        val isPitchLike = record.eventType == PitchRecord.EVENT_PITCH ||
+            (record.eventType == null && record.pitchResult !in NON_AT_BAT_PITCH_RESULTS && record.pitchResult != "インプレイ")
+        if (!isPitchLike) return null
+        if (!record.playResultDetail.isNullOrBlank() || !record.playResultType.isNullOrBlank()) return null
+        return when {
+            record.pitchResult == "ボール" && ballsBefore >= 3 -> "四球"
+            record.pitchResult == "ストライク" && strikesBefore >= 2 -> "空振り三振"
+            else -> null
+        }
+    }
+
+    /**
      * このプレーで記録されたアウト数を算出する。
      * 優先順位: outsRecorded（明示値） > runnerMovements のアウト数 > playResultDetail / playResultType からの推定。
      */

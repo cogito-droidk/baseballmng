@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,10 +40,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -427,7 +430,13 @@ fun GameDetailScreen(
         val teamName = if (isTop) visitorTeam?.name ?: "先攻" else homeTeam?.name ?: "後攻"
         launchExport("画像の保存に失敗しました") {
             val bitmap = withContext(Dispatchers.Default) {
-                ScoreSheetRenderer.renderToBitmap(model, scale = 2.2f, substitutions = substitutions, allPlayers = allPlayers)
+                ScoreSheetRenderer.renderToBitmap(
+                    model = model,
+                    scale = 2.2f,
+                    substitutions = substitutions,
+                    allPlayers = allPlayers,
+                    maxDimensionPx = 8192
+                )
             }
             saveCustomBitmapAsync(bitmap, "score_${game.date}_${teamName}.png", "${teamName}のスコアシート画像を保存しました")
         }
@@ -440,7 +449,7 @@ fun GameDetailScreen(
                 val pdfDocument = PdfDocument()
                 try {
                     val topPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(topSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
-                    val pageInfo1 = PdfDocument.PageInfo.Builder(topPageWidthPt.toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
+                    val pageInfo1 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(topPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
                     val page1 = pdfDocument.startPage(pageInfo1)
                     ScoreSheetRenderer.drawScoreSheet(
                         canvas = page1.canvas,
@@ -452,7 +461,7 @@ fun GameDetailScreen(
                     pdfDocument.finishPage(page1)
 
                     val bottomPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(bottomSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
-                    val pageInfo2 = PdfDocument.PageInfo.Builder(bottomPageWidthPt.toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
+                    val pageInfo2 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(bottomPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
                     val page2 = pdfDocument.startPage(pageInfo2)
                     ScoreSheetRenderer.drawScoreSheet(
                         canvas = page2.canvas,
@@ -700,7 +709,9 @@ fun GameDetailScreen(
                             }
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1251,14 +1262,26 @@ fun GameDetailScreen(
             ) {
                 var scale by remember { mutableFloatStateOf(1f) }
                 var offset by remember { mutableStateOf(Offset.Zero) }
+                var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .onSizeChanged { containerSize = it }
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 4f)
-                                offset = if (scale > 1f) offset + pan else Offset.Zero
+                                val newScale = (scale * zoom).coerceIn(1f, 4f)
+                                scale = newScale
+                                if (newScale > 1f) {
+                                    val maxX = (containerSize.width * (newScale - 1f)) / 2f
+                                    val maxY = (containerSize.height * (newScale - 1f)) / 2f
+                                    offset = Offset(
+                                        x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                        y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                    )
+                                } else {
+                                    offset = Offset.Zero
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center

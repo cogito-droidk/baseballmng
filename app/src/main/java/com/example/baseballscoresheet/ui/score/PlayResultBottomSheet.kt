@@ -68,6 +68,7 @@ fun PlayResultBottomSheet(
     var isBuntHit by remember { mutableStateOf(false) }
     var deflectedBoundaryIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var isForceOut by remember { mutableStateOf(false) }
+    var isForceOutManuallyOverridden by remember { mutableStateOf(false) }
 
     val hasRunners = runner1 != null || runner2 != null || runner3 != null
     val hasRunner1 = runner1 != null
@@ -364,8 +365,14 @@ fun PlayResultBottomSheet(
         }
     }
 
+    // 種別変更時のみ手動のフォース/タッチ切替をリセット
+    LaunchedEffect(detail) {
+        isForceOutManuallyOverridden = false
+    }
+
     // ゴロ・バント失敗・野選・併殺打・三重殺でフォース状態の走者がアウトになった場合は F.O を自動提案
     LaunchedEffect(detail, runner1Dest, runner2Dest, runner3Dest, runner1?.id, runner2?.id, runner3?.id) {
+        if (isForceOutManuallyOverridden) return@LaunchedEffect
         val isForcePlayDetail = detail in listOf("ゴロ", "バント失敗", "野選", "併殺打", "三重殺")
         val hasForceRunnerOut = (runner1 != null && runner1Dest == 0) ||
             (runner1 != null && runner2 != null && runner2Dest == 0) ||
@@ -771,11 +778,15 @@ fun PlayResultBottomSheet(
                             interferenceSymbol = ScorebookConfig.symbols.illegalPlay,
                             onForceOutChanged = {
                                 isForceOut = it
+                                isForceOutManuallyOverridden = true
                                 runnerOutIsInterference = false
                             },
                             onRunnerOutInterferenceChanged = {
                                 runnerOutIsInterference = it
-                                if (it) isForceOut = false
+                                if (it) {
+                                    isForceOut = false
+                                    isForceOutManuallyOverridden = true
+                                }
                             },
                             onBatterDestSelected = { batterDest = it; onRunnerMarkedOut(it) },
                             onRunner1DestSelected = { runner1Dest = it; onRunnerMarkedOut(it) },
@@ -796,6 +807,16 @@ fun PlayResultBottomSheet(
                             memo = memo,
                             onMemoChanged = { memo = it },
                             isHitWithExtraError = isHitWithExtraError,
+                            supportsExtraError = supportsExtraError,
+                            hitExtraErrorFielder = hitExtraErrorFielder,
+                            shouldHighlightExtraError = shouldHighlightExtraError,
+                            showExtraErrorCard = showHitExtraErrorPicker,
+                            onToggleExtraErrorCard = { showHitExtraErrorPicker = !showHitExtraErrorPicker },
+                            onHitExtraErrorFielderChanged = { hitExtraErrorFielder = it },
+                            autoLinkedRunnerOutRoute = autoLinkedRunnerOutRoute,
+                            isRunnerOutManualOverride = isRunnerOutManualOverride,
+                            onEnableRunnerOutManualOverride = { isRunnerOutManualOverride = true },
+                            onResetRunnerOutAutoLink = { isRunnerOutManualOverride = false },
                             scoredByErrorBases = scoredByErrorBases,
                             onToggleScoredByError = { base ->
                                 scoredByErrorBases = if (base in scoredByErrorBases) {

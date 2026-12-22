@@ -1137,10 +1137,10 @@ class GameStateReducerTest {
         val c1 = sheet.cells[Pair(0, 1)]!!
         assertEquals("(2)S", c1.dest2Cause)
         assertEquals("(2)WP", c1.dest3Cause)
-        assertEquals("(3)BK", c1.destHCause)
+        assertEquals("BK", c1.destHCause)
 
         val c2 = sheet.cells[Pair(0, 2)]!!
-        assertEquals("(3)BK", c2.dest2Cause)
+        assertEquals("BK", c2.dest2Cause)
         assertEquals("(3)S+E2", c2.dest3Cause)
     }
 

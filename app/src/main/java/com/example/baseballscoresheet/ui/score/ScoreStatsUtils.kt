@@ -190,18 +190,76 @@ object ScoreStatsUtils {
         return null
     }
 
+    /**
+     * メタ欠落の4球目ボール／3球目ストライクを四球／空振り三振として補完したレコード一覧を返す。
+     */
+    internal fun normalizeRecordsWithInferredFinishes(records: List<PitchRecord>): List<PitchRecord> {
+        val sorted = records.sortedBy { it.id }
+        var currentKey: Triple<Int, Boolean, Long>? = null
+        var balls = 0
+        var strikes = 0
+        return sorted.map { rec ->
+            if (rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ") {
+                currentKey = null
+                balls = 0
+                strikes = 0
+                return@map rec
+            }
+            if (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") {
+                val active = currentKey
+                val newBatterId = rec.subNewPlayerId
+                if (rec.subBase == null && newBatterId != null && newBatterId > 0L && active != null &&
+                    (rec.playResultDetail == "代打" || (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") && active.third == rec.batterId))
+                ) {
+                    currentKey = Triple(active.first, active.second, newBatterId)
+                }
+                return@map rec
+            }
+            val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER ||
+                rec.pitchResult == "走塁イベント" ||
+                rec.pitchResult == "牽制"
+            val key = Triple(rec.inning, rec.isTop, rec.batterId)
+            if (!isRunnerEvent && (rec.pitchNumberInAtBat == 1 || currentKey != key)) {
+                currentKey = key
+                balls = 0
+                strikes = 0
+            }
+            val inferred = PlayClassification.inferCountFinishDetail(rec, balls, strikes)
+            val normalized = if (inferred != null) {
+                rec.copy(
+                    playResultDetail = inferred,
+                    playResultType = if (inferred == "四球") "四死球" else "アウト"
+                )
+            } else {
+                rec
+            }
+            if (PlayClassification.isPlateAppearance(normalized)) {
+                currentKey = null
+                balls = 0
+                strikes = 0
+            } else if (!isRunnerEvent) {
+                when (rec.pitchResult) {
+                    "ボール" -> balls = (balls + 1).coerceAtMost(3)
+                    "ストライク" -> strikes = (strikes + 1).coerceAtMost(2)
+                    "ファウル" -> if (strikes < 2) strikes++
+                }
+            }
+            normalized
+        }
+    }
+
     fun calculateBatterStats(
         records: List<PitchRecord>,
         batterId: Long,
         isTop: Boolean? = null
     ): QuickBatterStats {
-        val paRecords = records
+        val normalized = normalizeRecordsWithInferredFinishes(records)
+        val paRecords = normalized
             .filter {
                 it.batterId == batterId &&
                     (isTop == null || it.isTop == isTop) &&
                     isPlateAppearanceRecord(it)
             }
-            .sortedBy { it.id }
 
         val pa = paRecords.size
         val walks = paRecords.count { PlayClassification.isWalkOrHbp(it) }
@@ -231,7 +289,8 @@ object ScoreStatsUtils {
         pitcherId: Long,
         isTop: Boolean? = null
     ): QuickPitcherStats {
-        val pitcherRecords = records.filter {
+        val normalized = normalizeRecordsWithInferredFinishes(records)
+        val pitcherRecords = normalized.filter {
             it.pitcherId == pitcherId &&
                 (isTop == null || it.isTop == isTop) &&
                 it.eventType != PitchRecord.EVENT_INNING_CHANGE &&

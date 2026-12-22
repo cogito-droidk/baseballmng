@@ -148,6 +148,8 @@ data class ScoreSheetCell(
     val isDoublePlayPart: Boolean = false,       // 併殺対象マス
     val isTriplePlayPart: Boolean = false,       // 三重殺対象マス
     val isDoubleStealPart: Boolean = false,      // 重盗対象マス
+    val doublePlayGroupId: Int? = null,          // 併殺・三重殺のイベント識別子
+    val doubleStealGroupId: Int? = null,         // 重盗のイベント識別子
     val isRunningHomeRun: Boolean = false,       // ランニング本塁打フラグ
     val isEarnedRun: Boolean = true,             // 自責点（●）か非自責点（○）か
     val hitBases: Int = 0,                       // 安打の塁数（1〜4）

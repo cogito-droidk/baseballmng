@@ -73,12 +73,7 @@ internal object ScoreSheetLayoutHelper {
         if (droppedThirdStrikeSymbol.isNotEmpty() && rawText.startsWith(droppedThirdStrikeSymbol)) {
             return "K" + rawText.removePrefix(droppedThirdStrikeSymbol)
         }
-        val markerIdx = rawText.indexOfFirst { it == '⌒' || it == '¯' || it == 'ˇ' }
-        return if (markerIdx < 0) {
-            rawText
-        } else {
-            rawText.substring(0, markerIdx) + rawText.substring(markerIdx + 1)
-        }
+        return rawText.filterNot { it == '⌒' || it == '¯' || it == 'ˇ' }
     }
 
     /**
@@ -199,11 +194,12 @@ internal object ScoreSheetLayoutHelper {
         val columns: Int,
         val rowsPerColumn: Int,
         val rowPitch: Float,
-        val textSize: Float
+        val textSize: Float,
+        val maxVisible: Int = Int.MAX_VALUE
     )
 
     /**
-     * 1打席の投球・牽制記号数に応じて 1〜3列および縮小フォントサイズを決定する（12〜15球・6連続牽制対応）。
+     * 1打席の投球・牽制記号数に応じて 1〜4列および縮小フォントサイズを決定する（全員打ち・多投球対応）。
      */
     fun computePitchSymbolGrid(
         symbolCount: Int,
@@ -219,16 +215,30 @@ internal object ScoreSheetLayoutHelper {
                 columns = 1,
                 rowsPerColumn = maxSingleCol,
                 rowPitch = 5.6f,
-                textSize = minOf(5.6f, maxByWidth)
+                textSize = minOf(5.6f, maxByWidth),
+                maxVisible = count
             )
         }
-        val columns = if (count <= maxSingleCol * 2) 2 else 3
+        val columns = when {
+            count <= maxSingleCol * 2 -> 2
+            count <= maxSingleCol * 3 -> 3
+            else -> 4
+        }
         val rowsPerCol = maxOf(1, (count + columns - 1) / columns)
-        val rowPitch = minOf(5.4f, safeH / rowsPerCol).coerceAtLeast(2.8f)
+        val rowPitch = minOf(5.4f, safeH / rowsPerCol).coerceAtLeast(2.0f)
+        val maxRowsFit = maxOf(1, (safeH / rowPitch).toInt())
+        val effectiveRows = minOf(rowsPerCol, maxRowsFit)
+        val maxVisible = effectiveRows * columns
         val maxByHeight = minOf(5.0f, rowPitch * 0.92f)
         val maxByWidth = if (colWidth.isFinite()) (colWidth / columns) * 0.92f else maxByHeight
-        val textSize = minOf(maxByHeight, maxByWidth).coerceAtLeast(2.4f)
-        return PitchSymbolGridSpec(columns = columns, rowsPerColumn = rowsPerCol, rowPitch = rowPitch, textSize = textSize)
+        val textSize = minOf(maxByHeight, maxByWidth).coerceAtLeast(2.0f)
+        return PitchSymbolGridSpec(
+            columns = columns,
+            rowsPerColumn = effectiveRows,
+            rowPitch = rowPitch,
+            textSize = textSize,
+            maxVisible = maxVisible
+        )
     }
 
     /**
@@ -273,9 +283,28 @@ internal object ScoreSheetLayoutHelper {
     fun computeTopRoomBaseline(
         topRoomBaseline: Float,
         midY: Float,
-        hasTopLabel: Boolean
+        hasTopLabel: Boolean,
+        minBaselineY: Float? = null
     ): Float {
-        return if (hasTopLabel) minOf(topRoomBaseline + 3.4f, midY - 1.2f) else topRoomBaseline
+        if (!hasTopLabel) return topRoomBaseline
+        val proposed = minBaselineY?.let { maxOf(topRoomBaseline + 3.4f, it) } ?: (topRoomBaseline + 3.4f)
+        return minOf(proposed, midY - 1.2f)
+    }
+
+    /**
+     * GPUテクスチャ上限・OOM防止のため、width/height が maxDimensionPx を超えない実効スケールを算出する。
+     */
+    fun computeEffectiveBitmapScale(
+        pageWidthPt: Float,
+        pageHeightPt: Float,
+        requestedScale: Float,
+        maxDimensionPx: Int = 4096
+    ): Float {
+        val safeW = pageWidthPt.coerceAtLeast(1f)
+        val safeH = pageHeightPt.coerceAtLeast(1f)
+        val safeMax = maxDimensionPx.coerceAtLeast(1).toFloat()
+        val maxScale = minOf(safeMax / safeW, safeMax / safeH)
+        return requestedScale.coerceAtLeast(0.1f).coerceAtMost(maxScale)
     }
 }
 
@@ -299,19 +328,27 @@ object ScoreSheetRenderer {
 
     /**
      * Bitmap にスコアシートを描画して返す（プレビュー・画像保存用）
+     * maxDimensionPx で GPU テクスチャ上限超過・OOM を防止する（プレビュー既定: 4096、PNG保存時: 8192）。
      */
     fun renderToBitmap(
         model: ScoreSheetModel,
         scale: Float = 1.5f,
         substitutions: List<GameSubstitution> = emptyList(),
-        allPlayers: List<Player> = emptyList()
+        allPlayers: List<Player> = emptyList(),
+        maxDimensionPx: Int = 4096
     ): Bitmap {
         val pageWidthPt = ScoreSheetLayoutHelper.computePageWidth(model.maxColumn, PAGE_WIDTH)
-        val w = (pageWidthPt * scale).toInt().coerceAtLeast(1)
-        val h = (PAGE_HEIGHT * scale).toInt().coerceAtLeast(1)
+        val effectiveScale = ScoreSheetLayoutHelper.computeEffectiveBitmapScale(
+            pageWidthPt = pageWidthPt,
+            pageHeightPt = PAGE_HEIGHT.toFloat(),
+            requestedScale = scale,
+            maxDimensionPx = maxDimensionPx
+        )
+        val w = (pageWidthPt * effectiveScale).toInt().coerceIn(1, maxDimensionPx.coerceAtLeast(1))
+        val h = (PAGE_HEIGHT * effectiveScale).toInt().coerceIn(1, maxDimensionPx.coerceAtLeast(1))
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.scale(scale, scale)
+        canvas.scale(effectiveScale, effectiveScale)
         drawScoreSheet(canvas, model, substitutions, allPlayers, pageWidthPt)
         return bitmap
     }
@@ -505,7 +542,7 @@ object ScoreSheetRenderer {
             for (slot in 0 until slotCount) {
                 val slotY = y + slot * slotH
                 if (slot > 0) {
-                    canvas.drawLine(xDefStart, slotY, inningsLeft, slotY, dashedSubLinePaint)
+                    canvas.drawLine(xPosStart, slotY, inningsLeft, slotY, dashedSubLinePaint)
                 }
                 val orderLabel = ScoreSheetLayoutHelper.formatSlotOrderLabel(row.battingOrder, slot, rowCount)
                 val ordPaint = Paint(if (slot == 0) boldPaint else textPaint).apply {
@@ -533,7 +570,7 @@ object ScoreSheetRenderer {
                     val posPaint = Paint(namePaint).apply {
                         textSize = (if (pPos.length >= 3) 5.8f else 6.8f) * slotScale
                     }
-                    drawCenteredText(canvas, truncateText(pPos, posPaint, colPosW - 2f), xPosStart, colPosW, baseline, posPaint)
+                    drawFittedCenteredText(canvas, pPos, xPosStart, colPosW, baseline, colPosW - 2f, posPaint)
                 }
             }
 
@@ -553,7 +590,8 @@ object ScoreSheetRenderer {
                 // この打順・イニングで代打・代走・守備交代があれば縦波線を描画（二重描画・打者一巡時の誤描画を回避）
                 val inn = model.colToInning[col] ?: (col + 1)
                 val isFirstColOfInn = (0 until col).none { (model.colToInning[it] ?: (it + 1)) == inn }
-                val hasLaterSubInSameInn = (col + 1 until maxCol).any { otherCol ->
+                val sameInnOrderSubs = orderSubs.filter { it.inning == inn }
+                val hasLaterSubInSameInn = sameInnOrderSubs.size <= 1 && (col + 1 until maxCol).any { otherCol ->
                     (model.colToInning[otherCol] ?: (otherCol + 1)) == inn &&
                         model.cells[Pair(otherCol, row.battingOrder)]?.let { c ->
                             c.isSubstitutionBoundary || !c.battingSubLabel.isNullOrBlank()
@@ -561,7 +599,7 @@ object ScoreSheetRenderer {
                 }
                 if (ScoreSheetLayoutHelper.shouldDrawFallbackSubWave(
                         isFirstColOfInn = isFirstColOfInn,
-                        hasOrderSubInInn = orderSubs.any { it.inning == inn },
+                        hasOrderSubInInn = sameInnOrderSubs.isNotEmpty(),
                         cellIsSubBoundary = cell?.isSubstitutionBoundary == true,
                         cellHasBattingSubLabel = !cell?.battingSubLabel.isNullOrBlank(),
                         hasLaterSubInSameInn = hasLaterSubInSameInn
@@ -614,34 +652,67 @@ object ScoreSheetRenderer {
         // 併殺（DP）・三重殺（TP）・重盗（DS）のセル間中括弧 } 描画
         val gridBodyTop = gridTop + headerH
         val orderToRowIdx = model.rows.mapIndexed { idx, r -> r.battingOrder to idx }.toMap()
+        val tpTotalCountByGroup = model.cells.values
+            .filter { it.isTriplePlayPart && it.doublePlayGroupId != null }
+            .groupingBy { it.doublePlayGroupId }
+            .eachCount()
+        val dpTotalCountByGroup = model.cells.values
+            .filter { it.isDoublePlayPart && !it.isTriplePlayPart && it.doublePlayGroupId != null }
+            .groupingBy { it.doublePlayGroupId }
+            .eachCount()
+        val dsTotalCountByGroup = model.cells.values
+            .filter { it.isDoubleStealPart && it.doubleStealGroupId != null }
+            .groupingBy { it.doubleStealGroupId }
+            .eachCount()
+
         for (col in 0 until maxCol) {
             val cellRightX = inningsLeft + (col + 1) * cellW
-            val groupSpecs = listOf(
-                Triple(
-                    model.cells.entries
-                        .filter { (k, c) -> k.first == col && c.isTriplePlayPart }
-                        .mapNotNull { (k, _) -> orderToRowIdx[k.second] },
-                    model.symbols.triplePlay,
-                    COLOR_TEXT_MAIN
-                ),
-                Triple(
-                    model.cells.entries
-                        .filter { (k, c) -> k.first == col && c.isDoublePlayPart }
-                        .mapNotNull { (k, _) -> orderToRowIdx[k.second] },
-                    model.symbols.doublePlay,
-                    COLOR_TEXT_MAIN
-                ),
-                Triple(
-                    model.cells.entries
-                        .filter { (k, c) -> k.first == col && c.isDoubleStealPart }
-                        .mapNotNull { (k, _) -> orderToRowIdx[k.second] },
-                    model.symbols.doubleSteal,
-                    COLOR_WALK_BLUE
-                )
-            )
+            val groupDraws = mutableListOf<Triple<List<Int>, String, Int>>()
+
+            // TP（イベントIDごとに分割）
+            model.cells.entries
+                .filter { (k, c) -> k.first == col && c.isTriplePlayPart }
+                .groupBy { (_, c) -> c.doublePlayGroupId }
+                .entries
+                .sortedBy { it.key ?: Int.MAX_VALUE }
+                .forEach { (gid, entries) ->
+                    val indices = entries.mapNotNull { (k, _) -> orderToRowIdx[k.second] }
+                    val allowSingleCol = gid != null && (tpTotalCountByGroup[gid] ?: 0) >= 2
+                    if (indices.size >= 2 || (indices.isNotEmpty() && allowSingleCol)) {
+                        groupDraws.add(Triple(indices, model.symbols.triplePlay, COLOR_TEXT_MAIN))
+                    }
+                }
+
+            // DP（イベントIDごとに分割）
+            model.cells.entries
+                .filter { (k, c) -> k.first == col && c.isDoublePlayPart && !c.isTriplePlayPart }
+                .groupBy { (_, c) -> c.doublePlayGroupId }
+                .entries
+                .sortedBy { it.key ?: Int.MAX_VALUE }
+                .forEach { (gid, entries) ->
+                    val indices = entries.mapNotNull { (k, _) -> orderToRowIdx[k.second] }
+                    val allowSingleCol = gid != null && (dpTotalCountByGroup[gid] ?: 0) >= 2
+                    if (indices.size >= 2 || (indices.isNotEmpty() && allowSingleCol)) {
+                        groupDraws.add(Triple(indices, model.symbols.doublePlay, COLOR_TEXT_MAIN))
+                    }
+                }
+
+            // DS（イベントIDごとに分割し、同列別イベントの誤結合を防止）
+            model.cells.entries
+                .filter { (k, c) -> k.first == col && c.isDoubleStealPart }
+                .groupBy { (_, c) -> c.doubleStealGroupId }
+                .entries
+                .sortedBy { it.key ?: Int.MAX_VALUE }
+                .forEach { (gid, entries) ->
+                    val indices = entries.mapNotNull { (k, _) -> orderToRowIdx[k.second] }
+                    val allowSingleCol = gid != null && (dsTotalCountByGroup[gid] ?: 0) >= 2
+                    if (indices.size >= 2 || (indices.isNotEmpty() && allowSingleCol)) {
+                        groupDraws.add(Triple(indices, model.symbols.doubleSteal, COLOR_WALK_BLUE))
+                    }
+                }
+
             var braceSlot = 0
-            for ((indices, label, color) in groupSpecs) {
-                if (indices.size < 2) continue
+            for ((indices, label, color) in groupDraws) {
                 val braceX = ScoreSheetLayoutHelper.computeBraceX(cellRightX, braceSlot)
                 braceSlot++
                 val blocks = ScoreSheetLayoutHelper.splitContiguousRowGroups(indices)
@@ -704,16 +775,16 @@ object ScoreSheetRenderer {
             drawCenteredText(canvas, "四", cx + subW, subW, row1Y + 6.5f, subColLabelPaint)
             drawCenteredText(canvas, "失", cx + subW * 2, subW, row1Y + 6.5f, subColLabelPaint)
             if (cs != null) {
-                drawCenteredText(canvas, "${cs.hits}", cx, subW, row1Y + 15.5f, valPaint)
-                drawCenteredText(canvas, "${cs.walks}", cx + subW, subW, row1Y + 15.5f, valPaint)
-                drawCenteredText(canvas, "${cs.errors}", cx + subW * 2, subW, row1Y + 15.5f, valPaint)
+                drawFittedCenteredText(canvas, "${cs.hits}", cx, subW, row1Y + 15.5f, maxOf(4f, subW - 1.5f), valPaint)
+                drawFittedCenteredText(canvas, "${cs.walks}", cx + subW, subW, row1Y + 15.5f, maxOf(4f, subW - 1.5f), valPaint)
+                drawFittedCenteredText(canvas, "${cs.errors}", cx + subW * 2, subW, row1Y + 15.5f, maxOf(4f, subW - 1.5f), valPaint)
             }
 
             // 行2: 得点（斜め区切りで 当回 / 累計）
             canvas.drawLine(cx + cellW * 0.62f, row2Y + 2f, cx + cellW * 0.38f, row3Y - 2f, thinBorderPaint)
             if (cs != null) {
-                drawCenteredText(canvas, "${cs.runs}", cx, cellW * 0.48f, row2Y + 10.5f, valPaint)
-                drawCenteredText(canvas, "${cs.cumulativeRuns}", cx + cellW * 0.48f, cellW * 0.52f, row2Y + 17f, valPaint)
+                drawFittedCenteredText(canvas, "${cs.runs}", cx, cellW * 0.48f, row2Y + 10.5f, maxOf(4f, cellW * 0.44f), valPaint)
+                drawFittedCenteredText(canvas, "${cs.cumulativeRuns}", cx + cellW * 0.48f, cellW * 0.52f, row2Y + 17f, maxOf(4f, cellW * 0.48f), valPaint)
             }
 
             // 行3: 投球数（斜め区切りで 当回 / 累計）
@@ -745,7 +816,7 @@ object ScoreSheetRenderer {
         boldPaint.textSize = 7.4f
         boldPaint.color = COLOR_TEXT_MAIN
         teamTotals13.forEachIndexed { idx, value ->
-            drawCenteredText(canvas, "$value", statsLeft + idx * statColW, statColW, row2Y + 13f, boldPaint)
+            drawFittedCenteredText(canvas, "$value", statsLeft + idx * statColW, statColW, row2Y + 13f, maxOf(4f, statColW - 1.5f), boldPaint)
         }
 
         // グリッド外枠・主要縦線
@@ -784,8 +855,8 @@ object ScoreSheetRenderer {
         thinBorderPaint: Paint,
         headerFillPaint: Paint
     ) {
-        val leftBoxW = 290f
-        val midBoxW = 256f
+        val leftBoxW = maxOf(290f, width * 0.36f)
+        val midBoxW = maxOf(256f, width * 0.32f)
         val rightBoxW = width - leftBoxW - midBoxW
 
         val xMid = left + leftBoxW
@@ -799,15 +870,18 @@ object ScoreSheetRenderer {
         // 左枠：年月日・大会・時間・球場・天候
         val row1H = 22f
         val row2H = 22f
+        val leftColSplit = left + leftBoxW * 0.52f
+        val leftSubW = (leftColSplit - left - 10f).coerceAtLeast(40f)
+        val rightSubW = (xMid - leftColSplit - 10f).coerceAtLeast(40f)
         canvas.drawLine(left, top + row1H, xMid, top + row1H, thinBorderPaint)
         canvas.drawLine(left, top + row1H + row2H, xMid, top + row1H + row2H, thinBorderPaint)
-        canvas.drawLine(left + 150f, top + row1H, left + 150f, bottom, thinBorderPaint)
+        canvas.drawLine(leftColSplit, top + row1H, leftColSplit, bottom, thinBorderPaint)
 
         textPaint.textSize = 7.4f
         textPaint.color = COLOR_TEXT_SUB
         boldPaint.textSize = 8.4f
         boldPaint.color = COLOR_TEXT_MAIN
-        canvas.drawText("年月日: ${model.game.date}", left + 6f, top + 14.5f, boldPaint)
+        canvas.drawText(truncateText("年月日: ${model.game.date}", boldPaint, leftBoxW - 12f), left + 6f, top + 14.5f, boldPaint)
 
         textPaint.textSize = 7.6f
         textPaint.color = COLOR_TEXT_MAIN
@@ -815,13 +889,13 @@ object ScoreSheetRenderer {
             append("開始: ${model.game.startTime.ifBlank { "  :  " }}")
             if (model.game.endTime.isNotBlank()) append(" ～ ${model.game.endTime}")
         }
-        canvas.drawText(truncateText(timeText, textPaint, 140f), left + 6f, top + row1H + 14.5f, textPaint)
-        canvas.drawText(truncateText("球場: ${model.game.location}", textPaint, 130f), left + 156f, top + row1H + 14.5f, textPaint)
+        canvas.drawText(truncateText(timeText, textPaint, leftSubW), left + 6f, top + row1H + 14.5f, textPaint)
+        canvas.drawText(truncateText("球場: ${model.game.location}", textPaint, rightSubW), leftColSplit + 6f, top + row1H + 14.5f, textPaint)
 
         val tournamentOrMemo = model.game.tournamentName.ifBlank { model.game.memo }
         val memoText = if (tournamentOrMemo.isNotBlank()) "大会: $tournamentOrMemo" else "大会 / 回戦:"
-        canvas.drawText(truncateText(memoText, textPaint, 140f), left + 6f, top + row1H + row2H + 14.5f, textPaint)
-        canvas.drawText(truncateText("天候: ${model.game.weather}", textPaint, 130f), left + 156f, top + row1H + row2H + 14.5f, textPaint)
+        canvas.drawText(truncateText(memoText, textPaint, leftSubW), left + 6f, top + row1H + row2H + 14.5f, textPaint)
+        canvas.drawText(truncateText("天候: ${model.game.weather}", textPaint, rightSubW), leftColSplit + 6f, top + row1H + row2H + 14.5f, textPaint)
 
         // 中央枠：対戦カード
         canvas.drawRect(xMid, top, xRight, top + 16f, headerFillPaint)
@@ -870,7 +944,7 @@ object ScoreSheetRenderer {
         thinBorderPaint: Paint,
         headerFillPaint: Paint
     ) {
-        val sbWidth = 414f
+        val sbWidth = (width * 0.51f).coerceAtLeast(414f)
         val gap = 8f
         val pitcherLeft = left + sbWidth + gap
         val pitcherWidth = width - sbWidth - gap
@@ -967,7 +1041,7 @@ object ScoreSheetRenderer {
             vals.forEachIndexed { cIdx, v ->
                 val cw = colWidths[cIdx]
                 if (cIdx == 0) drawFittedLeftText(canvas, v, x + 3f, baseY, nameW - 6f, pitcherRowPaint)
-                else drawCenteredText(canvas, v, x, cw, baseY, pitcherRowPaint)
+                else drawFittedCenteredText(canvas, v, x, cw, baseY, maxOf(4f, cw - 2f), pitcherRowPaint)
                 x += cw
             }
         }
@@ -1013,7 +1087,7 @@ object ScoreSheetRenderer {
         boldPaint.color = COLOR_TEXT_MAIN
         drawCenteredText(canvas, "チーム", left, teamW, top + 12.5f, boldPaint)
         for (i in 0 until inningsCount) {
-            drawCenteredText(canvas, "${i + 1}", left + teamW + i * innW, innW, top + 12.5f, boldPaint)
+            drawFittedCenteredText(canvas, "${i + 1}", left + teamW + i * innW, innW, top + 12.5f, maxOf(4f, innW - 1.5f), boldPaint)
         }
         drawCenteredText(canvas, "計", rheLeft, rheColW, top + 12.5f, boldPaint)
         drawCenteredText(canvas, "安", rheLeft + rheColW, rheColW, top + 12.5f, boldPaint)
@@ -1093,7 +1167,12 @@ object ScoreSheetRenderer {
         val hasBattingSub = battingSubText != null
         val hasDefenseChange = defenseChangeText != null
 
-        if (cell?.isSubstitutionBoundary == true || hasBattingSub) {
+        val hasSubWave = cell?.isSubstitutionBoundary == true || hasBattingSub
+        val topLabelScale = if (h < 24f) 0.78f else 1f
+        val topSubBaselineY = y + (if (h < 24f) 4.4f else 5.6f)
+        var topLabelBottomY = y
+
+        if (hasSubWave) {
             drawWavyLine(
                 canvas = canvas,
                 startX = x + 1.5f,
@@ -1108,13 +1187,14 @@ object ScoreSheetRenderer {
                 val subPaint = Paint().apply {
                     isAntiAlias = true
                     color = COLOR_HIT_RED
-                    textSize = 4.3f
+                    textSize = 4.3f * topLabelScale
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     textAlign = Paint.Align.LEFT
                 }
                 val availDiaW = maxOf(10f, w - bcW - 3f)
                 val maxSubW = if (hasDefenseChange) maxOf(8f, availDiaW * 0.42f) else availDiaW
-                canvas.drawText(truncateText(subLabel, subPaint, maxSubW), x + bcW + 1.5f, y + 5.6f, subPaint)
+                canvas.drawText(truncateText(subLabel, subPaint, maxSubW), x + bcW + 1.5f, topSubBaselineY, subPaint)
+                topLabelBottomY = maxOf(topLabelBottomY, topSubBaselineY + 1.2f)
             }
         }
 
@@ -1133,26 +1213,29 @@ object ScoreSheetRenderer {
             val pLabelPaint = Paint().apply {
                 isAntiAlias = true
                 color = COLOR_WALK_BLUE
-                textSize = 4.4f
+                textSize = 4.4f * topLabelScale
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
             val pendingBadgeReservedW = if (cell?.isPending == true) 6.5f else 0f
             val availDiaW = maxOf(10f, w - bcW - 3f - pendingBadgeReservedW)
             val maxLabelW = if (hasBattingSub) maxOf(8f, availDiaW * 0.54f) else maxOf(8f, w - bcW - 6f - pendingBadgeReservedW)
+            val defBaselineY = y + (if (h < 24f) 4.6f else 5.8f)
             canvas.drawText(
                 truncateText(label, pLabelPaint, maxLabelW),
                 x + w - 2f - pendingBadgeReservedW,
-                y + 5.8f,
+                defBaselineY,
                 pLabelPaint
             )
+            topLabelBottomY = maxOf(topLabelBottomY, defBaselineY + 1.2f)
         }
 
         // ダイヤモンドの基準サイズ（四分割された各小部屋にゆとりを持たせる）
         val diaAreaW = w - bcW
         val midX = x + bcW + diaAreaW / 2f
         val midY = y + h / 2f
-        val d = minOf(diaAreaW * 0.24f, h * 0.26f).coerceIn(5.5f, 10.5f)
+        val minDiaRadius = if (h < 30f) 4.0f else 5.5f
+        val d = minOf(diaAreaW * 0.24f, h * 0.26f).coerceIn(minDiaRadius, 10.5f)
 
         val leftX = midX - d
         val rightX = midX + d
@@ -1181,28 +1264,44 @@ object ScoreSheetRenderer {
 
         if (cell == null) return
 
-        // 1. 投球履歴記号（6球以上は2列、13球以上は3列折返し＋自動縮小、左下隅に累計球数メモ）
+        // 1. 投球履歴記号（赤波線時は左側余白を確保し、最大4列折返し＋はみ出し時は +N 表示）
+        val bcLeftPad = if (hasSubWave) 3.2f else 0f
+        val bcLeftX = x + bcLeftPad
+        val usableBcW = (bcW - bcLeftPad).coerceAtLeast(4f)
         val reserveBottom = if (cell.cumulativePitchCount != null) 6.5f else 1.5f
         val topOffset = if (hasDefenseChange) 3.2f else 1.5f
         if (cell.pitchSymbols.isNotEmpty()) {
             val availH = maxOf(6f, h - reserveBottom - topOffset - 0.5f)
-            val grid = ScoreSheetLayoutHelper.computePitchSymbolGrid(cell.pitchSymbols.size, availH, colWidth = bcW)
+            val grid = ScoreSheetLayoutHelper.computePitchSymbolGrid(cell.pitchSymbols.size, availH, colWidth = usableBcW)
             val symPaint = Paint().apply {
                 isAntiAlias = true
                 color = COLOR_TEXT_MAIN
                 textSize = grid.textSize
                 textAlign = Paint.Align.CENTER
             }
+            val totalCount = cell.pitchSymbols.size
+            val showOverflow = totalCount > grid.maxVisible && grid.maxVisible >= 1
+            val drawCount = if (showOverflow) grid.maxVisible else totalCount
+            val colStep = usableBcW / grid.columns
             canvas.save()
-            canvas.clipRect(x + 0.5f, y + topOffset, x + bcW - 0.5f, y + h - reserveBottom + 0.5f)
-            cell.pitchSymbols.forEachIndexed { idx, sym ->
+            canvas.clipRect(bcLeftX + 0.3f, y + topOffset, x + bcW - 0.3f, y + h - reserveBottom + 0.5f)
+            for (idx in 0 until drawCount) {
+                val isOverflowSlot = showOverflow && idx == drawCount - 1
+                val displaySym = if (isOverflowSlot) "+${totalCount - (drawCount - 1)}" else cell.pitchSymbols[idx]
                 val colIdx = (idx / grid.rowsPerColumn).coerceAtMost(grid.columns - 1)
                 val rowIdx = idx % grid.rowsPerColumn
-                val colStep = bcW / grid.columns
-                val px = x + colStep * (colIdx + 0.5f)
+                val px = bcLeftX + colStep * (colIdx + 0.5f)
                 val py = y + topOffset + grid.textSize + rowIdx * grid.rowPitch
                 if (py <= y + h - reserveBottom + 0.5f) {
-                    canvas.drawText(sym, px, py, symPaint)
+                    if (isOverflowSlot) {
+                        drawFittedCenteredText(
+                            canvas, displaySym,
+                            bcLeftX + colStep * colIdx, colStep, py,
+                            maxOf(2f, colStep - 0.4f), symPaint
+                        )
+                    } else {
+                        canvas.drawText(displaySym, px, py, symPaint)
+                    }
                 }
             }
             canvas.restore()
@@ -1212,9 +1311,17 @@ object ScoreSheetRenderer {
                 isAntiAlias = true
                 color = COLOR_GRID_DARK
                 textSize = 4.6f
-                textAlign = Paint.Align.CENTER
+                textAlign = Paint.Align.LEFT
             }
-            canvas.drawText("$pc", x + bcW * 0.5f, y + h - 1.5f, pcPaint)
+            drawFittedCenteredText(
+                canvas = canvas,
+                text = "$pc",
+                left = bcLeftX,
+                width = usableBcW,
+                baselineY = y + h - 1.5f,
+                maxWidth = maxOf(3f, usableBcW - 0.6f),
+                paint = pcPaint
+            )
         }
 
         // 2. 進塁辺の描画（安打は赤太線・四死球は青線・走塁死は行き止まり線）
@@ -1237,7 +1344,7 @@ object ScoreSheetRenderer {
             strokeWidth = 1.4f
         }
 
-        if (cell.dest1Cause != null) {
+        if (cell.dest1Cause != null && cell.dest1Cause != "TB") {
             val p = when {
                 cell.dest1IsHit -> hitLinePaint
                 cell.dest1IsWalk -> walkLinePaint
@@ -1245,10 +1352,10 @@ object ScoreSheetRenderer {
             }
             canvas.drawLine(midX, bottomY, rightX, midY, p)
         }
-        if (cell.dest2Cause != null && cell.outOnBase != 2) {
+        if (cell.dest2Cause != null && cell.dest2Cause != "TB" && cell.outOnBase != 2) {
             canvas.drawLine(rightX, midY, midX, topY, if (cell.dest2IsHit) hitLinePaint else normalLinePaint)
         }
-        if (cell.dest3Cause != null && cell.outOnBase != 3) {
+        if (cell.dest3Cause != null && cell.dest3Cause != "TB" && cell.outOnBase != 3) {
             canvas.drawLine(midX, topY, leftX, midY, if (cell.dest3IsHit) hitLinePaint else normalLinePaint)
         }
         if (cell.destHCause != null && cell.outOnBase != 4) {
@@ -1283,10 +1390,12 @@ object ScoreSheetRenderer {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val rightRoomCx = midX + diaAreaW * 0.27f
-        val leftRoomCx = midX - diaAreaW * 0.27f
+        val roomXFactor = if (h < 30f) 0.30f else 0.27f
+        val rightRoomCx = midX + diaAreaW * roomXFactor
+        val leftRoomCx = midX - diaAreaW * roomXFactor
         val topRoomBaseline = midY - h * 0.25f + cornerPaint.textSize * 0.35f
         val bottomRoomBaseline = midY + h * 0.29f + cornerPaint.textSize * 0.35f
+        val minTopRoomBaseline = if (topLabelBottomY > y) topLabelBottomY + cornerPaint.textSize * 0.85f else null
 
         // 1塁 (右下小部屋): 出塁原因、または打者アウト時のアウト内容
         val bottomRightText = cell.dest1Cause ?: if (cell.isOut && cell.outOnBase == null) cell.outText else null
@@ -1302,19 +1411,35 @@ object ScoreSheetRenderer {
                 bottomRoomBaseline = bottomRoomBaseline,
                 isInningEnd = cell.isInningEnd
             )
+            val dotReserveW = when {
+                cell.dest1IsHit && cell.hitLocation == "GAP" -> 5.0f
+                cell.dest1IsHit && cell.hitLocation == "LINE" -> 3.0f
+                else -> 0f
+            }
+            val availFirstW = (firstLayout.maxWidth - dotReserveW).coerceAtLeast(4f)
             val cx = firstLayout.cx
             val ty = firstLayout.baselineY
             val originalTextSize = cornerPaint.textSize
             val originalScaleX = cornerPaint.textScaleX
             val displayBaseText = ScoreSheetLayoutHelper.computePlaySymbolDisplayText(text, droppedThirdStrikeSymbol)
             val measuredWidth = cornerPaint.measureText(displayBaseText)
-            val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(measuredWidth, firstLayout.maxWidth)
+            val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
+                measuredWidth = measuredWidth,
+                maxWidth = availFirstW,
+                minFontScale = 0.45f,
+                minScaleX = 0.65f
+            )
             cornerPaint.textSize = originalTextSize * fitted.fontScale
             cornerPaint.textScaleX = originalScaleX * fitted.scaleX
+            val safeDrawText = if (cornerPaint.measureText(displayBaseText) > availFirstW) {
+                truncateText(displayBaseText, cornerPaint, availFirstW)
+            } else {
+                text
+            }
 
             canvas.save()
             canvas.clipRect(midX + 0.5f, midY, x + w, y + h)
-            val displayText = drawPlaySymbolText(canvas, text, cx, ty, cornerPaint, droppedThirdStrikeSymbol)
+            val displayText = drawPlaySymbolText(canvas, safeDrawText, cx, ty, cornerPaint, droppedThirdStrikeSymbol)
             // 安打の落下位置ドット（上=オーバー / 下=前 / 横=線上）
             if (cell.dest1IsHit && cell.hitLocation != null) {
                 val tw = cornerPaint.measureText(displayText)
@@ -1372,13 +1497,23 @@ object ScoreSheetRenderer {
         // 2塁 (右上小部屋)
         cell.dest2Cause?.takeIf { it.isNotBlank() }?.let { cause ->
             cornerPaint.color = if (cell.dest2IsHit) COLOR_HIT_RED else COLOR_TEXT_MAIN
-            val ty = ScoreSheetLayoutHelper.computeTopRoomBaseline(topRoomBaseline, midY, hasDefenseChange || cell.isPending)
+            val ty = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+                topRoomBaseline = topRoomBaseline,
+                midY = midY,
+                hasTopLabel = hasDefenseChange || cell.isPending,
+                minBaselineY = minTopRoomBaseline
+            )
             drawFittedCornerText(canvas, cause, rightRoomCx, ty, cornerMaxW, cornerPaint)
         }
         // 3塁 (左上小部屋)
         cell.dest3Cause?.takeIf { it.isNotBlank() }?.let { cause ->
             cornerPaint.color = if (cell.dest3IsHit) COLOR_HIT_RED else COLOR_TEXT_MAIN
-            val ty = ScoreSheetLayoutHelper.computeTopRoomBaseline(topRoomBaseline, midY, hasBattingSub)
+            val ty = ScoreSheetLayoutHelper.computeTopRoomBaseline(
+                topRoomBaseline = topRoomBaseline,
+                midY = midY,
+                hasTopLabel = hasBattingSub,
+                minBaselineY = minTopRoomBaseline
+            )
             drawFittedCornerText(canvas, cause, leftRoomCx, ty, cornerMaxW, cornerPaint)
         }
         // 本塁 (左下小部屋)
@@ -1534,32 +1669,53 @@ object ScoreSheetRenderer {
             return "K$suffix"
         }
 
-        val markerIdx = rawText.indexOfFirst { it == '⌒' || it == '¯' || it == 'ˇ' }
-        if (markerIdx < 0) {
+        val hasMarker = rawText.any { it == '⌒' || it == '¯' || it == 'ˇ' }
+        if (!hasMarker) {
             canvas.drawText(rawText, cx, baselineY, paint)
             return rawText
         }
-        val marker = rawText[markerIdx]
-        val prefix = rawText.substring(0, markerIdx)
-        val target = rawText.substring(markerIdx + 1)
-        val displayText = prefix + target
+
+        // 複数軌道記号（例: "⌒6 ¯3" や "⌒7→¯8"）をすべて抽出して描画
+        val displayBuf = StringBuilder()
+        val spans = mutableListOf<Triple<Char, Int, Int>>() // (marker, startInDisplay, endInDisplay)
+        var i = 0
+        while (i < rawText.length) {
+            val ch = rawText[i]
+            if (ch == '⌒' || ch == '¯' || ch == 'ˇ') {
+                val startIdx = displayBuf.length
+                i++
+                while (i < rawText.length && rawText[i] != '⌒' && rawText[i] != '¯' && rawText[i] != 'ˇ') {
+                    val segCh = rawText[i]
+                    if (segCh == ' ' || segCh == '→') break
+                    displayBuf.append(segCh)
+                    i++
+                }
+                val endIdx = displayBuf.length
+                if (endIdx > startIdx) {
+                    spans.add(Triple(ch, startIdx, endIdx))
+                }
+            } else {
+                displayBuf.append(ch)
+                i++
+            }
+        }
+        val displayText = displayBuf.toString()
         canvas.drawText(displayText, cx, baselineY, paint)
 
-        if (target.isNotEmpty()) {
-            val totalW = paint.measureText(displayText)
-            val prefixW = if (prefix.isNotEmpty()) paint.measureText(prefix) else 0f
-            val targetW = paint.measureText(target)
-            val textLeft = cx - totalW / 2f
-            val targetLeft = textLeft + prefixW
-            val targetCenterX = targetLeft + targetW / 2f
+        val totalW = paint.measureText(displayText)
+        val textLeft = cx - totalW / 2f
+        val markPaint = Paint().apply {
+            isAntiAlias = true
+            color = paint.color
+            style = Paint.Style.STROKE
+            strokeWidth = maxOf(0.85f, paint.textSize * 0.14f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        for ((marker, startIdx, endIdx) in spans) {
+            val prefixW = if (startIdx > 0) paint.measureText(displayText.substring(0, startIdx)) else 0f
+            val targetW = paint.measureText(displayText.substring(startIdx, endIdx))
+            val targetCenterX = textLeft + prefixW + targetW / 2f
             val halfSpan = maxOf(targetW * 0.58f, paint.textSize * 0.42f)
-            val markPaint = Paint().apply {
-                isAntiAlias = true
-                color = paint.color
-                style = Paint.Style.STROKE
-                strokeWidth = maxOf(0.85f, paint.textSize * 0.14f)
-                strokeCap = Paint.Cap.ROUND
-            }
             when (marker) {
                 '⌒' -> {
                     val arcBaseY = baselineY - paint.textSize * 0.86f

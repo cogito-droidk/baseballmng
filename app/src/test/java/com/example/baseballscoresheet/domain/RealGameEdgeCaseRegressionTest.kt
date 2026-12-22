@@ -836,7 +836,7 @@ class RealGameEdgeCaseRegressionTest {
         assertTrue(cellWidth >= ScoreSheetLayoutHelper.MIN_INNING_CELL_WIDTH - 0.01f)
 
         val gridSpec = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 15, availH = 24f)
-        assertEquals(3, gridSpec.columns)
+        assertEquals(4, gridSpec.columns)
         assertTrue(gridSpec.rowPitch >= 2.8f)
         assertTrue(gridSpec.textSize >= 3.0f)
 

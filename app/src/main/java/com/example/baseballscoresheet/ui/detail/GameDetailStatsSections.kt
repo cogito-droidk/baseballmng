@@ -1,7 +1,9 @@
 package com.example.baseballscoresheet.ui.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Share
@@ -40,9 +42,9 @@ internal fun TeamComparisonStatsTab(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("項目", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                Text(visitorName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                Text(homeName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                Text("項目", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(visitorName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(homeName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
 
             val rows = listOf(
@@ -83,60 +85,71 @@ internal fun BattingStatsTable(
     rows: List<Triple<Int, String, BatterGameStats>>,
     teamTotal: TeamBoxStats
 ) {
-    Row(
+    val hScroll = rememberScrollState()
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(8.dp)
+            .horizontalScroll(hScroll)
     ) {
-        Text("打", modifier = Modifier.width(22.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        Text("選手名", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        Text("打数", modifier = Modifier.width(28.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Text("安打", modifier = Modifier.width(28.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Text("打点", modifier = Modifier.width(28.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Text("得点", modifier = Modifier.width(28.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Text("四死", modifier = Modifier.width(28.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Text("三振", modifier = Modifier.width(28.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Text("打率", modifier = Modifier.width(40.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End)
-    }
-
-    rows.forEach { (order, name, st) ->
+        val minTableW = 344.dp
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .widthIn(min = minTableW)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(8.dp)
+        ) {
+            Text("打", modifier = Modifier.width(22.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("選手名", modifier = Modifier.width(96.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("打数", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("安打", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("打点", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("得点", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("四死", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("三振", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("打率", modifier = Modifier.width(42.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+
+        rows.forEach { (order, name, st) ->
+            Row(
+                modifier = Modifier
+                    .widthIn(min = minTableW)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("$order", modifier = Modifier.width(22.dp), fontSize = 12.sp, maxLines = 1)
+                Text(name, modifier = Modifier.width(96.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${st.atBats}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text("${st.hits}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, color = if (st.hits > 0) MaterialTheme.colorScheme.primary else Color.Unspecified, maxLines = 1)
+                Text("${st.rbi}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text("${st.runs}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text("${st.walks}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text("${st.strikeouts}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text(st.battingAverage, modifier = Modifier.width(42.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+            }
+            HorizontalDivider(
+                modifier = Modifier.widthIn(min = minTableW),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            )
+        }
+
+        val teamAvg = if (teamTotal.atBats > 0) String.format(java.util.Locale.US, "%.3f", teamTotal.hits.toDouble() / teamTotal.atBats) else ".000"
+        Row(
+            modifier = Modifier
+                .widthIn(min = minTableW)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("$order", modifier = Modifier.width(22.dp), fontSize = 12.sp)
-            Text(name, modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("${st.atBats}", modifier = Modifier.width(28.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text("${st.hits}", modifier = Modifier.width(28.dp), fontSize = 12.sp, textAlign = TextAlign.Center, color = if (st.hits > 0) MaterialTheme.colorScheme.primary else Color.Unspecified)
-            Text("${st.rbi}", modifier = Modifier.width(28.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text("${st.runs}", modifier = Modifier.width(28.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text("${st.walks}", modifier = Modifier.width(28.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text("${st.strikeouts}", modifier = Modifier.width(28.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text(st.battingAverage, modifier = Modifier.width(40.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
+            Text("計", modifier = Modifier.width(22.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text("チーム合計", modifier = Modifier.width(96.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${teamTotal.atBats}", modifier = Modifier.width(30.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text("${teamTotal.hits}", modifier = Modifier.width(30.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text("${teamTotal.rbi}", modifier = Modifier.width(30.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text("${teamTotal.runs}", modifier = Modifier.width(30.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text("${teamTotal.walks}", modifier = Modifier.width(30.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text("${teamTotal.strikeouts}", modifier = Modifier.width(30.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text(teamAvg, modifier = Modifier.width(42.dp), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End, maxLines = 1)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    }
-
-    val teamAvg = if (teamTotal.atBats > 0) String.format(java.util.Locale.US, "%.3f", teamTotal.hits.toDouble() / teamTotal.atBats) else ".000"
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("計", modifier = Modifier.width(22.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-        Text("チーム合計", modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-        Text("${teamTotal.atBats}", modifier = Modifier.width(28.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("${teamTotal.hits}", modifier = Modifier.width(28.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("${teamTotal.rbi}", modifier = Modifier.width(28.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("${teamTotal.runs}", modifier = Modifier.width(28.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("${teamTotal.walks}", modifier = Modifier.width(28.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("${teamTotal.strikeouts}", modifier = Modifier.width(28.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(teamAvg, modifier = Modifier.width(40.dp), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End)
     }
 }
 

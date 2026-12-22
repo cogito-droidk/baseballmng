@@ -525,9 +525,9 @@ class ScoreAuditRegressionTest {
             isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
             lineups = l, allPlayers = v + h, pitchRecords = listOf(r1, balk, r2Walk, doubleSteal)
         )
-        assertEquals("(2)BK", sheet.cells[0 to 1]?.dest2Cause)
-        assertEquals("(3)DS", sheet.cells[0 to 1]?.dest3Cause)
-        assertEquals("(3)DS", sheet.cells[0 to 2]?.dest2Cause)
+        assertEquals("BK", sheet.cells[0 to 1]?.dest2Cause)
+        assertEquals("DS", sheet.cells[0 to 1]?.dest3Cause)
+        assertEquals("DS", sheet.cells[0 to 2]?.dest2Cause)
         assertTrue("挟殺(アウト)" in GameStateReducer.RUNNER_OUT_DETAILS)
     }
 

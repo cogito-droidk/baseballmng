@@ -87,20 +87,8 @@ object GameStateReducer {
     /**
      * レコードの実効的な playResultType を返す（旧データの誤分類バグを救済）
      */
-    fun effectivePlayResultType(record: PitchRecord): String? {
-        val detail = record.playResultDetail
-        if (detail != null) {
-            when (detail) {
-                in PlayClassification.HIT_DETAILS -> return "安打"
-                in PlayClassification.WALK_AND_HBP_DETAILS -> return "四死球"
-                "エラー" -> return "エラー"
-                "野選" -> return "野選"
-                "振り逃げ(セーフ)", "振り逃げ" -> return "その他"
-                in PlayClassification.STRIKEOUT_DETAILS -> return "アウト"
-            }
-        }
-        return record.playResultType
-    }
+    fun effectivePlayResultType(record: PitchRecord): String? =
+        PlayClassification.effectivePlayResultType(record)
 
     /**
      * このレコードが投手の投球数にカウントされるか
@@ -221,6 +209,13 @@ object GameStateReducer {
             }
 
             if (record.inning != inning || record.isTop != isTop) {
+                outs = 0
+                runner1 = null
+                runner2 = null
+                runner3 = null
+                balls = 0
+                strikes = 0
+                currentAtBatPitches = 0
                 currentInningBatterCount = 1
                 tiebreakRunnerIds.clear()
             }
@@ -356,7 +351,9 @@ object GameStateReducer {
                                     b.plateAppearances++
                                     b.atBats++
                                     b.strikeouts++
+                                    b.rbi += record.rbi
                                 }
+                                attackTeamStats.rbi += record.rbi
                                 attackTeamStats.atBats++
                                 attackTeamStats.strikeouts++
                                 if (record.pitcherId > 0L) getPitcher(record.pitcherId).strikeouts++
@@ -492,6 +489,7 @@ object GameStateReducer {
                         runner2 = legacy.r2
                         runner3 = legacy.r3
                         outs += legacy.outsAdded
+                        legacy.scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
                     }
                     if (isCountedPitch(record)) {
                         currentAtBatPitches++
@@ -515,7 +513,7 @@ object GameStateReducer {
             }
 
             // 投手の奪アウト数加算
-            val outsGained = if (record.outsRecorded != null ||
+            val rawOutsGained = if (record.outsRecorded != null ||
                 record.runnerMovements.isNotEmpty() ||
                 record.playResultType != null ||
                 record.playResultDetail != null
@@ -524,6 +522,7 @@ object GameStateReducer {
             } else {
                 (outs - outsBeforeThisEvent).coerceAtLeast(0)
             }
+            val outsGained = rawOutsGained.coerceAtMost((3 - outsBeforeThisEvent).coerceAtLeast(0))
             if (outsGained > 0 && record.pitcherId > 0L) {
                 getPitcher(record.pitcherId).outsRecorded += outsGained
             }
@@ -626,16 +625,32 @@ object GameStateReducer {
         var outsAdded = 0
         val movedFromBases = mutableSetOf<Int>()
 
+        // 先行走者から順に処理し、後続走者との同塁衝突を検知して押し出し保護する
+        val safeSorted = movements.filter { !it.isOut }.sortedByDescending { it.fromBase }
         for (mv in movements) {
             movedFromBases.add(mv.fromBase)
-            if (mv.isOut) {
-                outsAdded++
-            } else {
-                when (mv.toBase) {
-                    1 -> n1 = mv.playerId
-                    2 -> n2 = mv.playerId
-                    3 -> n3 = mv.playerId
+            if (mv.isOut) outsAdded++
+        }
+        fun placeRunner(base: Int, playerId: Long) {
+            when (base) {
+                1 -> {
+                    val existing = n1
+                    n1 = playerId
+                    if (existing != null && existing != playerId) placeRunner(2, existing)
                 }
+                2 -> {
+                    val existing = n2
+                    n2 = playerId
+                    if (existing != null && existing != playerId) placeRunner(3, existing)
+                }
+                3 -> {
+                    n3 = playerId
+                }
+            }
+        }
+        for (mv in safeSorted) {
+            if (mv.toBase in 1..3) {
+                placeRunner(mv.toBase, mv.playerId)
             }
         }
         // 明示されなかった既存走者は元の塁に維持
@@ -732,7 +747,13 @@ object GameStateReducer {
         val n1 = if (status.getOrNull(0) == '1') {
             prevR1 ?: targetId
         } else null
-        return AppliedRunners(n1, n2, n3, outsAdded)
+        val scored = mutableListOf<Long>()
+        if (record.runsScored > 0) {
+            val candidates = listOfNotNull(prevR3, prevR2, prevR1)
+                .filter { it != n1 && it != n2 && it != n3 }
+            scored.addAll(candidates.take(record.runsScored))
+        }
+        return AppliedRunners(n1, n2, n3, outsAdded, scored)
     }
 
     private class MutableTeamStats {

@@ -407,8 +407,9 @@ object StatsCalculator {
                 val battersAppearedInGame = mutableSetOf<Long>()
                 val pitchersAppearedInGame = mutableSetOf<Long>()
 
-                // 打席ごとのストライク・球数追跡用
+                // 打席ごとのボール・ストライク・球数追跡用
                 var currentAtBatKey: Triple<Int, Boolean, Long>? = null
+                var currentBalls = 0
                 var currentStrikes = 0
                 var currentAtBatPitches = 0
                 var currentHalfKey: Pair<Int, Boolean>? = null
@@ -431,6 +432,7 @@ object StatsCalculator {
                     // イニングチェンジは打席カウントをリセットして集計スキップ
                     if (rec.pitchResult == "チェンジ" || rec.eventType == PitchRecord.EVENT_INNING_CHANGE) {
                         currentAtBatKey = null
+                        currentBalls = 0
                         currentStrikes = 0
                         currentAtBatPitches = 0
                         currentHalfKey = null
@@ -474,11 +476,22 @@ object StatsCalculator {
                         )
                     if (isNewAtBat) {
                         currentAtBatKey = atBatKey
+                        currentBalls = 0
                         currentStrikes = 0
                         currentAtBatPitches = 0
                     }
 
+                    val ballsBeforePitch = currentBalls
                     val strikesBeforePitch = currentStrikes
+                    val inferredFinishDetail = PlayClassification.inferCountFinishDetail(rec, ballsBeforePitch, strikesBeforePitch)
+                    val effectiveRec = if (inferredFinishDetail != null) {
+                        rec.copy(
+                            playResultDetail = inferredFinishDetail,
+                            playResultType = if (inferredFinishDetail == "四球") "四死球" else "アウト"
+                        )
+                    } else {
+                        rec
+                    }
 
                     // 投球数・ストライク率（自チーム投手）
                     if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
@@ -505,7 +518,7 @@ object StatsCalculator {
                             pAcc.runsAllowed += runsInEvent
                             pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec, tiebreakRunnerIds)
                         }
-                        val outsThisPlay = PlayClassification.computeOutsRecorded(rec)
+                        val outsThisPlay = PlayClassification.computeOutsRecorded(effectiveRec)
                         if (outsThisPlay > 0) {
                             pAcc.outsRecorded += outsThisPlay
                         }
@@ -540,18 +553,18 @@ object StatsCalculator {
                     }
 
                     // 打席結果の確定判定
-                    val resultType = rec.playResultType
-                    val resultDetail = rec.playResultDetail
-                    val isPlateAppearanceFinish = PlayClassification.isPlateAppearance(rec)
+                    val resultType = PlayClassification.effectivePlayResultType(effectiveRec)
+                    val resultDetail = effectiveRec.playResultDetail
+                    val isPlateAppearanceFinish = PlayClassification.isPlateAppearance(effectiveRec)
 
                     if (isPlateAppearanceFinish) {
-                        val isHit = PlayClassification.isHit(rec)
-                        val isWalk = PlayClassification.isWalk(rec)
-                        val isHbp = PlayClassification.isHbp(rec)
-                        val isInterference = PlayClassification.isInterference(rec)
-                        val isStrikeout = PlayClassification.isStrikeout(rec)
-                        val isSacHit = PlayClassification.isSacHit(rec)
-                        val isSacFly = PlayClassification.isSacFly(rec)
+                        val isHit = PlayClassification.isHit(effectiveRec)
+                        val isWalk = PlayClassification.isWalk(effectiveRec)
+                        val isHbp = PlayClassification.isHbp(effectiveRec)
+                        val isInterference = PlayClassification.isInterference(effectiveRec)
+                        val isStrikeout = PlayClassification.isStrikeout(effectiveRec)
+                        val isSacHit = PlayClassification.isSacHit(effectiveRec)
+                        val isSacFly = PlayClassification.isSacFly(effectiveRec)
                         val isRisp = isRunnerInScoringPosition(rec.runnerStatusBefore)
 
                         if (isMyAttack && rec.batterId > 0 && myPlayerMap.containsKey(rec.batterId)) {
@@ -603,7 +616,7 @@ object StatsCalculator {
 
                             // 打球種別・打球方向（インプレイ打球のみ対象）
                             if (!isWalk && !isHbp && !isStrikeout && !isInterference) {
-                                val ballType = resolveBattedBallType(rec)
+                                val ballType = resolveBattedBallType(effectiveRec)
                                 when (ballType) {
                                     "ゴロ" -> bAcc.groundBalls++
                                     "フライ" -> bAcc.flyBalls++
@@ -627,7 +640,7 @@ object StatsCalculator {
                             if (isHbp) pAcc.hbp++
                             if (isStrikeout) pAcc.strikeouts++
                             if (resultType == "アウト" && !isStrikeout) {
-                                when (resolveBattedBallType(rec)) {
+                                when (resolveBattedBallType(effectiveRec)) {
                                     "ゴロ" -> pAcc.groundOuts++
                                     "フライ", "ライナー" -> pAcc.flyOuts++
                                 }
@@ -635,11 +648,14 @@ object StatsCalculator {
                         }
 
                         currentAtBatKey = null
+                        currentBalls = 0
                         currentStrikes = 0
                         currentAtBatPitches = 0
                     } else {
                         // カウント進行
-                        if (rec.pitchResult == "ストライク") {
+                        if (rec.pitchResult == "ボール") {
+                            currentBalls = (currentBalls + 1).coerceAtMost(3)
+                        } else if (rec.pitchResult == "ストライク") {
                             currentStrikes = (currentStrikes + 1).coerceAtMost(2)
                         } else if (rec.pitchResult == "ファウル" && currentStrikes < 2) {
                             currentStrikes++

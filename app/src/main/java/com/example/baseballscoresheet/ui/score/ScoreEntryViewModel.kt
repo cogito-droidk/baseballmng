@@ -246,7 +246,11 @@ class ScoreEntryViewModel(
             a1 = movements.any { !it.isOut && it.toBase == 1 }
             a2 = movements.any { !it.isOut && it.toBase == 2 }
             a3 = movements.any { !it.isOut && it.toBase == 3 }
-        } else if (pitchResult == "ストライク" && (live.strikes >= 2 || strikeoutDetail != null)) {
+        } else if (pitchResult == "ストライク" && (
+                live.strikes >= 2 ||
+                    (strikeoutDetail != null && strikeoutDetail !in setOf("振り逃げ(セーフ)", "振り逃げ(アウト)"))
+                )
+        ) {
             val detail = strikeoutDetail ?: "空振り三振"
             playResultDetail = detail
             val isSafe = detail == "振り逃げ(セーフ)"
@@ -419,6 +423,7 @@ class ScoreEntryViewModel(
      * 少年野球クイック記録：振り逃げ（セーフ / アウト）
      */
     fun recordQuickDroppedThirdStrike(isSafe: Boolean) {
+        if (uiState.value.liveState.strikes < 2) return
         val detail = if (isSafe) "振り逃げ(セーフ)" else "振り逃げ(アウト)"
         recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING, strikeoutDetail = detail)
     }
@@ -769,10 +774,7 @@ class ScoreEntryViewModel(
             )
         } else null
 
-        val countPitchDirectly = !hasAccompanyingPitch &&
-            !isAccompanyingBallBlocked &&
-            !isAccompanyingStrikeBlocked &&
-            input.addPitchCount
+        val countPitchDirectly = !hasAccompanyingPitch && input.addPitchCount
         val firstSeqFielder = extractFielderNumbers(input.playSequence).firstOrNull()
         val record = PitchRecord(
             id = nextUniqueId(),
@@ -975,53 +977,53 @@ class ScoreEntryViewModel(
      * 1プレイ戻す（Undo）
      */
     fun undoLastRecord() {
-        if (_undoRemaining.value <= 0) return
-        val topEditEntry = _undoStack.value.lastOrNull()?.takeIf { it.previousRecord != null }
-        if (topEditEntry != null) {
-            var poppedEdit: UndoEntry? = null
-            _undoStack.update { stack ->
-                val lastEntry = stack.lastOrNull()
-                if (lastEntry != null && lastEntry.previousRecord != null) {
-                    poppedEdit = lastEntry
-                    stack.dropLast(1)
-                } else {
-                    stack
-                }
-            }
-            val editEntry = poppedEdit ?: return
-            val beforeRecord = editEntry.previousRecord ?: return
-            _undoRemaining.update { (it - 1).coerceAtLeast(0) }
-            _redoStack.update { (it + editEntry).takeLast(MAX_UNDO_STEPS) }
-            viewModelScope.launch {
-                repository.insertPitchRecord(beforeRecord)
-            }
-            return
-        }
-
-        val last = uiState.value.lastRecord ?: return
-        var matchedEntry: UndoEntry? = null
-        _undoStack.update { stack ->
-            val idx = stack.indexOfLast { it.previousRecord == null && it.record.id == last.id }
-            if (idx >= 0) {
-                matchedEntry = stack[idx]
-                stack.toMutableList().apply { removeAt(idx) }
-            } else {
-                stack
-            }
-        }
-        val entry = matchedEntry ?: UndoEntry(record = last)
-        _undoRemaining.update { (it - 1).coerceAtLeast(0) }
-        _redoStack.update { (it + entry).takeLast(MAX_UNDO_STEPS) }
         viewModelScope.launch {
-            repository.deleteLastPitchRecord(gameId)
-            if (entry.companionRecord != null) {
-                repository.deletePitchRecord(entry.companionRecord.id)
-            }
-            if (entry.lineupsBefore != null) {
-                repository.insertLineups(entry.lineupsBefore)
-            }
-            if (entry.addedSubstitutions.isNotEmpty()) {
-                repository.deleteSubstitutions(entry.addedSubstitutions.map { it.id })
+            recordMutex.withLock {
+                if (_undoRemaining.value <= 0) return@withLock
+                val topEditEntry = _undoStack.value.lastOrNull()?.takeIf { it.previousRecord != null }
+                if (topEditEntry != null) {
+                    var poppedEdit: UndoEntry? = null
+                    _undoStack.update { stack ->
+                        val lastEntry = stack.lastOrNull()
+                        if (lastEntry != null && lastEntry.previousRecord != null) {
+                            poppedEdit = lastEntry
+                            stack.dropLast(1)
+                        } else {
+                            stack
+                        }
+                    }
+                    val editEntry = poppedEdit ?: return@withLock
+                    val beforeRecord = editEntry.previousRecord ?: return@withLock
+                    _undoRemaining.update { (it - 1).coerceAtLeast(0) }
+                    _redoStack.update { (it + editEntry).takeLast(MAX_UNDO_STEPS) }
+                    repository.insertPitchRecord(beforeRecord)
+                    return@withLock
+                }
+
+                val last = uiState.value.lastRecord ?: return@withLock
+                var matchedEntry: UndoEntry? = null
+                _undoStack.update { stack ->
+                    val idx = stack.indexOfLast { it.previousRecord == null && it.record.id == last.id }
+                    if (idx >= 0) {
+                        matchedEntry = stack[idx]
+                        stack.toMutableList().apply { removeAt(idx) }
+                    } else {
+                        stack
+                    }
+                }
+                val entry = matchedEntry ?: UndoEntry(record = last)
+                _undoRemaining.update { (it - 1).coerceAtLeast(0) }
+                _redoStack.update { (it + entry).takeLast(MAX_UNDO_STEPS) }
+                repository.deletePitchRecord(entry.record.id)
+                if (entry.companionRecord != null) {
+                    repository.deletePitchRecord(entry.companionRecord.id)
+                }
+                if (entry.lineupsBefore != null) {
+                    repository.insertLineups(entry.lineupsBefore)
+                }
+                if (entry.addedSubstitutions.isNotEmpty()) {
+                    repository.deleteSubstitutions(entry.addedSubstitutions.map { it.id })
+                }
             }
         }
     }
@@ -1030,33 +1032,35 @@ class ScoreEntryViewModel(
      * 戻したプレイを1つやり直す（Redo）
      */
     fun redoLastRecord() {
-        var entryToRestore: UndoEntry? = null
-        _redoStack.update { stack ->
-            if (stack.isEmpty()) {
-                stack
-            } else {
-                entryToRestore = stack.last()
-                stack.dropLast(1)
-            }
-        }
-        val restored = entryToRestore ?: return
-        _undoStack.update { (it + restored).takeLast(MAX_UNDO_STEPS) }
-        _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
         viewModelScope.launch {
-            if (restored.previousRecord != null) {
+            recordMutex.withLock {
+                var entryToRestore: UndoEntry? = null
+                _redoStack.update { stack ->
+                    if (stack.isEmpty()) {
+                        stack
+                    } else {
+                        entryToRestore = stack.last()
+                        stack.dropLast(1)
+                    }
+                }
+                val restored = entryToRestore ?: return@withLock
+                _undoStack.update { (it + restored).takeLast(MAX_UNDO_STEPS) }
+                _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
+                if (restored.previousRecord != null) {
+                    repository.insertPitchRecord(restored.record)
+                    return@withLock
+                }
+                if (restored.lineupsAfter != null) {
+                    repository.insertLineups(restored.lineupsAfter)
+                }
+                if (restored.addedSubstitutions.isNotEmpty()) {
+                    repository.insertSubstitutions(restored.addedSubstitutions)
+                }
+                if (restored.companionRecord != null) {
+                    repository.insertPitchRecord(restored.companionRecord)
+                }
                 repository.insertPitchRecord(restored.record)
-                return@launch
             }
-            if (restored.lineupsAfter != null) {
-                repository.insertLineups(restored.lineupsAfter)
-            }
-            if (restored.addedSubstitutions.isNotEmpty()) {
-                repository.insertSubstitutions(restored.addedSubstitutions)
-            }
-            if (restored.companionRecord != null) {
-                repository.insertPitchRecord(restored.companionRecord)
-            }
-            repository.insertPitchRecord(restored.record)
         }
     }
 
@@ -1153,6 +1157,7 @@ class ScoreEntryViewModel(
         val currentBatterLineup = state.currentBatterLineup ?: return
         val lineups = state.lineups
         val existingBench = lineups.find { it.teamId == attackTeamId && it.playerId == benchPlayerId }
+        if (existingBench != null && existingBench.battingOrder > 0) return
 
         viewModelScope.launch {
             val mapped = lineups.map { l ->
@@ -1229,6 +1234,7 @@ class ScoreEntryViewModel(
         val lineups = state.lineups
         val originalLineup = lineups.find { it.teamId == attackTeamId && it.playerId == currentRunnerId }
         val existingBench = lineups.find { it.teamId == attackTeamId && it.playerId == benchPlayerId }
+        if (existingBench != null && existingBench.battingOrder > 0) return
 
         viewModelScope.launch {
             val mapped = lineups.map { l ->
