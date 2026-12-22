@@ -407,7 +407,7 @@ fun ScoreEntryScreen(
             }
         }
 
-        val matchupCardSection: @Composable () -> Unit = {
+        val matchupCardSection: @Composable (Boolean) -> Unit = { isCompact ->
             val visitorIsMy = state.visitorTeam?.isMyTeam == true
             val homeIsMy = state.homeTeam?.isMyTeam == true
             val putHomeFirst = homeIsMy && !visitorIsMy
@@ -436,20 +436,14 @@ fun ScoreEntryScreen(
                     isBottomPitcherActive = isBottomPitcherActive,
                     pitchLimitWarning = pitchLimitWarning,
                     pitchLimitMax = pitchLimitMax,
+                    isCompact = isCompact,
                     onPitcherClick = {
                         val p = state.currentPitcher
-                        if (p != null) {
-                            editingPlayerTarget = p to "現在の投手"
-                        } else {
-                            showQuickPitcherSelect = true
-                        }
+                        if (p != null) editingPlayerTarget = p to "現在の投手" else showQuickPitcherSelect = true
                     },
                     onPitchLimitClick = { showLocalSettingsDialog = true },
                     onBatterClick = {
-                        val b = state.currentBatter
-                        if (b != null) {
-                            editingPlayerTarget = b to "${state.currentBattingOrderNumber}番打者"
-                        }
+                        state.currentBatter?.let { editingPlayerTarget = it to "${state.currentBattingOrderNumber}番打者" }
                     },
                     onPinchHitClick = { showQuickBatterSelect = true }
                 )
@@ -511,18 +505,20 @@ fun ScoreEntryScreen(
             }
         }
 
-        val actionDeck: @Composable () -> Unit = {
+        val actionDeck: @Composable (Boolean) -> Unit = { isCompact ->
+            val mainBtnH = if (isCompact) 44.dp else 54.dp
             // 4. 下部：カテゴライズされた操作デッキ（投球グループ / 打撃結果グループ / 試合操作バー）
             ClampFontScale(maxFontScale = 1.15f) {
                 Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)
             ) {
                 // ── カテゴリ①：投球カウント ──
                 ActionCategorySection(
                     title = "投球カウント",
                     hint = "ストライク/ファウルはフリックで種別・バント対応",
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    isCompact = isCompact
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -536,9 +532,7 @@ fun ScoreEntryScreen(
                             ),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
+                            modifier = Modifier.weight(1f).height(mainBtnH)
                         ) {
                             Text(
                                 text = if (live.balls == 3) "ボール (四球)" else "● ボール",
@@ -593,9 +587,7 @@ fun ScoreEntryScreen(
                                     else -> Unit
                                 }
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
+                            modifier = Modifier.weight(1f).height(mainBtnH)
                         )
 
                         FlickActionButton(
@@ -618,9 +610,7 @@ fun ScoreEntryScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
+                            modifier = Modifier.weight(1f).height(mainBtnH)
                         )
                     }
                 }
@@ -629,7 +619,8 @@ fun ScoreEntryScreen(
                 ActionCategorySection(
                     title = "打撃結果",
                     hint = "4方向フリック対応（?で説明）",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                    isCompact = isCompact
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -657,9 +648,7 @@ fun ScoreEntryScreen(
                                 }
                                 openPlaySheet(PlayCategory.HIT, detail, startOnFieldStep = true)
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
+                            modifier = Modifier.weight(1f).height(mainBtnH)
                         )
 
                         val canDoublePlay = ScoreStatsUtils.isPlayDetailEnabled("併殺打", live.outs, state.hasRunners)
@@ -685,9 +674,7 @@ fun ScoreEntryScreen(
                                 }
                                 openPlaySheet(PlayCategory.OUT, detail, startOnFieldStep = true)
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
+                            modifier = Modifier.weight(1f).height(mainBtnH)
                         )
 
                         val canFieldersChoice = ScoreStatsUtils.isPlayDetailEnabled("野選", live.outs, state.hasRunners)
@@ -720,15 +707,13 @@ fun ScoreEntryScreen(
                                     else -> openPlaySheet(PlayCategory.WALK_OTHER, "四球")
                                 }
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
+                            modifier = Modifier.weight(1f).height(mainBtnH)
                         )
                     }
                 }
 
                 // ── サブ操作バー：走塁・試合クイック / 特殊・少年 / 交代 / 攻守交代 ──
-                val subBarHeight = if (LocalDensity.current.fontScale > 1.05f) 50.dp else 46.dp
+                val subBarHeight = if (isCompact) 42.dp else 46.dp
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
@@ -832,13 +817,15 @@ fun ScoreEntryScreen(
                 maxHeightDp = maxHeight.value.toInt(),
                 fontScale = fontScale
             )
+            val isCompact = (layoutMode == ScoreEntryLayoutMode.PORTRAIT_FIT) &&
+                ScoreEntryLayoutPolicy.isCompactPortrait(maxHeight.value.toInt(), fontScale)
             when (layoutMode) {
                 ScoreEntryLayoutMode.PORTRAIT_FIT -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(horizontal = 10.dp, vertical = if (isCompact) 2.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 5.dp)
                     ) {
                         topScoreboardSection()
                         centerMainPanel(
@@ -847,8 +834,8 @@ fun ScoreEntryScreen(
                                 .weight(1f)
                                 .heightIn(min = 140.dp)
                         )
-                        matchupCardSection()
-                        actionDeck()
+                        matchupCardSection(isCompact)
+                        actionDeck(isCompact)
                     }
                 }
                 ScoreEntryLayoutMode.PORTRAIT_SCROLL_FALLBACK -> {
@@ -865,8 +852,8 @@ fun ScoreEntryScreen(
                                 .fillMaxWidth()
                                 .height(160.dp)
                         )
-                        matchupCardSection()
-                        actionDeck()
+                        matchupCardSection(false)
+                        actionDeck(false)
                     }
                 }
                 ScoreEntryLayoutMode.LANDSCAPE_TWO_PANE -> {
@@ -897,8 +884,8 @@ fun ScoreEntryScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            matchupCardSection()
-                            actionDeck()
+                            matchupCardSection(false)
+                            actionDeck(false)
                         }
                     }
                 }

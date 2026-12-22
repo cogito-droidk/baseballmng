@@ -18,6 +18,12 @@ enum class ScoreEntryLayoutMode {
 object ScoreEntryLayoutPolicy {
     const val LANDSCAPE_MIN_WIDTH_DP = 600
     const val PORTRAIT_MIN_FIT_HEIGHT_DP = 640
+    const val COMPACT_PORTRAIT_MAX_HEIGHT_DP = 780
+
+    fun isCompactPortrait(
+        maxHeightDp: Int,
+        fontScale: Float = 1.0f
+    ): Boolean = maxHeightDp < COMPACT_PORTRAIT_MAX_HEIGHT_DP || fontScale > 1.05f
 
     fun resolveLayoutMode(
         maxWidthDp: Int,
