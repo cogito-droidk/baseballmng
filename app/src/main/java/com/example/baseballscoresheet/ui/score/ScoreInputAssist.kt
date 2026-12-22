@@ -156,7 +156,9 @@ internal fun ScoreInputModeMenuItems(
 internal fun shouldDefaultUsePreviousBatter(
     context: RunnerEventContext,
     previousBattingOrder: Int?
-): Boolean = context != RunnerEventContext.GENERAL && previousBattingOrder != null
+): Boolean = context != RunnerEventContext.GENERAL &&
+    context != RunnerEventContext.AFTER_BATTED_PLAY &&
+    previousBattingOrder != null
 
 /** TopAppBar に配置するコンパクトなスコア入力モード切替チップ＋3択ドロップダウン。 */
 @Composable
