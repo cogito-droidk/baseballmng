@@ -107,7 +107,8 @@ fun FieldDirectionPicker(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .heightIn(min = 36.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -213,10 +214,20 @@ fun FieldDirectionPicker(
                     .fillMaxSize()
                     .pointerInput(widthPx, heightPx) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val firstHit = findHitFielder(down.position, startHitRadiusPx) ?: return@awaitEachGesture
-
+                            val down = awaitFirstDown(requireUnconsumed = true)
                             down.consume()
+                            val firstHit = findHitFielder(down.position, startHitRadiusPx)
+                            if (firstHit == null) {
+                                // グラウンド図内の余白タップが ModalBottomSheet のスワイプクローズへ漏れないよう消費する
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    change.consume()
+                                    if (!change.pressed) break
+                                }
+                                return@awaitEachGesture
+                            }
+
                             val dragTracker = FieldDragChainTracker(dwellMs = 170L)
                             dragTracker.start(firstHit, down.uptimeMillis)
                             activeDragChain.clear()
