@@ -118,7 +118,9 @@ fun RunnerEventBottomSheet(
     var isForceOut by remember(runner1?.id, runner2?.id, runner3?.id, context, initialEventName) { mutableStateOf(false) }
     var isRundownErrorSafe by remember(runner1?.id, runner2?.id, runner3?.id, context, initialEventName) { mutableStateOf(false) }
     var isEarnedRun by remember(runner1?.id, runner2?.id, runner3?.id, context, initialEventName) { mutableStateOf(true) }
-    var usePreviousBatter by remember(previousBattingOrder) { mutableStateOf(previousBattingOrder != null) }
+    var usePreviousBatter by remember(previousBattingOrder, context) {
+        mutableStateOf(shouldDefaultUsePreviousBatter(context, previousBattingOrder))
+    }
     var isPending by remember(runner1?.id, runner2?.id, runner3?.id, context) { mutableStateOf(false) }
     var memo by remember(runner1?.id, runner2?.id, runner3?.id, context) { mutableStateOf("") }
     var currentStep by remember(runner1?.id, runner2?.id, runner3?.id, context) { mutableStateOf(RunnerInputStep.EVENT) }

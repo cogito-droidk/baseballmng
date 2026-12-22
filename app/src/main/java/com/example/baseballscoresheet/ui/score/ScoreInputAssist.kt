@@ -8,6 +8,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -145,5 +149,77 @@ internal fun ScoreInputModeMenuItems(
             },
             onClick = { onSelectMode(mode) }
         )
+    }
+}
+
+/** 走塁イベントシートで「直前の打席」をデフォルト選択するかどうかを判定する純粋関数。 */
+internal fun shouldDefaultUsePreviousBatter(
+    context: RunnerEventContext,
+    previousBattingOrder: Int?
+): Boolean = context != RunnerEventContext.GENERAL && previousBattingOrder != null
+
+/** TopAppBar に配置するコンパクトなスコア入力モード切替チップ＋3択ドロップダウン。 */
+@Composable
+internal fun ScoreInputModeChipDropdown(
+    currentMode: ScoreInputMode,
+    onSelectMode: (ScoreInputMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val chipShortLabel = when (currentMode) {
+        ScoreInputMode.SIMPLE -> "簡易"
+        ScoreInputMode.STANDARD -> "標準"
+        ScoreInputMode.DETAIL -> "詳細"
+    }
+    val menuItems = listOf(
+        Triple(ScoreInputMode.SIMPLE, "簡易（かんたん）", "打球方向スキップ可・最短2タップ"),
+        Triple(ScoreInputMode.STANDARD, "標準", "打球種別のみ常時表示"),
+        Triple(ScoreInputMode.DETAIL, "詳細（ベテラン）", "落下位置・はじきも常時展開")
+    )
+    androidx.compose.foundation.layout.Box(modifier = modifier) {
+        androidx.compose.material3.FilledTonalButton(
+            onClick = { expanded = true },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = androidx.compose.ui.unit.Dp(8f),
+                vertical = androidx.compose.ui.unit.Dp(4f)
+            ),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.Dp(12f))
+        ) {
+            Text(
+                text = "$chipShortLabel ▾",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            menuItems.forEach { (mode, title, desc) ->
+                val isCurrent = currentMode == mode
+                DropdownMenuItem(
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            Text(
+                                text = if (isCurrent) "✓ $title" else title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectMode(mode)
+                    }
+                )
+            }
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Typeface
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Redo
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
+import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
@@ -40,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -499,18 +503,29 @@ internal fun MatchupStatusCard(
                             Surface(
                                 onClick = onPinchHitClick,
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Text(
-                                    text = "代打",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SwapHoriz,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = "代打",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
@@ -678,7 +693,7 @@ internal fun BsoLampRow(
 }
 
 /**
- * 中央左：大きめライブ・ダイヤモンド（占有ベースが鮮やかに赤く点灯＆走者名ピル表示）
+ * 中央左：大きめライブ・ダイヤモンド（占有ベースを赤く拡大表示し、ベース内に背番号を描画）
  */
 @Composable
 internal fun LiveFieldDiamondPanel(
@@ -692,6 +707,19 @@ internal fun LiveFieldDiamondPanel(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
+    val hasAnyRunner = hasRunner1 || hasRunner2 || hasRunner3
+    val numberPaint = remember {
+        AndroidPaint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.WHITE
+            textAlign = AndroidPaint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+
+    fun runnerBadgeText(player: Player?, baseNumber: Int): String =
+        player?.takeIf { it.hasUniformNumber }?.uniformNumberDisplay ?: baseNumber.toString()
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color(0xFF103416),
@@ -706,21 +734,23 @@ internal fun LiveFieldDiamondPanel(
                 }
             }
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val w = constraints.maxWidth.toFloat()
+            val h = constraints.maxHeight.toFloat()
+            val minSide = minOf(w, h)
+            val cx = w / 2f
+            val cy = h * 0.48f
+            val r = minSide * 0.30f
+
+            val first = Offset(cx + r, cy)
+            val second = Offset(cx, cy - r)
+            val third = Offset(cx - r, cy)
+
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val minSide = minOf(w, h)
-                val cx = w / 2f
-                val cy = h * 0.51f
-                val r = minSide * 0.27f
                 val lineStroke = with(density) { 2.dp.toPx() }
-                val baseSizePx = with(density) { 10.5.dp.toPx() }
+                val baseSizePx = with(density) { 10.dp.toPx() }
 
                 val home = Offset(cx, cy + r)
-                val first = Offset(cx + r, cy)
-                val second = Offset(cx, cy - r)
-                val third = Offset(cx - r, cy)
                 val mound = Offset(cx, cy)
 
                 val grassLight = Color(0xFF236B2E)
@@ -729,7 +759,7 @@ internal fun LiveFieldDiamondPanel(
                 val dirtTrackColor = Color(0xFF8C5A34)
                 val moundDirtColor = Color(0xFFC48858)
 
-                // 1. 外野ウォーニングトラック（外野フェンス内側の帯：パネル下端まで覆いフェアゾーン欠けを防止）
+                // 1. 外野ウォーニングトラック
                 val fenceEdgeY = h * 0.42f
                 val fenceCtrlY = -h * 0.22f
                 val trackOffset = h * 0.065f
@@ -742,7 +772,7 @@ internal fun LiveFieldDiamondPanel(
                 }
                 drawPath(warningTrackPath, color = dirtTrackColor)
 
-                // 2. 外野フェンス内側の天然芝ストライプ（インフィールド周囲・ファウルゾーンまで継ぎ目なく描画）
+                // 2. 外野フェンス内側の天然芝ストライプ
                 val outfieldGrassPath = Path().apply {
                     moveTo(-w * 0.15f, h * 1.05f)
                     lineTo(-w * 0.15f, fenceEdgeY + trackOffset)
@@ -827,9 +857,9 @@ internal fun LiveFieldDiamondPanel(
                 val plateH = with(density) { 3.dp.toPx() }
                 drawRect(color = Color.White, topLeft = Offset(mound.x - plateW / 2f, mound.y - plateH / 2f), size = Size(plateW, plateH))
 
-                // 7. 各ベース（走者がいる塁は大きな鮮やかな赤＋白枠！）
-                fun drawDiamondBase(center: Offset, occupied: Boolean) {
-                    val s = if (occupied) baseSizePx * 1.22f else baseSizePx
+                // 7. 各ベース（走者がいる塁は一回り大きい赤ベース＋白枠＋中央に背番号をfontScale非依存で描画）
+                fun drawDiamondBase(center: Offset, occupied: Boolean, label: String?) {
+                    val s = if (occupied) baseSizePx * 1.48f else baseSizePx * 0.95f
                     val path = Path().apply {
                         moveTo(center.x, center.y - s)
                         lineTo(center.x + s, center.y)
@@ -845,8 +875,19 @@ internal fun LiveFieldDiamondPanel(
                     drawPath(
                         path = path,
                         color = if (occupied) Color.White else com.example.baseballscoresheet.theme.ScoreboardMuted,
-                        style = Stroke(width = with(density) { if (occupied) 2.5.dp.toPx() else 1.2.dp.toPx() })
+                        style = Stroke(width = with(density) { if (occupied) 2.2.dp.toPx() else 1.2.dp.toPx() })
                     )
+                    if (occupied && label != null) {
+                        val sizeFactor = when {
+                            label.length >= 3 -> 0.62f
+                            label.length == 2 -> 0.78f
+                            else -> 0.95f
+                        }
+                        numberPaint.textSize = s * sizeFactor
+                        val fm = numberPaint.fontMetrics
+                        val baselineY = center.y - (fm.ascent + fm.descent) / 2f
+                        drawContext.canvas.nativeCanvas.drawText(label, center.x, baselineY, numberPaint)
+                    }
                 }
 
                 // 本塁（五角形）＆バッターボックス
@@ -866,61 +907,45 @@ internal fun LiveFieldDiamondPanel(
                 drawRect(color = Color.White.copy(alpha = 0.6f), topLeft = Offset(home.x - boxOff - boxW, home.y - boxH * 0.7f), size = Size(boxW, boxH), style = Stroke(width = with(density) { 1.dp.toPx() }))
                 drawRect(color = Color.White.copy(alpha = 0.6f), topLeft = Offset(home.x + boxOff, home.y - boxH * 0.7f), size = Size(boxW, boxH), style = Stroke(width = with(density) { 1.dp.toPx() }))
 
-                // IDベース判定で確実に赤く点灯！
-                drawDiamondBase(first, hasRunner1)
-                drawDiamondBase(second, hasRunner2)
-                drawDiamondBase(third, hasRunner3)
+                drawDiamondBase(first, hasRunner1, if (hasRunner1) runnerBadgeText(runner1Player, 1) else null)
+                drawDiamondBase(second, hasRunner2, if (hasRunner2) runnerBadgeText(runner2Player, 2) else null)
+                drawDiamondBase(third, hasRunner3, if (hasRunner3) runnerBadgeText(runner3Player, 3) else null)
             }
 
-            // 走者ピル（赤いベースを隠さない外周位置に配置・タップでその走者のイベントへ）
-            if (hasRunner2) {
-                RunnerPillBadge(
-                    label = runner2Player?.name?.take(4) ?: "2塁走者",
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 4.dp)
-                        .clickable { onBaseClick(2) }
-                )
+            // 個別ベースタップ領域（赤ベース座標付近）
+            val tapSizeDp = 38.dp
+            val tapHalfPx = with(density) { (tapSizeDp / 2).toPx() }
+            listOf(
+                Triple(1, hasRunner1, first),
+                Triple(2, hasRunner2, second),
+                Triple(3, hasRunner3, third)
+            ).forEach { (base, occupied, pos) ->
+                if (occupied) {
+                    val xDp = with(density) { (pos.x - tapHalfPx).toDp() }
+                    val yDp = with(density) { (pos.y - tapHalfPx).toDp() }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = xDp, y = yDp)
+                            .size(tapSizeDp)
+                            .clickable { onBaseClick(base) }
+                    )
+                }
             }
-            if (hasRunner1) {
-                RunnerPillBadge(
-                    label = runner1Player?.name?.take(4) ?: "1塁走者",
+
+            // 走者あり時のみ下端中央に控えめなタップヒントを表示
+            if (hasAnyRunner) {
+                Text(
+                    text = "タップで走塁",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 4.dp, bottom = 6.dp)
-                        .clickable { onBaseClick(1) }
-                )
-            }
-            if (hasRunner3) {
-                RunnerPillBadge(
-                    label = runner3Player?.name?.take(4) ?: "3塁走者",
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 4.dp, bottom = 6.dp)
-                        .clickable { onBaseClick(3) }
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 3.dp)
                 )
             }
         }
-    }
-}
-
-@Composable
-internal fun RunnerPillBadge(label: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = com.example.baseballscoresheet.theme.RunnerHighlight,
-        border = BorderStroke(1.dp, Color.White),
-        shadowElevation = 2.dp,
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-        )
     }
 }
 
@@ -941,7 +966,7 @@ internal fun ContextualQuickFlickButton(
 ) {
     if (hasRunners) {
         FlickActionButton(
-            label = "走塁クイック",
+            label = "走塁",
             subHint = "→盗 ←DS ↑暴 ↓牽",
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,

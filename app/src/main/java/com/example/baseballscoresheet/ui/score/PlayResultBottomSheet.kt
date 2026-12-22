@@ -30,6 +30,7 @@ fun PlayResultBottomSheet(
     initialCategory: PlayCategory,
     initialDetail: String? = null,
     startOnRunnerStep: Boolean = false,
+    startOnFieldStep: Boolean = false,
     scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD,
     outs: Int,
     batterName: String,
@@ -94,7 +95,18 @@ fun PlayResultBottomSheet(
     var isPending by remember { mutableStateOf(false) }
     var memo by remember { mutableStateOf("") }
     var scoredByErrorBases by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var currentStep by remember { mutableStateOf(if (startOnRunnerStep) PlayInputStep.RUNNERS else PlayInputStep.RESULT) }
+    var currentStep by remember {
+        val initialNeedsField = detail !in listOf(
+            "四球", "死球", "敬遠", "申告敬遠", "空振り三振", "見逃し三振", "スリーバント失敗", "反則打球"
+        )
+        mutableStateOf(
+            when {
+                startOnRunnerStep -> PlayInputStep.RUNNERS
+                startOnFieldStep && initialNeedsField -> PlayInputStep.FIELD
+                else -> PlayInputStep.RESULT
+            }
+        )
+    }
     var showFieldOptionsExpanded by remember(scoreInputMode) { mutableStateOf(scoreInputMode == ScoreInputMode.DETAIL) }
     var showRunnerDetailsExpanded by remember { mutableStateOf(false) }
     var isRbiManuallyEdited by remember { mutableStateOf(false) }
