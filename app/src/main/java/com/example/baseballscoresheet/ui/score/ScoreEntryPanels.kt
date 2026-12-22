@@ -737,18 +737,23 @@ internal fun LiveFieldDiamondPanel(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
-            val minSide = minOf(w, h)
+            val topMargin = with(density) { 4.dp.toPx() }
+            val bottomHintReserve = if (hasAnyRunner) with(density) { 15.dp.toPx() } else with(density) { 5.dp.toPx() }
+            val usableH = (h - topMargin - bottomHintReserve).coerceAtLeast(1f)
             val cx = w / 2f
-            val cy = h * 0.48f
-            val r = minSide * 0.30f
+            val r = minOf(usableH * 0.31f, w * 0.27f)
+            val cy = topMargin + usableH * 0.52f
+            val baseSizePx = (r * 0.34f).coerceIn(
+                with(density) { 6.dp.toPx() },
+                with(density) { 10.5.dp.toPx() }
+            )
 
             val first = Offset(cx + r, cy)
             val second = Offset(cx, cy - r)
             val third = Offset(cx - r, cy)
 
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val lineStroke = with(density) { 2.dp.toPx() }
-                val baseSizePx = with(density) { 10.dp.toPx() }
+                val lineStroke = with(density) { 1.8.dp.toPx() }
 
                 val home = Offset(cx, cy + r)
                 val mound = Offset(cx, cy)
@@ -853,13 +858,13 @@ internal fun LiveFieldDiamondPanel(
                 drawLine(lineCol, third, home, strokeWidth = lineStroke)
 
                 // ピッチャープレート
-                val plateW = with(density) { 9.dp.toPx() }
-                val plateH = with(density) { 3.dp.toPx() }
+                val plateW = (r * 0.28f).coerceAtLeast(with(density) { 6.dp.toPx() })
+                val plateH = (r * 0.09f).coerceAtLeast(with(density) { 2.dp.toPx() })
                 drawRect(color = Color.White, topLeft = Offset(mound.x - plateW / 2f, mound.y - plateH / 2f), size = Size(plateW, plateH))
 
                 // 7. 各ベース（走者がいる塁は一回り大きい赤ベース＋白枠＋中央に背番号をfontScale非依存で描画）
                 fun drawDiamondBase(center: Offset, occupied: Boolean, label: String?) {
-                    val s = if (occupied) baseSizePx * 1.48f else baseSizePx * 0.95f
+                    val s = if (occupied) baseSizePx * 1.42f else baseSizePx * 0.90f
                     val path = Path().apply {
                         moveTo(center.x, center.y - s)
                         lineTo(center.x + s, center.y)
@@ -875,7 +880,7 @@ internal fun LiveFieldDiamondPanel(
                     drawPath(
                         path = path,
                         color = if (occupied) Color.White else com.example.baseballscoresheet.theme.ScoreboardMuted,
-                        style = Stroke(width = with(density) { if (occupied) 2.2.dp.toPx() else 1.2.dp.toPx() })
+                        style = Stroke(width = with(density) { if (occupied) 1.8.dp.toPx() else 1.1.dp.toPx() })
                     )
                     if (occupied && label != null) {
                         val sizeFactor = when {
@@ -891,7 +896,7 @@ internal fun LiveFieldDiamondPanel(
                 }
 
                 // 本塁（五角形）＆バッターボックス
-                val hs = with(density) { 6.5.dp.toPx() }
+                val hs = (r * 0.19f).coerceIn(with(density) { 4.dp.toPx() }, with(density) { 6.dp.toPx() })
                 val homePath = Path().apply {
                     moveTo(home.x, home.y + hs * 0.45f)
                     lineTo(home.x + hs, home.y - hs * 0.35f)
@@ -901,9 +906,9 @@ internal fun LiveFieldDiamondPanel(
                     close()
                 }
                 drawPath(homePath, color = Color.White, style = Fill)
-                val boxW = with(density) { 5.dp.toPx() }
-                val boxH = with(density) { 10.dp.toPx() }
-                val boxOff = with(density) { 9.dp.toPx() }
+                val boxW = hs * 0.78f
+                val boxH = hs * 1.55f
+                val boxOff = hs * 1.38f
                 drawRect(color = Color.White.copy(alpha = 0.6f), topLeft = Offset(home.x - boxOff - boxW, home.y - boxH * 0.7f), size = Size(boxW, boxH), style = Stroke(width = with(density) { 1.dp.toPx() }))
                 drawRect(color = Color.White.copy(alpha = 0.6f), topLeft = Offset(home.x + boxOff, home.y - boxH * 0.7f), size = Size(boxW, boxH), style = Stroke(width = with(density) { 1.dp.toPx() }))
 
@@ -913,7 +918,7 @@ internal fun LiveFieldDiamondPanel(
             }
 
             // 個別ベースタップ領域（赤ベース座標付近）
-            val tapSizeDp = 38.dp
+            val tapSizeDp = 36.dp
             val tapHalfPx = with(density) { (tapSizeDp / 2).toPx() }
             listOf(
                 Triple(1, hasRunner1, first),
@@ -932,17 +937,19 @@ internal fun LiveFieldDiamondPanel(
                 }
             }
 
-            // 走者あり時のみ下端中央に控えめなタップヒントを表示
+            // 走者あり時のみ下端中央に控えめなタップヒントを表示（半透明ピルで白線との重なりを回避）
             if (hasAnyRunner) {
                 Text(
                     text = "タップで走塁",
-                    fontSize = 9.sp,
+                    fontSize = 8.5.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Color.White.copy(alpha = 0.90f),
                     maxLines = 1,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 3.dp)
+                        .padding(bottom = 2.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
         }

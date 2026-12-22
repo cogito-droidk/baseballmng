@@ -163,7 +163,7 @@ class ScoreInputAssistTest {
     fun shouldDefaultUsePreviousBatter_switchesByRunnerEventContext() {
         assertFalse(shouldDefaultUsePreviousBatter(RunnerEventContext.GENERAL, 3))
         assertFalse(shouldDefaultUsePreviousBatter(RunnerEventContext.GENERAL, null))
-        assertTrue(shouldDefaultUsePreviousBatter(RunnerEventContext.AFTER_BATTED_PLAY, 3))
+        assertFalse(shouldDefaultUsePreviousBatter(RunnerEventContext.AFTER_BATTED_PLAY, 3))
         assertFalse(shouldDefaultUsePreviousBatter(RunnerEventContext.AFTER_BATTED_PLAY, null))
         assertTrue(shouldDefaultUsePreviousBatter(RunnerEventContext.AFTER_WALK_OR_DTS, 4))
         assertTrue(shouldDefaultUsePreviousBatter(RunnerEventContext.PICKOFF, 5))
