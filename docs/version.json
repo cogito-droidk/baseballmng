@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.1.0",
+  "latestVersion": "1.2.0",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "入力UI・候補ソース統一、手動登録試合の再編集・終了種別対応、タイブレーク機能追加およびスコア記録不具合修正"
+  "summary": "スコア入力の3段階モード切替・2段構成対戦カード・拡大時レイアウト最適化・赤ベース内背番号表示・打点丸数字バッジ・内野安打アーチ描画対応"
 }
