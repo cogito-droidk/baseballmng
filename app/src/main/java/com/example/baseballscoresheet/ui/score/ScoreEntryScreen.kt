@@ -105,8 +105,10 @@ fun ScoreEntryScreen(
     // ローカルUI状態（ダイアログ・シート表示フラグ）
     var activePlaySheetRequest by remember { mutableStateOf<Pair<PlayCategory, String?>?>(null) }
     var activePlaySheetStartOnRunner by remember { mutableStateOf(false) }
-    fun openPlaySheet(category: PlayCategory, detail: String?, startOnRunnerStep: Boolean = false) {
+    var activePlaySheetStartOnField by remember { mutableStateOf(false) }
+    fun openPlaySheet(category: PlayCategory, detail: String?, startOnRunnerStep: Boolean = false, startOnFieldStep: Boolean = false) {
         activePlaySheetStartOnRunner = startOnRunnerStep
+        activePlaySheetStartOnField = startOnFieldStep
         activePlaySheetRequest = category to detail
     }
     var showStrikeoutDialog by rememberSaveable { mutableStateOf(false) }
@@ -303,6 +305,16 @@ fun ScoreEntryScreen(
                             )
                         }
                     }
+                    ScoreInputModeChipDropdown(
+                        currentMode = appSettings.scoreInputMode,
+                        onSelectMode = { mode ->
+                            scope.launch {
+                                repository.updateScoreInputMode(mode)
+                                Toast.makeText(context, "${mode.label}モードに切替", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.padding(end = 4.dp).height(34.dp)
+                    )
                     IconButton(onClick = { showFlickGuideDialog = true }) {
                         Icon(
                             Icons.AutoMirrored.Outlined.HelpOutline,
@@ -351,21 +363,6 @@ fun ScoreEntryScreen(
                                 onClick = {
                                     showOverflowMenu = false
                                     showTieBreakerDialog = true
-                                }
-                            )
-                            HorizontalDivider()
-                            ScoreInputModeMenuItems(
-                                currentMode = appSettings.scoreInputMode,
-                                onSelectMode = { mode ->
-                                    showOverflowMenu = false
-                                    scope.launch {
-                                        repository.updateScoreInputMode(mode)
-                                        Toast.makeText(
-                                            context,
-                                            "入力モードを「${mode.label}」に切り替えました",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
                                 }
                             )
                             HorizontalDivider()
@@ -658,7 +655,7 @@ fun ScoreEntryScreen(
                                     FlickDirection.DOWN -> "本塁打"
                                     else -> "単打"
                                 }
-                                openPlaySheet(PlayCategory.HIT, detail)
+                                openPlaySheet(PlayCategory.HIT, detail, startOnFieldStep = true)
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -686,7 +683,7 @@ fun ScoreEntryScreen(
                                     FlickDirection.LEFT -> if (canDoublePlay) "併殺打" else "ゴロ"
                                     else -> "ゴロ"
                                 }
-                                openPlaySheet(PlayCategory.OUT, detail)
+                                openPlaySheet(PlayCategory.OUT, detail, startOnFieldStep = true)
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -716,9 +713,9 @@ fun ScoreEntryScreen(
                                         vm.recordQuickWalkOrHbp("死球")
                                         Toast.makeText(context, "死球を記録しました", Toast.LENGTH_SHORT).show()
                                     }
-                                    FlickDirection.UP -> openPlaySheet(PlayCategory.WALK_OTHER, "エラー")
+                                    FlickDirection.UP -> openPlaySheet(PlayCategory.WALK_OTHER, "エラー", startOnFieldStep = false)
                                     FlickDirection.DOWN -> if (canFieldersChoice) {
-                                        openPlaySheet(PlayCategory.WALK_OTHER, "野選")
+                                        openPlaySheet(PlayCategory.WALK_OTHER, "野選", startOnFieldStep = true)
                                     }
                                     else -> openPlaySheet(PlayCategory.WALK_OTHER, "四球")
                                 }
@@ -762,8 +759,15 @@ fun ScoreEntryScreen(
                             .height(subBarHeight)
                     )
 
-                    FilledTonalButton(
+                    val neutralSubButtonBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    val neutralSubButtonColors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                    Button(
                         onClick = { showYouthQuickPlaySheet = true },
+                        colors = neutralSubButtonColors,
+                        border = neutralSubButtonBorder,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
@@ -773,8 +777,10 @@ fun ScoreEntryScreen(
                         Text("特殊・少年", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
-                    OutlinedButton(
+                    Button(
                         onClick = { showSubstitutionMenuSheet = true },
+                        colors = neutralSubButtonColors,
+                        border = neutralSubButtonBorder,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
@@ -792,11 +798,9 @@ fun ScoreEntryScreen(
                                 contentColor = Color.White
                             )
                         } else {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+                            neutralSubButtonColors
                         },
+                        border = if (is5RunsReached) null else neutralSubButtonBorder,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
@@ -908,6 +912,7 @@ fun ScoreEntryScreen(
             initialCategory = cat,
             initialDetail = initialDetail,
             startOnRunnerStep = activePlaySheetStartOnRunner,
+            startOnFieldStep = activePlaySheetStartOnField,
             scoreInputMode = appSettings.scoreInputMode,
             outs = live.outs,
             batterName = state.currentBatter?.name ?: "${state.currentBattingOrderNumber}番打者",

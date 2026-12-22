@@ -1315,14 +1315,6 @@ object ScoreSheetRenderer {
             canvas.save()
             canvas.clipRect(midX + 0.5f, midY, x + w, y + h)
             val displayText = drawPlaySymbolText(canvas, text, cx, ty, cornerPaint, droppedThirdStrikeSymbol)
-            // 内野安打の丸囲み
-            if (cell.isInfieldHit && cell.dest1IsHit) {
-                val tw = cornerPaint.measureText(displayText)
-                val cy = ty - cornerPaint.textSize * 0.35f
-                val r = maxOf(tw * 0.62f, cornerPaint.textSize * 0.62f)
-                val circlePaint = Paint(hitLinePaint).apply { strokeWidth = 0.9f }
-                canvas.drawCircle(cx, cy, r, circlePaint)
-            }
             // 安打の落下位置ドット（上=オーバー / 下=前 / 横=線上）
             if (cell.dest1IsHit && cell.hitLocation != null) {
                 val tw = cornerPaint.measureText(displayText)
@@ -1351,6 +1343,28 @@ object ScoreSheetRenderer {
                 }
             }
             canvas.restore()
+            // 内野安打: 1塁赤斜線の両端から右下へゆったり膨らむアーチ（clipRect外で描画して端切れを防止）
+            if (cell.isInfieldHit && cell.dest1IsHit) {
+                val dx = rightX - midX
+                val dy = bottomY - midY
+                val archMidX = (midX + rightX) / 2f
+                val archMidY = (midY + bottomY) / 2f
+                val margin = 1.2f
+                val maxCtrlX = 2f * ((x + w) - margin) - archMidX
+                val maxCtrlY = 2f * ((y + h) - margin) - archMidY
+                val ctrlX = (midX + dx * 2.1f).coerceAtMost(maxCtrlX)
+                val ctrlY = (midY + dy * 2.1f).coerceAtMost(maxCtrlY)
+                val archPath = Path().apply {
+                    moveTo(midX, bottomY)
+                    quadTo(ctrlX, ctrlY, rightX, midY)
+                }
+                val archPaint = Paint(hitLinePaint).apply {
+                    strokeWidth = 1.1f
+                    strokeCap = Paint.Cap.ROUND
+                    style = Paint.Style.STROKE
+                }
+                canvas.drawPath(archPath, archPaint)
+            }
             cornerPaint.textSize = originalTextSize
             cornerPaint.textScaleX = originalScaleX
         }
