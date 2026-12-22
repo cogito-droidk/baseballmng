@@ -196,7 +196,7 @@ dependencies {
   implementation("androidx.compose.material:material-icons-core")
 
   // Kotlinx Serialization JSON
-  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
   // ML Kit 日本語OCR（相手スタメン表の写真自動取込用）
   implementation(libs.mlkit.text.recognition.japanese)
