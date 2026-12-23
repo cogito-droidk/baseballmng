@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.2.0",
+  "latestVersion": "1.2.2",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "スコア入力の3段階モード切替・2段構成対戦カード・拡大時レイアウト最適化・赤ベース内背番号表示・打点丸数字バッジ・内野安打アーチ描画対応"
+  "summary": "内野安打アーチ描画の位置修正、試合後編集・集計コア・バックアップ・OCR・練習/出欠・配車・画像/共有・オフラインWebViewの品質監査不具合を多数修正"
 }
