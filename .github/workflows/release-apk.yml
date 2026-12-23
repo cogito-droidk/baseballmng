@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -115,6 +116,29 @@ jobs:
         run: |
           BUILD_TIME_JST="$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M:%S JST')"
           RELEASE_TITLE="ベボマネ ${TAG_NAME}"
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*.*.*' "${TAG_NAME}^" 2>/dev/null || true)"
+
+          GENERATED_NOTES=""
+          if [ -n "$PREV_TAG" ]; then
+            GENERATED_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG_NAME" \
+              -f previous_tag_name="$PREV_TAG" \
+              -q .body 2>/dev/null || true)"
+            if [ -z "$GENERATED_NOTES" ]; then
+              GENERATED_NOTES="$(git log "${PREV_TAG}..${TAG_NAME}" --no-merges --pretty=format:'- %s (`%h`)' 2>/dev/null || true)"
+            fi
+            CHANGELOG_HEADER="### 変更内容（${PREV_TAG} → ${TAG_NAME}）"
+          else
+            GENERATED_NOTES="$(git log "${TAG_NAME}" -n 20 --no-merges --pretty=format:'- %s (`%h`)' 2>/dev/null || true)"
+            CHANGELOG_HEADER="### 変更内容"
+          fi
+
+          if [ -n "$GENERATED_NOTES" ]; then
+            CHANGELOG_BLOCK="${CHANGELOG_HEADER}"$'\n'"${GENERATED_NOTES}"$'\n'
+          else
+            CHANGELOG_BLOCK="${CHANGELOG_HEADER}"$'\n'"- 変更点の記録はありません。"$'\n'
+          fi
+
           NOTES=$(cat <<EOF
           ## ベボマネ ${TAG_NAME} 正式リリース
 
@@ -123,6 +147,7 @@ jobs:
           - **配布ファイル:** \`${ASSET_NAME}\`（リリース鍵で署名済み）
           - **更新日時:** ${BUILD_TIME_JST}
 
+          ${CHANGELOG_BLOCK}
           ### インストール・アップデート方法
           1. 下の Assets から \`${ASSET_NAME}\` を Android 端末へダウンロードしてタップします。
           2. 初回のみ「提供元不明のアプリ」の警告が出た場合は、ブラウザまたはファイルアプリの「この提供元のアプリを許可」をオンにしてインストールしてください。
