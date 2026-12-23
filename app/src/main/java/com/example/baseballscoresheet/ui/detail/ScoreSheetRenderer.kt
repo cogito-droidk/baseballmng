@@ -729,7 +729,8 @@ object ScoreSheetRenderer {
                         label = label,
                         color = color,
                         isSingleRow = isSingleRow,
-                        cellTopY = cellTopY
+                        cellTopY = cellTopY,
+                        rowH = rowH
                     )
                 }
             }
@@ -1294,11 +1295,13 @@ object ScoreSheetRenderer {
                 val py = y + topOffset + grid.textSize + rowIdx * grid.rowPitch
                 if (py <= y + h - reserveBottom + 0.5f) {
                     if (isOverflowSlot) {
+                        symPaint.textAlign = Paint.Align.LEFT
                         drawFittedCenteredText(
                             canvas, displaySym,
                             bcLeftX + colStep * colIdx, colStep, py,
                             maxOf(2f, colStep - 0.4f), symPaint
                         )
+                        symPaint.textAlign = Paint.Align.CENTER
                     } else {
                         canvas.drawText(displaySym, px, py, symPaint)
                     }
@@ -1888,7 +1891,8 @@ object ScoreSheetRenderer {
         label: String,
         color: Int,
         isSingleRow: Boolean = false,
-        cellTopY: Float = topY
+        cellTopY: Float = topY,
+        rowH: Float = bottomY - topY
     ) {
         if (isSingleRow) {
             val compactPaint = Paint().apply {
@@ -1898,7 +1902,7 @@ object ScoreSheetRenderer {
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            val labelY = cellTopY + 5.2f
+            val labelY = cellTopY + rowH * 0.52f
             canvas.drawText(label, braceX - 1.2f, labelY, compactPaint)
             return
         }

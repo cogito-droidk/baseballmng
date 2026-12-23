@@ -223,8 +223,15 @@ internal fun LiveScoreSheetPreviewDialog(
                                 val newScale = (scale * zoom).coerceIn(1f, 4f)
                                 scale = newScale
                                 if (newScale > 1f) {
+                                    val currentBitmap = bitmap
+                                    val aspect = if (currentBitmap != null && currentBitmap.height > 0) {
+                                        currentBitmap.width.toFloat() / currentBitmap.height.toFloat()
+                                    } else {
+                                        1f
+                                    }
+                                    val renderedH = minOf(containerSize.height.toFloat(), containerSize.width / aspect)
                                     val maxX = (containerSize.width * (newScale - 1f)) / 2f
-                                    val maxY = (containerSize.height * (newScale - 1f)) / 2f
+                                    val maxY = ((renderedH * newScale - containerSize.height.toFloat()) / 2f).coerceAtLeast(0f)
                                     offset = Offset(
                                         x = (offset.x + pan.x).coerceIn(-maxX, maxX),
                                         y = (offset.y + pan.y).coerceIn(-maxY, maxY)

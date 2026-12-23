@@ -1000,18 +1000,24 @@ class ScoreEntryViewModel(
                     return@withLock
                 }
 
-                val last = uiState.value.lastRecord ?: return@withLock
-                var matchedEntry: UndoEntry? = null
+                var poppedEntry: UndoEntry? = null
                 _undoStack.update { stack ->
-                    val idx = stack.indexOfLast { it.previousRecord == null && it.record.id == last.id }
-                    if (idx >= 0) {
-                        matchedEntry = stack[idx]
-                        stack.toMutableList().apply { removeAt(idx) }
+                    val lastEntry = stack.lastOrNull()
+                    if (lastEntry != null && lastEntry.previousRecord == null) {
+                        poppedEntry = lastEntry
+                        stack.dropLast(1)
                     } else {
                         stack
                     }
                 }
-                val entry = matchedEntry ?: UndoEntry(record = last)
+                val entry = poppedEntry ?: run {
+                    val last = uiState.value.lastRecord ?: return@withLock
+                    val alreadyUndone = _redoStack.value.any {
+                        it.previousRecord == null && it.record.id == last.id
+                    }
+                    if (alreadyUndone) return@withLock
+                    UndoEntry(record = last)
+                }
                 _undoRemaining.update { (it - 1).coerceAtLeast(0) }
                 _redoStack.update { (it + entry).takeLast(MAX_UNDO_STEPS) }
                 repository.deletePitchRecord(entry.record.id)

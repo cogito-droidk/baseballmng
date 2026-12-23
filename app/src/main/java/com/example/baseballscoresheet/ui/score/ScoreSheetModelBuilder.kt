@@ -244,6 +244,7 @@ internal object ScoreSheetModelBuilder {
                                 isSubstitutionBoundary = false
                             )
                         }
+                        ordersSeenInCol.add(order)
                         cell.isEarnedRun = false
                         when (mv.toBase) {
                             1 -> {
@@ -565,31 +566,27 @@ internal object ScoreSheetModelBuilder {
             }
 
             // 打順別打撃成績の集計（リエントリー等による二重計上を防止）
+            val inferredFinishDetail = PlayClassification.inferCountFinishDetail(record, balls, strikes)
+            val effectiveRec = if (record.playResultDetail.isNullOrBlank() && inferredFinishDetail != null) {
+                record.copy(playResultDetail = inferredFinishDetail)
+            } else {
+                record
+            }
             val os = orderStatsMap.getOrPut(order) { OrderStatsTally() }
-            if (evType == PitchRecord.EVENT_PITCH) {
+            if (evType == PitchRecord.EVENT_PITCH || evType == PitchRecord.EVENT_AT_BAT) {
+                val isHit = PlayClassification.isHit(effectiveRec)
+                val isWalkOrHbp = PlayClassification.isWalkOrHbp(effectiveRec)
+                val isInterference = PlayClassification.isInterference(effectiveRec)
+                val isSacrifice = PlayClassification.isSacrifice(effectiveRec)
+                val isSacFly = PlayClassification.isSacFly(effectiveRec)
+                val isStrikeout = PlayClassification.isStrikeout(effectiveRec)
                 os.plateAppearances++
-                os.rbi += record.rbi
-                when (record.pitchResult) {
-                    "ボール" -> os.walks++
-                    "ストライク" -> {
-                        os.atBats++
-                        os.strikeouts++
-                    }
-                }
-            } else if (evType == PitchRecord.EVENT_AT_BAT) {
-                val isHit = PlayClassification.isHit(record)
-                val isWalkOrHbp = PlayClassification.isWalkOrHbp(record)
-                val isInterference = PlayClassification.isInterference(record)
-                val isSacrifice = PlayClassification.isSacrifice(record)
-                val isSacFly = PlayClassification.isSacFly(record)
-                val isStrikeout = PlayClassification.isStrikeout(record)
-                os.plateAppearances++
-                os.rbi += record.rbi
+                os.rbi += effectiveRec.rbi
                 when {
                     isHit -> {
                         os.atBats++
                         os.hits++
-                        when (record.playResultDetail) {
+                        when (effectiveRec.playResultDetail) {
                             "二塁打", "エンタイトル二塁打" -> os.doubles++
                             "三塁打" -> os.triples++
                             "本塁打", "ランニング本塁打" -> os.homeRuns++
@@ -643,7 +640,6 @@ internal object ScoreSheetModelBuilder {
             }
             cellMap[atBatKey] = cell
 
-            val inferredFinishDetail = PlayClassification.inferCountFinishDetail(record, balls, strikes)
             val effType = when {
                 inferredFinishDetail == "四球" -> "四死球"
                 inferredFinishDetail != null -> "アウト"
@@ -1394,8 +1390,25 @@ internal object ScoreSheetModelBuilder {
                 tally(seq.last())?.let { it.putOuts += deficit }
             }
         }
+        var balls = 0
+        var strikes = 0
+        var currentInning = records.firstOrNull()?.inning ?: 1
+        var currentIsTop = records.firstOrNull()?.isTop ?: true
         records.forEachIndexed { idx, record ->
             val evType = GameStateReducer.resolveEventType(record)
+            if (evType == PitchRecord.EVENT_INNING_CHANGE) {
+                balls = 0
+                strikes = 0
+                currentInning = record.inning
+                currentIsTop = record.isTop
+                return@forEachIndexed
+            }
+            if (record.inning != currentInning || record.isTop != currentIsTop) {
+                balls = 0
+                strikes = 0
+                currentInning = record.inning
+                currentIsTop = record.isTop
+            }
             if (evType == PitchRecord.EVENT_SUBSTITUTION) {
                 transitions[idx]?.updatesForward?.forEach { (order, newPos) ->
                     orderToPos[order] = newPos
@@ -1408,7 +1421,27 @@ internal object ScoreSheetModelBuilder {
             if (errPos != null && errPos in 1..9) tally(errPos)?.let { it.errors++ }
             val secErrPos = record.secondaryErrorFielder
             if (secErrPos != null && secErrPos in 1..9) tally(secErrPos)?.let { it.errors++ }
-            val detail = record.playResultDetail ?: return@forEachIndexed
+            val inferredFinish = if (evType == PitchRecord.EVENT_PITCH) {
+                PlayClassification.inferCountFinishDetail(record, balls, strikes)
+            } else {
+                null
+            }
+            val detail = record.playResultDetail?.takeIf { it.isNotBlank() } ?: inferredFinish
+            if (evType == PitchRecord.EVENT_PITCH && !GameStateReducer.isAtBatFinishedRecord(record, balls, strikes)) {
+                when (record.pitchResult) {
+                    "ボール" -> balls++
+                    "ストライク" -> strikes++
+                    "ファウル" -> if (strikes < 2) strikes++
+                }
+                return@forEachIndexed
+            }
+            if (detail == null) {
+                if (evType != PitchRecord.EVENT_RUNNER) {
+                    balls = 0
+                    strikes = 0
+                }
+                return@forEachIndexed
+            }
 
             if (evType == PitchRecord.EVENT_RUNNER) {
                 val runnerOuts = record.runnerMovements.count { it.isOut }
@@ -1423,12 +1456,19 @@ internal object ScoreSheetModelBuilder {
                 }
                 return@forEachIndexed
             }
+            balls = 0
+            strikes = 0
+            val effectiveType = effType ?: when {
+                inferredFinish == "四球" -> "四死球"
+                inferredFinish != null -> "アウト"
+                else -> null
+            }
             val batterMovement = record.runnerMovements.find { it.fromBase == 0 }
-            val batterIsOut = (effType == "安打" && batterMovement?.isOut == true) ||
-                (effType != "安打" && (batterMovement?.isOut ?: (effType == "アウト")))
+            val batterIsOut = (effectiveType == "安打" && batterMovement?.isOut == true) ||
+                (effectiveType != "安打" && (batterMovement?.isOut ?: (effectiveType == "アウト")))
             val isDp = detail == "併殺打" || detail == "三重殺"
             if (batterIsOut) {
-                val seqStr = if (effType == "安打") {
+                val seqStr = if (effectiveType == "安打") {
                     record.runnerOutSequence?.takeIf { it.isNotBlank() }
                         ?: record.playSequence?.takeIf { it.isNotBlank() }
                 } else {
