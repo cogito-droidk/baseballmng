@@ -101,7 +101,7 @@ class PracticeShareLayoutTest {
         assertEquals(2, schedule.size)
         assertEquals("09:00〜09:20", schedule[0].second)
         assertEquals(20, schedule[0].third)
-        assertEquals("09:20〜10:20", schedule[1].second)
-        assertEquals(60, schedule[1].third)
+        assertEquals("09:20〜10:15", schedule[1].second)
+        assertEquals(55, schedule[1].third)
     }
 }

@@ -376,7 +376,7 @@ object PitchRecordEditHelper {
                         .filter { it != idx && !mutable[it].isOut && mutable[it].toBase in 1..3 }
                         .map { mutable[it].toBase }
                         .toSet()
-                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases } ?: 1
+                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases } ?: break
                     mutable[idx] = mutable[idx].copy(toBase = fallbackBase)
                     remainingToRevert--
                 }

@@ -1613,4 +1613,53 @@ class StatsCalculatorTest {
         )
         assertEquals(1.0, stats.obp!!, 0.0001)
     }
+
+    @Test
+    fun pinchRunner_inheritsUnearnedFlagFromActualBaseRunnerNotBatterId() {
+        val game = Game(
+            id = 901L, date = "2026-11-01", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val records = listOf(
+            // 1塁にエラー出塁の 901L がいる
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 901L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "エラー",
+                errorFielder = 6, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                runnerMovements = listOf(RunnerMovement(901L, 0, 1, cause = "E"))
+            ),
+            // 代走: batterId は別ID(999L)だが、実際に1塁にいるのは 901L
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 999L, pitcherId = pitcher1.id, pitchNumberInAtBat = 0,
+                pitchResult = "選手交代", playResultType = "その他", playResultDetail = "代走",
+                eventType = PitchRecord.EVENT_SUBSTITUTION, isPitchCounted = false,
+                subBase = 1, subNewPlayerId = 902L,
+                runnerStatusBefore = "100", runnerStatusAfter = "100"
+            ),
+            // 2ラン本塁打（902L は非自責、903L は自責）
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 903L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                runsScored = 2, rbi = 2, isEarnedRun = true,
+                runnerStatusBefore = "100", runnerStatusAfter = "000",
+                runnerMovements = listOf(
+                    RunnerMovement(902L, 1, 4),
+                    RunnerMovement(903L, 0, 4)
+                )
+            )
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(pitcher1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val p = snap.pitchers.first { it.playerId == pitcher1.id }
+        assertEquals(2, p.runsAllowed)
+        assertEquals(1, p.earnedRuns)
+    }
 }

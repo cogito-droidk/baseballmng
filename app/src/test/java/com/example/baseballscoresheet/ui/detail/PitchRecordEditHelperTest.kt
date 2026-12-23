@@ -920,4 +920,37 @@ class PitchRecordEditHelperTest {
         assertEquals(11L, updated.runnerMovements.first().playerId)
         assertEquals("100", updated.runnerStatusAfter)
     }
+
+    @Test
+    fun applyPlayResultEdit_grandSlamReducedToZeroRuns_stopsWhenBasesFullWithoutOverlap() {
+        val grandSlam = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "本塁打"
+        ).copy(
+            runsScored = 4,
+            rbi = 4,
+            runnerStatusBefore = "111",
+            runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 4, isOut = false),
+                RunnerMovement(playerId = 11L, fromBase = 1, toBase = 4, isOut = false),
+                RunnerMovement(playerId = 12L, fromBase = 2, toBase = 4, isOut = false),
+                RunnerMovement(playerId = 13L, fromBase = 3, toBase = 4, isOut = false)
+            )
+        )
+        val reduced = PitchRecordEditHelper.applyPlayResultEdit(
+            record = grandSlam,
+            newDetail = "本塁打",
+            fielderInvolved = 8,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val occupiedBases = reduced.runnerMovements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }
+        assertEquals(3, occupiedBases.size)
+        assertEquals(setOf(1, 2, 3), occupiedBases.toSet())
+        assertEquals(1, reduced.runsScored)
+    }
 }
