@@ -126,6 +126,9 @@ class DispatchPlanEditViewModel(
         effectiveParticipatingIds: List<Long>
     ) {
         _uiState.update { state ->
+            if (state.assignments.any { it.vehicleId == vehicle.id }) {
+                return@update state
+            }
             val alreadyPlaced = state.assignments.flatMap { it.playerIds }.toSet() + state.selfArrivalPlayerIds.toSet()
             val newAssign = DispatchLogic.createAssignmentForVehicle(
                 vehicle = vehicle,

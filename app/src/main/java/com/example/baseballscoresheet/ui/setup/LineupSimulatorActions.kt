@@ -418,9 +418,18 @@ internal fun handleSimulatorPositionTap(
                     }
                 }
             }
+            val resolvedOrder = if (!isTeeBall && !isTossBall && useDH && posName == "ピッチャー") {
+                0
+            } else if (newOrder == 0) {
+                (1..maxBattingOrder).firstOrNull { o ->
+                    simulatorLineups.none { it.isStarter && it.battingOrder == o }
+                } ?: (simulatorLineups.filter { it.isStarter }.maxOfOrNull { it.battingOrder } ?: maxBattingOrder) + 1
+            } else {
+                newOrder
+            }
             simulatorLineups[idx] = selected.copy(
                 position = posName,
-                battingOrder = if (!isTeeBall && !isTossBall && useDH && posName == "ピッチャー") 0 else (if (newOrder == 0) maxBattingOrder else newOrder),
+                battingOrder = resolvedOrder,
                 isStarter = true
             )
             onSelectionChange(null, false)
@@ -449,9 +458,18 @@ internal fun handleSimulatorPositionTap(
                     }
                 }
             }
+            val resolvedOrder = if (!isTeeBall && !isTossBall && useDH && posName == "ピッチャー") {
+                0
+            } else if (newOrder == 0) {
+                (1..maxBattingOrder).firstOrNull { o ->
+                    working.none { it.isStarter && it.battingOrder == o }
+                } ?: (working.filter { it.isStarter }.maxOfOrNull { it.battingOrder } ?: maxBattingOrder) + 1
+            } else {
+                newOrder
+            }
             working[idx] = selected.copy(
                 position = posName,
-                battingOrder = if (!isTeeBall && !isTossBall && useDH && posName == "ピッチャー") 0 else (if (newOrder == 0) maxBattingOrder else newOrder),
+                battingOrder = resolvedOrder,
                 isStarter = true
             )
             onCommitInningEdit(working)
@@ -516,6 +534,18 @@ internal fun applyEmptySlotAssignment(
     if (isStarterMode) {
         val idx = simulatorLineups.indexOfFirst { it.playerId == selectedId }
         if (idx != -1) {
+            if (!isTeeBall && order == 0) {
+                val existingPitcherIdx = simulatorLineups.indexOfFirst {
+                    it.isStarter && it.position == "ピッチャー" && it.playerId != selectedId
+                }
+                if (existingPitcherIdx != -1) {
+                    simulatorLineups[existingPitcherIdx] = simulatorLineups[existingPitcherIdx].copy(
+                        isStarter = false,
+                        position = "控え",
+                        battingOrder = 0
+                    )
+                }
+            }
             simulatorLineups[idx] = simulatorLineups[idx].copy(
                 battingOrder = order,
                 isStarter = true,
@@ -538,6 +568,18 @@ internal fun applyEmptySlotAssignment(
         val working = effectiveLineupsForPreview.toMutableList()
         val idx = working.indexOfFirst { it.playerId == selectedId }
         if (idx != -1 && working[idx].position != "休み") {
+            if (!isTeeBall && order == 0) {
+                val existingPitcherIdx = working.indexOfFirst {
+                    it.isStarter && it.position == "ピッチャー" && it.playerId != selectedId
+                }
+                if (existingPitcherIdx != -1) {
+                    working[existingPitcherIdx] = working[existingPitcherIdx].copy(
+                        isStarter = false,
+                        position = "控え",
+                        battingOrder = 0
+                    )
+                }
+            }
             working[idx] = working[idx].copy(
                 battingOrder = order,
                 isStarter = true,
@@ -590,16 +632,25 @@ internal fun applyPositionSelectionState(
             }
             else -> {
                 val oldPos = simulatorLineups[idx].position
+                val oldOrder = simulatorLineups[idx].battingOrder
                 val existingIdx = simulatorLineups.indexOfFirst {
                     it.position == pos && it.playerId != targetPlayerId && it.isStarter
                 }
-                simulatorLineups[idx] = simulatorLineups[idx].copy(position = pos)
                 if (existingIdx != -1) {
-                    simulatorLineups[existingIdx] = simulatorLineups[existingIdx].copy(
-                        position = if (oldPos == "控え" || oldPos == "休み") "未設定" else oldPos
+                    val existing = simulatorLineups[existingIdx]
+                    val swapDhPitcher = (pos == "ピッチャー" && existing.battingOrder == 0) ||
+                        (oldPos == "ピッチャー" && oldOrder == 0)
+                    simulatorLineups[idx] = simulatorLineups[idx].copy(
+                        position = pos,
+                        battingOrder = if (swapDhPitcher) existing.battingOrder else oldOrder
+                    )
+                    simulatorLineups[existingIdx] = existing.copy(
+                        position = if (oldPos == "控え" || oldPos == "休み") "未設定" else oldPos,
+                        battingOrder = if (swapDhPitcher) oldOrder else existing.battingOrder
                     )
                     PositionSelectionOutcome.SWAPPED
                 } else {
+                    simulatorLineups[idx] = simulatorLineups[idx].copy(position = pos)
                     PositionSelectionOutcome.UPDATED
                 }
             }
@@ -623,14 +674,24 @@ internal fun applyPositionSelectionState(
             }
             else -> {
                 val oldPos = working[idx].position
+                val oldOrder = working[idx].battingOrder
                 val existingIdx = working.indexOfFirst {
                     it.position == pos && it.playerId != targetPlayerId && it.isStarter
                 }
-                working[idx] = working[idx].copy(position = pos)
                 if (existingIdx != -1) {
-                    working[existingIdx] = working[existingIdx].copy(
-                        position = if (oldPos == "控え" || oldPos == "休み") "未設定" else oldPos
+                    val existing = working[existingIdx]
+                    val swapDhPitcher = (pos == "ピッチャー" && existing.battingOrder == 0) ||
+                        (oldPos == "ピッチャー" && oldOrder == 0)
+                    working[idx] = working[idx].copy(
+                        position = pos,
+                        battingOrder = if (swapDhPitcher) existing.battingOrder else oldOrder
                     )
+                    working[existingIdx] = existing.copy(
+                        position = if (oldPos == "控え" || oldPos == "休み") "未設定" else oldPos,
+                        battingOrder = if (swapDhPitcher) oldOrder else existing.battingOrder
+                    )
+                } else {
+                    working[idx] = working[idx].copy(position = pos)
                 }
             }
         }

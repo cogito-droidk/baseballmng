@@ -132,7 +132,8 @@ class DirtyCsvAndOcrResilienceTest {
         assertEquals(2, result.matchedCount)
         assertEquals(0, result.pitcherRows[0].line.outsRecorded)
         assertEquals(0, result.pitcherRows[0].line.pitchCount)
-        assertEquals(9, result.pitcherRows[1].line.outsRecorded)
+        assertEquals(0, result.pitcherRows[1].line.outsRecorded)
+        assertTrue(result.pitcherRows[1].errorReason != null)
         assertEquals(50, result.pitcherRows[1].line.pitchCount)
     }
 

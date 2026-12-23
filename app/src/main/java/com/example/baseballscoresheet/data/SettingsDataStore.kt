@@ -116,11 +116,14 @@ internal class SettingsDataStore(
         it.copy(scorebookSymbols = ScorebookSymbols())
     }
 
-    suspend fun replaceFromBackup(settings: AppSettings) = withContext(ioDispatcher) {
+    suspend fun replaceFromBackup(settings: AppSettings): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _appSettings.value = settings
-            store.writeObject(appSettingsFile, settings)
-            ScorebookConfig.apply(settings)
+            val ok = store.writeObject(appSettingsFile, settings)
+            if (ok) {
+                _appSettings.value = settings
+                ScorebookConfig.apply(settings)
+            }
+            ok
         }
     }
 

@@ -189,11 +189,19 @@ object SeasonLogic {
         startDate: String?,
         endDate: String?
     ): Boolean {
-        val normStart = startDate?.let {
-            normalizeDateOrNull(it) ?: normalizeYearMonthOrNull(it)?.let { ym -> "$ym-01" }
+        val rawStart = startDate?.trim().orEmpty()
+        val rawEnd = endDate?.trim().orEmpty()
+        val normStart = if (rawStart.isEmpty()) {
+            null
+        } else {
+            normalizeDateOrNull(rawStart) ?: normalizeYearMonthOrNull(rawStart)?.let { ym -> "$ym-01" }
+                ?: return false
         }
-        val normEnd = endDate?.let {
-            normalizeDateOrNull(it) ?: normalizeYearMonthOrNull(it)?.let { ym -> endOfMonthDateString(ym) }
+        val normEnd = if (rawEnd.isEmpty()) {
+            null
+        } else {
+            normalizeDateOrNull(rawEnd) ?: normalizeYearMonthOrNull(rawEnd)?.let { ym -> endOfMonthDateString(ym) }
+                ?: return false
         }
         if (normStart == null && normEnd == null) return true
         val normDate = normalizeDateOrNull(dateString) ?: return false
@@ -250,7 +258,7 @@ object SeasonLogic {
         val trimmed = label.trim()
         if (trimmed.isEmpty()) return ""
         val normalized = normalizeCoachLabel(trimmed)
-        val gradeTokenRegex = Regex("(${Regex.escape(Player.GRADE_PRE_ENROLLED)}|[1-6]年)")
+        val gradeTokenRegex = Regex("(?<!\\d)(${Regex.escape(Player.GRADE_PRE_ENROLLED)}|[1-6]年)(?!目)")
         val matches = gradeTokenRegex.findAll(normalized).map { it.value }.toList()
         if (matches.isEmpty()) return normalized
 
@@ -261,9 +269,9 @@ object SeasonLogic {
         val roleMatchesCount = Regex("[父母]").findAll(normalized).count()
         val withoutSixth = if (hasSixth) {
             if (roleMatchesCount >= 2) {
-                normalized.replace(Regex("6年(?:の?[父母])?"), "")
+                normalized.replace(Regex("(?<!\\d)6年(?!目)(?:の?[父母])?"), "")
             } else {
-                normalized.replace("6年", "")
+                normalized.replace(Regex("(?<!\\d)6年(?!目)"), "")
             }
         } else {
             normalized
@@ -304,15 +312,20 @@ object SeasonLogic {
         val g = targetGrade.trim()
         if (g.isEmpty()) return false
         val normalized = normalizeCoachLabel(coachLabel.trim())
-        return normalized.contains(g)
+        val regex = if (g.firstOrNull()?.isDigit() == true) {
+            Regex("(?<!\\d)${Regex.escape(g)}(?!目)")
+        } else {
+            Regex(Regex.escape(g))
+        }
+        return regex.containsMatchIn(normalized)
     }
 
     /** 6年のみ（他の在籍学年を持たない）のコーチかどうか */
     fun isGraduatingCoachLabel(coachLabel: String): Boolean {
         val normalized = normalizeCoachLabel(coachLabel.trim())
-        if (!normalized.contains("6年")) return false
+        if (!coachMatchesGrade(normalized, "6年")) return false
         val hasOtherActiveGrade = listOf("5年", "4年", "3年", "2年", "1年", Player.GRADE_PRE_ENROLLED)
-            .any { normalized.contains(it) }
+            .any { coachMatchesGrade(normalized, it) }
         return !hasOtherActiveGrade
     }
 

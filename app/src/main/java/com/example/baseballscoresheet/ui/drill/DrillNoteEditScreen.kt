@@ -124,13 +124,41 @@ fun DrillNoteEditScreen(
     val categories = PracticeCategories.DRILL_CATEGORIES
     val targetLevels = listOf("全体", "初心者", "低学年", "高学年")
 
-    // ギャラリーから画像選択ランチャー
+    // ギャラリーから画像選択ランチャー（一時 content:// URI は内部ストレージへ圧縮コピーして永続化）
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            val newUris = uris.map { it.toString() }
-            imageUris = (imageUris + newUris).distinct()
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val imgDir = java.io.File(context.filesDir, "drill_images").apply { mkdirs() }
+                val persistedPaths = uris.mapNotNull { uri ->
+                    runCatching {
+                        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: return@runCatching null
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+                        var sampleSize = 1
+                        val maxSide = 1280
+                        while (bounds.outWidth / sampleSize > maxSide || bounds.outHeight / sampleSize > maxSide) {
+                            sampleSize *= 2
+                        }
+                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        val bmp = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, opts)
+                            ?: return@runCatching null
+                        val outFile = java.io.File(imgDir, "${java.util.UUID.randomUUID()}.jpg")
+                        java.io.FileOutputStream(outFile).use { fos ->
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, fos)
+                        }
+                        bmp.recycle()
+                        outFile.absolutePath
+                    }.getOrNull()
+                }
+                if (persistedPaths.isNotEmpty()) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        imageUris = (imageUris + persistedPaths).distinct()
+                    }
+                }
+            }
         }
     }
 
@@ -146,7 +174,7 @@ fun DrillNoteEditScreen(
                     Toast.makeText(context, "動画URLは http:// または https:// で始まる有効なURLを入力してください", Toast.LENGTH_SHORT).show()
                 } else {
                     isSaving = true
-                    val duration = estimatedMinutesText.toIntOrNull() ?: 15
+                    val duration = (estimatedMinutesText.toIntOrNull() ?: 15).coerceAtLeast(1)
                     val cleanedPoints = keyPoints.map { it.trim() }.filter { it.isNotEmpty() }
                     val newNote = DrillNote(
                         id = if (isNew) System.currentTimeMillis() else noteId,

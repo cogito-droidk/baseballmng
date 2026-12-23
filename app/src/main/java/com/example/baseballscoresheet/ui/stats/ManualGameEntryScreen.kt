@@ -312,12 +312,22 @@ private fun ManualGameEntryContent(
 
     LaunchedEffect(editingGame?.id, myPlayers) {
         val game = editingGame ?: return@LaunchedEffect
-        if (linesInitializedGameId == game.id || myPlayers.isEmpty()) return@LaunchedEffect
+        if (linesInitializedGameId == game.id) return@LaunchedEffect
         val playerById = myPlayers.associateBy { it.id }
+        val fallbackTeamId = allTeams.firstOrNull { it.isMyTeam }?.id ?: game.homeTeamId
+        fun resolveOrPlaceholder(playerId: Long): Player =
+            playerById[playerId] ?: Player(
+                id = playerId,
+                teamId = fallbackTeamId,
+                name = "退団/不明選手 (#$playerId)",
+                kana = "",
+                defaultUniformNumber = 0,
+                throwBat = ""
+            )
         val ms = game.manualStats
         batterDrafts.clear()
         ms?.batterLines?.forEach { line ->
-            val player = playerById[line.playerId] ?: return@forEach
+            val player = resolveOrPlaceholder(line.playerId)
             batterDrafts.add(
                 BatterDraft(
                     player = player,
@@ -340,7 +350,7 @@ private fun ManualGameEntryContent(
         }
         pitcherDrafts.clear()
         ms?.pitcherLines?.forEach { line ->
-            val player = playerById[line.playerId] ?: return@forEach
+            val player = resolveOrPlaceholder(line.playerId)
             val whole = line.outsRecorded / 3
             val partial = line.outsRecorded % 3
             pitcherDrafts.add(
@@ -361,8 +371,54 @@ private fun ManualGameEntryContent(
     }
 
     val isEditMode = editingGame != null
+    val initialEditBatterIds = editingGame?.manualStats?.batterLines?.map { it.playerId }
+    val initialEditPitcherIds = editingGame?.manualStats?.pitcherLines?.map { it.playerId }
     val hasUnsavedChanges = if (isEditMode) {
-        false
+        val g = editingGame
+        val ms = g?.manualStats
+        val expectedGameType = when {
+            g?.isTeeBall == true -> StatsGameTypeFilter.TEE_BALL
+            g?.isTossBall == true -> StatsGameTypeFilter.TOSS_BALL
+            else -> StatsGameTypeFilter.REGULAR
+        }
+        date != (g?.date ?: date) ||
+            myScoreStr != (ms?.myTeamScore ?: 0).toString() ||
+            oppScoreStr != (ms?.opponentScore ?: 0).toString() ||
+            gameType != expectedGameType ||
+            endReason != (g?.endReason ?: "") ||
+            selectedDivisionId != g?.divisionId ||
+            tournamentName != (g?.tournamentName ?: "") ||
+            location != (g?.location ?: "") ||
+            memo != (g?.memo ?: "") ||
+            newOpponentName.isNotEmpty() ||
+            (linesInitializedGameId == g?.id && (
+                batterDrafts.map { it.player.id } != (initialEditBatterIds ?: emptyList<Long>()) ||
+                    pitcherDrafts.map { it.player.id } != (initialEditPitcherIds ?: emptyList<Long>()) ||
+                    batterDrafts.zip(ms?.batterLines.orEmpty()).any { (d, l) ->
+                        (d.pa.toIntOrNull() ?: 0) != l.pa ||
+                            (d.walks.toIntOrNull() ?: 0) != l.walks ||
+                            (d.hbp.toIntOrNull() ?: 0) != l.hbp ||
+                            (d.singles.toIntOrNull() ?: 0) != l.singles ||
+                            (d.doubles.toIntOrNull() ?: 0) != l.doubles ||
+                            (d.triples.toIntOrNull() ?: 0) != l.triples ||
+                            (d.homeRuns.toIntOrNull() ?: 0) != l.homeRuns ||
+                            (d.strikeouts.toIntOrNull() ?: 0) != l.strikeouts ||
+                            (d.runs.toIntOrNull() ?: 0) != l.runs ||
+                            (d.rbi.toIntOrNull() ?: 0) != l.rbi ||
+                            (d.stolenBases.toIntOrNull() ?: 0) != l.stolenBases ||
+                            (d.sacHits.toIntOrNull() ?: 0) != l.sacHits ||
+                            (d.sacFlies.toIntOrNull() ?: 0) != l.sacFlies
+                    } ||
+                    pitcherDrafts.zip(ms?.pitcherLines.orEmpty()).any { (d, l) ->
+                        ((d.wholeInnings.toIntOrNull() ?: 0) * 3 + d.partialOuts) != l.outsRecorded ||
+                            (d.pitchCount.toIntOrNull() ?: 0) != l.pitchCount ||
+                            (d.hitsAllowed.toIntOrNull() ?: 0) != l.hitsAllowed ||
+                            (d.runsAllowed.toIntOrNull() ?: 0) != l.runsAllowed ||
+                            (d.strikeouts.toIntOrNull() ?: 0) != l.strikeouts ||
+                            (d.walks.toIntOrNull() ?: 0) != l.walks ||
+                            (d.hbp.toIntOrNull() ?: 0) != l.hbp
+                    }
+                ))
     } else {
         date != todayStr ||
             selectedOpponentId != null ||

@@ -444,7 +444,25 @@ fun LineupSimulatorScreen(
                     presets = presets,
                     isExpanded = isTeamOptionsExpanded,
                     onToggleExpanded = { isTeamOptionsExpanded = !isTeamOptionsExpanded },
-                    onSelectStandardMode = { isTeeBall = false; isTossBall = false },
+                    onSelectStandardMode = {
+                        isTeeBall = false
+                        isTossBall = false
+                        val validPositions = if (useDH) {
+                            PositionUtils.standardPositions + "ＤＨ"
+                        } else {
+                            PositionUtils.standardPositions
+                        }
+                        for (i in simulatorLineups.indices) {
+                            val item = simulatorLineups[i]
+                            if (item.isStarter && (item.battingOrder > 9 || (item.position !in validPositions && item.position != "未設定"))) {
+                                simulatorLineups[i] = item.copy(
+                                    isStarter = if (item.battingOrder > 9) false else item.isStarter,
+                                    battingOrder = if (item.battingOrder > 9) 0 else item.battingOrder,
+                                    position = if (item.battingOrder > 9) "控え" else "未設定"
+                                )
+                            }
+                        }
+                    },
                     onSelectTeeBallMode = { isTeeBall = true; isTossBall = false; useDH = false },
                     onSelectTossBallMode = { isTeeBall = false; isTossBall = true; useDH = false },
                     onSelectPlannedInnings = { plannedInnings = it },

@@ -322,7 +322,7 @@ class PracticeAnalyticsCalculatorTest {
         // 1ステーション内の同一コーチ重複（"Tanakaコーチ" / " tanakaコーチ "）は1回のみカウント
         val tanaka = snap.coachRotationStats.first { it.coachName == "Tanakaコーチ" }
         assertEquals(1, tanaka.totalCount)
-        assertEquals(15, tanaka.totalMinutes)
+        assertEquals(30, tanaka.totalMinutes)
     }
 
     @Test

@@ -58,6 +58,19 @@ object DispatchImageExporter {
     private enum class RiderKind { PLAYER, COACH, GUEST }
     private data class RiderRow(val name: String, val tag: String, val kind: RiderKind)
 
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(MAX_BITMAP_DIM.toFloat() / rawWidth, MAX_BITMAP_DIM.toFloat() / rawHeight, 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else 1f
+        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+    }
+
     fun renderBitmap(
         plan: DispatchPlan,
         playersById: Map<Long, Player>,
@@ -117,8 +130,18 @@ object DispatchImageExporter {
             .toInt()
             .coerceAtLeast(560)
 
-        val bmp = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val scale = computeSafeBitmapScale(width, totalHeight)
+        val bmpW = (width * scale).toInt().coerceAtLeast(1)
+        val bmpH = (totalHeight * scale).toInt().coerceAtLeast(1)
+        val bmp = try {
+            Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fb = (scale * 0.5f).coerceAtLeast(0.15f)
+            Bitmap.createBitmap((width * fb).toInt().coerceAtLeast(1), (totalHeight * fb).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        }
         val canvas = Canvas(bmp)
+        canvas.save()
+        canvas.scale(bmp.width.toFloat() / width.toFloat(), bmp.height.toFloat() / totalHeight.toFloat())
         canvas.drawColor(COLOR_CANVAS_BG)
 
         // 1. ヘッダーカード描画
@@ -187,6 +210,7 @@ object DispatchImageExporter {
             textAlign = Paint.Align.RIGHT
         }
         canvas.drawText("ベボマネ", width - margin, totalHeight - 24f, footerPaint)
+        canvas.restore()
 
         return bmp
     }
@@ -497,13 +521,15 @@ object DispatchImageExporter {
                         textSize = 18f
                         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     }
-                    val pillW = measurePaint.measureText(row.tag) + 22f
+                    val maxTagTextW = (cardWidth * 0.34f - 22f).coerceAtLeast(48f)
+                    val displayTag = ellipsize(row.tag, measurePaint, maxTagTextW)
+                    val pillW = measurePaint.measureText(displayTag) + 22f
                     val pillX = left + cardWidth - 22f - pillW
                     drawPill(
                         canvas = canvas,
                         x = pillX,
                         top = rowTop + (rowHeight - 28f) / 2f,
-                        text = row.tag,
+                        text = displayTag,
                         bgColor = pillBg,
                         textColor = pillFg,
                         textSize = 18f,

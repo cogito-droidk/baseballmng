@@ -64,7 +64,7 @@ object LineupOcrParser {
     private val ignoreRowKeywords = listOf("大会名", "日時", "球場", "対戦", "先攻", "後攻", "チーム名", "メンバー表", "オーダー表", "スターティング")
 
     private val throwBatRegex = Regex("^[右左両][投・/\\s-]*[右左両]打?$")
-    private val gradeRegex = Regex("^(小?[1-6]年?|中[1-3]年?|未入団)$")
+    private val gradeRegex = Regex("^(小[1-6]年?|[1-6]年|中[1-3]年?|未入団)$")
 
     fun parse(
         boxes: List<OcrTextBox>,
@@ -176,19 +176,43 @@ object LineupOcrParser {
             if (r.position.isBlank()) warns.add("${order}番: 守備位置が未検出")
             r.copy(battingOrder = order, warnings = warns)
         }
+        val duplicateOrders = finalStarters
+            .mapNotNull { it.battingOrder }
+            .groupingBy { it }
+            .eachCount()
+            .filter { it.value > 1 }
+            .keys
+            .sorted()
+        val duplicatePositions = finalStarters
+            .map { it.position }
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .filter { it.value > 1 }
+            .keys
+            .sorted()
         val finalRows = finalStarters + reserves
 
         val validStarterCount = finalStarters.count { it.name.isNotBlank() }
         val allWarnings = finalRows.flatMap { it.warnings }.toMutableList()
+        if (duplicateOrders.isNotEmpty()) {
+            allWarnings.add("打順が重複しています: ${duplicateOrders.joinToString(", ") { "${it}番" }}")
+        }
+        if (duplicatePositions.isNotEmpty()) {
+            allWarnings.add("守備位置が重複しています: ${duplicatePositions.joinToString(", ")}")
+        }
 
         val isMatched = detectedTableRows > 0 &&
             validStarterCount == detectedTableRows &&
+            duplicateOrders.isEmpty() &&
+            duplicatePositions.isEmpty() &&
             allWarnings.isEmpty()
 
         val feedback = buildString {
             when {
                 detectedTableRows == 0 -> append("スタメン行を検出できませんでした。写真を撮り直すか手動で追加してください。")
                 validStarterCount != detectedTableRows -> append("${detectedTableRows}行検出 / 有効データ${validStarterCount}名（欠損・要確認あり）")
+                duplicateOrders.isNotEmpty() || duplicatePositions.isNotEmpty() -> append("${detectedTableRows}行検出 / ${validStarterCount}名取込（打順・守備位置の重複あり・要確認）")
                 detectedTableRows != expectedStarterCount -> append("${detectedTableRows}行検出 / ${validStarterCount}名取込（想定${expectedStarterCount}名と件数差あり・要確認）")
                 allWarnings.isNotEmpty() -> append("${detectedTableRows}行検出 / ${validStarterCount}名取込（一部項目が未検出・要確認）")
                 else -> append("${detectedTableRows}行検出 / ${validStarterCount}名取込（行数・データ数一致OK）")
@@ -296,6 +320,12 @@ object LineupOcrParser {
         var uniformNum: Int? = null
         val nameParts = mutableListOf<String>()
 
+        // 氏名前に数値トークンが2つ以上（打順＋守備番号など）ある場合のみ数値守備位置フォールバックを許可
+        val firstNameIdx = tokens.indexOfFirst { isLikelyPlayerName(it) && !throwBatRegex.matches(it) && !gradeRegex.matches(it) && it !in staffKeywords }
+        val preNameTokens = if (firstNameIdx >= 0) tokens.subList(0, firstNameIdx) else tokens
+        val preNameNumericCount = preNameTokens.count { parseUniformNumber(it) != null || parseBattingOrder(it) != null }
+        val allowNumericPos = !isReserve && preNameNumericCount >= 2
+
         tokens.forEachIndexed { idx, token ->
             if (throwBatRegex.matches(token) || gradeRegex.matches(token) || token in staffKeywords) {
                 return@forEachIndexed
@@ -308,7 +338,7 @@ object LineupOcrParser {
                 }
             }
             if (position.isBlank()) {
-                val normPos = normalizePosition(token, allowNumeric = !isReserve && order != null && nameParts.isEmpty())
+                val normPos = normalizePosition(token, allowNumeric = allowNumericPos && order != null && nameParts.isEmpty())
                 if (normPos.isNotBlank()) {
                     position = normPos
                     return@forEachIndexed
@@ -342,7 +372,7 @@ object LineupOcrParser {
     }
 
     internal fun detectHeaderRole(raw: String): LineupColumnRole? {
-        val t = normalizeWidth(raw).replace(" ", "").uppercase()
+        val t = normalizeWidth(raw).replace(Regex("[\\s\\u3000]+"), "").uppercase()
         if (t.isBlank()) return null
 
         // ふりがな・投打・学年・備考は補助列として無視
@@ -412,6 +442,9 @@ object LineupOcrParser {
         if (cleaned.startsWith("DH") || cleaned == "指" || cleaned == "指名打者") {
             return "ＤＨ"
         }
+        if (cleaned == "EH" || cleaned == "EP") {
+            return "ＥＨ"
+        }
         // Tボール・トスボール複合守備を通常の部分一致より先に判定する
         return when {
             cleaned.contains("レフトセンター") || cleaned == "左中" -> "レフトセンター"
@@ -421,14 +454,14 @@ object LineupOcrParser {
             cleaned.contains("第2遊撃手") || cleaned == "二遊" || cleaned == "遊2" -> "第2遊撃手"
             cleaned == "投" || cleaned.contains("投手") || cleaned.contains("ピッチャー") || cleaned == "P" -> "ピッチャー"
             cleaned == "捕" || cleaned.contains("捕手") || cleaned.contains("キャッチャー") || cleaned == "C" -> "キャッチャー"
-            cleaned == "一" || cleaned.contains("一塁") || cleaned.contains("ファースト") || cleaned == "1B" -> "ファースト"
-            cleaned == "二" || cleaned.contains("二塁") || cleaned.contains("セカンド") || cleaned == "2B" -> "セカンド"
-            cleaned == "三" || cleaned.contains("三塁") || cleaned.contains("サード") || cleaned == "3B" -> "サード"
+            cleaned == "一" || cleaned.contains("一塁") || cleaned.contains("1塁") || cleaned.contains("ファースト") || cleaned == "1B" -> "ファースト"
+            cleaned == "二" || cleaned.contains("二塁") || cleaned.contains("2塁") || cleaned.contains("セカンド") || cleaned == "2B" -> "セカンド"
+            cleaned == "三" || cleaned.contains("三塁") || cleaned.contains("3塁") || cleaned.contains("サード") || cleaned == "3B" -> "サード"
             cleaned == "遊" || cleaned.contains("遊撃") || cleaned.contains("ショート") || cleaned == "SS" -> "ショート"
             cleaned == "左" || cleaned.contains("左翼") || cleaned.contains("レフト") || cleaned == "LF" -> "レフト"
             cleaned == "中" || cleaned.contains("中堅") || cleaned.contains("センター") || cleaned == "CF" -> "センター"
             cleaned == "右" || cleaned.contains("右翼") || cleaned.contains("ライト") || cleaned == "RF" -> "ライト"
-            allowNumeric && firstDigit in 1..9 && cleaned.length <= 4 && cleaned.getOrNull(1)?.isDigit() != true -> digitToPosition(firstDigit!!)
+            allowNumeric && Regex("^[1-9]$").matches(cleaned) -> digitToPosition(cleaned.toInt())
             else -> ""
         }
     }

@@ -15,6 +15,7 @@ internal class GameDataStore(
     private val mutex = Mutex()
     private val gamesFile = store.file("games.json")
     private val lineupsFile = store.file("lineups.json")
+    private val planLineupsFile = store.file("plan_lineups.json")
     private val pitchRecordsFile = store.file("pitch_records.json")
     private val substitutionsFile = store.file("substitutions.json")
     private val lineupPlansFile = store.file("lineup_plans.json")
@@ -25,6 +26,20 @@ internal class GameDataStore(
 
     private val _lineups = MutableStateFlow<List<GameLineup>>(emptyList())
     val lineups: StateFlow<List<GameLineup>> = _lineups.asStateFlow()
+
+    private val _planLineups = MutableStateFlow<List<GameLineup>>(emptyList())
+    val planLineups: StateFlow<List<GameLineup>> = _planLineups.asStateFlow()
+
+    private fun refreshCombinedLineupsLocked(gameLineups: List<GameLineup>, pLineups: List<GameLineup>) {
+        val gameIds = _games.value.map { it.id }.toSet()
+        val nonConflictingPlans = pLineups.filter { it.gameId !in gameIds }
+        _lineups.value = gameLineups + nonConflictingPlans
+    }
+
+    private fun gameOnlyLineupsLocked(): List<GameLineup> {
+        val gameIds = _games.value.map { it.id }.toSet()
+        return _lineups.value.filter { it.gameId in gameIds }
+    }
 
     private val _pitchRecords = MutableStateFlow<List<PitchRecord>>(emptyList())
     val pitchRecords: StateFlow<List<PitchRecord>> = _pitchRecords.asStateFlow()
@@ -40,10 +55,21 @@ internal class GameDataStore(
 
     fun loadAll() {
         _games.value = store.readList(gamesFile)
-        _lineups.value = store.readList(lineupsFile)
+        _lineupPlans.value = store.readList(lineupPlansFile)
+        val rawLineups: List<GameLineup> = store.readList(lineupsFile)
+        val loadedPlanLineups: List<GameLineup> = store.readList(planLineupsFile)
+        val gameIds = _games.value.map { it.id }.toSet()
+        val planIds = _lineupPlans.value.map { it.id }.toSet()
+        val migratedPlanLineups = if (loadedPlanLineups.isEmpty()) {
+            rawLineups.filter { it.gameId in planIds && it.gameId !in gameIds }
+        } else {
+            loadedPlanLineups
+        }
+        val gameLineups = rawLineups.filter { it.gameId in gameIds || it.gameId !in planIds }
+        _planLineups.value = migratedPlanLineups
+        refreshCombinedLineupsLocked(gameLineups, migratedPlanLineups)
         _pitchRecords.value = store.readList(pitchRecordsFile)
         _substitutions.value = store.readList(substitutionsFile)
-        _lineupPlans.value = store.readList(lineupPlansFile)
         _presets.value = store.readList(presetsFile)
     }
 
@@ -223,10 +249,20 @@ internal class GameDataStore(
             _lineupPlans.value = current
             store.writeList(lineupPlansFile, current)
 
-            val currentLineups = _lineups.value.filter { it.gameId != planId }
-            if (currentLineups.size != _lineups.value.size) {
-                _lineups.value = currentLineups
-                store.writeList(lineupsFile, currentLineups)
+            val updatedPlans = _planLineups.value.filter { it.gameId != planId }
+            if (updatedPlans.size != _planLineups.value.size) {
+                _planLineups.value = updatedPlans
+                store.writeList(planLineupsFile, updatedPlans)
+            }
+
+            // Game.id と衝突している場合は試合側オーダー（lineups.json）を絶対に削除しない
+            val isRealGameId = _games.value.any { it.id == planId }
+            if (!isRealGameId) {
+                val currentLineups = _lineups.value.filter { it.gameId != planId }
+                if (currentLineups.size != _lineups.value.size) {
+                    _lineups.value = currentLineups
+                    store.writeList(lineupsFile, gameOnlyLineupsLocked())
+                }
             }
         }
     }
@@ -297,34 +333,51 @@ internal class GameDataStore(
         pitchRecords: List<PitchRecord>,
         substitutions: List<GameSubstitution>,
         presets: List<GamePreset>
-    ) = withContext(ioDispatcher) {
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _games.value = games
-            store.writeList(gamesFile, games)
-
-            _pitchRecords.value = pitchRecords
-            store.writeList(pitchRecordsFile, pitchRecords)
-
-            _substitutions.value = substitutions
-            store.writeList(substitutionsFile, substitutions)
-
-            _presets.value = presets
-            store.writeList(presetsFile, presets)
+            val ok = store.writeList(gamesFile, games) &&
+                store.writeList(pitchRecordsFile, pitchRecords) &&
+                store.writeList(substitutionsFile, substitutions) &&
+                store.writeList(presetsFile, presets)
+            if (ok) {
+                _games.value = games
+                _pitchRecords.value = pitchRecords
+                _substitutions.value = substitutions
+                _presets.value = presets
+            }
+            ok
         }
     }
 
-    suspend fun replaceLineupPlansFromBackup(lineupPlans: List<LineupPlan>) = withContext(ioDispatcher) {
+    suspend fun replaceLineupPlansFromBackup(lineupPlans: List<LineupPlan>): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val sorted = lineupPlans.sortedByDescending { it.createdAt }
-            _lineupPlans.value = sorted
-            store.writeList(lineupPlansFile, sorted)
+            val ok = store.writeList(lineupPlansFile, sorted)
+            if (ok) {
+                _lineupPlans.value = sorted
+            }
+            ok
         }
     }
 
-    suspend fun replaceLineupsFromBackup(lineups: List<GameLineup>) = withContext(ioDispatcher) {
+    suspend fun replaceLineupsFromBackup(lineups: List<GameLineup>): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _lineups.value = lineups
-            store.writeList(lineupsFile, lineups)
+            val ok = store.writeList(lineupsFile, lineups)
+            if (ok) {
+                _lineups.value = lineups
+            }
+            ok
+        }
+    }
+
+    suspend fun replacePlanLineupsFromBackup(planLineups: List<GameLineup>): Boolean = withContext(ioDispatcher) {
+        mutex.withLock {
+            val ok = store.writeList(planLineupsFile, planLineups)
+            if (ok) {
+                _planLineups.value = planLineups
+                refreshCombinedLineupsLocked(gameOnlyLineupsLocked(), planLineups)
+            }
+            ok
         }
     }
 

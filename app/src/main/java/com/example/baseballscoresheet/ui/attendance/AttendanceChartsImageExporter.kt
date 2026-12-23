@@ -81,6 +81,19 @@ object AttendanceChartsImageExporter {
         return (HEADER_HEIGHT.toInt() + summaryCardH + trendCardH + memberCardH + gaps).coerceAtLeast(640)
     }
 
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(MAX_BITMAP_DIM.toFloat() / rawWidth, MAX_BITMAP_DIM.toFloat() / rawHeight, 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else 1f
+        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+    }
+
     fun renderBitmap(
         overview: AttendanceStatsLogic.AttendanceOverview,
         trendPoints: List<AttendanceStatsLogic.AttendanceTrendPoint>,
@@ -97,8 +110,18 @@ object AttendanceChartsImageExporter {
             memberCount = memberStats.size,
             includeMemberList = includeMemberList
         )
-        val bmp = Bitmap.createBitmap(IMAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
+        val scale = computeSafeBitmapScale(IMAGE_WIDTH, height)
+        val bmpW = (IMAGE_WIDTH * scale).toInt().coerceAtLeast(1)
+        val bmpH = (height * scale).toInt().coerceAtLeast(1)
+        val bmp = try {
+            Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fb = (scale * 0.5f).coerceAtLeast(0.15f)
+            Bitmap.createBitmap((IMAGE_WIDTH * fb).toInt().coerceAtLeast(1), (height * fb).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        }
         val canvas = Canvas(bmp)
+        canvas.save()
+        canvas.scale(bmp.width.toFloat() / IMAGE_WIDTH.toFloat(), bmp.height.toFloat() / height.toFloat())
         canvas.drawColor(COLOR_BG)
 
         val targetLabel = if (forCoach) "指導者" else "選手"
@@ -130,6 +153,7 @@ object AttendanceChartsImageExporter {
             )
         }
 
+        canvas.restore()
         return bmp
     }
 
@@ -458,7 +482,17 @@ object AttendanceChartsImageExporter {
                 }
                 append("参加${stat.presentCount} 欠席${stat.absentCount} 未定${stat.undecidedCount}")
             }
-            canvas.drawText(detailText, barLeft + 290f, y + 32f, subPaint)
+            val maxDetailW = (barRight - 108f) - (barLeft + 290f)
+            val safeDetail = if (subPaint.measureText(detailText) > maxDetailW && maxDetailW > 0f) {
+                var end = detailText.length
+                while (end > 1 && subPaint.measureText(detailText.substring(0, end) + "…") > maxDetailW) {
+                    end--
+                }
+                detailText.substring(0, maxOf(1, end)) + "…"
+            } else {
+                detailText
+            }
+            canvas.drawText(safeDetail, barLeft + 290f, y + 32f, subPaint)
 
             canvas.drawText(AttendanceStatsLogic.formatRatePercent(stat.rate), barRight, y + 32f, ratePaint)
 

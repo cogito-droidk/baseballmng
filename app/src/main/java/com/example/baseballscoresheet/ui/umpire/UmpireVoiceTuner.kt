@@ -139,7 +139,9 @@ object UmpireVoiceTuner {
      */
     fun applyPreferredVoice(tts: TextToSpeech?, preferredVoiceName: String) {
         if (tts == null) return
-        tts.language = Locale.JAPANESE
+        runCatching {
+            tts.language = Locale.JAPANESE
+        }
         val voices = try {
             tts.voices.orEmpty()
         } catch (_: Exception) {

@@ -366,14 +366,17 @@ object PracticeAnalyticsCalculator {
                 if (scope == PracticeAnalyticsScope.GENERAL_ONLY) continue
                 val validStations = item.stations.filter { it.title.isNotBlank() }
                 if (validStations.isNotEmpty()) {
-                    // ローテーション内の各ステーションを1ラウンド分の時間として展開
-                    val perStationMinutes = item.durationMinutes.coerceAtLeast(0)
-                    for (st in validStations) {
+                    // ローテーション内の各ステーションに rounds / restBetweenRoundsMinutes を反映して合算が PracticeUtils と一致するように展開
+                    val totalRotationMinutes = com.example.baseballscoresheet.ui.practice.calculatePracticeItemDurationMinutes(item)
+                    val basePerStation = totalRotationMinutes / validStations.size
+                    val remainder = totalRotationMinutes % validStations.size
+                    validStations.forEachIndexed { idx, st ->
+                        val stationMinutes = basePerStation + if (idx < remainder) 1 else 0
                         result.add(
                             FlattenedEntry(
                                 title = st.title.trim(),
                                 category = baseCategory,
-                                durationMinutes = perStationMinutes,
+                                durationMinutes = stationMinutes,
                                 date = plan.date,
                                 isFromRotation = true,
                                 coachNames = st.getEffectiveCoachNames()

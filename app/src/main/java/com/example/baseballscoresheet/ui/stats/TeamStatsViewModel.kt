@@ -5,6 +5,7 @@ import com.example.baseballscoresheet.data.BatterStats
 import com.example.baseballscoresheet.data.CsvImportMode
 import com.example.baseballscoresheet.data.CsvParseResult
 import com.example.baseballscoresheet.data.CsvStatsImporter
+import com.example.baseballscoresheet.data.CustomMetricEvaluator
 import com.example.baseballscoresheet.data.CustomMetricFormat
 import com.example.baseballscoresheet.data.CustomMetricTarget
 import com.example.baseballscoresheet.data.CustomStatsMetric
@@ -527,13 +528,16 @@ class TeamStatsViewModel(
         formula: String,
         format: CustomMetricFormat,
         higherIsBetter: Boolean
-    ) {
+    ): String? {
+        val trimmedFormula = formula.trim()
+        val validationError = CustomMetricEvaluator.validate(trimmedFormula, target)
+        if (validationError != null) return validationError
         val current = uiState.value.customMetrics
         val metric = CustomStatsMetric(
             id = existingId ?: System.currentTimeMillis(),
             name = name.trim(),
             target = target,
-            formula = formula.trim(),
+            formula = trimmedFormula,
             format = format,
             higherIsBetter = higherIsBetter
         )
@@ -545,6 +549,7 @@ class TeamStatsViewModel(
         scope.launch {
             repository.updateCustomStatsMetrics(updated)
         }
+        return null
     }
 
     fun deleteCustomMetric(metricId: Long) {
@@ -830,7 +835,7 @@ class TeamStatsViewModel(
                     g.date == date &&
                     ((g.homeTeamId == myTeam.id && g.visitorTeamId == opponentId) ||
                         (g.visitorTeamId == myTeam.id && g.homeTeamId == opponentId)) &&
-                    (targetDivisionId == null || g.divisionId == null || g.divisionId == targetDivisionId)
+                    g.divisionId == targetDivisionId
             }
 
         var savedGamesCount = 0
@@ -864,8 +869,8 @@ class TeamStatsViewModel(
                             location = row.location.ifBlank { existing.location },
                             tournamentName = row.tournamentName.ifBlank { existing.tournamentName },
                             memo = row.memo.ifBlank { existing.memo },
-                            isTeeBall = row.gameType == StatsGameTypeFilter.TEE_BALL,
-                            isTossBall = row.gameType == StatsGameTypeFilter.TOSS_BALL,
+                            isTeeBall = if (parseResult.hasGameTypeColumn) row.gameType == StatsGameTypeFilter.TEE_BALL else existing.isTeeBall,
+                            isTossBall = if (parseResult.hasGameTypeColumn) row.gameType == StatsGameTypeFilter.TOSS_BALL else existing.isTossBall,
                             divisionId = resolvedDivisionId ?: existing.divisionId,
                             manualStats = prevStats.copy(
                                 myTeamScore = row.myTeamScore,
@@ -1061,10 +1066,10 @@ class TeamStatsViewModel(
             grouped[line.playerId] = if (prev == null) {
                 line
             } else {
-                val mergedEr = if (prev.earnedRuns == null && line.earnedRuns == null) {
+                val mergedEr = if (prev.earnedRuns == null || line.earnedRuns == null) {
                     null
                 } else {
-                    (prev.earnedRuns ?: prev.runsAllowed) + (line.earnedRuns ?: line.runsAllowed)
+                    prev.earnedRuns + line.earnedRuns
                 }
                 prev.copy(
                     gamesPitched = maxOf(prev.gamesPitched, line.gamesPitched),

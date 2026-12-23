@@ -269,6 +269,54 @@ object StatsImageExporter {
         return renderTableBitmap("$teamLabel 個人投球成績", sub, headers, rows)
     }
 
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L // ARGB_8888 で約 32MB 上限
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(
+            MAX_BITMAP_DIM.toFloat() / rawWidth.toFloat(),
+            MAX_BITMAP_DIM.toFloat() / rawHeight.toFloat(),
+            1f
+        )
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else {
+            1f
+        }
+        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+    }
+
+    private fun drawFittedText(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        maxWidth: Float,
+        paint: Paint
+    ) {
+        if (text.isEmpty() || maxWidth <= 0f) return
+        val origSize = paint.textSize
+        val measured = paint.measureText(text)
+        if (measured > maxWidth) {
+            val minSize = origSize * 0.62f
+            val scaledSize = (origSize * (maxWidth / measured)).coerceAtLeast(minSize)
+            paint.textSize = scaledSize
+        }
+        val finalText = if (paint.measureText(text) > maxWidth) {
+            var end = text.length
+            while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+                end--
+            }
+            text.substring(0, maxOf(1, end)) + "…"
+        } else {
+            text
+        }
+        canvas.drawText(finalText, x, y, paint)
+        paint.textSize = origSize
+    }
+
     private fun renderTableBitmap(
         title: String,
         subtitle: String,
@@ -278,17 +326,31 @@ object StatsImageExporter {
         val nameColW = 220f
         val dataColW = 96f
         val pad = 36f
-        val width = (pad * 2 + nameColW + (headers.size - 1) * dataColW).toInt().coerceAtLeast(1080)
+        val logicalWidth = (pad * 2 + nameColW + (headers.size - 1) * dataColW).toInt().coerceAtLeast(1080)
         val headerH = 140f
         val tableHeaderH = 54f
         val rowH = 50f
-        val height = (headerH + 32f + tableHeaderH + rows.size.coerceAtLeast(1) * rowH + 48f).toInt()
+        val logicalHeight = (headerH + 32f + tableHeaderH + rows.size.coerceAtLeast(1) * rowH + 48f).toInt()
+        val scale = computeSafeBitmapScale(logicalWidth, logicalHeight)
+        val bmpWidth = (logicalWidth * scale).toInt().coerceAtLeast(1)
+        val bmpHeight = (logicalHeight * scale).toInt().coerceAtLeast(1)
 
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bmp = try {
+            Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fallbackScale = (scale * 0.5f).coerceAtLeast(0.15f)
+            Bitmap.createBitmap(
+                (logicalWidth * fallbackScale).toInt().coerceAtLeast(1),
+                (logicalHeight * fallbackScale).toInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888
+            )
+        }
         val canvas = Canvas(bmp)
+        canvas.save()
+        canvas.scale(bmp.width.toFloat() / logicalWidth.toFloat(), bmp.height.toFloat() / logicalHeight.toFloat())
         canvas.drawColor(COLOR_BG)
 
-        var y = drawHeader(canvas, width, title, subtitle)
+        var y = drawHeader(canvas, logicalWidth, title, subtitle)
         y += 24f
 
         val bgPaint = Paint().apply { color = COLOR_SURFACE }
@@ -308,14 +370,15 @@ object StatsImageExporter {
         }
 
         // テーブルヘッダー
-        canvas.drawRect(pad, y, width - pad, y + tableHeaderH, bgPaint)
+        canvas.drawRect(pad, y, logicalWidth - pad, y + tableHeaderH, bgPaint)
         headers.forEachIndexed { colIdx, label ->
             val x = if (colIdx == 0) pad + 14f else pad + nameColW + (colIdx - 1) * dataColW + dataColW - 10f
+            val maxW = if (colIdx == 0) nameColW - 24f else dataColW - 14f
             thPaint.textAlign = if (colIdx == 0) Paint.Align.LEFT else Paint.Align.RIGHT
-            canvas.drawText(label, x, y + 36f, thPaint)
+            drawFittedText(canvas, label, x, y + 36f, maxW, thPaint)
         }
         y += tableHeaderH
-        canvas.drawLine(pad, y, width - pad, y, linePaint)
+        canvas.drawLine(pad, y, logicalWidth - pad, y, linePaint)
 
         if (rows.isEmpty()) {
             tdPaint.textAlign = Paint.Align.LEFT
@@ -323,18 +386,20 @@ object StatsImageExporter {
         } else {
             rows.forEachIndexed { rowIdx, row ->
                 if (rowIdx % 2 == 1) {
-                    canvas.drawRect(pad, y, width - pad, y + rowH, altPaint)
+                    canvas.drawRect(pad, y, logicalWidth - pad, y + rowH, altPaint)
                 }
                 row.forEachIndexed { colIdx, cell ->
                     val x = if (colIdx == 0) pad + 14f else pad + nameColW + (colIdx - 1) * dataColW + dataColW - 10f
+                    val maxW = if (colIdx == 0) nameColW - 24f else dataColW - 14f
                     tdPaint.textAlign = if (colIdx == 0) Paint.Align.LEFT else Paint.Align.RIGHT
                     val display = if (colIdx == 0) ShareFormatUtils.truncateWithEllipsis(cell, 10) else cell
-                    canvas.drawText(display, x, y + 34f, tdPaint)
+                    drawFittedText(canvas, display, x, y + 34f, maxW, tdPaint)
                 }
                 y += rowH
-                canvas.drawLine(pad, y, width - pad, y, linePaint)
+                canvas.drawLine(pad, y, logicalWidth - pad, y, linePaint)
             }
         }
+        canvas.restore()
         return bmp
     }
 
@@ -352,8 +417,8 @@ object StatsImageExporter {
             color = 0xFFE0EDE0.toInt()
             textSize = 24f
         }
-        canvas.drawText(title, 40f, 68f, titlePaint)
-        canvas.drawText(subtitle, 40f, 110f, subPaint)
+        drawFittedText(canvas, title, 40f, 68f, (width - 80f).coerceAtLeast(100f), titlePaint)
+        drawFittedText(canvas, subtitle, 40f, 110f, (width - 80f).coerceAtLeast(100f), subPaint)
         return headerH
     }
 

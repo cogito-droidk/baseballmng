@@ -135,21 +135,40 @@ internal class PracticeDataStore(
         }
     }
 
+    private fun deleteUnusedDrillImageFiles(removedPaths: List<String>, remainingNotes: List<DrillNote>) {
+        if (removedPaths.isEmpty()) return
+        val stillUsed = remainingNotes.flatMap { it.imageUris }.toSet()
+        removedPaths.distinct().forEach { path ->
+            if (path !in stillUsed && path.contains("drill_images") && !path.startsWith("content://")) {
+                runCatching {
+                    val f = java.io.File(path)
+                    if (f.exists() && f.isFile) f.delete()
+                }
+            }
+        }
+    }
+
     suspend fun insertDrillNote(note: DrillNote) = withContext(ioDispatcher) {
         mutex.withLock {
+            val prev = _drillNotes.value.find { it.id == note.id }
             val current = _drillNotes.value.filter { it.id != note.id } + note
             val sorted = sortDrillNotes(current)
             _drillNotes.value = sorted
             store.writeList(drillNotesFile, sorted)
+            if (prev != null) {
+                val removed = prev.imageUris.filter { it !in note.imageUris }
+                deleteUnusedDrillImageFiles(removed, sorted)
+            }
         }
     }
 
     suspend fun deleteDrillNote(noteId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
+            val removedNote = _drillNotes.value.find { it.id == noteId } ?: return@withLock
             val current = _drillNotes.value.filter { it.id != noteId }
-            if (current.size == _drillNotes.value.size) return@withLock
             _drillNotes.value = current
             store.writeList(drillNotesFile, current)
+            deleteUnusedDrillImageFiles(removedNote.imageUris, current)
         }
     }
 
@@ -184,23 +203,27 @@ internal class PracticeDataStore(
         practicePlans: List<PracticePlan>,
         practicePresets: List<PracticePreset>,
         rotationStationTemplates: List<RotationStationTemplate>
-    ) = withContext(ioDispatcher) {
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _practicePlans.value = practicePlans
-            store.writeList(practicePlansFile, practicePlans)
-
-            _practicePresets.value = practicePresets
-            store.writeList(practicePresetsFile, practicePresets)
-
-            _rotationStationTemplates.value = rotationStationTemplates
-            store.writeList(rotationStationTemplatesFile, rotationStationTemplates)
+            val ok = store.writeList(practicePlansFile, practicePlans) &&
+                store.writeList(practicePresetsFile, practicePresets) &&
+                store.writeList(rotationStationTemplatesFile, rotationStationTemplates)
+            if (ok) {
+                _practicePlans.value = practicePlans
+                _practicePresets.value = practicePresets
+                _rotationStationTemplates.value = rotationStationTemplates
+            }
+            ok
         }
     }
 
-    suspend fun replaceDrillNotesFromBackup(drillNotes: List<DrillNote>) = withContext(ioDispatcher) {
+    suspend fun replaceDrillNotesFromBackup(drillNotes: List<DrillNote>): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _drillNotes.value = drillNotes
-            store.writeList(drillNotesFile, drillNotes)
+            val ok = store.writeList(drillNotesFile, drillNotes)
+            if (ok) {
+                _drillNotes.value = drillNotes
+            }
+            ok
         }
     }
 

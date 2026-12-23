@@ -101,17 +101,19 @@ internal class AttendanceDataStore(
     suspend fun replaceFromBackup(
         records: List<AttendanceRecord>,
         aliases: List<AttendanceImportAlias> = emptyList()
-    ) = withContext(ioDispatcher) {
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val sorted = sortRecords(records)
-            _attendanceRecords.value = sorted
-            store.writeList(attendanceRecordsFile, sorted)
-
             val sortedAliases = aliases
                 .filter { it.normalizedSourceName.isNotBlank() }
                 .sortedWith(compareBy<AttendanceImportAlias> { it.teamId }.thenBy { it.normalizedSourceName })
-            _attendanceImportAliases.value = sortedAliases
-            store.writeList(importAliasesFile, sortedAliases)
+            val ok = store.writeList(attendanceRecordsFile, sorted) &&
+                store.writeList(importAliasesFile, sortedAliases)
+            if (ok) {
+                _attendanceRecords.value = sorted
+                _attendanceImportAliases.value = sortedAliases
+            }
+            ok
         }
     }
 

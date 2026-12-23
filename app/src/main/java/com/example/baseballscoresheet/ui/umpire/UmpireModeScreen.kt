@@ -129,7 +129,7 @@ fun UmpireModeScreen(
     }
 
     val haptics = remember(context) {
-        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         UmpireHaptics(vibrator = vibrator, isEnabled = { viewModel.isVibrationEnabled })
     }
 
@@ -178,11 +178,14 @@ fun UmpireModeScreen(
     }
 
     fun speakWithTuner(text: String, forcePlay: Boolean = false) {
-        if (forcePlay || !viewModel.isMuted) {
-            val params = UmpireVoiceTuner.resolveSpeechParams(text, appSettings.umpireVoiceStyle)
-            tts?.setPitch(params.pitch)
-            tts?.setSpeechRate(params.speechRate)
-            tts?.speak(params.text, TextToSpeech.QUEUE_FLUSH, null, "umpire_${System.currentTimeMillis()}")
+        val engine = tts
+        if ((forcePlay || !viewModel.isMuted) && engine != null && ttsReady) {
+            runCatching {
+                val params = UmpireVoiceTuner.resolveSpeechParams(text, appSettings.umpireVoiceStyle)
+                engine.setPitch(params.pitch)
+                engine.setSpeechRate(params.speechRate)
+                engine.speak(params.text, TextToSpeech.QUEUE_FLUSH, null, "umpire_${System.currentTimeMillis()}")
+            }
         }
     }
 
@@ -223,10 +226,11 @@ fun UmpireModeScreen(
             } else {
                 viewModel.outs = 0
                 viewModel.batterNumber = 1
-                if (!viewModel.isTopInning) {
+                val wasBottom = !viewModel.isTopInning
+                viewModel.isTopInning = !viewModel.isTopInning
+                if (wasBottom) {
                     viewModel.inning++
                 }
-                viewModel.isTopInning = !viewModel.isTopInning
                 haptics.vibrateOut()
             }
             speak("ストライク！！！バッターアウト！！")
@@ -657,10 +661,11 @@ private fun UmpireTimerAndInningMonitor(
             val endTotal = startTotal + viewModel.durationMinutes
             val currentTotal = currentHour * 60 + currentMinute
 
-            val adjustedCurrentTotal = if (currentHour < startHour) currentTotal + (24 * 60) else currentTotal
+            val adjustedCurrentTotal = if (currentTotal < startTotal) currentTotal + (24 * 60) else currentTotal
 
-            val remainingMinutesValue = endTotal - adjustedCurrentTotal
-            currentOnRemainingChanged(remainingMinutesValue)
+            val rawRemainingMinutes = endTotal - adjustedCurrentTotal
+            currentOnRemainingChanged(rawRemainingMinutes.coerceAtLeast(0))
+            val remainingMinutesValue = rawRemainingMinutes
 
             if (remainingMinutesValue == 10 && !viewModel.announced10Min) {
                 currentOnSpeak("試合終了まで、あと10分です")
@@ -794,23 +799,25 @@ private fun UmpireVolumeKeyEffect(
             }
         }
         onDispose {
+            handler.removeCallbacksAndMessages(null)
             mainActivity?.volumeKeyListener = null
         }
     }
 }
 
 private class UmpireHaptics(
-    private val vibrator: Vibrator,
+    private val vibrator: Vibrator?,
     private val isEnabled: () -> Boolean
 ) {
     // ハプティクス（触覚フィードバック）関数群 (強度指定を明示化し、確実に強力な振動を発生させる)
     fun vibratePattern(timings: LongArray, amplitudes: IntArray) {
         if (!isEnabled()) return
+        val vib = vibrator ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            vib.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(timings, -1)
+            vib.vibrate(timings, -1)
         }
     }
 
