@@ -319,7 +319,7 @@ class DataRepositoryTest {
             id = 7777L, teamId = myTeamId, date = "2026-08-01", title = "大会スタメン", createdAt = 12345L
         )
         repo.insertLineupPlan(plan)
-        repo.insertLineups(listOf(GameLineup(7777L, player.id, myTeamId, 1, "ショート", true)))
+        repo.insertPlanLineups(7777L, listOf(GameLineup(7777L, player.id, myTeamId, 1, "ショート", true)))
         assertEquals(1, repo.lineups.value.count { it.gameId == 7777L })
 
         repo.deleteLineupPlan(7777L)
@@ -605,7 +605,8 @@ class DataRepositoryTest {
         source.insertLineups(
             listOf(GameLineup(gameId = 7001L, playerId = 1L, teamId = srcTeam, battingOrder = 1, position = "ピッチャー", isStarter = true))
         )
-        source.insertLineups(
+        source.insertPlanLineups(
+            7101L,
             listOf(GameLineup(gameId = 7101L, playerId = 2L, teamId = srcTeam, battingOrder = 1, position = "キャッチャー", isStarter = true))
         )
         val backup = source.parseBackupData(source.exportAllData())!!
@@ -614,7 +615,8 @@ class DataRepositoryTest {
         val targetGamesOnly = createRepo("sel_lineup_games")
         val tgtTeam1 = targetGamesOnly.teams.value.first { it.isMyTeam }.id
         targetGamesOnly.insertLineupPlan(LineupPlan(id = 7201L, teamId = tgtTeam1, title = "既存案", date = "2026-08-02", createdAt = 2L))
-        targetGamesOnly.insertLineups(
+        targetGamesOnly.insertPlanLineups(
+            7201L,
             listOf(GameLineup(gameId = 7201L, playerId = 3L, teamId = tgtTeam1, battingOrder = 1, position = "ファースト", isStarter = true))
         )
 

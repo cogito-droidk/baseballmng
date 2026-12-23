@@ -105,7 +105,10 @@ class LineupSimulatorViewModel(
             isTossBall = isTossBall,
             useDH = useDH
         )
-        repository.insertLineups(lineups)
+        val planId = currentPlan?.id ?: lineups.firstOrNull()?.gameId
+        if (planId != null) {
+            repository.insertPlanLineups(planId, lineups)
+        }
         val jsonNotes = Json.encodeToString(subSteps)
         currentPlan?.let { plan ->
             repository.insertLineupPlan(

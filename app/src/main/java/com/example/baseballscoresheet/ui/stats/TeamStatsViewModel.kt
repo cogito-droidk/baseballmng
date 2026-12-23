@@ -925,7 +925,7 @@ class TeamStatsViewModel(
             }
 
             CsvImportMode.BATTING -> {
-                val matched = parseResult.batterRows.filter { it.matchedPlayer != null }
+                val matched = parseResult.batterRows.filter { it.matchedPlayer != null && it.errorReason == null }
                 val grouped = matched.groupBy { row ->
                     val d = row.date.ifBlank { fallbackDate.trim() }
                     val o = row.opponentName.ifBlank { fallbackOpponentName.trim().ifEmpty { "対戦相手" } }
@@ -977,7 +977,7 @@ class TeamStatsViewModel(
             }
 
             CsvImportMode.PITCHING -> {
-                val matched = parseResult.pitcherRows.filter { it.matchedPlayer != null }
+                val matched = parseResult.pitcherRows.filter { it.matchedPlayer != null && it.errorReason == null }
                 val grouped = matched.groupBy { row ->
                     val d = row.date.ifBlank { fallbackDate.trim() }
                     val o = row.opponentName.ifBlank { fallbackOpponentName.trim().ifEmpty { "対戦相手" } }

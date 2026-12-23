@@ -251,7 +251,7 @@ fun GameSetupScreen(
         lineupPlayers.filter { it.id !in assignedIds }.forEach { p ->
             newLineups.add(GameLineup(planId, p.id, teamId, 0, "控え", false))
         }
-        repository.insertLineups(newLineups)
+        repository.insertPlanLineups(planId, newLineups)
         return newLineups
     }
 
@@ -314,7 +314,7 @@ fun GameSetupScreen(
             } + bench.map { l ->
                 l.copy(gameId = planId, teamId = tid, battingOrder = 0, position = "控え", isStarter = false)
             }
-            repository.insertTeamLineups(planId, tid, copied)
+            repository.insertTeamPlanLineups(planId, tid, copied)
             Toast.makeText(context, "「$sourceLabel」からスタメンを読み込みました", Toast.LENGTH_SHORT).show()
         }
     }
@@ -895,7 +895,7 @@ fun GameSetupScreen(
                         }
                     }
                     if (newLineups.isNotEmpty()) {
-                        repository.insertTeamLineups(planId, tid, newLineups.distinctBy { it.playerId })
+                        repository.insertTeamPlanLineups(planId, tid, newLineups.distinctBy { it.playerId })
                         Toast.makeText(context, "${tName}のスタメンをOCRから${newLineups.size}名登録しました", Toast.LENGTH_SHORT).show()
                     }
                     showOcrImportForTop = null

@@ -21,6 +21,17 @@ import java.util.Locale
 
 object PracticePdfExporter {
 
+    internal fun resolveGroupLabel(groupIdx: Int, explicitName: String? = null): String {
+        if (!explicitName.isNullOrBlank()) return explicitName.trim()
+        var n = groupIdx
+        val sb = StringBuilder()
+        while (n >= 0) {
+            sb.append(('A'.code + (n % 26)).toChar())
+            n = (n / 26) - 1
+        }
+        return "${sb.reverse()}班"
+    }
+
     /**
      * 美しいHTMLドキュメントを生成
      */
@@ -153,7 +164,7 @@ object PracticePdfExporter {
                 for (pIdx in 0 until pairCount) {
                     val st = item.stations.getOrNull(pIdx)
                     val grp = item.groups.getOrNull(pIdx)
-                    val groupName = grp?.groupName ?: "${('A'.code + pIdx).toChar()}班"
+                    val groupName = resolveGroupLabel(pIdx, grp?.groupName)
                     val stTitle = st?.title ?: "ST${pIdx + 1}"
                     val stLocation = st?.location.orEmpty()
                     val stDescription = st?.description.orEmpty()
@@ -651,7 +662,7 @@ object PracticePdfExporter {
                 for (pIdx in 0 until pairCount) {
                     val st = item.stations.getOrNull(pIdx)
                     val grp = item.groups.getOrNull(pIdx)
-                    val groupName = grp?.groupName ?: "${('A'.code + pIdx).toChar()}班"
+                    val groupName = resolveGroupLabel(pIdx, grp?.groupName)
                     val pNames = (grp?.playerIds?.mapNotNull { pId ->
                         allPlayers.find { it.id == pId }
                     } ?: emptyList()).sortedByGradeAndNumber().map { p ->
@@ -954,16 +965,6 @@ object PracticePdfExporter {
                     currentY = drawPageHeader(canvas, pageNumber)
                     currentY = drawTableHeader(canvas, currentY)
                 }
-            }
-
-            fun resolveGroupLabel(groupIdx: Int, explicitName: String?): String {
-                if (!explicitName.isNullOrBlank()) return explicitName.trim()
-                val label = if (groupIdx < 26) {
-                    ('A'.code + groupIdx).toChar().toString()
-                } else {
-                    "G${groupIdx + 1}"
-                }
-                return "${label}班"
             }
 
             // アイテム描画

@@ -666,10 +666,17 @@ private fun StatsImportContent(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            row.errorReason?.let { err ->
+                                                Text(
+                                                    text = "エラー: $err（インポート対象外）",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                         }
                                         NeutralTag(
-                                            text = "${row.line.pa}打席 ${row.line.hits}安打",
-                                            accent = row.matchedPlayer != null
+                                            text = if (row.errorReason != null) "対象外" else "${row.line.pa}打席 ${row.line.hits}安打",
+                                            accent = row.matchedPlayer != null && row.errorReason == null
                                         )
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -711,10 +718,17 @@ private fun StatsImportContent(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            row.errorReason?.let { err ->
+                                                Text(
+                                                    text = "エラー: $err（インポート対象外）",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                         }
                                         NeutralTag(
-                                            text = "${ip}回 ${row.line.strikeouts}K",
-                                            accent = row.matchedPlayer != null
+                                            text = if (row.errorReason != null) "対象外" else "${ip}回 ${row.line.strikeouts}K",
+                                            accent = row.matchedPlayer != null && row.errorReason == null
                                         )
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

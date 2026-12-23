@@ -65,9 +65,34 @@ object AppUpdateChecker {
         return when {
             cur.preRelease == null && lat.preRelease != null -> false
             cur.preRelease != null && lat.preRelease == null -> true
-            cur.preRelease != null && lat.preRelease != null -> lat.preRelease > cur.preRelease
+            cur.preRelease != null && lat.preRelease != null -> comparePreRelease(lat.preRelease, cur.preRelease) > 0
             else -> false
         }
+    }
+
+    /** SemVer 2.0.0 §11.4 に準拠してプレリリース識別子を比較する（a > b なら正、a < b なら負、同値なら 0）。 */
+    private fun comparePreRelease(a: String, b: String): Int {
+        val aParts = a.split('.')
+        val bParts = b.split('.')
+        val minLen = minOf(aParts.size, bParts.size)
+        for (i in 0 until minLen) {
+            val ai = aParts[i]
+            val bi = bParts[i]
+            if (ai == bi) continue
+            val aNum = ai.all { it.isDigit() } && ai.isNotEmpty()
+            val bNum = bi.all { it.isDigit() } && bi.isNotEmpty()
+            return when {
+                aNum && bNum -> {
+                    val aInt = ai.toBigInteger()
+                    val bInt = bi.toBigInteger()
+                    aInt.compareTo(bInt)
+                }
+                aNum -> -1 // 数字のみの識別子は非数字識別子より低い優先度
+                bNum -> 1
+                else -> ai.compareTo(bi)
+            }
+        }
+        return aParts.size.compareTo(bParts.size)
     }
 
     /**

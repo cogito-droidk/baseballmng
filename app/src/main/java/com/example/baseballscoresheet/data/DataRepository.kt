@@ -32,6 +32,12 @@ interface DataRepository {
     suspend fun deleteGame(gameId: Long)
     suspend fun insertLineups(lineups: List<GameLineup>)
     suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>)
+    suspend fun insertPlanLineups(planId: Long, lineups: List<GameLineup>) {
+        insertLineups(lineups.map { it.copy(gameId = planId) })
+    }
+    suspend fun insertTeamPlanLineups(planId: Long, teamId: Long, teamLineups: List<GameLineup>) {
+        insertTeamLineups(planId, teamId, teamLineups.map { it.copy(gameId = planId, teamId = teamId) })
+    }
     suspend fun insertPitchRecord(record: PitchRecord)
     suspend fun insertSubstitution(substitution: GameSubstitution)
     suspend fun insertSubstitutions(substitutions: List<GameSubstitution>)
@@ -426,6 +432,14 @@ class DefaultDataRepository(
         gameStore.insertTeamLineups(gameId, teamId, teamLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
     }
 
+    override suspend fun insertPlanLineups(planId: Long, lineups: List<GameLineup>) = afterInitUnit {
+        gameStore.insertPlanLineups(planId, lineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+    }
+
+    override suspend fun insertTeamPlanLineups(planId: Long, teamId: Long, teamLineups: List<GameLineup>) = afterInitUnit {
+        gameStore.insertTeamPlanLineups(planId, teamId, teamLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+    }
+
     override suspend fun insertPitchRecord(record: PitchRecord) = afterInitUnit { gameStore.insertPitchRecord(record) }
     override suspend fun insertSubstitution(substitution: GameSubstitution) = afterInitUnit { gameStore.insertSubstitution(substitution) }
     override suspend fun insertSubstitutions(substitutions: List<GameSubstitution>) = afterInitUnit { gameStore.insertSubstitutions(substitutions) }
@@ -478,35 +492,97 @@ class DefaultDataRepository(
                 val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
                 val targetGameId = data.game.id
 
-                // 既存チーム（特に自チーム）・既存選手を無条件で上書きせず、未登録IDのみ追加
+                // 既存チーム（特に自チーム）・既存選手・既存試合を絶対に上書きしないよう、
+                // ID 衝突時は新しい一意のローカル ID を採番し全 FK を張り替える
                 val existingTeamIds = teamStore.teams.value.map { it.id }.toSet()
-                val newTeams = listOf(data.homeTeam, data.visitorTeam)
-                    .distinctBy { it.id }
-                    .filter { it.id !in existingTeamIds }
-                    .map { it.copy(isMyTeam = false) }
+                var nextTeamId = (existingTeamIds.maxOrNull() ?: 0L)
+                val teamIdMap = mutableMapOf<Long, Long>()
+                val newTeams = mutableListOf<Team>()
+                for (incomingTeam in listOf(data.homeTeam, data.visitorTeam).distinctBy { it.id }) {
+                    val assignedId = if (incomingTeam.id in existingTeamIds || incomingTeam.id in teamIdMap.values) {
+                        nextTeamId = maxOf(nextTeamId, incomingTeam.id) + 1L
+                        nextTeamId
+                    } else {
+                        incomingTeam.id
+                    }
+                    teamIdMap[incomingTeam.id] = assignedId
+                    newTeams.add(incomingTeam.copy(id = assignedId, isMyTeam = false))
+                }
                 if (newTeams.isNotEmpty()) {
                     teamStore.insertTeamsBatch(newTeams)
                 }
 
                 val existingPlayerIds = teamStore.players.value.map { it.id }.toSet()
-                val newPlayers = (data.homePlayers + data.visitorPlayers)
-                    .distinctBy { it.id }
-                    .filter { it.id !in existingPlayerIds }
+                var nextPlayerId = (existingPlayerIds.maxOrNull() ?: 0L)
+                val playerIdMap = mutableMapOf<Long, Long>()
+                val newPlayers = mutableListOf<Player>()
+                for (incomingPlayer in (data.homePlayers + data.visitorPlayers).distinctBy { it.id }) {
+                    val assignedId = if (incomingPlayer.id in existingPlayerIds || incomingPlayer.id in playerIdMap.values) {
+                        nextPlayerId = maxOf(nextPlayerId, incomingPlayer.id) + 1L
+                        nextPlayerId
+                    } else {
+                        incomingPlayer.id
+                    }
+                    playerIdMap[incomingPlayer.id] = assignedId
+                    val mappedTeamId = teamIdMap[incomingPlayer.teamId] ?: incomingPlayer.teamId
+                    newPlayers.add(incomingPlayer.copy(id = assignedId, teamId = mappedTeamId))
+                }
                 if (newPlayers.isNotEmpty()) {
                     teamStore.insertPlayersBatch(newPlayers)
                 }
 
-                // 試合情報と記録の挿入（対象試合IDに一致するデータのみ反映し他試合破壊を防止）
-                val scopedLineups = data.lineups.filter { it.gameId == targetGameId }
-                val scopedPitchRecords = data.pitchRecords.filter { it.gameId == targetGameId }
-                val scopedSubstitutions = data.substitutions.filter { it.gameId == targetGameId }
+                val existingGameIds = gameStore.games.value.map { it.id }.toSet()
+                val newGameId = if (targetGameId in existingGameIds) {
+                    maxOf(existingGameIds.maxOrNull() ?: 0L, targetGameId) + 1L
+                } else {
+                    targetGameId
+                }
+                val remappedGame = data.game.copy(
+                    id = newGameId,
+                    homeTeamId = teamIdMap[data.game.homeTeamId] ?: data.game.homeTeamId,
+                    visitorTeamId = teamIdMap[data.game.visitorTeamId] ?: data.game.visitorTeamId
+                )
 
-                gameStore.insertGame(data.game, teamStore::currentMyTeamSeasonId)
+                // 対象試合IDに一致するデータのみ抽出し、FK をすべて張り替えてから保存
+                val scopedLineups = data.lineups
+                    .filter { it.gameId == targetGameId }
+                    .map { lineup ->
+                        lineup.copy(
+                            gameId = newGameId,
+                            teamId = teamIdMap[lineup.teamId] ?: lineup.teamId,
+                            playerId = playerIdMap[lineup.playerId] ?: lineup.playerId
+                        )
+                    }
+                val scopedPitchRecords = data.pitchRecords
+                    .filter { it.gameId == targetGameId }
+                    .map { rec ->
+                        rec.copy(
+                            gameId = newGameId,
+                            batterId = playerIdMap[rec.batterId] ?: rec.batterId,
+                            pitcherId = playerIdMap[rec.pitcherId] ?: rec.pitcherId,
+                            subNewPlayerId = rec.subNewPlayerId?.let { playerIdMap[it] ?: it },
+                            runnerMovements = rec.runnerMovements.map { mv ->
+                                mv.copy(playerId = playerIdMap[mv.playerId] ?: mv.playerId)
+                            }
+                        )
+                    }
+                val scopedSubstitutions = data.substitutions
+                    .filter { it.gameId == targetGameId }
+                    .map { sub ->
+                        sub.copy(
+                            gameId = newGameId,
+                            teamId = teamIdMap[sub.teamId] ?: sub.teamId,
+                            outPlayerId = playerIdMap[sub.outPlayerId] ?: sub.outPlayerId,
+                            inPlayerId = playerIdMap[sub.inPlayerId] ?: sub.inPlayerId
+                        )
+                    }
+
+                gameStore.insertGame(remappedGame, teamStore::currentMyTeamSeasonId)
                 if (scopedLineups.isNotEmpty()) {
                     gameStore.insertLineups(scopedLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
                 }
                 gameStore.replaceGamePitchAndSubs(
-                    gameId = targetGameId,
+                    gameId = newGameId,
                     pitchRecords = scopedPitchRecords,
                     substitutions = scopedSubstitutions
                 )

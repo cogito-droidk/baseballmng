@@ -226,7 +226,7 @@ object StatsExporter {
 
     internal fun csvEscape(value: String): String {
         val firstMeaningful = value.firstOrNull { ch ->
-            !(ch.isWhitespace() || ch.isISOControl() || ch == '\u200B' || ch == '\uFEFF')
+            !(ch.isWhitespace() || Character.isSpaceChar(ch) || ch.isISOControl() || ch == '\u200B' || ch == '\uFEFF')
         }
         val isDangerous = (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) ||
             (firstMeaningful != null && firstMeaningful in charArrayOf('=', '+', '-', '@'))

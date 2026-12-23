@@ -449,7 +449,7 @@ fun LineupPlanListScreen(
                                 .filter { it.gameId == sourcePlan.id }
                                 .map { it.copy(gameId = planId) }
                             if (copiedLineups.isNotEmpty()) {
-                                repository.insertLineups(copiedLineups)
+                                repository.insertPlanLineups(planId, copiedLineups)
                             }
                             Toast.makeText(context, "スタメンプランをコピーしました", Toast.LENGTH_SHORT).show()
                         }

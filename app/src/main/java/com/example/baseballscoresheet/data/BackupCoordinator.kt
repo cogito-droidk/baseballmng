@@ -79,7 +79,7 @@ internal class BackupCoordinator(
         seasonCoaches = teamStore.seasonCoaches.value,
         teamDivisions = teamStore.teamDivisions.value,
         games = gameStore.games.value,
-        lineups = gameStore.lineups.value,
+        lineups = gameStore.gameLineups.value,
         planLineups = gameStore.planLineups.value,
         pitchRecords = gameStore.pitchRecords.value,
         substitutions = gameStore.substitutions.value,
@@ -164,19 +164,6 @@ internal class BackupCoordinator(
         val includeUmpire = BackupCategory.UMPIRE in categories
         val includeSettings = BackupCategory.SETTINGS in categories
 
-        val exportedLineups = when {
-            includeGames && includeLineupPlans -> gameStore.lineups.value
-            includeGames -> {
-                val gameIds = gameStore.games.value.map { it.id }.toSet()
-                gameStore.lineups.value.filter { it.gameId in gameIds }
-            }
-            includeLineupPlans -> {
-                val planIds = gameStore.lineupPlans.value.map { it.id }.toSet()
-                gameStore.lineups.value.filter { it.gameId in planIds }
-            }
-            else -> emptyList()
-        }
-
         val backup = AppBackupData(
             formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
             exportedAt = System.currentTimeMillis(),
@@ -186,7 +173,8 @@ internal class BackupCoordinator(
             players = if (includeRoster) teamStore.players.value else emptyList(),
             coaches = if (includeRoster) teamStore.coaches.value else emptyList(),
             games = if (includeGames) gameStore.games.value else emptyList(),
-            lineups = exportedLineups,
+            lineups = if (includeGames) gameStore.gameLineups.value else emptyList(),
+            planLineups = if (includeLineupPlans) gameStore.planLineups.value else emptyList(),
             pitchRecords = if (includeGames) gameStore.pitchRecords.value else emptyList(),
             substitutions = if (includeGames) gameStore.substitutions.value else emptyList(),
             lineupPlans = if (includeLineupPlans) gameStore.lineupPlans.value else emptyList(),
@@ -236,11 +224,6 @@ internal class BackupCoordinator(
             val includeUmpire = BackupCategory.UMPIRE in cats
             val includeSettings = BackupCategory.SETTINGS in cats
 
-            val existingGameIds = gameStore.games.value.map { it.id }.toSet()
-            val existingPlanIds = gameStore.lineupPlans.value.map { it.id }.toSet()
-            val existingLineups = gameStore.lineups.value
-            val existingPlanLineups = gameStore.planLineups.value
-
             if (includeRoster) {
                 val ok = teamStore.replaceRosterFromBackup(
                     teams = backup.teams,
@@ -281,12 +264,7 @@ internal class BackupCoordinator(
             if (includeGames) {
                 val backupGameIds = backup.games.map { it.id }.toSet()
                 val importedGameLineups = backup.lineups.filter { it.gameId in backupGameIds }
-                val preservedPlanLineups = existingLineups.filter {
-                    it.gameId in existingPlanIds && it.gameId !in backupGameIds
-                }
-                val ok = gameStore.replaceLineupsFromBackup(
-                    if (includeLineupPlans) importedGameLineups else preservedPlanLineups + importedGameLineups
-                )
+                val ok = gameStore.replaceLineupsFromBackup(importedGameLineups)
                 if (!ok) {
                     restoreSnapshot(snapshot)
                     return@withContext failWithRollback("試合オーダーの書き込みに失敗しました")
@@ -295,23 +273,13 @@ internal class BackupCoordinator(
 
             if (includeLineupPlans) {
                 val backupPlanIds = backup.lineupPlans.map { it.id }.toSet()
-                val importedPlanLineups = backup.lineups.filter { it.gameId in backupPlanIds }
+                val rawPlanLineups = if (backup.planLineups.isNotEmpty()) backup.planLineups else backup.lineups
+                val importedPlanLineups = rawPlanLineups.filter { it.gameId in backupPlanIds }
                 val okPlan = gameStore.replacePlanLineupsFromBackup(importedPlanLineups)
                 if (!okPlan) {
                     restoreSnapshot(snapshot)
                     return@withContext failWithRollback("オーダー計画ラインアップの書き込みに失敗しました")
                 }
-                if (!includeGames) {
-                    val preservedGameLineups = existingLineups.filter { it.gameId in existingGameIds }
-                    val nonConflictingImportedPlans = importedPlanLineups.filter { it.gameId !in existingGameIds }
-                    val okLineups = gameStore.replaceLineupsFromBackup(preservedGameLineups + nonConflictingImportedPlans)
-                    if (!okLineups) {
-                        restoreSnapshot(snapshot)
-                        return@withContext failWithRollback("オーダー情報の更新に失敗しました")
-                    }
-                }
-            } else if (!includeGames && existingPlanLineups.isNotEmpty()) {
-                // 何も変更なし
             }
 
             if (includePractice) {

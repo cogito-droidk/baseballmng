@@ -282,7 +282,12 @@ class DispatchPlanEditViewModel(
             vehiclesById = vehiclesById,
             mode = mode
         )
-        _uiState.update { it.copy(assignments = result.assignments) }
+        _uiState.update {
+            it.copy(
+                assignments = result.assignments,
+                selfArrivalPlayerIds = result.sanitizedSelfArrivalPlayerIds
+            )
+        }
         return result.unassignedPlayerIds.size
     }
 
