@@ -1958,4 +1958,68 @@ class GameStateReducerTest {
         assertEquals(3, pStats.runsAllowed)
         assertEquals(1, pStats.earnedRuns)
     }
+
+    @Test
+    fun runnerMovementsScore_countsIndividualRunsOnlyOnce() {
+        val f = fixture()
+        val hr = PitchRecord(
+            id = 1L, gameId = f.game.id, inning = 1, isTop = true,
+            batterId = f.vPlayers[0].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1, isPitchCounted = true,
+            runsScored = 1, rbi = 1, isEarnedRun = true,
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            runnerMovements = listOf(RunnerMovement(f.vPlayers[0].id, 0, 4))
+        )
+        val live = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(hr))
+        assertEquals(1, live.batterStatsMap[f.vPlayers[0].id]!!.runs)
+        assertEquals(1, live.visitorTeamStats.runs)
+    }
+
+    @Test
+    fun hbpIsSeparatedFromWalks_andErrorRunnerIsUnearnedWhenScoring() {
+        val f = fixture()
+        val hbp = PitchRecord(
+            id = 1L, gameId = f.game.id, inning = 1, isTop = true,
+            batterId = f.vPlayers[0].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "死球", playResultType = "四死球", playResultDetail = "死球",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1, isPitchCounted = true,
+            runnerStatusBefore = "000", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(f.vPlayers[0].id, 0, 1))
+        )
+        val errorReach = PitchRecord(
+            id = 2L, gameId = f.game.id, inning = 1, isTop = true,
+            batterId = f.vPlayers[1].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "エラー",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2, isPitchCounted = true,
+            errorFielder = 6,
+            runnerStatusBefore = "100", runnerStatusAfter = "110",
+            runnerMovements = listOf(
+                RunnerMovement(f.vPlayers[0].id, 1, 2),
+                RunnerMovement(f.vPlayers[1].id, 0, 1, cause = "E")
+            )
+        )
+        val hr = PitchRecord(
+            id = 3L, gameId = f.game.id, inning = 1, isTop = true,
+            batterId = f.vPlayers[2].id, pitcherId = f.hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 3, isPitchCounted = true,
+            runsScored = 3, rbi = 3, isEarnedRun = true,
+            runnerStatusBefore = "110", runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(f.vPlayers[0].id, 2, 4),
+                RunnerMovement(f.vPlayers[1].id, 1, 4),
+                RunnerMovement(f.vPlayers[2].id, 0, 4)
+            )
+        )
+        val live = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(hbp, errorReach, hr))
+        val hbpBatter = live.batterStatsMap[f.vPlayers[0].id]!!
+        assertEquals(0, hbpBatter.walks)
+        assertEquals(1, hbpBatter.hbp)
+        val pStats = live.pitcherStatsMap[f.hPlayers[0].id]!!
+        assertEquals(0, pStats.walksAllowed)
+        assertEquals(1, pStats.hbpAllowed)
+        assertEquals(3, pStats.runsAllowed)
+        assertEquals(2, pStats.earnedRuns) // エラー出塁の vPlayers[1] のみ非自責
+    }
 }

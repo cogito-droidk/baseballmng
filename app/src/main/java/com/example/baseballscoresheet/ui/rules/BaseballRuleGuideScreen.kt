@@ -196,6 +196,10 @@ fun BaseballRuleGuideScreen(
                                     view: WebView,
                                     request: WebResourceRequest
                                 ): WebResourceResponse? {
+                                    val url = request.url.toString()
+                                    if (BaseballRuleWebConfig.classify(url) != UrlAction.LOAD_IN_WEBVIEW) {
+                                        return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                                    }
                                     return assetLoader.shouldInterceptRequest(request.url)
                                 }
 

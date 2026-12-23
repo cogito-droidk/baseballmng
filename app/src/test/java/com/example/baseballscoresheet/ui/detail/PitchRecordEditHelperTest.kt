@@ -809,4 +809,115 @@ class PitchRecordEditHelperTest {
         assertEquals("100", updatedR2.runnerStatusBefore)
         assertEquals(99L, updatedR2.runnerMovements.first { it.fromBase == 1 }.playerId)
     }
+
+    @Test
+    fun syncAtBatRunnerState_handlesInfieldAndBuntHitsAsFirstBaseSafe() {
+        val outRecord = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "ゴロ"
+        ).copy(
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "000",
+            runnerMovements = listOf(RunnerMovement(playerId = 10L, fromBase = 0, toBase = 0, isOut = true, outCount = 1))
+        )
+        val infieldHit = PitchRecordEditHelper.applyPlayResultEdit(
+            record = outRecord,
+            newDetail = "内野安打",
+            fielderInvolved = 6,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val buntHit = PitchRecordEditHelper.applyPlayResultEdit(
+            record = outRecord,
+            newDetail = "バント安打",
+            fielderInvolved = 5,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(1, infieldHit.runnerMovements.first { it.fromBase == 0 }.toBase)
+        assertFalse(infieldHit.runnerMovements.first { it.fromBase == 0 }.isOut)
+        assertEquals("100", infieldHit.runnerStatusAfter)
+
+        assertEquals(1, buntHit.runnerMovements.first { it.fromBase == 0 }.toBase)
+        assertFalse(buntHit.runnerMovements.first { it.fromBase == 0 }.isOut)
+        assertEquals("100", buntHit.runnerStatusAfter)
+    }
+
+    @Test
+    fun applyPlayResultEdit_avoidsDuplicateThirdBaseOnHrDowngradeAndRunReduction() {
+        val hrLoaded = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "本塁打"
+        ).copy(
+            runsScored = 3,
+            rbi = 3,
+            runnerStatusBefore = "011",
+            runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 4, isOut = false),
+                RunnerMovement(playerId = 11L, fromBase = 2, toBase = 4, isOut = false),
+                RunnerMovement(playerId = 12L, fromBase = 3, toBase = 4, isOut = false)
+            )
+        )
+        val downgraded = PitchRecordEditHelper.applyPlayResultEdit(
+            record = hrLoaded,
+            newDetail = "単打",
+            fielderInvolved = 8,
+            rbi = 0,
+            runsScored = 3,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val occupiedAfterDowngrade = downgraded.runnerMovements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }
+        assertEquals(occupiedAfterDowngrade.size, occupiedAfterDowngrade.toSet().size)
+
+        val reduced = PitchRecordEditHelper.applyPlayResultEdit(
+            record = hrLoaded,
+            newDetail = "本塁打",
+            fielderInvolved = 8,
+            rbi = 1,
+            runsScored = 1,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val occupiedAfterReduce = reduced.runnerMovements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }
+        assertEquals(1, reduced.runsScored)
+        assertEquals(occupiedAfterReduce.size, occupiedAfterReduce.toSet().size)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_removesGhostRunnersMissingFromPreviousStatus() {
+        val r2AfterDelete = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 2L,
+            batterId = 11L,
+            outsBefore = 0,
+            outsRecorded = 0,
+            runnerStatusBefore = "100",
+            runnerStatusAfter = "110",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 11L, fromBase = 0, toBase = 1, isOut = false),
+                RunnerMovement(playerId = 99L, fromBase = 1, toBase = 2, isOut = false) // 削除で1塁に存在しない幽霊走者
+            )
+        )
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(r2AfterDelete),
+            inning = 2,
+            isTop = true
+        )
+        val updated = normalized.first { it.id == 2L }
+        assertEquals(1, updated.runnerMovements.size)
+        assertEquals(11L, updated.runnerMovements.first().playerId)
+        assertEquals("100", updated.runnerStatusAfter)
+    }
 }

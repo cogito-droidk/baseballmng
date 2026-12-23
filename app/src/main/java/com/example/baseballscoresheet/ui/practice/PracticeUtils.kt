@@ -527,13 +527,30 @@ internal fun parseTimeToMinutesOrNull(timeStr: String): Int? {
 }
 
 /**
+ * ローテーション練習の合計所要時間（分）を算出する（休憩回数は rounds - 1）。
+ */
+internal fun calculateRotationTotalMinutes(
+    durationMinutes: Int,
+    restBetweenRoundsMinutes: Int,
+    rounds: Int
+): Int {
+    val roundCount = rounds.coerceAtLeast(1)
+    val safeDur = durationMinutes.coerceAtLeast(0)
+    val safeRest = restBetweenRoundsMinutes.coerceAtLeast(0)
+    return safeDur * roundCount + safeRest * (roundCount - 1)
+}
+
+/**
  * 1つの練習メニュー項目の合計所要時間（分）を算出する。
  * `PracticePlanEditViewModel.calculateItemTimes` と同一の計算ルールを使用する。
  */
 internal fun calculatePracticeItemDurationMinutes(item: PracticeItem): Int {
     return if (item.type == PracticeItemType.ROTATION) {
-        val roundCount = if (item.rounds > 0) item.rounds else 1
-        (item.durationMinutes.coerceAtLeast(0) + item.restBetweenRoundsMinutes.coerceAtLeast(0)) * roundCount
+        calculateRotationTotalMinutes(
+            durationMinutes = item.durationMinutes,
+            restBetweenRoundsMinutes = item.restBetweenRoundsMinutes,
+            rounds = item.rounds
+        )
     } else {
         item.durationMinutes.coerceAtLeast(0)
     }

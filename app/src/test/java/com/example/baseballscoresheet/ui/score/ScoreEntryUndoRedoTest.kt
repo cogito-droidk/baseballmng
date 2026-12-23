@@ -528,4 +528,34 @@ class ScoreEntryUndoRedoTest {
         override fun parseBackupData(jsonString: String): AppBackupData? = null
         override suspend fun importAllData(backup: AppBackupData): Boolean = false
     }
+
+    @Test
+    fun resumedGameWithExistingRecords_startsWithCanUndoFalse() = runTest(testDispatcher) {
+        val repo = createSeededRepository()
+        repo.insertPitchRecord(
+            PitchRecord(
+                id = 99L,
+                gameId = 1L,
+                inning = 1,
+                isTop = true,
+                batterId = 101L,
+                pitcherId = 201L,
+                pitchNumberInAtBat = 0,
+                pitchResult = "選手交代",
+                playResultType = "その他",
+                playResultDetail = "投手交代",
+                runnerStatusBefore = "000",
+                runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION
+            )
+        )
+        val vm = ScoreEntryViewModel(repo, gameId = 1L)
+        val collectJob = backgroundScope.launch(testDispatcher) {
+            vm.uiState.collect()
+        }
+        assertFalse(vm.uiState.value.canUndo)
+        vm.undoLastRecord()
+        assertEquals(1, vm.uiState.value.pitchRecords.size)
+        collectJob.cancel()
+    }
 }

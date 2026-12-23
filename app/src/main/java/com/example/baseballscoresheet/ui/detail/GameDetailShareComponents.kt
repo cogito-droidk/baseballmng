@@ -345,7 +345,7 @@ internal fun createTeamStatsSummaryBitmap(
         canvas.drawText("${st.hits}", 507f, textY, cellPaint)
         canvas.drawText("${st.rbi}", 592f, textY, cellPaint)
         canvas.drawText("${st.runs}", 677f, textY, cellPaint)
-        canvas.drawText("${st.walks}", 762f, textY, cellPaint)
+        canvas.drawText("${st.walks + st.hbp}", 762f, textY, cellPaint)
         canvas.drawText("${st.strikeouts}", 847f, textY, cellPaint)
         canvas.drawText(st.battingAverage, 930f, textY, cellPaint.apply { isFakeBoldText = true })
         cellPaint.isFakeBoldText = false
@@ -395,7 +395,7 @@ internal fun createTeamStatsSummaryBitmap(
             canvas.drawText(st.inningsPitchedDisplay, 392f, textY, cellPaint)
             canvas.drawText("${st.pitchCount} 球", 500f, textY, cellPaint)
             canvas.drawText("${st.hitsAllowed}", 635f, textY, cellPaint)
-            canvas.drawText("${st.walksAllowed}", 750f, textY, cellPaint)
+            canvas.drawText("${st.walksAllowed + st.hbpAllowed}", 750f, textY, cellPaint)
             canvas.drawText("${st.strikeouts}", 865f, textY, cellPaint)
             canvas.drawText("${st.runsAllowed}", 978f, textY, cellPaint.apply { isFakeBoldText = true })
             cellPaint.isFakeBoldText = false

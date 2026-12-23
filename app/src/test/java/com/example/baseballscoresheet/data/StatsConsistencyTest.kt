@@ -464,7 +464,7 @@ class StatsConsistencyTest {
             assertEquals("H mismatch for player $pid (Reducer vs StatsCalculator)", rHits, cHits)
             assertEquals("H mismatch for player $pid (Reducer vs ScoreStatsUtils)", rHits, utilsB.hits)
 
-            val rBb = reducerB?.walks ?: 0
+            val rBb = (reducerB?.walks ?: 0) + (reducerB?.hbp ?: 0)
             val cBb = calcB?.bbAndHbp ?: 0
             assertEquals("BB mismatch for player $pid (Reducer vs StatsCalculator)", rBb, cBb)
             assertEquals("BB mismatch for player $pid (Reducer vs ScoreStatsUtils)", rBb, utilsB.walks)
@@ -520,8 +520,9 @@ class StatsConsistencyTest {
             assertEquals("HitsAllowed mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerP.hitsAllowed, calcP.hitsAllowed)
             assertEquals("HitsAllowed mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerP.hitsAllowed, utilsP.hitsAllowed)
 
-            assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerP.walksAllowed, calcP.bbAndHbp)
-            assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerP.walksAllowed, utilsP.walksAllowed)
+            val reducerBbHbpAllowed = reducerP.walksAllowed + reducerP.hbpAllowed
+            assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerBbHbpAllowed, calcP.bbAndHbp)
+            assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerBbHbpAllowed, utilsP.walksAllowed)
 
             assertEquals("Strikeouts mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerP.strikeouts, calcP.strikeouts)
             assertEquals("Strikeouts mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerP.strikeouts, utilsP.strikeouts)

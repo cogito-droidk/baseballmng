@@ -213,4 +213,28 @@ class LineupOcrParserTest {
         assertEquals("第1遊撃手", LineupOcrParser.normalizePosition("一遊"))
         assertEquals("第2遊撃手", LineupOcrParser.normalizePosition("遊2"))
     }
+
+    @Test
+    fun normalizePosition_recognizesCompositeDigitAndKanjiWhenAllowNumericIsFalse() {
+        assertEquals("ショート", LineupOcrParser.normalizePosition("6(遊)", allowNumeric = false))
+        assertEquals("ピッチャー", LineupOcrParser.normalizePosition("1投", allowNumeric = false))
+        assertEquals("キャッチャー", LineupOcrParser.normalizePosition("2捕", allowNumeric = false))
+        assertEquals("", LineupOcrParser.normalizePosition("6", allowNumeric = false))
+    }
+
+    @Test
+    fun parseRows_doesNotConsumeSpaceSeparatedDigitPositionAsUniformNumber() {
+        val boxes = listOf(
+            box("1", 0f, 0f, 20f),
+            box("6", 30f, 0f, 20f),
+            box("遊", 55f, 0f, 25f),
+            box("12", 90f, 0f, 30f),
+            box("山田太郎", 130f, 0f, 90f)
+        )
+        val parsed = LineupOcrParser.parse(boxes)
+        assertEquals(1, parsed.rows.size)
+        val row = parsed.rows.first()
+        assertEquals("ショート", row.position)
+        assertEquals(12, row.uniformNumber)
+    }
 }

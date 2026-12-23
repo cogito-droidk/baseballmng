@@ -133,18 +133,18 @@ fun DrillNoteEditScreen(
                 val imgDir = java.io.File(context.filesDir, "drill_images").apply { mkdirs() }
                 val persistedPaths = uris.mapNotNull { uri ->
                     runCatching {
-                        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: return@runCatching null
                         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
-                        var sampleSize = 1
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            android.graphics.BitmapFactory.decodeStream(stream, null, bounds)
+                        } ?: return@runCatching null
                         val maxSide = 1280
-                        while (bounds.outWidth / sampleSize > maxSide || bounds.outHeight / sampleSize > maxSide) {
-                            sampleSize *= 2
-                        }
+                        val sampleSize = DrillImageLoader.calculateInSampleSize(bounds, maxSide, maxSide)
                         val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                        val bmp = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, opts)
-                            ?: return@runCatching null
+                        val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            android.graphics.BitmapFactory.decodeStream(stream, null, opts)
+                        } ?: return@runCatching null
+                        val degrees = DrillImageLoader.readExifRotationDegrees(context, uri)
+                        val bmp = DrillImageLoader.rotateBitmapIfNeeded(decoded, degrees)
                         val outFile = java.io.File(imgDir, "${java.util.UUID.randomUUID()}.jpg")
                         java.io.FileOutputStream(outFile).use { fos ->
                             bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, fos)

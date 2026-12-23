@@ -217,14 +217,14 @@ class PracticeUtilsTest {
                 category = "攻撃",
                 durationMinutes = 10,
                 rounds = 2,
-                restBetweenRoundsMinutes = 5 // (10 + 5) * 2 = 30分 -> 09:20〜09:50
+                restBetweenRoundsMinutes = 5 // 10 * 2 + 5 * (2 - 1) = 25分 -> 09:20〜09:45
             ),
             PracticeItem(
                 id = "3",
                 type = PracticeItemType.TWO_TEAM,
                 title = "実戦形式",
                 category = "試合",
-                durationMinutes = 40 // 09:50〜10:30
+                durationMinutes = 40 // 09:45〜10:25
             )
         )
 
@@ -240,23 +240,23 @@ class PracticeUtilsTest {
             ActivePracticeItemStatus(itemIndex = 0, remainingMinutes = 1),
             findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 9 * 60 + 19)
         )
-        // 09:20ちょうど (1つ目終了・2つ目のローテ開始) -> index 1, 残り30分
+        // 09:20ちょうど (1つ目終了・2つ目のローテ開始) -> index 1, 残り25分
         assertEquals(
-            ActivePracticeItemStatus(itemIndex = 1, remainingMinutes = 30),
+            ActivePracticeItemStatus(itemIndex = 1, remainingMinutes = 25),
             findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 9 * 60 + 20)
         )
-        // 09:35 (ローテ途中) -> index 1, 残り15分
+        // 09:35 (ローテ途中) -> index 1, 残り10分
         assertEquals(
-            ActivePracticeItemStatus(itemIndex = 1, remainingMinutes = 15),
+            ActivePracticeItemStatus(itemIndex = 1, remainingMinutes = 10),
             findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 9 * 60 + 35)
         )
-        // 09:50 (3つ目開始) -> index 2, 残り40分
+        // 09:45 (3つ目開始) -> index 2, 残り40分
         assertEquals(
             ActivePracticeItemStatus(itemIndex = 2, remainingMinutes = 40),
-            findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 9 * 60 + 50)
+            findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 9 * 60 + 45)
         )
-        // 10:30 (全終了ちょうど) -> null
-        assertNull(findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 10 * 60 + 30))
+        // 10:25 (全終了ちょうど) -> null
+        assertNull(findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-13", 10 * 60 + 25))
         // 別の日付 -> null
         assertNull(findActivePracticeItem("2026-12-13", "09:00", items, "2026-12-14", 9 * 60 + 10))
         // 不正な時刻文字列 -> null
@@ -292,5 +292,13 @@ class PracticeUtilsTest {
         assertEquals("Z班", groups[25].groupName)
         assertEquals("第27班", groups[26].groupName)
         assertEquals("第28班", groups[27].groupName)
+    }
+
+    @Test
+    fun calculateRotationTotalMinutes_countsRestRoundsMinusOneAndClamps() {
+        assertEquals(25, calculateRotationTotalMinutes(durationMinutes = 10, restBetweenRoundsMinutes = 5, rounds = 2))
+        assertEquals(10, calculateRotationTotalMinutes(durationMinutes = 10, restBetweenRoundsMinutes = 5, rounds = 1))
+        assertEquals(10, calculateRotationTotalMinutes(durationMinutes = 10, restBetweenRoundsMinutes = 5, rounds = 0))
+        assertEquals(0, calculateRotationTotalMinutes(durationMinutes = -5, restBetweenRoundsMinutes = -3, rounds = 3))
     }
 }

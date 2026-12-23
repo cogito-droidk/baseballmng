@@ -34,7 +34,8 @@ internal class DispatchDataStore(
 
     suspend fun insertVehicle(
         vehicle: TeamVehicle,
-        currentSeasonIdForTeam: (Long) -> Long?
+        currentSeasonIdForTeam: (Long) -> Long?,
+        syncCurrentSeason: Boolean = true
     ): Long = withContext(ioDispatcher) {
         mutex.withLock {
             val newId = if (vehicle.id > 0L) {
@@ -55,19 +56,21 @@ internal class DispatchDataStore(
             _vehicles.value = updated
             store.writeList(vehiclesFile, updated)
 
-            val currentSeasonId = currentSeasonIdForTeam(normalized.teamId)
-            if (currentSeasonId != null) {
-                val sv = SeasonVehicle(
-                    seasonId = currentSeasonId,
-                    vehicleId = newId,
-                    isActive = normalized.isActive,
-                    divisionIds = normalized.divisionIds
-                )
-                val updatedSv = _seasonVehicles.value.filterNot {
-                    it.seasonId == currentSeasonId && it.vehicleId == newId
-                } + sv
-                _seasonVehicles.value = updatedSv
-                store.writeList(seasonVehiclesFile, updatedSv)
+            if (syncCurrentSeason) {
+                val currentSeasonId = currentSeasonIdForTeam(normalized.teamId)
+                if (currentSeasonId != null) {
+                    val sv = SeasonVehicle(
+                        seasonId = currentSeasonId,
+                        vehicleId = newId,
+                        isActive = normalized.isActive,
+                        divisionIds = normalized.divisionIds
+                    )
+                    val updatedSv = _seasonVehicles.value.filterNot {
+                        it.seasonId == currentSeasonId && it.vehicleId == newId
+                    } + sv
+                    _seasonVehicles.value = updatedSv
+                    store.writeList(seasonVehiclesFile, updatedSv)
+                }
             }
             newId
         }
@@ -163,7 +166,8 @@ internal class DispatchDataStore(
                         divisionIds = v.divisionIds
                     )
                 }
-            val updated = _seasonVehicles.value + seeded
+            val seededKeys = seeded.map { it.seasonId to it.vehicleId }.toSet()
+            val updated = _seasonVehicles.value.filterNot { (it.seasonId to it.vehicleId) in seededKeys } + seeded
             _seasonVehicles.value = updated
             store.writeList(seasonVehiclesFile, updated)
         }
@@ -212,7 +216,8 @@ internal class DispatchDataStore(
                 newSeasonPlayers = newSeasonPlayers,
                 deactivateGraduated = deactivateGraduated
             )
-            val allSv = _seasonVehicles.value + copiedVehicles
+            val copiedKeys = copiedVehicles.map { it.seasonId to it.vehicleId }.toSet()
+            val allSv = _seasonVehicles.value.filterNot { (it.seasonId to it.vehicleId) in copiedKeys } + copiedVehicles
             _seasonVehicles.value = allSv
             store.writeList(seasonVehiclesFile, allSv)
         }

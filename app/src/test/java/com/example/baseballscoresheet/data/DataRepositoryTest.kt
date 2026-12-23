@@ -830,4 +830,69 @@ class DataRepositoryTest {
         val importedSub = repo.substitutions.value.first { it.gameId == importedGame.id }
         assertTrue(importedSub.id != 60L)
     }
+
+    @Test
+    fun insertVehicle_withSyncCurrentSeasonFalse_doesNotOverwriteCurrentSeasonVehicle() = runBlocking {
+        val repo = createRepo("vehicle_non_current_season")
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val currentSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+        val vId = repo.insertVehicle(TeamVehicle(id = 0L, teamId = myTeamId, name = "共用車", isActive = true))
+        assertTrue(repo.seasonVehicles.value.first { it.seasonId == currentSeasonId && it.vehicleId == vId }.isActive)
+
+        // 非現在年度の編集を想定し syncCurrentSeason = false で保存しても現在年度側は変わらない
+        repo.insertVehicle(
+            TeamVehicle(id = vId, teamId = myTeamId, name = "共用車(名前更新)", isActive = false),
+            syncCurrentSeason = false
+        )
+        assertTrue(repo.seasonVehicles.value.first { it.seasonId == currentSeasonId && it.vehicleId == vId }.isActive)
+        assertEquals("共用車(名前更新)", repo.vehicles.value.first { it.id == vId }.name)
+    }
+
+    @Test
+    fun importAllData_emptyPlanLineupsDoesNotLeakGameLineups() = runBlocking {
+        val repo = createRepo("backup_empty_plan_lineups")
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val game = Game(id = 10L, date = "2026-06-01", homeTeamId = myTeamId, visitorTeamId = 2L, location = "", memo = "")
+        val plan = LineupPlan(id = 10L, teamId = myTeamId, date = "2026-06-01", title = "同名IDプラン", createdAt = 1000L)
+        val gameLineup = GameLineup(gameId = 10L, playerId = 101L, teamId = myTeamId, battingOrder = 1, position = "ピッチャー", isStarter = true)
+        val backup = AppBackupData(
+            includedCategories = listOf(BackupCategory.GAMES_AND_STATS.name, BackupCategory.LINEUP_PLANS.name),
+            games = listOf(game),
+            lineups = listOf(gameLineup),
+            lineupPlans = listOf(plan),
+            planLineups = emptyList() // 明示的な空リスト
+        )
+        assertTrue(repo.importAllData(backup))
+        val reExported = repo.parseBackupData(repo.exportAllData())
+        assertNotNull(reExported)
+        assertTrue(reExported!!.planLineups.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun seedAndCopyVehiclesForSeason_doNotDuplicateEntriesWhenCalledTwice() = runBlocking {
+        val repo = createRepo("dispatch_no_dup_seed")
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val currentSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+        val vId = repo.insertVehicle(TeamVehicle(id = 0L, teamId = myTeamId, name = "号車1", isActive = true))
+
+        val dir = java.io.File.createTempFile("dispatch_dup_", "").apply { delete(); mkdirs() }
+        try {
+            val fileStore = JsonFileStore(dir)
+            val dispatchStore = DispatchDataStore(fileStore, kotlinx.coroutines.Dispatchers.Unconfined)
+            dispatchStore.insertVehicle(
+                vehicle = TeamVehicle(id = vId, teamId = myTeamId, name = "号車1", isActive = true),
+                currentSeasonIdForTeam = { currentSeasonId }
+            )
+            dispatchStore.seedVehiclesForSeason(myTeamId, currentSeasonId)
+            dispatchStore.seedVehiclesForSeason(myTeamId, currentSeasonId)
+            assertEquals(1, dispatchStore.seasonVehicles.value.count { it.seasonId == currentSeasonId && it.vehicleId == vId })
+
+            val nextSeasonId = currentSeasonId + 1L
+            dispatchStore.copyVehiclesForSeason(currentSeasonId, nextSeasonId, emptyList(), deactivateGraduated = false)
+            dispatchStore.copyVehiclesForSeason(currentSeasonId, nextSeasonId, emptyList(), deactivateGraduated = false)
+            assertEquals(1, dispatchStore.seasonVehicles.value.count { it.seasonId == nextSeasonId && it.vehicleId == vId })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

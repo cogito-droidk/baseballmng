@@ -278,4 +278,35 @@ class AttendanceLogicTest {
             result.participatingCoachNames
         )
     }
+
+    @Test
+    fun toPracticeImportResult_filtersOutHiddenMembersWhenEligibleIdsProvided() {
+        val players = listOf(
+            Player(1L, 1L, "A所属選手", "", 1, ""),
+            Player(2L, 1L, "B異動済み選手", "", 2, "")
+        )
+        val coaches = listOf(
+            Coach(10L, 1L, "在籍コーチ", "コーチ"),
+            Coach(20L, 1L, "退団コーチ", "コーチ")
+        )
+        val record = AttendanceRecord(
+            id = 30L,
+            teamId = 1L,
+            date = "2026-06-01",
+            title = "A部門練習",
+            playerStatuses = mapOf(1L to AttendanceStatus.PRESENT, 2L to AttendanceStatus.PRESENT, 99L to AttendanceStatus.PRESENT),
+            coachStatuses = mapOf(10L to AttendanceStatus.PRESENT, 20L to AttendanceStatus.PRESENT)
+        )
+
+        val result = AttendanceLogic.toPracticeImportResult(
+            record = record,
+            teamCoaches = coaches,
+            teamPlayers = players,
+            eligiblePlayerIds = setOf(1L),
+            eligibleCoachIds = setOf(10L)
+        )
+
+        assertEquals(listOf(1L), result.participatingPlayerIds)
+        assertEquals(listOf("在籍コーチ"), result.participatingCoachNames)
+    }
 }

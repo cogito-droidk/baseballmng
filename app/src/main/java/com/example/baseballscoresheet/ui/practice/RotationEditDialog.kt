@@ -196,6 +196,9 @@ fun RotationEditDialog(
         }
         groups.clear()
         groups.addAll(copied.take(newCount))
+        while (groups.size < newCount) {
+            groups.add(RotationGroup(groupName = groupLabelForIndex(groups.size)))
+        }
         refreshKey++
         Toast.makeText(context, "「${source.title}」の班分けを反映しました", Toast.LENGTH_SHORT).show()
     }
@@ -261,8 +264,9 @@ fun RotationEditDialog(
         Toast.makeText(context, "ランダムにシャッフルしました", Toast.LENGTH_SHORT).show()
     }
 
-    val dur = durationMinutes.toIntOrNull() ?: 5
-    val totalDuration = (dur + restBetweenRoundsMinutes) * rounds
+    val dur = (durationMinutes.toIntOrNull() ?: 5).coerceAtLeast(0)
+    val safeRounds = rounds.coerceAtLeast(1)
+    val totalDuration = calculateRotationTotalMinutes(dur, restBetweenRoundsMinutes, safeRounds)
 
     val unassignedCount = calculateRotationUnassignedCount(
         targetPlayers = targetPlayers,
@@ -344,9 +348,9 @@ fun RotationEditDialog(
                                     type = PracticeItemType.ROTATION,
                                     title = title.trim().ifBlank { "ローテーション練習" },
                                     category = category,
-                                    durationMinutes = durationMinutes.toIntOrNull() ?: 5,
-                                    rounds = rounds,
-                                    restBetweenRoundsMinutes = restBetweenRoundsMinutes,
+                                    durationMinutes = (durationMinutes.toIntOrNull() ?: 5).coerceAtLeast(0),
+                                    rounds = rounds.coerceAtLeast(1),
+                                    restBetweenRoundsMinutes = restBetweenRoundsMinutes.coerceAtLeast(0),
                                     stations = stations.toList(),
                                     groups = groups.toList()
                                 )
@@ -435,9 +439,9 @@ fun RotationEditDialog(
                         groupCount = groupCount,
                         onGroupCountChange = ::updateGroupCount,
                         durationMinutes = durationMinutes,
-                        onDurationMinutesChange = { durationMinutes = it },
+                        onDurationMinutesChange = { durationMinutes = it.filter(Char::isDigit) },
                         rounds = rounds,
-                        onRoundsChange = { rounds = it },
+                        onRoundsChange = { rounds = it.coerceAtLeast(1) },
                         restBetweenRoundsMinutes = restBetweenRoundsMinutes,
                         onRestBetweenRoundsChange = { restBetweenRoundsMinutes = it },
                         onNextTab = { activeTabIndex = 1 }

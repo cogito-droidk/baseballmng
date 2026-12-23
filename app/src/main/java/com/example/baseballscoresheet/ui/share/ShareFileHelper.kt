@@ -243,14 +243,17 @@ object ShareFileHelper {
         fileName: String,
         relativeSubDir: String = "BaseballScoreSheet"
     ): Boolean {
+        val safeFileName = ShareFormatUtils.sanitizeFileName(fileName, fallback = "image.png")
+        val safeSubDir = ShareFormatUtils.sanitizeFileName(relativeSubDir, fallback = "BaseballScoreSheet")
+        var insertedUri: Uri? = null
         return try {
             val contentValues = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeFileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(
                         MediaStore.MediaColumns.RELATIVE_PATH,
-                        "${Environment.DIRECTORY_PICTURES}/$relativeSubDir"
+                        "${Environment.DIRECTORY_PICTURES}/$safeSubDir"
                     )
                 }
             }
@@ -258,10 +261,18 @@ object ShareFileHelper {
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 contentValues
             ) ?: return false
-            context.contentResolver.openOutputStream(uri)?.use { out ->
+            insertedUri = uri
+            val success = context.contentResolver.openOutputStream(uri)?.use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             } ?: false
+            if (!success) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+            }
+            success
         } catch (_: Exception) {
+            insertedUri?.let { uri ->
+                runCatching { context.contentResolver.delete(uri, null, null) }
+            }
             false
         }
     }

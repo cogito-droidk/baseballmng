@@ -32,9 +32,10 @@ internal fun RotationBasicTimeTab(
     onRestBetweenRoundsChange: (Int) -> Unit,
     onNextTab: () -> Unit
 ) {
-    val dur = durationMinutes.toIntOrNull() ?: 5
-    val singleSetTotal = dur + restBetweenRoundsMinutes
-    val totalDuration = singleSetTotal * rounds
+    val dur = (durationMinutes.toIntOrNull() ?: 5).coerceAtLeast(0)
+    val safeRounds = rounds.coerceAtLeast(1)
+    val singleSetTotal = dur + restBetweenRoundsMinutes.coerceAtLeast(0)
+    val totalDuration = calculateRotationTotalMinutes(dur, restBetweenRoundsMinutes, safeRounds)
     val restSummary = if (restBetweenRoundsMinutes > 0) {
         "（練習${dur}分 + 給水${restBetweenRoundsMinutes}分）"
     } else {
@@ -166,7 +167,7 @@ internal fun RotationBasicTimeTab(
                 ) {
                     OutlinedTextField(
                         value = durationMinutes,
-                        onValueChange = onDurationMinutesChange,
+                        onValueChange = { onDurationMinutesChange(it.filter(Char::isDigit)) },
                         label = { Text("1セット時間 (分)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
@@ -175,7 +176,10 @@ internal fun RotationBasicTimeTab(
                     )
                     OutlinedTextField(
                         value = rounds.toString(),
-                        onValueChange = { onRoundsChange(it.toIntOrNull() ?: rounds) },
+                        onValueChange = { raw ->
+                            val digits = raw.filter(Char::isDigit)
+                            onRoundsChange((digits.toIntOrNull() ?: 1).coerceAtLeast(1))
+                        },
                         label = { Text("セット数 (周回)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
