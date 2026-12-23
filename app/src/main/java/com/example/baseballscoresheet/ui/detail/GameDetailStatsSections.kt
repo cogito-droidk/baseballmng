@@ -122,7 +122,7 @@ internal fun BattingStatsTable(
                 Text("${st.hits}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, color = if (st.hits > 0) MaterialTheme.colorScheme.primary else Color.Unspecified, maxLines = 1)
                 Text("${st.rbi}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                 Text("${st.runs}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                Text("${st.walks}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text("${st.walks + st.hbp}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                 Text("${st.strikeouts}", modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                 Text(st.battingAverage, modifier = Modifier.width(42.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
             }

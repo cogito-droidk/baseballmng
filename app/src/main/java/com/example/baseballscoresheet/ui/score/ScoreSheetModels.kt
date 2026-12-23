@@ -49,7 +49,8 @@ data class BatterGameStats(
     val stolenBases: Int = 0,
     val sacrificeBunts: Int = 0,
     val sacrificeFlies: Int = 0,
-    val leftOnBase: Int = 0
+    val leftOnBase: Int = 0,
+    val hbp: Int = 0
 ) {
     val totalBases: Int
         get() = (hits - doubles - triples - homeRuns).coerceAtLeast(0) + doubles * 2 + triples * 3 + homeRuns * 4
@@ -59,8 +60,8 @@ data class BatterGameStats(
 
     val onBasePercentage: String
         get() {
-            val obpDenom = atBats + walks + sacrificeFlies
-            return if (obpDenom > 0) String.format(java.util.Locale.US, "%.3f", (hits + walks).toDouble() / obpDenom) else ".000"
+            val obpDenom = atBats + walks + hbp + sacrificeFlies
+            return if (obpDenom > 0) String.format(java.util.Locale.US, "%.3f", (hits + walks + hbp).toDouble() / obpDenom) else ".000"
         }
 }
 
@@ -79,7 +80,8 @@ data class PitcherGameStats(
     val runsAllowed: Int = 0,
     val wildPitches: Int = 0,
     val balks: Int = 0,
-    val earnedRuns: Int = 0
+    val earnedRuns: Int = 0,
+    val hbpAllowed: Int = 0
 ) {
     val inningsPitchedDisplay: String
         get() {

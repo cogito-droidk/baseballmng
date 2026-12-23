@@ -190,7 +190,7 @@ object PitchRecordEditHelper {
                         } else {
                             m.copy(playerId = newBatterId, isOut = false, outCount = null)
                         }
-                    newDetail == "単打" ||
+                    newDetail in setOf("単打", "内野安打", "バント安打") ||
                         resolvedType == "四死球" ||
                         resolvedType == "エラー" ||
                         resolvedType == "野選" ||
@@ -231,6 +231,21 @@ object PitchRecordEditHelper {
         }
         // 打者の移動先変更による既存走者との同塁衝突を押し出し/進塁で解消
         val resolvedList = rawMovements.toMutableList()
+        // HR下方修正時は既存走者同士が同じ塁に重複しないよう fromBase 降順で空き塁へ割り当てる
+        if (wasHomeRun && !isHomeRun) {
+            val occupiedByRunners = mutableSetOf<Int>()
+            val existingRunnerIndices = resolvedList.indices
+                .filter { resolvedList[it].fromBase > 0 && !resolvedList[it].isOut && resolvedList[it].toBase in 1..3 }
+                .sortedByDescending { resolvedList[it].fromBase }
+            for (rIdx in existingRunnerIndices) {
+                val desired = resolvedList[rIdx].toBase.coerceIn(1, 3)
+                val assigned = (desired downTo 1).firstOrNull { it !in occupiedByRunners }
+                    ?: (1..3).firstOrNull { it !in occupiedByRunners }
+                    ?: desired
+                resolvedList[rIdx] = resolvedList[rIdx].copy(toBase = assigned)
+                occupiedByRunners.add(assigned)
+            }
+        }
         val batterIdx = resolvedList.indexOfFirst { it.fromBase == 0 && !it.isOut && it.toBase in 1..3 }
         if (batterIdx >= 0) {
             var minBaseForNext = resolvedList[batterIdx].toBase + 1
@@ -354,10 +369,15 @@ object PitchRecordEditHelper {
                 var remainingToRevert = currentScoredCount - desiredRuns
                 val revertCandidates = mutable.indices
                     .filter { !mutable[it].isOut && mutable[it].toBase == 4 }
-                    .sortedBy { mutable[it].fromBase }
+                    .sortedByDescending { mutable[it].fromBase }
                 for (idx in revertCandidates) {
                     if (remainingToRevert <= 0) break
-                    mutable[idx] = mutable[idx].copy(toBase = 3)
+                    val occupiedBases = mutable.indices
+                        .filter { it != idx && !mutable[it].isOut && mutable[it].toBase in 1..3 }
+                        .map { mutable[it].toBase }
+                        .toSet()
+                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases } ?: 1
+                    mutable[idx] = mutable[idx].copy(toBase = fallbackBase)
                     remainingToRevert--
                 }
             }
@@ -468,21 +488,38 @@ object PitchRecordEditHelper {
                 continue
             }
 
-            val nextStatus = if (remappedMovements.isNotEmpty()) {
-                val has1 = remappedMovements.any { !it.isOut && it.toBase == 1 }
-                val has2 = remappedMovements.any { !it.isOut && it.toBase == 2 }
-                val has3 = remappedMovements.any { !it.isOut && it.toBase == 3 }
-                "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
+            val isTiebreakSetup = rec.playResultDetail == "タイブレーク配置"
+            val cleanedMovements = if (!isTiebreakSetup && remappedMovements.isNotEmpty()) {
+                remappedMovements.filter { mv ->
+                    if (mv.fromBase in 1..3) {
+                        currentStatus.getOrNull(mv.fromBase - 1) == '1'
+                    } else {
+                        true
+                    }
+                }
             } else {
-                rec.runnerStatusAfter.ifBlank { currentStatus }
+                remappedMovements
             }
 
-            val isTiebreakSetup = rec.playResultDetail == "タイブレーク配置"
+            val nextStatus = if (cleanedMovements.isNotEmpty()) {
+                val has1 = cleanedMovements.any { !it.isOut && it.toBase == 1 }
+                val has2 = cleanedMovements.any { !it.isOut && it.toBase == 2 }
+                val has3 = cleanedMovements.any { !it.isOut && it.toBase == 3 }
+                "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
+            } else {
+                if (remappedMovements.isNotEmpty() && !isTiebreakSetup) currentStatus
+                else rec.runnerStatusAfter.ifBlank { currentStatus }
+            }
+
             val nextOuts = if (isTiebreakSetup) {
                 maxOf(currentOuts, rec.outsBefore)
             } else {
-                val outsInPlay = rec.outsRecorded?.coerceAtLeast(0)
-                    ?: if (remappedMovements.isNotEmpty()) remappedMovements.count { it.isOut } else 0
+                val outsInPlay = if (cleanedMovements.size != remappedMovements.size) {
+                    cleanedMovements.count { it.isOut }
+                } else {
+                    rec.outsRecorded?.coerceAtLeast(0)
+                        ?: if (cleanedMovements.isNotEmpty()) cleanedMovements.count { it.isOut } else 0
+                }
                 (currentOuts + outsInPlay).coerceAtMost(3)
             }
 
@@ -490,7 +527,7 @@ object PitchRecordEditHelper {
                 outsBefore = if (isTiebreakSetup) rec.outsBefore else currentOuts,
                 runnerStatusBefore = if (isTiebreakSetup) rec.runnerStatusBefore else currentStatus,
                 runnerStatusAfter = nextStatus,
-                runnerMovements = remappedMovements
+                runnerMovements = cleanedMovements
             )
             if (updatedRec != rec) {
                 changed.add(updatedRec)

@@ -881,7 +881,7 @@ class RandomizedGameConsistencyTest {
             assertEquals("$ctx Batter($pid) H: Reducer vs StatsCalculator", rH, cH)
             assertEquals("$ctx Batter($pid) H: Reducer vs ScoreStatsUtils", rH, uB.hits)
 
-            val rBb = rB?.walks ?: 0
+            val rBb = (rB?.walks ?: 0) + (rB?.hbp ?: 0)
             val cBb = cB?.bbAndHbp ?: 0
             assertEquals("$ctx Batter($pid) BB+HBP: Reducer vs StatsCalculator", rBb, cBb)
             assertEquals("$ctx Batter($pid) BB+HBP: Reducer vs ScoreStatsUtils", rBb, uB.walks)
@@ -943,8 +943,9 @@ class RandomizedGameConsistencyTest {
             assertEquals("$ctx Pitcher($pid) hitsAllowed: Reducer vs StatsCalculator", rP?.hitsAllowed ?: 0, cP?.hitsAllowed ?: 0)
             assertEquals("$ctx Pitcher($pid) hitsAllowed: Reducer vs ScoreStatsUtils", rP?.hitsAllowed ?: 0, uP.hitsAllowed)
 
-            assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs StatsCalculator", rP?.walksAllowed ?: 0, cP?.bbAndHbp ?: 0)
-            assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs ScoreStatsUtils", rP?.walksAllowed ?: 0, uP.walksAllowed)
+            val rBbAllowed = (rP?.walksAllowed ?: 0) + (rP?.hbpAllowed ?: 0)
+            assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs StatsCalculator", rBbAllowed, cP?.bbAndHbp ?: 0)
+            assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs ScoreStatsUtils", rBbAllowed, uP.walksAllowed)
 
             assertEquals("$ctx Pitcher($pid) strikeouts: Reducer vs StatsCalculator", rP?.strikeouts ?: 0, cP?.strikeouts ?: 0)
             assertEquals("$ctx Pitcher($pid) strikeouts: Reducer vs ScoreStatsUtils", rP?.strikeouts ?: 0, uP.strikeouts)
@@ -984,7 +985,7 @@ class RandomizedGameConsistencyTest {
             assertEquals(
                 "$ctx [Reducer] Batter($pid) PA conservation",
                 bStats.plateAppearances,
-                bStats.atBats + bStats.walks + bStats.sacrifices + interferences
+                bStats.atBats + bStats.walks + bStats.hbp + bStats.sacrifices + interferences
             )
         }
     }

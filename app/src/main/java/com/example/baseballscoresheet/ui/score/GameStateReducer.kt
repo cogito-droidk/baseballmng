@@ -296,11 +296,23 @@ object GameStateReducer {
                 }
             }
 
+            // エラー・振り逃げ（セーフ）による出塁走者を非自責追跡へ追加
+            if (record.batterId > 0L && (
+                effType == "エラー" ||
+                    detail == "振り逃げ(セーフ)" ||
+                    detail == "振り逃げ"
+                )
+            ) {
+                tiebreakRunnerIds.add(record.batterId)
+            }
+
             // 走者ごとの得点加算（runnerMovements がある場合）
+            val preCountedScoredIds = mutableSetOf<Long>()
             if (record.runnerMovements.isNotEmpty()) {
                 record.runnerMovements.forEach { mv ->
                     if (!mv.isOut && mv.toBase == 4 && mv.playerId > 0L) {
                         getBatter(mv.playerId).runs++
+                        preCountedScoredIds.add(mv.playerId)
                     }
                 }
             }
@@ -317,7 +329,7 @@ object GameStateReducer {
                     runner2 = applied.r2
                     runner3 = applied.r3
                     outs += applied.outsAdded
-                    applied.scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                    applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
                 } else {
                     // レガシーデータ用フォールバック
                     val legacy = applyLegacyAtBat(rec, recEffType, runner1, runner2, runner3)
@@ -330,7 +342,9 @@ object GameStateReducer {
 
                 // 打撃成績集計
                 val isHit = PlayClassification.isHit(rec)
-                val isWalkOrHbp = PlayClassification.isWalkOrHbp(rec)
+                val isWalk = PlayClassification.isWalk(rec)
+                val isHbp = PlayClassification.isHbp(rec)
+                val isWalkOrHbp = isWalk || isHbp
                 val isInterference = PlayClassification.isInterference(rec)
                 val isSacrifice = PlayClassification.isSacrifice(rec)
                 val isSacFly = PlayClassification.isSacFly(rec)
@@ -350,7 +364,8 @@ object GameStateReducer {
                                 "本塁打", "ランニング本塁打" -> b.homeRuns++
                             }
                         }
-                        isWalkOrHbp -> b.walks++
+                        isWalk -> b.walks++
+                        isHbp -> b.hbp++
                         isInterference -> {
                             // 打撃妨害・走塁妨害は打席には含むが打数には含めない
                         }
@@ -376,7 +391,10 @@ object GameStateReducer {
                     }
                     isWalkOrHbp -> {
                         attackTeamStats.walks++
-                        if (rec.pitcherId > 0L) getPitcher(rec.pitcherId).walksAllowed++
+                        if (rec.pitcherId > 0L) {
+                            if (isHbp) getPitcher(rec.pitcherId).hbpAllowed++
+                            else getPitcher(rec.pitcherId).walksAllowed++
+                        }
                     }
                     isInterference -> {
                         // 打撃妨害・走塁妨害は打数に含めない
@@ -415,22 +433,26 @@ object GameStateReducer {
                                     val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
                                     runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
                                     outs += applied.outsAdded
-                                    applied.scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                                    applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
                                 } else {
                                     applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
                                         scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
                                         runner1 = n1; runner2 = n2; runner3 = n3
                                     }
                                 }
+                                val isHbpPitch = PlayClassification.isHbp(record)
                                 if (record.batterId > 0L) {
                                     val b = getBatter(record.batterId)
                                     b.plateAppearances++
-                                    b.walks++
+                                    if (isHbpPitch) b.hbp++ else b.walks++
                                     b.rbi += record.rbi
                                 }
                                 attackTeamStats.walks++
                                 attackTeamStats.rbi += record.rbi
-                                if (record.pitcherId > 0L) getPitcher(record.pitcherId).walksAllowed++
+                                if (record.pitcherId > 0L) {
+                                    if (isHbpPitch) getPitcher(record.pitcherId).hbpAllowed++
+                                    else getPitcher(record.pitcherId).walksAllowed++
+                                }
 
                                 balls = 0; strikes = 0; currentAtBatPitches = 0
                                 currentInningBatterCount++
@@ -446,7 +468,7 @@ object GameStateReducer {
                                     val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
                                     runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
                                     outs += applied.outsAdded
-                                    applied.scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                                    applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
                                 } else {
                                     if (isStrikeoutSafe) {
                                         applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
@@ -798,21 +820,22 @@ object GameStateReducer {
         var rbi = 0; var runs = 0; var walks = 0; var strikeouts = 0
         var sacrifices = 0; var stolenBases = 0
         var sacrificeBunts = 0; var sacrificeFlies = 0; var leftOnBase = 0
+        var hbp = 0
         fun toImmutable() = BatterGameStats(
             playerId, plateAppearances, atBats, hits, doubles, triples, homeRuns,
             rbi, runs, walks, strikeouts, sacrifices, stolenBases,
-            sacrificeBunts, sacrificeFlies, leftOnBase
+            sacrificeBunts, sacrificeFlies, leftOnBase, hbp
         )
     }
 
     private class MutablePitcherStats(val playerId: Long) {
         var pitchCount = 0; var strikes = 0; var balls = 0; var outsRecorded = 0
         var hitsAllowed = 0; var walksAllowed = 0; var strikeouts = 0; var runsAllowed = 0
-        var wildPitches = 0; var balks = 0; var earnedRuns = 0
+        var wildPitches = 0; var balks = 0; var earnedRuns = 0; var hbpAllowed = 0
         fun toImmutable() = PitcherGameStats(
             playerId, pitchCount, strikes, balls, outsRecorded,
             hitsAllowed, walksAllowed, strikeouts, runsAllowed,
-            wildPitches, balks, earnedRuns
+            wildPitches, balks, earnedRuns, hbpAllowed
         )
     }
 }

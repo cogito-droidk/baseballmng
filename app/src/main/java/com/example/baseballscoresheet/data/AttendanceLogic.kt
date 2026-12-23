@@ -196,17 +196,28 @@ object AttendanceLogic {
     fun toPracticeImportResult(
         record: AttendanceRecord,
         teamCoaches: List<Coach>,
-        teamPlayers: List<Player> = emptyList()
+        teamPlayers: List<Player> = emptyList(),
+        eligiblePlayerIds: Set<Long>? = null,
+        eligibleCoachIds: Set<Long>? = null
     ): PracticeAttendanceImportResult {
-        val presentPlayerIdSet = record.playerStatuses
+        val rawPresentPlayerIds = record.playerStatuses
             .filterValues { it == AttendanceStatus.PRESENT }
             .keys
+        val presentPlayerIdSet = if (eligiblePlayerIds != null) {
+            rawPresentPlayerIds.intersect(eligiblePlayerIds)
+        } else {
+            rawPresentPlayerIds
+        }
 
         val orderedPlayerIds = if (teamPlayers.isNotEmpty()) {
             val fromRoster = teamPlayers
                 .filter { it.id in presentPlayerIdSet }
                 .map { it.id }
-            val extras = presentPlayerIdSet.filterNot { id -> fromRoster.contains(id) }.sorted()
+            val extras = if (eligiblePlayerIds != null) {
+                emptyList()
+            } else {
+                presentPlayerIdSet.filterNot { id -> fromRoster.contains(id) }.sorted()
+            }
             fromRoster + extras
         } else {
             presentPlayerIdSet.sorted()
@@ -221,9 +232,14 @@ object AttendanceLogic {
             }
         }
 
-        val presentCoachIdSet = record.coachStatuses
+        val rawPresentCoachIds = record.coachStatuses
             .filterValues { it == AttendanceStatus.PRESENT }
             .keys
+        val presentCoachIdSet = if (eligibleCoachIds != null) {
+            rawPresentCoachIds.intersect(eligibleCoachIds)
+        } else {
+            rawPresentCoachIds
+        }
 
         val matchedCoaches = teamCoaches
             .filter { it.id in presentCoachIdSet && it.name.isNotBlank() }

@@ -32,12 +32,7 @@ class PracticePlanEditViewModel(
         val cal = parseTimeToCalendar(startTime)
         for (item in items) {
             val startStr = formatCalTime(cal)
-            val duration = if (item.type == PracticeItemType.ROTATION) {
-                (item.durationMinutes.coerceAtLeast(0) + item.restBetweenRoundsMinutes.coerceAtLeast(0)) *
-                    (if (item.rounds > 0) item.rounds else 1)
-            } else {
-                item.durationMinutes.coerceAtLeast(0)
-            }
+            val duration = calculatePracticeItemDurationMinutes(item)
             cal.add(Calendar.MINUTE, duration)
             val endStr = formatCalTime(cal)
             list.add(startStr to endStr)

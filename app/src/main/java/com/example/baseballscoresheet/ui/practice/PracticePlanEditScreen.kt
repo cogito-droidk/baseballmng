@@ -81,7 +81,7 @@ fun PracticePlanEditScreen(
 
     val allPlayers by repository.players.collectAsState()
     val teamPlayers = remember(allPlayers, activeTeamId) {
-        allPlayers.filter { it.teamId == activeTeamId }.sortedByGradeAndNumber()
+        allPlayers.filter { it.teamId == activeTeamId && !it.isTemporary }.sortedByGradeAndNumber()
     }
     val defaultPracticePlayers = remember(teamPlayers) {
         teamPlayers.filter { it.isActive && !it.excludeFromDefaultPractice }

@@ -292,10 +292,27 @@ internal fun PracticePlanEditOverlays(
             targetDate = date,
             divisions = teamDivisions,
             onSelect = { selectedRecord ->
+                val resolvedSeasonId = selectedRecord.seasonId
+                    ?: SeasonLogic.resolveCurrentSeason(repository.teamSeasons.value, selectedRecord.teamId)?.id
+                val eligiblePlayers = AttendanceLogic.resolveEligiblePlayers(
+                    players = teamPlayers,
+                    seasonPlayers = repository.seasonPlayers.value,
+                    teamId = selectedRecord.teamId,
+                    seasonId = resolvedSeasonId,
+                    divisionIds = selectedRecord.divisionIds
+                )
+                val eligibleCoaches = AttendanceLogic.resolveEligibleCoaches(
+                    coaches = teamCoaches,
+                    seasonCoaches = repository.seasonCoaches.value,
+                    teamId = selectedRecord.teamId,
+                    seasonId = resolvedSeasonId
+                )
                 val imported = AttendanceLogic.toPracticeImportResult(
                     record = selectedRecord,
                     teamCoaches = teamCoaches,
-                    teamPlayers = teamPlayers
+                    teamPlayers = teamPlayers,
+                    eligiblePlayerIds = eligiblePlayers.map { it.id }.toSet(),
+                    eligibleCoachIds = eligibleCoaches.map { it.id }.toSet()
                 )
                 participatingPlayerIds.clear()
                 participatingPlayerIds.addAll(imported.participatingPlayerIds)

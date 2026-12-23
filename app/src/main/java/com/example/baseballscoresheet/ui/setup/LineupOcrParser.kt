@@ -339,6 +339,19 @@ object LineupOcrParser {
                 }
             }
             if (position.isBlank()) {
+                val nextToken = tokens.getOrNull(idx + 1)
+                val digitPosCandidate = normalizeWidth(token).toIntOrNull()?.takeIf { it in 1..9 }?.let(::digitToPosition)
+                val nextExplicitPos = nextToken?.let { normalizePosition(it, allowNumeric = false) }.orEmpty()
+                val isSpaceSeparatedDigitPos = !isReserve &&
+                    order != null &&
+                    nameParts.isEmpty() &&
+                    digitPosCandidate != null &&
+                    digitPosCandidate.isNotBlank() &&
+                    digitPosCandidate == nextExplicitPos
+                if (isSpaceSeparatedDigitPos) {
+                    // 「6 遊」のように空白区切りで1桁数字+同一守備名が並ぶ場合、先頭の1桁数字を背番号として誤消費しない
+                    return@forEachIndexed
+                }
                 val normPos = normalizePosition(token, allowNumeric = allowNumericPos && order != null && nameParts.isEmpty())
                 if (normPos.isNotBlank()) {
                     position = normPos
@@ -437,11 +450,11 @@ object LineupOcrParser {
 
         // 「8（中堅手）」や「6 遊」「1(投)」のように数字と漢字が併記されているケースを先頭から判定
         val firstDigit = cleaned.firstOrNull()?.digitToIntOrNull()
-        if (allowNumeric && firstDigit in 1..9) {
-            if (cleaned.length == 1) {
+        if (firstDigit in 1..9) {
+            if (cleaned.length == 1 && allowNumeric) {
                 return digitToPosition(firstDigit!!)
             }
-            if (cleaned.length <= 4 && cleaned.getOrNull(1)?.isDigit() != true) {
+            if (cleaned.length in 2..4 && cleaned.getOrNull(1)?.isDigit() != true) {
                 val remainder = cleaned.substring(1).trim()
                 if (remainder.isNotEmpty() && normalizePosition(remainder, allowNumeric = false).isNotBlank()) {
                     return digitToPosition(firstDigit!!)

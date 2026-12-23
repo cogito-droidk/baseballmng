@@ -240,8 +240,25 @@ fun VehicleManagerScreen(
             divisions = teamDivisions,
             onSave = { saved ->
                 scope.launch {
-                    val savedId = repository.insertVehicle(saved)
                     val sid = effectiveSeasonId
+                    val isEditingNonCurrentSeason = editingVehicle != null && sid != null && currentSeasonId != null && sid != currentSeasonId
+                    val vehicleToPersist = if (isEditingNonCurrentSeason) {
+                        val globalVehicle = allVehicles.firstOrNull { it.id == saved.id }
+                        if (globalVehicle != null) {
+                            saved.copy(
+                                isActive = globalVehicle.isActive,
+                                divisionIds = globalVehicle.divisionIds
+                            )
+                        } else {
+                            saved
+                        }
+                    } else {
+                        saved
+                    }
+                    val savedId = repository.insertVehicle(
+                        vehicle = vehicleToPersist,
+                        syncCurrentSeason = !isEditingNonCurrentSeason
+                    )
                     if (sid != null) {
                         repository.upsertSeasonVehicle(
                             SeasonVehicle(

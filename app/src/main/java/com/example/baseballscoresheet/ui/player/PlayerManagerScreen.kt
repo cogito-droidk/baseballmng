@@ -55,6 +55,7 @@ fun PlayerManagerScreen(
     
     val teams by repository.teams.collectAsState()
     val allPlayers by repository.players.collectAsState()
+    val teamSeasons by repository.teamSeasons.collectAsState()
     
     val team = teams.find { it.id == teamId }
     val players = allPlayers.filter { it.teamId == teamId && !it.isTemporary }
@@ -261,18 +262,42 @@ fun PlayerManagerScreen(
                         scope.launch {
                             val finalPos = if (selectedPositions.isEmpty()) ""
                                 else selectedPositions.joinToString(",")
-                            val finalId = editingPlayer?.id ?: System.currentTimeMillis()
-                            repository.insertPlayer(
-                                Player(
-                                    id = finalId,
-                                    teamId = teamId,
+                            val finalUniform = playerNum.trim().toIntOrNull()?.takeIf { it >= 0 } ?: Player.UNIFORM_NUMBER_NONE
+                            val existing = editingPlayer
+                            val playerToSave = if (existing != null) {
+                                existing.copy(
                                     name = playerName,
                                     kana = playerKana,
-                                    defaultUniformNumber = playerNum.trim().toIntOrNull()?.takeIf { it >= 0 } ?: Player.UNIFORM_NUMBER_NONE,
+                                    defaultUniformNumber = finalUniform,
                                     throwBat = throwBat,
                                     defaultPosition = finalPos
                                 )
-                            )
+                            } else {
+                                Player(
+                                    id = System.currentTimeMillis(),
+                                    teamId = teamId,
+                                    name = playerName,
+                                    kana = playerKana,
+                                    defaultUniformNumber = finalUniform,
+                                    throwBat = throwBat,
+                                    defaultPosition = finalPos
+                                )
+                            }
+                            repository.insertPlayer(playerToSave)
+                            val currentSeason = com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(teamSeasons, teamId)
+                            if (currentSeason != null) {
+                                repository.upsertSeasonPlayer(
+                                    com.example.baseballscoresheet.data.SeasonPlayer(
+                                        seasonId = currentSeason.id,
+                                        playerId = playerToSave.id,
+                                        uniformNumber = playerToSave.defaultUniformNumber,
+                                        grade = playerToSave.grade,
+                                        divisionIds = playerToSave.divisionIds,
+                                        isActive = playerToSave.isActive,
+                                        excludeFromDefaultPractice = playerToSave.excludeFromDefaultPractice
+                                    )
+                                )
+                            }
                             showDialog = false
                             editingPlayer = null
                             playerName = ""

@@ -173,12 +173,12 @@ class ScorebookInvariantTest {
 
         // 3. 四死球保存則
         assertEquals("[$scenarioName][表] 四死球保存則: チーム == イニング下部walks和", live.visitorTeamStats.walks, sheetTop.inningColumnStats.values.sumOf { it.walks })
-        assertEquals("[$scenarioName][表] 四死球保存則: チーム == 個人打撃walks和", live.visitorTeamStats.walks, visitorBatters.sumOf { it.walks })
-        assertEquals("[$scenarioName][表] 四死球保存則: チーム == 相手投手walksAllowed和", live.visitorTeamStats.walks, homePitchers.sumOf { it.walksAllowed })
+        assertEquals("[$scenarioName][表] 四死球保存則: チーム == 個人打撃walks+hbp和", live.visitorTeamStats.walks, visitorBatters.sumOf { it.walks + it.hbp })
+        assertEquals("[$scenarioName][表] 四死球保存則: チーム == 相手投手walksAllowed+hbpAllowed和", live.visitorTeamStats.walks, homePitchers.sumOf { it.walksAllowed + it.hbpAllowed })
 
         assertEquals("[$scenarioName][裏] 四死球保存則: チーム == イニング下部walks和", live.homeTeamStats.walks, sheetBottom.inningColumnStats.values.sumOf { it.walks })
-        assertEquals("[$scenarioName][裏] 四死球保存則: チーム == 個人打撃walks和", live.homeTeamStats.walks, homeBatters.sumOf { it.walks })
-        assertEquals("[$scenarioName][裏] 四死球保存則: チーム == 相手投手walksAllowed和", live.homeTeamStats.walks, visitorPitchers.sumOf { it.walksAllowed })
+        assertEquals("[$scenarioName][裏] 四死球保存則: チーム == 個人打撃walks+hbp和", live.homeTeamStats.walks, homeBatters.sumOf { it.walks + it.hbp })
+        assertEquals("[$scenarioName][裏] 四死球保存則: チーム == 相手投手walksAllowed+hbpAllowed和", live.homeTeamStats.walks, visitorPitchers.sumOf { it.walksAllowed + it.hbpAllowed })
 
         // 4. 失策保存則
         assertEquals("[$scenarioName][表攻撃/後攻守備] 失策保存則: 守備チームerrors == 攻撃側イニング下部errors和", live.homeTeamStats.errors, sheetTop.inningColumnStats.values.sumOf { it.errors })
@@ -199,9 +199,9 @@ class ScorebookInvariantTest {
                     PlayClassification.isInterference(it)
             }
             assertEquals(
-                "[$scenarioName] 打席保存則: player=$playerId PA == AB + walks + sacrifices + interferences",
+                "[$scenarioName] 打席保存則: player=$playerId PA == AB + walks + hbp + sacrifices + interferences",
                 stats.plateAppearances,
-                stats.atBats + stats.walks + stats.sacrifices + interferences
+                stats.atBats + stats.walks + stats.hbp + stats.sacrifices + interferences
             )
         }
     }

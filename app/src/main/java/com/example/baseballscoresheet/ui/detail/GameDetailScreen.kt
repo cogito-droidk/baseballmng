@@ -935,7 +935,7 @@ fun GameDetailScreen(
                                             Text(stat.inningsPitchedDisplay, modifier = Modifier.width(34.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                                             Text("${stat.pitchCount}", modifier = Modifier.width(42.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                                             Text("${stat.hitsAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                            Text("${stat.walksAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.walksAllowed + stat.hbpAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                                             Text("${stat.strikeouts}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
                                             Text("${stat.runsAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
                                         }

@@ -19,4 +19,12 @@ class DrillImageLoaderTest {
     fun smallImage_isNotDownsampled() {
         assertEquals(1, DrillImageLoader.calculateInSampleSize(500, 500, 1024, 1024))
     }
+
+    @Test
+    fun exifOrientationToDegrees_mapsStandardOrientations() {
+        assertEquals(0, DrillImageLoader.exifOrientationToDegrees(android.media.ExifInterface.ORIENTATION_NORMAL))
+        assertEquals(90, DrillImageLoader.exifOrientationToDegrees(android.media.ExifInterface.ORIENTATION_ROTATE_90))
+        assertEquals(180, DrillImageLoader.exifOrientationToDegrees(android.media.ExifInterface.ORIENTATION_ROTATE_180))
+        assertEquals(270, DrillImageLoader.exifOrientationToDegrees(android.media.ExifInterface.ORIENTATION_ROTATE_270))
+    }
 }

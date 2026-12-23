@@ -124,6 +124,7 @@ interface DataRepository {
     val seasonVehicles: StateFlow<List<SeasonVehicle>> get() = MutableStateFlow(emptyList())
     val dispatchPlans: StateFlow<List<DispatchPlan>> get() = MutableStateFlow(emptyList())
     suspend fun insertVehicle(vehicle: TeamVehicle): Long = vehicle.id
+    suspend fun insertVehicle(vehicle: TeamVehicle, syncCurrentSeason: Boolean): Long = insertVehicle(vehicle)
     suspend fun deleteVehicle(vehicleId: Long) {}
     suspend fun upsertSeasonVehicle(seasonVehicle: SeasonVehicle) {}
     suspend fun insertDispatchPlan(plan: DispatchPlan) {}
@@ -495,16 +496,20 @@ class DefaultDataRepository(
                 // 既存チーム（特に自チーム）・既存選手・既存試合を絶対に上書きしないよう、
                 // ID 衝突時は新しい一意のローカル ID を採番し全 FK を張り替える
                 val existingTeamIds = teamStore.teams.value.map { it.id }.toSet()
-                var nextTeamId = (existingTeamIds.maxOrNull() ?: 0L)
+                val incomingTeams = listOf(data.homeTeam, data.visitorTeam).distinctBy { it.id }
+                val usedTeamIds = existingTeamIds.toMutableSet()
+                var nextTeamId = maxOf(existingTeamIds.maxOrNull() ?: 0L, incomingTeams.maxOfOrNull { it.id } ?: 0L)
                 val teamIdMap = mutableMapOf<Long, Long>()
                 val newTeams = mutableListOf<Team>()
-                for (incomingTeam in listOf(data.homeTeam, data.visitorTeam).distinctBy { it.id }) {
-                    val assignedId = if (incomingTeam.id in existingTeamIds || incomingTeam.id in teamIdMap.values) {
-                        nextTeamId = maxOf(nextTeamId, incomingTeam.id) + 1L
+                for (incomingTeam in incomingTeams) {
+                    val assignedId = if (incomingTeam.id in usedTeamIds) {
+                        nextTeamId += 1L
+                        while (nextTeamId in usedTeamIds) nextTeamId++
                         nextTeamId
                     } else {
                         incomingTeam.id
                     }
+                    usedTeamIds.add(assignedId)
                     teamIdMap[incomingTeam.id] = assignedId
                     newTeams.add(incomingTeam.copy(id = assignedId, isMyTeam = false))
                 }
@@ -513,16 +518,20 @@ class DefaultDataRepository(
                 }
 
                 val existingPlayerIds = teamStore.players.value.map { it.id }.toSet()
-                var nextPlayerId = (existingPlayerIds.maxOrNull() ?: 0L)
+                val incomingPlayers = (data.homePlayers + data.visitorPlayers).distinctBy { it.id }
+                val usedPlayerIds = existingPlayerIds.toMutableSet()
+                var nextPlayerId = maxOf(existingPlayerIds.maxOrNull() ?: 0L, incomingPlayers.maxOfOrNull { it.id } ?: 0L)
                 val playerIdMap = mutableMapOf<Long, Long>()
                 val newPlayers = mutableListOf<Player>()
-                for (incomingPlayer in (data.homePlayers + data.visitorPlayers).distinctBy { it.id }) {
-                    val assignedId = if (incomingPlayer.id in existingPlayerIds || incomingPlayer.id in playerIdMap.values) {
-                        nextPlayerId = maxOf(nextPlayerId, incomingPlayer.id) + 1L
+                for (incomingPlayer in incomingPlayers) {
+                    val assignedId = if (incomingPlayer.id in usedPlayerIds) {
+                        nextPlayerId += 1L
+                        while (nextPlayerId in usedPlayerIds) nextPlayerId++
                         nextPlayerId
                     } else {
                         incomingPlayer.id
                     }
+                    usedPlayerIds.add(assignedId)
                     playerIdMap[incomingPlayer.id] = assignedId
                     val mappedTeamId = teamIdMap[incomingPlayer.teamId] ?: incomingPlayer.teamId
                     newPlayers.add(incomingPlayer.copy(id = assignedId, teamId = mappedTeamId))
@@ -556,50 +565,50 @@ class DefaultDataRepository(
                         )
                     }
                 val existingPitchIds = gameStore.pitchRecords.value.map { it.id }.toSet()
-                val assignedPitchIds = mutableSetOf<Long>()
-                var nextPitchId = existingPitchIds.maxOrNull() ?: 0L
-                val scopedPitchRecords = data.pitchRecords
-                    .filter { it.gameId == targetGameId }
-                    .map { rec ->
-                        val assignedId = if (rec.id in existingPitchIds || rec.id in assignedPitchIds) {
-                            nextPitchId = maxOf(nextPitchId, rec.id) + 1L
-                            nextPitchId
-                        } else {
-                            rec.id
-                        }
-                        assignedPitchIds.add(assignedId)
-                        rec.copy(
-                            id = assignedId,
-                            gameId = newGameId,
-                            batterId = playerIdMap[rec.batterId] ?: rec.batterId,
-                            pitcherId = playerIdMap[rec.pitcherId] ?: rec.pitcherId,
-                            subNewPlayerId = rec.subNewPlayerId?.let { playerIdMap[it] ?: it },
-                            runnerMovements = rec.runnerMovements.map { mv ->
-                                mv.copy(playerId = playerIdMap[mv.playerId] ?: mv.playerId)
-                            }
-                        )
+                val rawPitchRecords = data.pitchRecords.filter { it.gameId == targetGameId }
+                val usedPitchIds = existingPitchIds.toMutableSet()
+                var nextPitchId = maxOf(existingPitchIds.maxOrNull() ?: 0L, rawPitchRecords.maxOfOrNull { it.id } ?: 0L)
+                val scopedPitchRecords = rawPitchRecords.map { rec ->
+                    val assignedId = if (rec.id in usedPitchIds) {
+                        nextPitchId += 1L
+                        while (nextPitchId in usedPitchIds) nextPitchId++
+                        nextPitchId
+                    } else {
+                        rec.id
                     }
+                    usedPitchIds.add(assignedId)
+                    rec.copy(
+                        id = assignedId,
+                        gameId = newGameId,
+                        batterId = playerIdMap[rec.batterId] ?: rec.batterId,
+                        pitcherId = playerIdMap[rec.pitcherId] ?: rec.pitcherId,
+                        subNewPlayerId = rec.subNewPlayerId?.let { playerIdMap[it] ?: it },
+                        runnerMovements = rec.runnerMovements.map { mv ->
+                            mv.copy(playerId = playerIdMap[mv.playerId] ?: mv.playerId)
+                        }
+                    )
+                }
                 val existingSubIds = gameStore.substitutions.value.map { it.id }.toSet()
-                val assignedSubIds = mutableSetOf<Long>()
-                var nextSubId = existingSubIds.maxOrNull() ?: 0L
-                val scopedSubstitutions = data.substitutions
-                    .filter { it.gameId == targetGameId }
-                    .map { sub ->
-                        val assignedId = if (sub.id in existingSubIds || sub.id in assignedSubIds) {
-                            nextSubId = maxOf(nextSubId, sub.id) + 1L
-                            nextSubId
-                        } else {
-                            sub.id
-                        }
-                        assignedSubIds.add(assignedId)
-                        sub.copy(
-                            id = assignedId,
-                            gameId = newGameId,
-                            teamId = teamIdMap[sub.teamId] ?: sub.teamId,
-                            outPlayerId = playerIdMap[sub.outPlayerId] ?: sub.outPlayerId,
-                            inPlayerId = playerIdMap[sub.inPlayerId] ?: sub.inPlayerId
-                        )
+                val rawSubstitutions = data.substitutions.filter { it.gameId == targetGameId }
+                val usedSubIds = existingSubIds.toMutableSet()
+                var nextSubId = maxOf(existingSubIds.maxOrNull() ?: 0L, rawSubstitutions.maxOfOrNull { it.id } ?: 0L)
+                val scopedSubstitutions = rawSubstitutions.map { sub ->
+                    val assignedId = if (sub.id in usedSubIds) {
+                        nextSubId += 1L
+                        while (nextSubId in usedSubIds) nextSubId++
+                        nextSubId
+                    } else {
+                        sub.id
                     }
+                    usedSubIds.add(assignedId)
+                    sub.copy(
+                        id = assignedId,
+                        gameId = newGameId,
+                        teamId = teamIdMap[sub.teamId] ?: sub.teamId,
+                        outPlayerId = playerIdMap[sub.outPlayerId] ?: sub.outPlayerId,
+                        inPlayerId = playerIdMap[sub.inPlayerId] ?: sub.inPlayerId
+                    )
+                }
 
                 gameStore.insertGame(remappedGame, teamStore::currentMyTeamSeasonId)
                 if (scopedLineups.isNotEmpty()) {
@@ -652,7 +661,10 @@ class DefaultDataRepository(
 
     // --- 配車・車両 ---
     override suspend fun insertVehicle(vehicle: TeamVehicle): Long = afterInit {
-        dispatchStore.insertVehicle(vehicle, teamStore::currentSeasonIdForTeam)
+        dispatchStore.insertVehicle(vehicle, teamStore::currentSeasonIdForTeam, syncCurrentSeason = true)
+    }
+    override suspend fun insertVehicle(vehicle: TeamVehicle, syncCurrentSeason: Boolean): Long = afterInit {
+        dispatchStore.insertVehicle(vehicle, teamStore::currentSeasonIdForTeam, syncCurrentSeason = syncCurrentSeason)
     }
     override suspend fun deleteVehicle(vehicleId: Long) = afterInit { dispatchStore.deleteVehicle(vehicleId) }
     override suspend fun upsertSeasonVehicle(seasonVehicle: SeasonVehicle) = afterInit {

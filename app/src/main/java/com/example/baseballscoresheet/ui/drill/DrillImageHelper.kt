@@ -90,7 +90,9 @@ object DrillImageLoader {
         BitmapFactory.decodeFile(file.absolutePath, options)
         options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
         options.inJustDecodeBounds = false
-        return BitmapFactory.decodeFile(file.absolutePath, options)
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+        val degrees = readExifRotationDegrees(file.absolutePath)
+        return rotateBitmapIfNeeded(decoded, degrees)
     }
 
     private fun decodeSampledBitmapFromStream(context: Context, uri: Uri, reqWidth: Int, reqHeight: Int): Bitmap? {
@@ -102,9 +104,54 @@ object DrillImageLoader {
         options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
         options.inJustDecodeBounds = false
 
-        return context.contentResolver.openInputStream(uri)?.use {
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, options)
+        } ?: return null
+        val degrees = readExifRotationDegrees(context, uri)
+        return rotateBitmapIfNeeded(decoded, degrees)
+    }
+
+    internal fun readExifRotationDegrees(filePath: String): Int {
+        return runCatching {
+            val exif = android.media.ExifInterface(filePath)
+            exifOrientationToDegrees(
+                exif.getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            )
+        }.getOrDefault(0)
+    }
+
+    internal fun readExifRotationDegrees(context: Context, uri: Uri): Int {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val exif = android.media.ExifInterface(stream)
+                exifOrientationToDegrees(
+                    exif.getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                )
+            } ?: 0
+        }.getOrDefault(0)
+    }
+
+    internal fun exifOrientationToDegrees(orientation: Int): Int = when (orientation) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+        else -> 0
+    }
+
+    internal fun rotateBitmapIfNeeded(bitmap: Bitmap, degrees: Int): Bitmap {
+        if (degrees == 0) return bitmap
+        val matrix = android.graphics.Matrix().apply { postRotate(degrees.toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) {
+            bitmap.recycle()
         }
+        return rotated
     }
 
     internal fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {

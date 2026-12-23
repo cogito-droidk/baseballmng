@@ -273,7 +273,9 @@ internal class BackupCoordinator(
 
             if (includeLineupPlans) {
                 val backupPlanIds = backup.lineupPlans.map { it.id }.toSet()
-                val rawPlanLineups = if (backup.planLineups.isNotEmpty()) backup.planLineups else backup.lineups
+                val backupGameIds = backup.games.map { it.id }.toSet()
+                val rawPlanLineups = backup.planLineups
+                    ?: backup.lineups.filter { it.gameId in backupPlanIds && it.gameId !in backupGameIds }
                 val importedPlanLineups = rawPlanLineups.filter { it.gameId in backupPlanIds }
                 val okPlan = gameStore.replacePlanLineupsFromBackup(importedPlanLineups)
                 if (!okPlan) {

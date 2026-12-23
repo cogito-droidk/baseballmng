@@ -51,8 +51,8 @@ class PracticePlanEditViewModelTest {
         assertEquals(
             listOf(
                 "09:00" to "09:20",
-                "09:20" to "09:56", // (10 + 2) * 3 = 36分
-                "09:56" to "10:11"
+                "09:20" to "09:54", // 10 * 3 + 2 * (3 - 1) = 34分
+                "09:54" to "10:09"
             ),
             times
         )

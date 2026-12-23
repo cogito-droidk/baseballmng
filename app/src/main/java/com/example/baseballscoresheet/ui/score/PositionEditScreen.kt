@@ -87,9 +87,10 @@ fun PositionEditScreen(
 
     // 画面内での編集用ラインナップ状態
     val currentLineups = remember { mutableStateListOf<GameLineup>() }
+    var hasChanges by remember { mutableStateOf(false) }
 
     LaunchedEffect(lineups, gameId, teamId) {
-        if (teamId == null) return@LaunchedEffect
+        if (teamId == null || hasChanges) return@LaunchedEffect
         val dbLineups = lineups.filter { it.gameId == gameId && it.teamId == teamId }
         currentLineups.clear()
         if (dbLineups.isNotEmpty()) {
@@ -118,7 +119,6 @@ fun PositionEditScreen(
     var selectedEmptyOrder by remember { mutableStateOf<Int?>(null) }
     var isRotationMode by remember { mutableStateOf(false) }
     val rotationPlayerIds = remember { mutableStateListOf<Long>() }
-    var hasChanges by remember { mutableStateOf(false) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showAddBenchDialog by remember { mutableStateOf(false) }
     var newBenchName by remember { mutableStateOf("") }
@@ -518,6 +518,51 @@ fun PositionEditScreen(
                         )
                     )
                 }
+            }
+
+            // DH制の投手（battingOrder == 0 && position == "ピッチャー"）交代履歴も記録
+            val origDhPitcher = lineups.find { it.gameId == gameId && it.teamId == teamId && it.battingOrder == 0 && it.position == "ピッチャー" }
+            val updDhPitcher = currentLineups.find { it.battingOrder == 0 && it.position == "ピッチャー" }
+            if (origDhPitcher?.playerId != updDhPitcher?.playerId && updDhPitcher != null) {
+                val outId = origDhPitcher?.playerId ?: -1L
+                val oldPos = if (origDhPitcher != null) "ピッチャー" else "未設定"
+                newSubs.add(
+                    GameSubstitution(
+                        id = seq++,
+                        gameId = gameId,
+                        inning = currentInning,
+                        isTop = currentIsTop,
+                        teamId = teamId,
+                        battingOrder = 0,
+                        outPlayerId = outId,
+                        inPlayerId = updDhPitcher.playerId,
+                        type = "投手交代",
+                        oldPosition = oldPos,
+                        newPosition = "ピッチャー"
+                    )
+                )
+                newSubRecords.add(
+                    PitchRecord(
+                        id = seq++,
+                        gameId = gameId,
+                        inning = currentInning,
+                        isTop = currentIsTop,
+                        batterId = if (origDhPitcher != null) origDhPitcher.playerId else updDhPitcher.playerId,
+                        pitcherId = updDhPitcher.playerId,
+                        pitchNumberInAtBat = 0,
+                        pitchResult = "選手交代",
+                        playResultType = "その他",
+                        playResultDetail = "投手交代",
+                        outsBefore = curOuts,
+                        runnerStatusBefore = curRunnerBits,
+                        runnerStatusAfter = curRunnerBits,
+                        eventType = PitchRecord.EVENT_SUBSTITUTION,
+                        battingOrder = 0,
+                        isPitchCounted = false,
+                        subNewPlayerId = updDhPitcher.playerId,
+                        memo = if (origDhPitcher != null) "投→投" else "未設定→投"
+                    )
+                )
             }
 
             // 他チームのラインナップを保持したまま保存する

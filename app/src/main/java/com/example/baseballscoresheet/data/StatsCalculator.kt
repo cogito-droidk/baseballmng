@@ -537,6 +537,16 @@ object StatsCalculator {
                             pAcc.runsAllowed += runsInEvent
                             pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec, tiebreakRunnerIds)
                         }
+                        val effTypeForEr = PlayClassification.effectivePlayResultType(effectiveRec)
+                        val effDetailForEr = effectiveRec.playResultDetail
+                        if (rec.batterId > 0L && (
+                            effTypeForEr == "エラー" ||
+                                effDetailForEr == "振り逃げ(セーフ)" ||
+                                effDetailForEr == "振り逃げ"
+                            )
+                        ) {
+                            tiebreakRunnerIds.add(rec.batterId)
+                        }
                         val rawOutsThisPlay = PlayClassification.computeOutsRecorded(effectiveRec)
                         val outsThisPlay = rawOutsThisPlay.coerceAtMost((3 - outsInHalf).coerceAtLeast(0))
                         if (outsThisPlay > 0) {
