@@ -357,6 +357,9 @@ object ChouseisanCsvImporter {
                 defaultYear = defaultYear,
                 fallbackDate = lastDate
             )
+            if (parsedDateInfo.invalidDateToken != null) {
+                warnings.add("無効な日付を検出しました: ${parsedDateInfo.invalidDateToken}")
+            }
             if (parsedDateInfo.hasExplicitDate && parsedDateInfo.date.isNotEmpty()) {
                 lastDate = parsedDateInfo.date
             }
@@ -455,6 +458,9 @@ object ChouseisanCsvImporter {
                 defaultYear = defaultYear,
                 fallbackDate = lastDate
             )
+            if (parsedDateInfo.invalidDateToken != null) {
+                warnings.add("無効な日付を検出しました: ${parsedDateInfo.invalidDateToken}")
+            }
             if (parsedDateInfo.hasExplicitDate && parsedDateInfo.date.isNotEmpty()) {
                 lastDate = parsedDateInfo.date
             }
@@ -506,7 +512,8 @@ object ChouseisanCsvImporter {
     private data class DateTitleInfo(
         val date: String,
         val title: String,
-        val hasExplicitDate: Boolean
+        val hasExplicitDate: Boolean,
+        val invalidDateToken: String? = null
     )
 
     internal fun hasExplicitDateToken(raw: String): Boolean {
@@ -574,7 +581,21 @@ object ChouseisanCsvImporter {
                     title = title,
                     hasExplicitDate = true
                 )
+            } else {
+                return DateTitleInfo(
+                    date = "",
+                    title = rawLabel.trim(),
+                    hasExplicitDate = false,
+                    invalidDateToken = rawLabel.trim()
+                )
             }
+        } else if (matchEnd >= 0) {
+            return DateTitleInfo(
+                date = "",
+                title = rawLabel.trim(),
+                hasExplicitDate = false,
+                invalidDateToken = rawLabel.trim()
+            )
         }
 
         return DateTitleInfo(
@@ -606,13 +627,24 @@ object ChouseisanCsvImporter {
         val t = raw.trim()
         if (t.isEmpty()) return AttendanceStatus.UNDECIDED
         val head = t.first()
-        return when {
-            head == '○' || head == '◯' || head == '〇' || isTriangleSymbol(t) ||
-                t.equals("o", ignoreCase = true) || t.startsWith("参加") || t.startsWith("出席") -> AttendanceStatus.PRESENT
-            head == '×' || head == '✕' || head == '✖' || t.equals("x", ignoreCase = true) ||
-                t.startsWith("欠席") || t.startsWith("不可") -> AttendanceStatus.ABSENT
-            else -> AttendanceStatus.UNDECIDED
+        if (head == '○' || head == '◯' || head == '〇' || isTriangleSymbol(t) || t.equals("o", ignoreCase = true)) {
+            return AttendanceStatus.PRESENT
         }
+        if (head == '×' || head == '✕' || head == '✖' || t.equals("x", ignoreCase = true) ||
+            t.startsWith("欠席") || t.startsWith("不可")
+        ) {
+            return AttendanceStatus.ABSENT
+        }
+        if (t.startsWith("参加") || t.startsWith("出席")) {
+            val hasNegation = listOf("不可", "でき", "出来", "NG", "ng", "欠", "×", "✕", "✖", "なし", "無理")
+                .any { t.contains(it) }
+            if (hasNegation) return AttendanceStatus.ABSENT
+            val hasUndecided = listOf("未定", "保留", "調整", "？", "?", "△")
+                .any { t.contains(it) }
+            if (hasUndecided) return AttendanceStatus.UNDECIDED
+            return AttendanceStatus.PRESENT
+        }
+        return AttendanceStatus.UNDECIDED
     }
 
     /** 紐づけ記憶用の正規化キーを生成する */

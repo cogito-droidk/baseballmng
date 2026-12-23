@@ -313,6 +313,7 @@ private fun ManualGameEntryContent(
     LaunchedEffect(editingGame?.id, myPlayers) {
         val game = editingGame ?: return@LaunchedEffect
         if (linesInitializedGameId == game.id) return@LaunchedEffect
+        if (myPlayers.isEmpty()) return@LaunchedEffect
         val playerById = myPlayers.associateBy { it.id }
         val fallbackTeamId = allTeams.firstOrNull { it.isMyTeam }?.id ?: game.homeTeamId
         fun resolveOrPlaceholder(playerId: Long): Player =
@@ -381,7 +382,14 @@ private fun ManualGameEntryContent(
             g?.isTossBall == true -> StatsGameTypeFilter.TOSS_BALL
             else -> StatsGameTypeFilter.REGULAR
         }
+        val initialOpponentId = if (g != null) {
+            val oppId = if (myTeamId != null && g.visitorTeamId == myTeamId) g.homeTeamId else g.visitorTeamId
+            allTeams.firstOrNull { it.id == oppId }?.id
+        } else {
+            null
+        }
         date != (g?.date ?: date) ||
+            selectedOpponentId != initialOpponentId ||
             myScoreStr != (ms?.myTeamScore ?: 0).toString() ||
             oppScoreStr != (ms?.opponentScore ?: 0).toString() ||
             gameType != expectedGameType ||

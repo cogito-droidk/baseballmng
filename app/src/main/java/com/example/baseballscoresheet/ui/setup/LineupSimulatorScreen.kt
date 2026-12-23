@@ -619,6 +619,7 @@ fun LineupSimulatorScreen(
                                 selectedPlayerId = selectedPlayerId,
                                 isStarterMode = isStarterMode,
                                 isTeeBall = isTeeBall,
+                                isTossBall = isTossBall,
                                 selectedInningForPreview = selectedInningForPreview,
                                 simulatorLineups = simulatorLineups,
                                 effectiveLineupsForPreview = effectiveLineupsForPreview,

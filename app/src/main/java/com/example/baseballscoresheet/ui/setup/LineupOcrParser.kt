@@ -320,11 +320,12 @@ object LineupOcrParser {
         var uniformNum: Int? = null
         val nameParts = mutableListOf<String>()
 
-        // 氏名前に数値トークンが2つ以上（打順＋守備番号など）ある場合のみ数値守備位置フォールバックを許可
+        // 行内に明示的な非数字ポジションがあるか先に判定し、背番号(1..9)の守備誤消費を防ぐ
+        val hasExplicitPosToken = tokens.any { normalizePosition(it, allowNumeric = false).isNotBlank() }
         val firstNameIdx = tokens.indexOfFirst { isLikelyPlayerName(it) && !throwBatRegex.matches(it) && !gradeRegex.matches(it) && it !in staffKeywords }
         val preNameTokens = if (firstNameIdx >= 0) tokens.subList(0, firstNameIdx) else tokens
         val preNameNumericCount = preNameTokens.count { parseUniformNumber(it) != null || parseBattingOrder(it) != null }
-        val allowNumericPos = !isReserve && preNameNumericCount >= 2
+        val allowNumericPos = !hasExplicitPosToken && !isReserve && preNameNumericCount >= 3
 
         tokens.forEachIndexed { idx, token ->
             if (throwBatRegex.matches(token) || gradeRegex.matches(token) || token in staffKeywords) {
@@ -434,10 +435,18 @@ object LineupOcrParser {
             .uppercase()
         if (cleaned.isBlank()) return ""
 
-        // 「8（中堅手）」や「6 遊」のように数字と漢字が併記されているケースを先頭から判定
+        // 「8（中堅手）」や「6 遊」「1(投)」のように数字と漢字が併記されているケースを先頭から判定
         val firstDigit = cleaned.firstOrNull()?.digitToIntOrNull()
-        if (allowNumeric && cleaned.length == 1 && firstDigit in 1..9) {
-            return digitToPosition(firstDigit!!)
+        if (allowNumeric && firstDigit in 1..9) {
+            if (cleaned.length == 1) {
+                return digitToPosition(firstDigit!!)
+            }
+            if (cleaned.length <= 4 && cleaned.getOrNull(1)?.isDigit() != true) {
+                val remainder = cleaned.substring(1).trim()
+                if (remainder.isNotEmpty() && normalizePosition(remainder, allowNumeric = false).isNotBlank()) {
+                    return digitToPosition(firstDigit!!)
+                }
+            }
         }
         if (cleaned.startsWith("DH") || cleaned == "指" || cleaned == "指名打者") {
             return "ＤＨ"

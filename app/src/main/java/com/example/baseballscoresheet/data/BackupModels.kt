@@ -26,6 +26,7 @@ data class AppBackupData(
     val coaches: List<Coach> = emptyList(),
     val games: List<Game> = emptyList(),
     val lineups: List<GameLineup> = emptyList(),
+    val planLineups: List<GameLineup> = emptyList(),
     val pitchRecords: List<PitchRecord> = emptyList(),
     val substitutions: List<GameSubstitution> = emptyList(),
     val lineupPlans: List<LineupPlan> = emptyList(),

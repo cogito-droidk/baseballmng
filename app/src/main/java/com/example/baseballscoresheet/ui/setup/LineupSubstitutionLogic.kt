@@ -140,7 +140,7 @@ object LineupSubstitutionLogic {
 
             val orderTagRegex = Regex("""(\d+)番""")
             for (assign in assignments) {
-                val resolvedPlayerId = assign.playerId ?: step.playerId
+                val resolvedPlayerId = assign.playerId ?: step.playerId.takeIf { assignments.size == 1 }
                 val playerObj = (resolvedPlayerId?.let { id -> teamPlayers.find { it.id == id } })
                     ?: teamPlayers.find { it.name == assign.playerName }
                     ?: continue

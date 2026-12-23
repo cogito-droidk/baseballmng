@@ -285,7 +285,7 @@ object StatsImageExporter {
         } else {
             1f
         }
-        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
     }
 
     private fun drawFittedText(
