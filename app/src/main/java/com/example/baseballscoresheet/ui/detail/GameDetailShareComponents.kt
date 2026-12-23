@@ -211,7 +211,8 @@ internal fun createTeamComparisonBitmap(
     var y = 64f
     canvas.drawText("チーム別成績表", 44f, y, titlePaint)
     y += 38f
-    canvas.drawText("${game.date}  $visitorName $totalVisitor - $totalHome $homeName", 44f, y, subPaint)
+    val endReasonSuffix = if (game.endReason.isNotBlank()) "（${game.endReason}）" else ""
+    canvas.drawText("${game.date}  $visitorName $totalVisitor - $totalHome $homeName$endReasonSuffix", 44f, y, subPaint)
     y += 36f
 
     canvas.drawRect(44f, y, width - 44f, y + 48f, headerBgPaint)
@@ -313,6 +314,7 @@ internal fun createTeamStatsSummaryBitmap(
         append(game.date)
         if (game.location.isNotBlank()) append("  ${game.location}")
         append("  |  $visitorName $totalVisitor - $totalHome $homeName")
+        if (game.endReason.isNotBlank()) append("（${game.endReason}）")
     }
     canvas.drawText(fitText(matchLine, subPaint, maxHeaderTextW), 40f, y, subPaint)
     y += 46f
@@ -354,9 +356,9 @@ internal fun createTeamStatsSummaryBitmap(
     // 打撃 チーム合計行
     canvas.drawRect(40f, y, width - 40f, y + battingRowH, totalBgPaint)
     val totY = y + 30f
-    val teamAvg = if (teamBattingTotal.atBats > 0) {
-        String.format(java.util.Locale.US, "%.3f", teamBattingTotal.hits.toDouble() / teamBattingTotal.atBats)
-    } else ".000"
+    val teamAvg = com.example.baseballscoresheet.data.StatsFormatter.rate3(
+        if (teamBattingTotal.atBats > 0) teamBattingTotal.hits.toDouble() / teamBattingTotal.atBats else null
+    )
     cellPaint.isFakeBoldText = true
     canvas.drawText("計", 52f, totY, cellPaint)
     canvas.drawText("チーム合計", 100f, totY, cellPaint)

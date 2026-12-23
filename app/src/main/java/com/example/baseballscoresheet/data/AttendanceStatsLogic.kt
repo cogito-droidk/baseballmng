@@ -81,6 +81,7 @@ object AttendanceStatsLogic {
         fallbackSeasonId: Long?,
         selectedDivisionId: Long? = null
     ): List<ResolvedRecordContext> {
+        val allPlayerMap = players.associateBy { it.id }
         return records.map { record ->
             val seasonId = record.seasonId ?: fallbackSeasonId
             val targetDivisionIds = if (selectedDivisionId != null) {
@@ -95,6 +96,15 @@ object AttendanceStatsLogic {
                 seasonId = seasonId,
                 divisionIds = targetDivisionIds
             )
+            val effectivePlayers = if (selectedDivisionId == null) {
+                val eligibleIds = eligiblePlayers.map { it.id }.toSet()
+                val fallbackPlayers = record.playerStatuses.keys
+                    .filter { it !in eligibleIds }
+                    .mapNotNull { id -> allPlayerMap[id]?.takeIf { !it.isTemporary } }
+                eligiblePlayers + fallbackPlayers
+            } else {
+                eligiblePlayers
+            }
             val eligibleCoaches = AttendanceLogic.resolveEligibleCoaches(
                 coaches = coaches,
                 seasonCoaches = seasonCoaches,
@@ -103,9 +113,9 @@ object AttendanceStatsLogic {
             )
             ResolvedRecordContext(
                 record = record,
-                eligiblePlayers = eligiblePlayers,
+                eligiblePlayers = effectivePlayers,
                 eligibleCoaches = eligibleCoaches,
-                playerSummary = AttendanceLogic.summarizePlayers(record, eligiblePlayers),
+                playerSummary = AttendanceLogic.summarizePlayers(record, effectivePlayers),
                 coachSummary = AttendanceLogic.summarizeCoaches(record, eligibleCoaches)
             )
         }

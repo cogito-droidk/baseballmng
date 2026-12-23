@@ -124,6 +124,8 @@ object PlayClassification {
                 "エラー" -> return "エラー"
                 "野選" -> return "野選"
                 "振り逃げ(セーフ)", "振り逃げ" -> return "その他"
+                in INTERFERENCE_DETAILS -> return "その他"
+                in SACRIFICE_DETAILS -> return "アウト"
                 in STRIKEOUT_DETAILS -> return "アウト"
             }
         }

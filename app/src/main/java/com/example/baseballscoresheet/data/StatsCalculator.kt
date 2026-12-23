@@ -116,7 +116,7 @@ data class BatterStats(
     val obp: Double?
         get() {
             val denom = ab + walks + hbp + sacFlies
-            return if (denom > 0) (hits + walks + hbp).toDouble() / denom else null
+            return if (denom > 0) ((hits + walks + hbp).toDouble() / denom).coerceIn(0.0, 1.0) else null
         }
     val ops: Double?
         get() {
@@ -182,6 +182,7 @@ data class PitcherStats(
     val trackedPitches: Int = 0,
     val strikePitches: Int = 0,
     val battersFaced: Int = 0,
+    val trackedBattersFaced: Int = 0,
     val firstPitchStrikes: Int = 0,
     val groundOuts: Int = 0,
     val flyOuts: Int = 0
@@ -212,7 +213,10 @@ data class PitcherStats(
     val kPerBb: Double?
         get() = if (walks > 0) strikeouts.toDouble() / walks else null
     val kMinusBbPct: Double?
-        get() = if (outsRecorded > 0) (strikeouts - bbAndHbp).toDouble() / outsRecorded else null
+        get() {
+            val effectiveBf = if (battersFaced > 0) battersFaced else outsRecorded + hitsAllowed + walks + hbp
+            return if (effectiveBf > 0) (strikeouts - bbAndHbp).toDouble() / effectiveBf else null
+        }
     val opw: Double?
         get() = if (bbAndHbp > 0) outsRecorded.toDouble() / bbAndHbp else null
     val kOutRate: Double?
@@ -226,9 +230,9 @@ data class PitcherStats(
     val strikeRate: Double?
         get() = if (trackedPitches > 0) strikePitches.toDouble() / trackedPitches else null
     val firstPitchStrikeRate: Double?
-        get() = if (battersFaced > 0) firstPitchStrikes.toDouble() / battersFaced else null
+        get() = if (trackedBattersFaced > 0) firstPitchStrikes.toDouble() / trackedBattersFaced else null
     val pitchesPerBatter: Double?
-        get() = if (battersFaced > 0 && trackedPitches > 0) trackedPitches.toDouble() / battersFaced else null
+        get() = if (trackedBattersFaced > 0 && trackedPitches > 0) trackedPitches.toDouble() / trackedBattersFaced else null
     val goAoRatio: Double?
         get() = if (flyOuts > 0) groundOuts.toDouble() / flyOuts else null
 }
@@ -318,6 +322,7 @@ object StatsCalculator {
         var trackedPitches: Int = 0,
         var strikePitches: Int = 0,
         var battersFaced: Int = 0,
+        var trackedBattersFaced: Int = 0,
         var firstPitchStrikes: Int = 0,
         var groundOuts: Int = 0,
         var flyOuts: Int = 0
@@ -412,7 +417,9 @@ object StatsCalculator {
                 var currentBalls = 0
                 var currentStrikes = 0
                 var currentAtBatPitches = 0
+                var bfCountedForCurrentAtBat = false
                 var currentHalfKey: Pair<Int, Boolean>? = null
+                var outsInHalf = 0
                 val tiebreakRunnerIds = mutableSetOf<Long>()
 
                 for (rec in gameRecords) {
@@ -420,6 +427,7 @@ object StatsCalculator {
                     val halfKey = Pair(rec.inning, rec.isTop)
                     if (currentHalfKey != halfKey && rec.eventType != PitchRecord.EVENT_INNING_CHANGE && rec.pitchResult != "チェンジ") {
                         currentHalfKey = halfKey
+                        outsInHalf = 0
                         tiebreakRunnerIds.clear()
                     }
 
@@ -435,7 +443,9 @@ object StatsCalculator {
                         currentBalls = 0
                         currentStrikes = 0
                         currentAtBatPitches = 0
+                        bfCountedForCurrentAtBat = false
                         currentHalfKey = null
+                        outsInHalf = 0
                         tiebreakRunnerIds.clear()
                         continue
                     }
@@ -467,6 +477,9 @@ object StatsCalculator {
                         rec.runnerMovements.forEach { mv ->
                             if (mv.playerId > 0L) tiebreakRunnerIds.add(mv.playerId)
                         }
+                        if (rec.outsBefore >= 1 || rec.runnerStatusAfter.contains("一死") || rec.memo.contains("一死")) {
+                            outsInHalf = maxOf(outsInHalf, 1)
+                        }
                     }
                     val isPitchCountedInEvent = PlayClassification.isCountedPitch(rec)
                     val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)
@@ -479,6 +492,7 @@ object StatsCalculator {
                         currentBalls = 0
                         currentStrikes = 0
                         currentAtBatPitches = 0
+                        bfCountedForCurrentAtBat = false
                     }
 
                     val ballsBeforePitch = currentBalls
@@ -509,8 +523,13 @@ object StatsCalculator {
                             val isFoulFlyDropErrorFirstPitch = isRunnerEvent &&
                                 rec.playResultDetail == "ファウル落球エラー" &&
                                 rec.pitchNumberInAtBat == 1
-                            if ((!isRunnerEvent && rec.pitchNumberInAtBat == 1) || isFoulFlyDropErrorFirstPitch) {
+                            if (((!isRunnerEvent && rec.pitchNumberInAtBat == 1) || isFoulFlyDropErrorFirstPitch) && !bfCountedForCurrentAtBat) {
                                 pAcc.battersFaced++
+                                pAcc.trackedBattersFaced++
+                                bfCountedForCurrentAtBat = true
+                                if (isFoulFlyDropErrorFirstPitch) {
+                                    currentAtBatKey = atBatKey
+                                }
                                 if (isStrikePitch) pAcc.firstPitchStrikes++
                             }
                         }
@@ -518,8 +537,10 @@ object StatsCalculator {
                             pAcc.runsAllowed += runsInEvent
                             pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec, tiebreakRunnerIds)
                         }
-                        val outsThisPlay = PlayClassification.computeOutsRecorded(effectiveRec)
+                        val rawOutsThisPlay = PlayClassification.computeOutsRecorded(effectiveRec)
+                        val outsThisPlay = rawOutsThisPlay.coerceAtMost((3 - outsInHalf).coerceAtLeast(0))
                         if (outsThisPlay > 0) {
+                            outsInHalf += outsThisPlay
                             pAcc.outsRecorded += outsThisPlay
                         }
                     }
@@ -632,8 +653,9 @@ object StatsCalculator {
 
                         if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
                             val pAcc = getPitcher(rec.pitcherId)
-                            if (isWalk && !isPitchCountedInEvent && currentAtBatPitches == 0) {
+                            if (!bfCountedForCurrentAtBat) {
                                 pAcc.battersFaced++
+                                bfCountedForCurrentAtBat = true
                             }
                             if (isHit) pAcc.hitsAllowed++
                             if (isWalk) pAcc.walks++
@@ -651,6 +673,7 @@ object StatsCalculator {
                         currentBalls = 0
                         currentStrikes = 0
                         currentAtBatPitches = 0
+                        bfCountedForCurrentAtBat = false
                     } else {
                         // カウント進行
                         if (rec.pitchResult == "ボール") {
@@ -708,16 +731,44 @@ object StatsCalculator {
                 val manual = game.manualStats
                 val gamesToAdd = manual.gameCountOverride.coerceAtLeast(0)
                 totalGamesCount += gamesToAdd
-                totalRunsScored += manual.myTeamScore
-                totalRunsAllowed += manual.opponentScore
+                if (gamesToAdd > 0) {
+                    totalRunsScored += manual.myTeamScore
+                    totalRunsAllowed += manual.opponentScore
+                }
                 if (gamesToAdd == 1) {
                     recordMonthly(game.date, 1, manual.myTeamScore, manual.opponentScore)
                 }
 
-                if (manual.winsOverride != null || manual.lossesOverride != null || manual.drawsOverride != null) {
-                    wins += manual.winsOverride ?: 0
-                    losses += manual.lossesOverride ?: 0
-                    draws += manual.drawsOverride ?: 0
+                val hasOverride = manual.winsOverride != null || manual.lossesOverride != null || manual.drawsOverride != null
+                if (hasOverride) {
+                    val rawW = (manual.winsOverride ?: 0).coerceAtLeast(0)
+                    val rawL = (manual.lossesOverride ?: 0).coerceAtLeast(0)
+                    val rawD = (manual.drawsOverride ?: 0).coerceAtLeast(0)
+                    val normW = rawW.coerceAtMost(gamesToAdd)
+                    val normL = rawL.coerceAtMost((gamesToAdd - normW).coerceAtLeast(0))
+                    val normD = rawD.coerceAtMost((gamesToAdd - normW - normL).coerceAtLeast(0))
+                    val remaining = (gamesToAdd - normW - normL - normD).coerceAtLeast(0)
+                    wins += normW
+                    losses += normL
+                    draws += normD + remaining
+                    if (gamesToAdd == 1) {
+                        val outcome = when {
+                            normW == 1 -> GameOutcome.WIN
+                            normL == 1 -> GameOutcome.LOSS
+                            else -> GameOutcome.DRAW
+                        }
+                        recentResults.add(
+                            GameResultBrief(
+                                gameId = game.id,
+                                date = game.date,
+                                opponentName = opponentName,
+                                myScore = manual.myTeamScore,
+                                opponentScore = manual.opponentScore,
+                                outcome = outcome,
+                                isManual = true
+                            )
+                        )
+                    }
                 } else if (gamesToAdd == 1) {
                     val outcome = when {
                         manual.myTeamScore > manual.opponentScore -> {
@@ -855,6 +906,7 @@ object StatsCalculator {
                     trackedPitches = acc.trackedPitches,
                     strikePitches = acc.strikePitches,
                     battersFaced = acc.battersFaced,
+                    trackedBattersFaced = acc.trackedBattersFaced,
                     firstPitchStrikes = acc.firstPitchStrikes,
                     groundOuts = acc.groundOuts,
                     flyOuts = acc.flyOuts

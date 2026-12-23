@@ -132,7 +132,9 @@ internal fun BattingStatsTable(
             )
         }
 
-        val teamAvg = if (teamTotal.atBats > 0) String.format(java.util.Locale.US, "%.3f", teamTotal.hits.toDouble() / teamTotal.atBats) else ".000"
+        val teamAvg = com.example.baseballscoresheet.data.StatsFormatter.rate3(
+            if (teamTotal.atBats > 0) teamTotal.hits.toDouble() / teamTotal.atBats else null
+        )
         Row(
             modifier = Modifier
                 .widthIn(min = minTableW)

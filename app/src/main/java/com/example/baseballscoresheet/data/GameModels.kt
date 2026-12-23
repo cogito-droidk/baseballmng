@@ -24,6 +24,10 @@ data class ManualBatterLine(
         get() = (pa - walks - hbp - sacHits - sacFlies).coerceAtLeast(0)
     val hits: Int
         get() = singles + doubles + triples + homeRuns
+    val minimumRequiredPa: Int
+        get() = walks + hbp + sacHits + sacFlies + hits
+    val isPaConsistent: Boolean
+        get() = pa >= minimumRequiredPa
     val totalBases: Int
         get() = singles + doubles * 2 + triples * 3 + homeRuns * 4
 }

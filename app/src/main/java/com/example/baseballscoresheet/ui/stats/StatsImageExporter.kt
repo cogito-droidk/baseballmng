@@ -152,7 +152,9 @@ object StatsImageExporter {
         if (topBatters.isNotEmpty()) {
             y += 24f
             val rows = topBatters.mapIndexed { idx, b ->
-                val name = StatsExporter.resolvePlayerLabel(b.playerName, b.uniformNumber, idx, anonymizeNames)
+                val idxInSnapshot = snapshot.batters.indexOfFirst { it.playerId == b.playerId }
+                val fallbackIdx = if (idxInSnapshot >= 0) idxInSnapshot else idx
+                val name = StatsExporter.resolvePlayerLabel(b.playerName, b.uniformNumber, fallbackIdx, anonymizeNames)
                 "${idx + 1}. $name" to "打率 ${StatsFormatter.rate3(b.avg)}（${b.hits}/${b.ab}・OPS ${StatsFormatter.rate3(b.ops)}）"
             }
             drawSectionCard(canvas, width, y, "打率トップ5", rows)
@@ -166,7 +168,7 @@ object StatsImageExporter {
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>
     ): Bitmap {
-        val customCols = customMetrics.filter { it.target == CustomMetricTarget.BATTER }.take(4)
+        val customCols = customMetrics.filter { it.target == CustomMetricTarget.BATTER }
         val headers = mutableListOf("選手", "打席", "打数", "安打", "打率", "出塁", "OPS", "四死", "三振", "得点", "打点", "盗塁")
         customCols.forEach { headers.add(it.name.take(6)) }
 
@@ -220,7 +222,7 @@ object StatsImageExporter {
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>
     ): Pair<List<String>, List<List<String>>> {
-        val customCols = customMetrics.filter { it.target == CustomMetricTarget.PITCHER }.take(4)
+        val customCols = customMetrics.filter { it.target == CustomMetricTarget.PITCHER }
         val isEarnedBasis = snapshot.teamPitching.eraRunBasis == EraRunBasis.EARNED_RUNS
         val runsHeader = if (isEarnedBasis) "自責" else "失点"
         val headers = mutableListOf("選手", "登板", "回", "球数", "防御率", "WHIP", "被安", runsHeader, "奪三", "四死", "K/BB")

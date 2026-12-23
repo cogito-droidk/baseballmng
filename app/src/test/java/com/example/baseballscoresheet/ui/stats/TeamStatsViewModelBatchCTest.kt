@@ -287,4 +287,83 @@ class TeamStatsViewModelBatchCTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun mergeBatterAndPitcherLines_preventsSilentOverwriteByDefaultAndSupportsSumAndOverwrite() = runBlocking {
+        val (_, vm, scope) = setupRepoAndVm("batch_c_merge_policy")
+        try {
+            val existingB = listOf(ManualBatterLine(playerId = 1L, pa = 3, singles = 1))
+            val incomingB = listOf(
+                ManualBatterLine(playerId = 1L, pa = 4, singles = 2),
+                ManualBatterLine(playerId = 2L, pa = 2, singles = 1)
+            )
+            val skippedB = vm.mergeBatterLines(existingB, incomingB)
+            assertEquals(3, skippedB.first { it.playerId == 1L }.pa)
+            assertEquals(2, skippedB.first { it.playerId == 2L }.pa)
+
+            val summedB = vm.mergeBatterLines(existingB, incomingB, CsvDuplicateMergePolicy.SUM)
+            assertEquals(7, summedB.first { it.playerId == 1L }.pa)
+            assertEquals(3, summedB.first { it.playerId == 1L }.singles)
+
+            val overwrittenB = vm.mergeBatterLines(existingB, incomingB, CsvDuplicateMergePolicy.OVERWRITE)
+            assertEquals(4, overwrittenB.first { it.playerId == 1L }.pa)
+
+            val existingP = listOf(ManualPitcherLine(playerId = 10L, outsRecorded = 6, strikeouts = 2))
+            val incomingP = listOf(ManualPitcherLine(playerId = 10L, outsRecorded = 3, strikeouts = 1))
+            val skippedP = vm.mergePitcherLines(existingP, incomingP)
+            assertEquals(6, skippedP.first { it.playerId == 10L }.outsRecorded)
+
+            val summedP = vm.mergePitcherLines(existingP, incomingP, CsvDuplicateMergePolicy.SUM)
+            assertEquals(9, summedP.first { it.playerId == 10L }.outsRecorded)
+            assertEquals(3, summedP.first { it.playerId == 10L }.strikeouts)
+
+            val overwrittenP = vm.mergePitcherLines(existingP, incomingP, CsvDuplicateMergePolicy.OVERWRITE)
+            assertEquals(3, overwrittenP.first { it.playerId == 10L }.outsRecorded)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun saveManualGame_preservesAwaySideWhenEditingVisitorGame() = runBlocking {
+        val (repo, vm, scope) = setupRepoAndVm("batch_c_edit_away")
+        try {
+            val myTeamId = vm.uiState.value.snapshot.myTeam!!.id
+            val opp = com.example.baseballscoresheet.data.Team(id = 777L, name = "ホーム相手", abbreviation = "ホ相", isMyTeam = false)
+            repo.insertTeam(opp)
+            val awayGame = com.example.baseballscoresheet.data.Game(
+                id = 888L,
+                date = "2026-10-10",
+                homeTeamId = opp.id,
+                visitorTeamId = myTeamId,
+                location = "相手球場",
+                memo = "",
+                isFinished = true,
+                manualStats = com.example.baseballscoresheet.data.ManualGameStats(myTeamScore = 2, opponentScore = 1, sourceLabel = "csv_import")
+            )
+            repo.insertGame(awayGame)
+
+            val ok = vm.saveManualGame(
+                date = "2026-10-10",
+                opponentTeamId = opp.id,
+                newOpponentName = "ホーム相手",
+                myTeamScore = 5,
+                opponentScore = 3,
+                gameType = StatsGameTypeFilter.REGULAR,
+                memo = "更新後",
+                batterLines = emptyList(),
+                pitcherLines = emptyList(),
+                editGameId = awayGame.id
+            )
+            assertTrue(ok)
+
+            val updated = repo.games.first().first { it.id == awayGame.id }
+            assertEquals(opp.id, updated.homeTeamId)
+            assertEquals(myTeamId, updated.visitorTeamId)
+            assertEquals(5, updated.manualStats?.myTeamScore)
+            assertEquals(3, updated.manualStats?.opponentScore)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -68,6 +68,8 @@ fun StatsChartsTab(
     snapshot: TeamStatsSnapshot,
     filteredBatters: List<BatterStats> = snapshot.batters,
     batterQualificationLabel: String? = null,
+    filteredPitchers: List<PitcherStats> = snapshot.pitchers,
+    pitcherQualificationLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     var battingMetric by rememberSaveable { mutableStateOf(BattingChartMetric.AVG) }
@@ -251,10 +253,21 @@ fun StatsChartsTab(
         }
 
         // 4. 投手 球数負担 ＆ 奪三振/与四死球バランス
-        if (snapshot.pitchers.isNotEmpty()) {
-            val pitchersWithCount = snapshot.pitchers.filter { it.pitchCount > 0 }.sortedByDescending { it.pitchCount }
+        if (filteredPitchers.isNotEmpty()) {
+            val chartPitchers = filteredPitchers.sortedWith(
+                compareByDescending<PitcherStats> { it.outsRecorded }
+                    .thenByDescending { it.strikeouts + it.bbAndHbp }
+                    .thenBy { it.playerName }
+            )
+            val pitchersWithCount = filteredPitchers.filter { it.pitchCount > 0 }.sortedByDescending { it.pitchCount }
             if (pitchersWithCount.isNotEmpty()) {
-                SectionLabel(title = "投手 投球数負担")
+                SectionLabel(
+                    title = if (pitcherQualificationLabel != null) {
+                        "投手 投球数負担（$pitcherQualificationLabel）"
+                    } else {
+                        "投手 投球数負担"
+                    }
+                )
                 FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(AppSpacing.lg),
@@ -274,7 +287,13 @@ fun StatsChartsTab(
                 }
             }
 
-            SectionLabel(title = "投手 奪三振 vs 与四死球バランス")
+            SectionLabel(
+                title = if (pitcherQualificationLabel != null) {
+                    "投手 奪三振 vs 与四死球バランス（$pitcherQualificationLabel）"
+                } else {
+                    "投手 奪三振 vs 与四死球バランス"
+                }
+            )
             FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(AppSpacing.lg),
@@ -286,7 +305,7 @@ fun StatsChartsTab(
                         ChartLegendDot(kColor, "奪三振 (K)")
                         ChartLegendDot(bbColor, "与四死球 (BB+HBP)")
                     }
-                    snapshot.pitchers.take(8).forEach { p ->
+                    chartPitchers.take(8).forEach { p ->
                         val total = (p.strikeouts + p.bbAndHbp).coerceAtLeast(1)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(

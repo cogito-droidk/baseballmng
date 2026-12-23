@@ -155,6 +155,7 @@ fun StatsImportScreen(
     }
 
     var isImporting by remember { mutableStateOf(false) }
+    var duplicatePolicy by remember { mutableStateOf(CsvDuplicateMergePolicy.SKIP_EXISTING) }
 
     StatsImportContent(
         mode = mode,
@@ -169,6 +170,8 @@ fun StatsImportScreen(
         opponentTeams = uiState.opponentTeams,
         availableTournaments = uiState.availableTournaments,
         isImporting = isImporting,
+        duplicatePolicy = duplicatePolicy,
+        onDuplicatePolicyChange = { duplicatePolicy = it },
         onModeChange = { mode = it },
         onFiscalYearChange = { selectedFiscalYear = it },
         onDivisionChange = { selectedDivisionId = it },
@@ -198,10 +201,14 @@ fun StatsImportScreen(
                         fallbackOpponentName = fallbackOpponent,
                         fallbackTournamentName = fallbackTournament,
                         parseResult = result,
-                        fallbackDivisionId = divisionId
+                        fallbackDivisionId = divisionId,
+                        duplicatePolicy = duplicatePolicy
                     )
                     if (count > 0) {
-                        Toast.makeText(context, "${count}試合分のデータを取り込みました", Toast.LENGTH_SHORT).show()
+                        val policyNote = if (mode != CsvImportMode.GAME_RESULTS) {
+                            "（重複選手: ${duplicatePolicy.label}）"
+                        } else ""
+                        Toast.makeText(context, "${count}試合分のデータを取り込みました$policyNote", Toast.LENGTH_SHORT).show()
                         onImported()
                     }
                 } finally {
@@ -229,6 +236,8 @@ private fun StatsImportContent(
     opponentTeams: List<Team> = emptyList(),
     availableTournaments: List<String> = emptyList(),
     isImporting: Boolean = false,
+    duplicatePolicy: CsvDuplicateMergePolicy = CsvDuplicateMergePolicy.SKIP_EXISTING,
+    onDuplicatePolicyChange: (CsvDuplicateMergePolicy) -> Unit = {},
     onModeChange: (CsvImportMode) -> Unit,
     onFiscalYearChange: (Int) -> Unit,
     onDivisionChange: (Long?) -> Unit,
@@ -735,6 +744,28 @@ private fun StatsImportContent(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            if (mode != CsvImportMode.GAME_RESULTS) {
+                Text(
+                    text = "同一試合に既存選手がいる場合の処理（既定は既存を維持して上書きを防止）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    CsvDuplicateMergePolicy.entries.forEach { policy ->
+                        FilterChip(
+                            selected = duplicatePolicy == policy,
+                            onClick = { onDuplicatePolicyChange(policy) },
+                            label = { Text(policy.label) }
+                        )
                     }
                 }
             }

@@ -204,7 +204,7 @@ fun GameDetailScreen(
     fun buildTextReport(): String {
         val visitorName = visitorTeam?.name ?: "先攻"
         val homeName = homeTeam?.name ?: "後攻"
-        val maxInn = maxOf(7, liveState.inning, liveState.visitorInningScores.size, liveState.homeInningScores.size)
+        val maxInn = maxOf(liveState.inning, liveState.visitorInningScores.size, liveState.homeInningScores.size).coerceAtLeast(1)
         val vStats = liveState.visitorTeamStats
         val hStats = liveState.homeTeamStats
 
@@ -213,7 +213,8 @@ fun GameDetailScreen(
         sb.appendLine("📅 日時: ${game.date} ${game.startTime}".trim())
         if (game.location.isNotEmpty()) sb.appendLine("🏟 球場: ${game.location}")
         sb.appendLine("─────────────────")
-        sb.appendLine("$visitorName $totalVisitor - $totalHome $homeName")
+        val endReasonSuffix = if (game.endReason.isNotBlank()) "（${game.endReason}）" else ""
+        sb.appendLine("$visitorName $totalVisitor - $totalHome $homeName$endReasonSuffix")
         sb.appendLine("─────────────────")
         sb.appendLine("【スコア】")
         sb.appendLine("回  : ${(1..maxInn).joinToString(" ")} | 計 安 失")
@@ -955,13 +956,34 @@ fun GameDetailScreen(
                             onResumeGameClick = { showResumeConfirmDialog = true },
                             onUpdateRecord = { updated ->
                                 coroutineScope.launch {
+                                    val previous = pitchRecords.find { it.id == updated.id }
                                     repository.insertPitchRecord(updated)
+                                    val replacedList = pitchRecords.map { if (it.id == updated.id) updated else it }
+                                    val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+                                        allRecords = replacedList,
+                                        inning = updated.inning,
+                                        isTop = updated.isTop,
+                                        oldBatterId = previous?.batterId,
+                                        newBatterId = updated.batterId,
+                                        editedRecordId = updated.id
+                                    )
+                                    normalized.forEach { rec -> repository.insertPitchRecord(rec) }
                                     Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onDeleteRecord = { recordId ->
                                 coroutineScope.launch {
+                                    val target = pitchRecords.find { it.id == recordId }
                                     repository.deletePitchRecord(recordId)
+                                    if (target != null) {
+                                        val remaining = pitchRecords.filter { it.id != recordId }
+                                        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+                                            allRecords = remaining,
+                                            inning = target.inning,
+                                            isTop = target.isTop
+                                        )
+                                        normalized.forEach { rec -> repository.insertPitchRecord(rec) }
+                                    }
                                     Toast.makeText(context, "プレイ記録を削除し、成績を再計算しました", Toast.LENGTH_SHORT).show()
                                 }
                             }

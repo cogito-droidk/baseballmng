@@ -258,5 +258,18 @@ class AttendanceStatsLogicTest {
             selectedDivisionId = null
         )
         assertEquals(setOf(1L, 2L), playerStatsAll.map { it.id }.toSet())
+
+        // 全部門時でも overview と playerStats の出席・欠席合計が完全一致する
+        val overviewAll = AttendanceStatsLogic.buildOverview(
+            records = divRecords,
+            players = players.take(2),
+            coaches = emptyList(),
+            seasonPlayers = seasonPlayers,
+            seasonCoaches = emptyList(),
+            fallbackSeasonId = seasonId,
+            selectedDivisionId = null
+        )
+        assertEquals(overviewAll.totalPlayerPresent, playerStatsAll.sumOf { it.presentCount })
+        assertEquals(overviewAll.totalPlayerAbsent, playerStatsAll.sumOf { it.absentCount })
     }
 }

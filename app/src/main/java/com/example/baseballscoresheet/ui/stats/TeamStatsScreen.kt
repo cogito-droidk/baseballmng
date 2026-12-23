@@ -635,6 +635,11 @@ private fun TeamStatsScreenContent(
                         batterQualificationLabel = uiState.batterQualification.activeLabel(
                             snapshot.filteredGameCount,
                             uiState.qualifiedPaFactor
+                        ),
+                        filteredPitchers = uiState.filteredPitchers,
+                        pitcherQualificationLabel = uiState.pitcherQualification.activeLabel(
+                            snapshot.filteredGameCount,
+                            uiState.qualifiedInningsFactor
                         )
                     )
                 }
@@ -803,7 +808,8 @@ private fun TeamStatsScreenContent(
                     snapshot = snapshot,
                     periodLabel = activePeriodLabel,
                     anonymizeNames = anonymizeExport,
-                    customMetrics = uiState.customMetrics
+                    customMetrics = uiState.customMetrics,
+                    qualifiedBatters = uiState.filteredBatters
                 )
                 com.example.baseballscoresheet.ui.share.ShareFileHelper.sharePlainText(context, text, kind.label)
                 showExportDialog = false
@@ -814,7 +820,8 @@ private fun TeamStatsScreenContent(
                     snapshot = snapshot,
                     periodLabel = activePeriodLabel,
                     anonymizeNames = anonymizeExport,
-                    customMetrics = uiState.customMetrics
+                    customMetrics = uiState.customMetrics,
+                    qualifiedBatters = uiState.filteredBatters
                 )
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 clipboard?.setPrimaryClip(ClipData.newPlainText(kind.label, text))
