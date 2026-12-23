@@ -1317,11 +1317,7 @@ internal fun calculatePracticeItemSchedule(
     var currentCal = parsePracticeTime(startTime)
     return items.map { item ->
         val startStr = formatPracticeCalTime(currentCal)
-        val duration = if (item.type == PracticeItemType.ROTATION) {
-            (item.durationMinutes + item.restBetweenRoundsMinutes) * (if (item.rounds > 0) item.rounds else 1)
-        } else {
-            item.durationMinutes
-        }
+        val duration = calculatePracticeItemDurationMinutes(item)
         val endCal = (currentCal.clone() as Calendar).apply { add(Calendar.MINUTE, duration) }
         val endStr = formatPracticeCalTime(endCal)
         currentCal = endCal

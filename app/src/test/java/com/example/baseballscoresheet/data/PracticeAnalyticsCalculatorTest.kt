@@ -354,12 +354,12 @@ class PracticeAnalyticsCalculatorTest {
             scope = PracticeAnalyticsScope.ALL_EXPANDED
         )
 
-        // (12 + 3) * 3 = 45分
-        assertEquals(45, snap.totalMinutes)
+        // 12 * 3 + 3 * (3 - 1) = 42分
+        assertEquals(42, snap.totalMinutes)
         assertEquals(1, snap.totalItemCount)
         val stat = snap.menuStats.single()
         assertEquals("未設定ローテ", stat.title)
-        assertEquals(45, stat.totalMinutes)
+        assertEquals(42, stat.totalMinutes)
         assertTrue(stat.includesRotation)
     }
 
@@ -500,5 +500,31 @@ class PracticeAnalyticsCalculatorTest {
             setOf("12月メニュー", "12月末メニュー", "翌年メニュー"),
             snapFallback.menuStats.map { it.title }.toSet()
         )
+    }
+
+    @Test
+    fun calculate_rotationWithoutStations_usesRestRoundsMinusOne() {
+        val plans = listOf(
+            PracticePlan(
+                id = 10L,
+                teamId = 1L,
+                date = "2026-12-10",
+                title = "ローテ練習",
+                items = listOf(
+                    PracticeItem(
+                        id = "rot-empty",
+                        type = PracticeItemType.ROTATION,
+                        title = "未設定ローテ",
+                        category = "打撃",
+                        durationMinutes = 15,
+                        rounds = 3,
+                        restBetweenRoundsMinutes = 5,
+                        stations = emptyList()
+                    )
+                )
+            )
+        )
+        val snap = PracticeAnalyticsCalculator.calculate(plans = plans)
+        assertEquals(55, snap.totalMinutes)
     }
 }

@@ -420,6 +420,9 @@ object StatsCalculator {
                 var bfCountedForCurrentAtBat = false
                 var currentHalfKey: Pair<Int, Boolean>? = null
                 var outsInHalf = 0
+                var runner1: Long? = null
+                var runner2: Long? = null
+                var runner3: Long? = null
                 val tiebreakRunnerIds = mutableSetOf<Long>()
 
                 for (rec in gameRecords) {
@@ -428,6 +431,9 @@ object StatsCalculator {
                     if (currentHalfKey != halfKey && rec.eventType != PitchRecord.EVENT_INNING_CHANGE && rec.pitchResult != "チェンジ") {
                         currentHalfKey = halfKey
                         outsInHalf = 0
+                        runner1 = null
+                        runner2 = null
+                        runner3 = null
                         tiebreakRunnerIds.clear()
                     }
 
@@ -446,14 +452,25 @@ object StatsCalculator {
                         bfCountedForCurrentAtBat = false
                         currentHalfKey = null
                         outsInHalf = 0
+                        runner1 = null
+                        runner2 = null
+                        runner3 = null
                         tiebreakRunnerIds.clear()
                         continue
                     }
                     // 選手交代は打席カウントを維持したまま集計スキップ（打席途中代打時は打者IDを引き継ぐ）
                     if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
                         val newBatterId = rec.subNewPlayerId
-                        if (rec.subBase != null && newBatterId != null && newBatterId > 0L && rec.batterId in tiebreakRunnerIds) {
-                            tiebreakRunnerIds.add(newBatterId)
+                        if (rec.subBase != null && newBatterId != null && newBatterId > 0L) {
+                            val replacedId = when (rec.subBase) {
+                                1 -> runner1.also { runner1 = newBatterId }
+                                2 -> runner2.also { runner2 = newBatterId }
+                                3 -> runner3.also { runner3 = newBatterId }
+                                else -> null
+                            }
+                            if (replacedId != null && replacedId in tiebreakRunnerIds) {
+                                tiebreakRunnerIds.add(newBatterId)
+                            }
                         }
                         val activeKey = currentAtBatKey
                         val isPinchHitterSub = rec.subBase == null &&
@@ -480,6 +497,30 @@ object StatsCalculator {
                         if (rec.outsBefore >= 1 || rec.runnerStatusAfter.contains("一死") || rec.memo.contains("一死")) {
                             outsInHalf = maxOf(outsInHalf, 1)
                         }
+                    }
+                    if (rec.runnerMovements.isNotEmpty()) {
+                        var n1 = runner1
+                        var n2 = runner2
+                        var n3 = runner3
+                        for (mv in rec.runnerMovements) {
+                            when (mv.fromBase) {
+                                1 -> if (n1 == mv.playerId) n1 = null
+                                2 -> if (n2 == mv.playerId) n2 = null
+                                3 -> if (n3 == mv.playerId) n3 = null
+                            }
+                        }
+                        for (mv in rec.runnerMovements) {
+                            if (!mv.isOut && mv.playerId > 0L) {
+                                when (mv.toBase) {
+                                    1 -> n1 = mv.playerId
+                                    2 -> n2 = mv.playerId
+                                    3 -> n3 = mv.playerId
+                                }
+                            }
+                        }
+                        runner1 = n1
+                        runner2 = n2
+                        runner3 = n3
                     }
                     val isPitchCountedInEvent = PlayClassification.isCountedPitch(rec)
                     val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)

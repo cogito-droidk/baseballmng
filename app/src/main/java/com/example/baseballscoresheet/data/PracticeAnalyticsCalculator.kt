@@ -385,8 +385,7 @@ object PracticeAnalyticsCalculator {
                     }
                 } else {
                     // ステーション未設定のローテーションは親タイトルでフォールバック（PracticeUtils と同じ計算式）
-                    val rounds = item.rounds.coerceAtLeast(1)
-                    val total = (item.durationMinutes + item.restBetweenRoundsMinutes).coerceAtLeast(0) * rounds
+                    val total = com.example.baseballscoresheet.ui.practice.calculatePracticeItemDurationMinutes(item)
                     result.add(
                         FlattenedEntry(
                             title = item.title.trim().ifBlank { "ローテーション練習" },
