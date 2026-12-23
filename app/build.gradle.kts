@@ -11,7 +11,7 @@ val appVersionName: String = providers.gradleProperty("appVersionName")
     .orNull
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "1.2.1"
+    ?: "1.2.2"
 
 val derivedVersionCode: Int = run {
     val parts = appVersionName.substringBefore("-").split(".")
