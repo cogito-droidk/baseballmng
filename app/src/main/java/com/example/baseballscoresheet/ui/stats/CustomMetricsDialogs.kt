@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -218,6 +219,7 @@ private fun CustomMetricEditorDialog(
     var target by remember { mutableStateOf(initial?.target ?: defaultTarget) }
     var formula by remember { mutableStateOf(initial?.formula ?: "") }
     var format by remember { mutableStateOf(initial?.format ?: CustomMetricFormat.DECIMAL2) }
+    var higherIsBetter by remember { mutableStateOf(initial?.higherIsBetter ?: true) }
     val variables = remember(target) { CustomMetricEvaluator.variablesFor(target) }
     val validationError = remember(formula, target) {
         if (formula.isBlank()) null else CustomMetricEvaluator.validate(formula, target)
@@ -228,7 +230,7 @@ private fun CustomMetricEditorDialog(
         title = if (initial == null) "カスタム指標を追加" else "カスタム指標を編集",
         onDismiss = onDismiss,
         confirmText = "保存",
-        onConfirm = { onSave(name.trim(), target, formula.trim(), format, true) },
+        onConfirm = { onSave(name.trim(), target, formula.trim(), format, higherIsBetter) },
         confirmEnabled = canSave
     ) {
         Column(
@@ -315,6 +317,18 @@ private fun CustomMetricEditorDialog(
                         label = { Text(fmt.label) }
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("大きい方が良い指標", style = MaterialTheme.typography.labelLarge)
+                Switch(
+                    checked = higherIsBetter,
+                    onCheckedChange = { higherIsBetter = it }
+                )
             }
         }
     }

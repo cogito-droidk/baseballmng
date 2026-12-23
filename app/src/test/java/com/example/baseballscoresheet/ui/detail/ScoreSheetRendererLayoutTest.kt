@@ -295,4 +295,62 @@ class ScoreSheetRendererLayoutTest {
         )
         assertTrue(5000f * clampedPng <= 8192.01f)
     }
+
+    @Test
+    fun computeInfieldHitArchLayout_keepsTextInsideArchAndWithinCell() {
+        data class Case(
+            val name: String,
+            val midX: Float,
+            val midY: Float,
+            val rightX: Float,
+            val bottomY: Float,
+            val cellRightX: Float,
+            val cellBottomY: Float,
+            val isInningEnd: Boolean
+        )
+
+        val cases = listOf(
+            Case(
+                name = "standard",
+                midX = 20f, midY = 23f, rightX = 31f, bottomY = 34f,
+                cellRightX = 40f, cellBottomY = 46f, isInningEnd = false
+            ),
+            Case(
+                name = "wide",
+                midX = 30f, midY = 23f, rightX = 42f, bottomY = 34f,
+                cellRightX = 60f, cellBottomY = 46f, isInningEnd = false
+            ),
+            Case(
+                name = "compact",
+                midX = 16f, midY = 14f, rightX = 23f, bottomY = 21f,
+                cellRightX = 32f, cellBottomY = 28f, isInningEnd = false
+            ),
+            Case(
+                name = "inningEnd",
+                midX = 20f, midY = 23f, rightX = 31f, bottomY = 34f,
+                cellRightX = 40f, cellBottomY = 46f, isInningEnd = true
+            )
+        )
+
+        for (c in cases) {
+            val arch = ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
+                midX = c.midX,
+                midY = c.midY,
+                rightX = c.rightX,
+                bottomY = c.bottomY,
+                cellRightX = c.cellRightX,
+                cellBottomY = c.cellBottomY,
+                isInningEnd = c.isInningEnd
+            )
+            val archMidX = (c.midX + c.rightX) / 2f
+            val archMidY = (c.midY + c.bottomY) / 2f
+
+            assertTrue("${c.name}: textCenterX must be inside arch (archMidX < x < apexX)", archMidX < arch.textCenterX && arch.textCenterX < arch.apexX)
+            assertTrue("${c.name}: textCenterY must be inside arch (archMidY < y < apexY)", archMidY < arch.textCenterY && arch.textCenterY < arch.apexY)
+            assertTrue("${c.name}: apexX must stay within cellRightX", arch.apexX <= c.cellRightX)
+            assertTrue("${c.name}: apexY must stay within cellBottomY", arch.apexY <= c.cellBottomY)
+            assertTrue("${c.name}: maxTextWidth >= 4f", arch.maxTextWidth >= 4f)
+            assertTrue("${c.name}: maxTextSize >= 4f", arch.maxTextSize >= 4f)
+        }
+    }
 }

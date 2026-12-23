@@ -163,4 +163,41 @@ class StatsExporterTest {
         assertEquals("'@cmd", StatsExporter.csvEscape("@cmd"))
         assertEquals("'\tfoo", StatsExporter.csvEscape("\tfoo"))
     }
+
+    @Test
+    fun exportPitchingCsv_usesAccurateBbHbpAndEraBasisHeaders() {
+        val snapshot = sampleSnapshot()
+        val snapEarned = snapshot.copy(
+            teamPitching = snapshot.teamPitching.copy(baseInnings = 7, eraRunBasis = EraRunBasis.EARNED_RUNS)
+        )
+        val csvEarned = StatsExporter.exportPitchingCsv(snapEarned)
+        val headerEarned = csvEarned.lines().first()
+        assertTrue(headerEarned.contains("防御率(7回換算・自責)"))
+        assertTrue(headerEarned.contains("与四死球率(7回換算)"))
+        assertFalse(headerEarned.contains("BB/7"))
+
+        val snapRuns = snapshot.copy(
+            teamPitching = snapshot.teamPitching.copy(baseInnings = 5, eraRunBasis = EraRunBasis.RUNS_ALLOWED)
+        )
+        val csvRuns = StatsExporter.exportPitchingCsv(snapRuns)
+        val headerRuns = csvRuns.lines().first()
+        assertTrue(headerRuns.contains("防御率(5回換算・失点)"))
+        assertTrue(headerRuns.contains("与四死球率(5回換算)"))
+    }
+
+    @Test
+    fun exportShareText_respectsQualifiedBattersFilter() {
+        val snapshot = sampleSnapshot()
+        val bHighLowPa = BatterStats(playerId = 10L, playerName = "代打マン", uniformNumber = 20, pa = 1, ab = 1, hits = 1, singles = 1)
+        val bQualified = BatterStats(playerId = 11L, playerName = "規定マン", uniformNumber = 5, pa = 10, ab = 10, hits = 4, singles = 4)
+        val snap = snapshot.copy(batters = listOf(bHighLowPa, bQualified))
+
+        val text = StatsExporter.exportShareText(
+            snapshot = snap,
+            periodLabel = "全期間",
+            qualifiedBatters = listOf(bQualified)
+        )
+        assertTrue(text.contains("1. 規定マン:"))
+        assertFalse(text.contains("代打マン"))
+    }
 }

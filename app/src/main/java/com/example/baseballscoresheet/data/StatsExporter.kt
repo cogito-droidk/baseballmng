@@ -26,12 +26,13 @@ object StatsExporter {
         snapshot: TeamStatsSnapshot,
         periodLabel: String,
         anonymizeNames: Boolean = false,
-        customMetrics: List<CustomStatsMetric> = emptyList()
+        customMetrics: List<CustomStatsMetric> = emptyList(),
+        qualifiedBatters: List<BatterStats> = snapshot.batters
     ): String = when (kind) {
         StatsExportKind.BATTING_CSV -> exportBattingCsv(snapshot, anonymizeNames, customMetrics)
         StatsExportKind.PITCHING_CSV -> exportPitchingCsv(snapshot, anonymizeNames, customMetrics)
         StatsExportKind.TEAM_SUMMARY_CSV -> exportTeamSummaryCsv(snapshot, periodLabel, anonymizeNames)
-        StatsExportKind.SHARE_TEXT -> exportShareText(snapshot, periodLabel, anonymizeNames)
+        StatsExportKind.SHARE_TEXT -> exportShareText(snapshot, periodLabel, anonymizeNames, qualifiedBatters)
     }
 
     fun exportBattingCsv(
@@ -103,10 +104,11 @@ object StatsExporter {
     ): String {
         val pitcherCustom = customMetrics.filter { it.target == CustomMetricTarget.PITCHER }
         val base = snapshot.teamPitching.baseInnings
+        val isEarnedBasis = snapshot.teamPitching.eraRunBasis == EraRunBasis.EARNED_RUNS
         val sb = StringBuilder(UTF8_BOM)
         val headers = mutableListOf(
             "背番号", "選手名", "登板", "投球回", "投球数",
-            "防御率(${base}回換算)", "WHIP", "奪三振率", "与四球率", "BB/$base",
+            "防御率(${base}回換算・${if (isEarnedBasis) "自責" else "失点"})", "WHIP", "奪三振率", "与四球率", "与四死球率(${base}回換算)",
             "失点", "自責点", "被安打", "奪三振", "与四球", "与死球",
             "K/BB", "K-BB%", "OPW", "奪三振アウト率", "球/回", "ストライク率"
         )
@@ -183,7 +185,8 @@ object StatsExporter {
     fun exportShareText(
         snapshot: TeamStatsSnapshot,
         periodLabel: String,
-        anonymizeNames: Boolean = false
+        anonymizeNames: Boolean = false,
+        qualifiedBatters: List<BatterStats> = snapshot.batters
     ): String {
         val teamName = if (anonymizeNames) "自チーム" else (snapshot.myTeam?.name ?: "自チーム")
         val rec = snapshot.record
@@ -207,17 +210,17 @@ object StatsExporter {
             appendLine("投球回 ${pit.inningsDisplay} / 奪三振 ${pit.strikeouts} / 与四死球 ${pit.bbAndHbp}" +
                 if (pit.pitchCount > 0) " / 総球数 ${pit.pitchCount}球" else "")
 
-            val topBatters = snapshot.batters
-                .withIndex()
-                .filter { it.value.ab > 0 }
-                .sortedByDescending { it.value.avg ?: -1.0 }
+            val topBatters = qualifiedBatters
+                .filter { it.ab > 0 }
+                .sortedByDescending { it.avg ?: -1.0 }
                 .take(3)
             if (topBatters.isNotEmpty()) {
                 appendLine()
                 appendLine("■ 打率トップ")
-                topBatters.forEachIndexed { rankIdx, indexed ->
-                    val b = indexed.value
-                    val nameLabel = resolvePlayerLabel(b.playerName, b.uniformNumber, indexed.index, anonymizeNames)
+                topBatters.forEachIndexed { rankIdx, b ->
+                    val idxInSnapshot = snapshot.batters.indexOfFirst { it.playerId == b.playerId }
+                    val fallbackIdx = if (idxInSnapshot >= 0) idxInSnapshot else rankIdx
+                    val nameLabel = resolvePlayerLabel(b.playerName, b.uniformNumber, fallbackIdx, anonymizeNames)
                     appendLine("${rankIdx + 1}. $nameLabel: ${StatsFormatter.rate3(b.avg)}（${b.hits}/${b.ab}, OPS ${StatsFormatter.rate3(b.ops)}）")
                 }
             }

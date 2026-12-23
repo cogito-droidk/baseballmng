@@ -245,6 +245,12 @@ data class TeamStatsUiState(
     val qualifiedInningsFactor: Double = AppSettings.DEFAULT_QUALIFIED_INNINGS_FACTOR
 )
 
+enum class CsvDuplicateMergePolicy(val label: String) {
+    SKIP_EXISTING("既存を維持"),
+    SUM("既存と合算"),
+    OVERWRITE("上書き")
+}
+
 class TeamStatsViewModel(
     private val repository: DataRepository,
     private val scope: CoroutineScope
@@ -684,18 +690,22 @@ class TeamStatsViewModel(
             sourceLabel = preservedSourceLabel
         )
 
+        val isMyTeamVisitor = existingGame != null && existingGame.visitorTeamId == myTeam.id
+        val finalHomeTeamId = if (isMyTeamVisitor) resolvedOpponentId else myTeam.id
+        val finalVisitorTeamId = if (isMyTeamVisitor) myTeam.id else resolvedOpponentId
+
         val game = (existingGame ?: Game(
             id = nowId + 1L,
             date = date.trim(),
-            homeTeamId = myTeam.id,
-            visitorTeamId = resolvedOpponentId,
+            homeTeamId = finalHomeTeamId,
+            visitorTeamId = finalVisitorTeamId,
             location = location.trim(),
             memo = memo.trim(),
             isFinished = true
         )).copy(
             date = date.trim(),
-            homeTeamId = myTeam.id,
-            visitorTeamId = resolvedOpponentId,
+            homeTeamId = finalHomeTeamId,
+            visitorTeamId = finalVisitorTeamId,
             location = location.trim(),
             memo = memo.trim(),
             tournamentName = tournamentName.trim(),
@@ -801,7 +811,8 @@ class TeamStatsViewModel(
         fallbackOpponentName: String,
         fallbackTournamentName: String,
         parseResult: CsvParseResult,
-        fallbackDivisionId: Long? = null
+        fallbackDivisionId: Long? = null,
+        duplicatePolicy: CsvDuplicateMergePolicy = CsvDuplicateMergePolicy.SKIP_EXISTING
     ): Int {
         val myTeam = uiState.value.snapshot.myTeam ?: return 0
         val myDivisions = uiState.value.myTeamDivisions
@@ -945,7 +956,7 @@ class TeamStatsViewModel(
                     val existing = findMatchingManualGame(gameDate, oppId, resolvedDivisionId)
                     val updatedGame = if (existing != null) {
                         val prevStats = existing.manualStats ?: ManualGameStats()
-                        val mergedBatters = mergeBatterLines(prevStats.batterLines, lines)
+                        val mergedBatters = mergeBatterLines(prevStats.batterLines, lines, duplicatePolicy)
                         existing.copy(
                             tournamentName = tournament.ifBlank { existing.tournamentName },
                             divisionId = resolvedDivisionId ?: existing.divisionId,
@@ -997,7 +1008,7 @@ class TeamStatsViewModel(
                     val existing = findMatchingManualGame(gameDate, oppId, resolvedDivisionId)
                     val updatedGame = if (existing != null) {
                         val prevStats = existing.manualStats ?: ManualGameStats()
-                        val mergedPitchers = mergePitcherLines(prevStats.pitcherLines, lines)
+                        val mergedPitchers = mergePitcherLines(prevStats.pitcherLines, lines, duplicatePolicy)
                         existing.copy(
                             tournamentName = tournament.ifBlank { existing.tournamentName },
                             divisionId = resolvedDivisionId ?: existing.divisionId,
@@ -1087,20 +1098,40 @@ class TeamStatsViewModel(
         return grouped.values.toList()
     }
 
-    private fun mergeBatterLines(
+    internal fun mergeBatterLines(
         existing: List<ManualBatterLine>,
-        incoming: List<ManualBatterLine>
+        incoming: List<ManualBatterLine>,
+        policy: CsvDuplicateMergePolicy = CsvDuplicateMergePolicy.SKIP_EXISTING
     ): List<ManualBatterLine> {
-        val incomingIds = incoming.map { it.playerId }.toSet()
-        return existing.filter { it.playerId !in incomingIds } + incoming
+        return when (policy) {
+            CsvDuplicateMergePolicy.SKIP_EXISTING -> {
+                val existingIds = existing.map { it.playerId }.toSet()
+                existing + incoming.filter { it.playerId !in existingIds }
+            }
+            CsvDuplicateMergePolicy.SUM -> aggregateDuplicateBatterLines(existing + incoming)
+            CsvDuplicateMergePolicy.OVERWRITE -> {
+                val incomingIds = incoming.map { it.playerId }.toSet()
+                existing.filter { it.playerId !in incomingIds } + incoming
+            }
+        }
     }
 
-    private fun mergePitcherLines(
+    internal fun mergePitcherLines(
         existing: List<ManualPitcherLine>,
-        incoming: List<ManualPitcherLine>
+        incoming: List<ManualPitcherLine>,
+        policy: CsvDuplicateMergePolicy = CsvDuplicateMergePolicy.SKIP_EXISTING
     ): List<ManualPitcherLine> {
-        val incomingIds = incoming.map { it.playerId }.toSet()
-        return existing.filter { it.playerId !in incomingIds } + incoming
+        return when (policy) {
+            CsvDuplicateMergePolicy.SKIP_EXISTING -> {
+                val existingIds = existing.map { it.playerId }.toSet()
+                existing + incoming.filter { it.playerId !in existingIds }
+            }
+            CsvDuplicateMergePolicy.SUM -> aggregateDuplicatePitcherLines(existing + incoming)
+            CsvDuplicateMergePolicy.OVERWRITE -> {
+                val incomingIds = incoming.map { it.playerId }.toSet()
+                existing.filter { it.playerId !in incomingIds } + incoming
+            }
+        }
     }
 
     private fun sortBatters(

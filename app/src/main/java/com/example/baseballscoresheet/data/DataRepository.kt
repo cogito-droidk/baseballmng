@@ -540,7 +540,9 @@ class DefaultDataRepository(
                 val remappedGame = data.game.copy(
                     id = newGameId,
                     homeTeamId = teamIdMap[data.game.homeTeamId] ?: data.game.homeTeamId,
-                    visitorTeamId = teamIdMap[data.game.visitorTeamId] ?: data.game.visitorTeamId
+                    visitorTeamId = teamIdMap[data.game.visitorTeamId] ?: data.game.visitorTeamId,
+                    seasonId = null,
+                    divisionId = null
                 )
 
                 // 対象試合IDに一致するデータのみ抽出し、FK をすべて張り替えてから保存
@@ -553,10 +555,21 @@ class DefaultDataRepository(
                             playerId = playerIdMap[lineup.playerId] ?: lineup.playerId
                         )
                     }
+                val existingPitchIds = gameStore.pitchRecords.value.map { it.id }.toSet()
+                val assignedPitchIds = mutableSetOf<Long>()
+                var nextPitchId = existingPitchIds.maxOrNull() ?: 0L
                 val scopedPitchRecords = data.pitchRecords
                     .filter { it.gameId == targetGameId }
                     .map { rec ->
+                        val assignedId = if (rec.id in existingPitchIds || rec.id in assignedPitchIds) {
+                            nextPitchId = maxOf(nextPitchId, rec.id) + 1L
+                            nextPitchId
+                        } else {
+                            rec.id
+                        }
+                        assignedPitchIds.add(assignedId)
                         rec.copy(
+                            id = assignedId,
                             gameId = newGameId,
                             batterId = playerIdMap[rec.batterId] ?: rec.batterId,
                             pitcherId = playerIdMap[rec.pitcherId] ?: rec.pitcherId,
@@ -566,10 +579,21 @@ class DefaultDataRepository(
                             }
                         )
                     }
+                val existingSubIds = gameStore.substitutions.value.map { it.id }.toSet()
+                val assignedSubIds = mutableSetOf<Long>()
+                var nextSubId = existingSubIds.maxOrNull() ?: 0L
                 val scopedSubstitutions = data.substitutions
                     .filter { it.gameId == targetGameId }
                     .map { sub ->
+                        val assignedId = if (sub.id in existingSubIds || sub.id in assignedSubIds) {
+                            nextSubId = maxOf(nextSubId, sub.id) + 1L
+                            nextSubId
+                        } else {
+                            sub.id
+                        }
+                        assignedSubIds.add(assignedId)
                         sub.copy(
+                            id = assignedId,
                             gameId = newGameId,
                             teamId = teamIdMap[sub.teamId] ?: sub.teamId,
                             outPlayerId = playerIdMap[sub.outPlayerId] ?: sub.outPlayerId,

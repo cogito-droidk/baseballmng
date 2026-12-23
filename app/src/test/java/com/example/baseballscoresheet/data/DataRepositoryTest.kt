@@ -756,4 +756,78 @@ class DataRepositoryTest {
             targetRepo.attendanceImportAliases.value.sortedBy { it.normalizedSourceName }
         )
     }
+
+    @Test
+    fun importGameData_remapsCollidingPitchAndSubIdsAndClearsForeignSeasonAndDivision() = runBlocking {
+        val repo = createRepo("import_game_remap")
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val localSeasonId = repo.teamSeasons.value.first { it.isCurrent }.id
+        val player = repo.players.value.first { it.teamId == myTeamId }
+
+        val existingGame = Game(
+            id = 100L, date = "2026-06-01", homeTeamId = myTeamId, visitorTeamId = 2L,
+            location = "A", memo = ""
+        )
+        repo.insertGame(existingGame)
+        repo.insertPitchRecord(
+            PitchRecord(
+                id = 50L, gameId = 100L, inning = 1, isTop = true,
+                batterId = player.id, pitcherId = player.id, pitchNumberInAtBat = 1,
+                pitchResult = "ストライク", runnerStatusBefore = "000", runnerStatusAfter = "000"
+            )
+        )
+        repo.insertSubstitutions(
+            listOf(
+                GameSubstitution(
+                    id = 60L, gameId = 100L, inning = 2, isTop = true,
+                    teamId = myTeamId, battingOrder = 1, outPlayerId = player.id, inPlayerId = player.id,
+                    type = "代打"
+                )
+            )
+        )
+
+        val incomingData = GameExportData(
+            game = Game(
+                id = 100L, date = "2026-06-02", homeTeamId = 900L, visitorTeamId = 901L,
+                location = "B", memo = "", seasonId = 9999L, divisionId = 8888L
+            ),
+            homeTeam = Team(id = 900L, name = "外部ホーム", abbreviation = "外H", isMyTeam = true),
+            visitorTeam = Team(id = 901L, name = "外部ビジター", abbreviation = "外V", isMyTeam = false),
+            homePlayers = listOf(Player(id = 801L, teamId = 900L, name = "外部打者", kana = "", defaultUniformNumber = 1, throwBat = "")),
+            visitorPlayers = listOf(Player(id = 802L, teamId = 901L, name = "外部投手", kana = "", defaultUniformNumber = 18, throwBat = "")),
+            lineups = emptyList(),
+            pitchRecords = listOf(
+                PitchRecord(
+                    id = 50L, gameId = 100L, inning = 1, isTop = true,
+                    batterId = 801L, pitcherId = 802L, pitchNumberInAtBat = 1,
+                    pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000"
+                )
+            ),
+            substitutions = listOf(
+                GameSubstitution(
+                    id = 60L, gameId = 100L, inning = 2, isTop = true,
+                    teamId = 900L, battingOrder = 1, outPlayerId = 801L, inPlayerId = 801L,
+                    type = "代打"
+                )
+            )
+        )
+
+        val incomingJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+            .encodeToString(GameExportData.serializer(), incomingData)
+        assertTrue(repo.importGameData(incomingJson))
+
+        val importedGame = repo.games.value.first { it.date == "2026-06-02" }
+        assertEquals(localSeasonId, importedGame.seasonId)
+        assertNull(importedGame.divisionId)
+
+        val allPitchIds = repo.pitchRecords.value.map { it.id }
+        assertEquals(allPitchIds.size, allPitchIds.toSet().size)
+        val importedPitch = repo.pitchRecords.value.first { it.gameId == importedGame.id }
+        assertTrue(importedPitch.id != 50L)
+
+        val allSubIds = repo.substitutions.value.map { it.id }
+        assertEquals(allSubIds.size, allSubIds.toSet().size)
+        val importedSub = repo.substitutions.value.first { it.gameId == importedGame.id }
+        assertTrue(importedSub.id != 60L)
+    }
 }
