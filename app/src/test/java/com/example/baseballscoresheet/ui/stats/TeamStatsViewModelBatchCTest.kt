@@ -128,7 +128,7 @@ class TeamStatsViewModelBatchCTest {
             assertEquals(2, batLine[0].rbi)
             assertEquals(1, batLine[0].sacHits)
 
-            // PITCHING 重複行（片方 earnedRuns null、片方 1 -> 失点2 + 自責1 = 3）
+            // PITCHING 重複行（片方 earnedRuns null -> 無理に失点を自責点加算せず null を維持）
             val pitchCsv = """
                 日付,対戦相手,背番号,投球回,投球数,被安打,失点,自責点,奪三振
                 2026-08-02,重複相手P,62,2.0,30,1,2,,3
@@ -143,7 +143,7 @@ class TeamStatsViewModelBatchCTest {
             assertEquals(50, pitchLine[0].pitchCount)
             assertEquals(3, pitchLine[0].hitsAllowed)
             assertEquals(3, pitchLine[0].runsAllowed)
-            assertEquals(3, pitchLine[0].earnedRuns) // (null ?: 2) + (1 ?: 1) = 3
+            assertNull(pitchLine[0].earnedRuns)
             assertEquals(5, pitchLine[0].strikeouts)
 
             // PITCHING 両方 earnedRuns null -> null のまま

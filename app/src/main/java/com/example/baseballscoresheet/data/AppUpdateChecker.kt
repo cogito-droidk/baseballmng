@@ -58,9 +58,16 @@ object AppUpdateChecker {
     fun isNewerVersion(current: String, latest: String): Boolean {
         val cur = parseSemVer(current) ?: return false
         val lat = parseSemVer(latest) ?: return false
-        if (lat.first != cur.first) return lat.first > cur.first
-        if (lat.second != cur.second) return lat.second > cur.second
-        return lat.third > cur.third
+        if (lat.major != cur.major) return lat.major > cur.major
+        if (lat.minor != cur.minor) return lat.minor > cur.minor
+        if (lat.patch != cur.patch) return lat.patch > cur.patch
+        // 同一番号なら安定版（preRelease == null）がプレリリースより新しい
+        return when {
+            cur.preRelease == null && lat.preRelease != null -> false
+            cur.preRelease != null && lat.preRelease == null -> true
+            cur.preRelease != null && lat.preRelease != null -> lat.preRelease > cur.preRelease
+            else -> false
+        }
     }
 
     /**
@@ -72,10 +79,25 @@ object AppUpdateChecker {
         fallbackUrl: String = BuildConfig.RELEASES_URL
     ): String {
         val candidate = url?.trim().orEmpty()
-        if (candidate.isEmpty()) return fallbackUrl
-        if (!candidate.startsWith("https://")) return fallbackUrl
-        if (allowedPrefix.isBlank() || !candidate.startsWith(allowedPrefix)) return fallbackUrl
-        return candidate
+        if (candidate.isEmpty() || allowedPrefix.isBlank()) return fallbackUrl
+        if (candidate.any { it.isISOControl() }) return fallbackUrl
+        if (candidate.contains("..") || candidate.lowercase(java.util.Locale.ROOT).contains("%2e")) {
+            return fallbackUrl
+        }
+        return try {
+            val baseUri = java.net.URI(allowedPrefix.trim()).normalize()
+            val candUri = java.net.URI(candidate).normalize()
+            if (candUri.scheme?.lowercase(java.util.Locale.ROOT) != "https") return fallbackUrl
+            if (baseUri.host.isNullOrBlank() || !candUri.host.equals(baseUri.host, ignoreCase = true)) {
+                return fallbackUrl
+            }
+            val normalizedCandidate = candUri.toString()
+            val normalizedPrefix = baseUri.toString()
+            if (!normalizedCandidate.startsWith(normalizedPrefix)) return fallbackUrl
+            normalizedCandidate
+        } catch (_: Exception) {
+            fallbackUrl
+        }
     }
 
     fun isVersionDismissed(context: Context, version: String): Boolean {
@@ -202,17 +224,29 @@ object AppUpdateChecker {
         return output.toString(Charsets.UTF_8.name())
     }
 
-    private fun parseSemVer(raw: String): Triple<Int, Int, Int>? {
+    private data class SemVer(
+        val major: Int,
+        val minor: Int,
+        val patch: Int,
+        val preRelease: String?
+    )
+
+    private fun parseSemVer(raw: String): SemVer? {
         val trimmed = raw.trim().removePrefix("v").removePrefix("V")
         val withoutBuild = trimmed.substringBefore('+')
-        if (withoutBuild.contains('-')) return null
-        val parts = withoutBuild.split(".")
+        val corePart = withoutBuild.substringBefore('-')
+        val preRelease = if (withoutBuild.contains('-')) {
+            withoutBuild.substringAfter('-').takeIf { it.isNotBlank() } ?: return null
+        } else {
+            null
+        }
+        val parts = corePart.split(".")
         if (parts.size !in 2..3) return null
         if (parts.any { it.isEmpty() || !it.all { ch -> ch in '0'..'9' } }) return null
         val major = parts[0].toIntOrNull() ?: return null
         val minor = parts[1].toIntOrNull() ?: return null
         val patch = if (parts.size == 3) (parts[2].toIntOrNull() ?: return null) else 0
         if (major < 0 || minor < 0 || patch < 0) return null
-        return Triple(major, minor, patch)
+        return SemVer(major, minor, patch, preRelease)
     }
 }

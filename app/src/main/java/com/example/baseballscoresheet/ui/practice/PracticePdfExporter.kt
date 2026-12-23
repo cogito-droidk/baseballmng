@@ -36,11 +36,7 @@ object PracticePdfExporter {
         var startCal = parseTimeToCalendar(plan.startTime)
         val rawStartTimes = mutableListOf<String>()
         val rawItems = plan.items.map { item ->
-            val duration = if (item.type == PracticeItemType.ROTATION) {
-                (item.durationMinutes + item.restBetweenRoundsMinutes) * (if (item.rounds > 0) item.rounds else 1)
-            } else {
-                item.durationMinutes
-            }
+            val duration = calculatePracticeItemDurationMinutes(item)
             val startStr = formatCalTime(startCal)
             rawStartTimes.add(startStr)
             val endCal = (startCal.clone() as Calendar).apply { add(Calendar.MINUTE, duration) }
@@ -625,11 +621,7 @@ object PracticePdfExporter {
         var startCal = parseTimeToCalendar(plan.startTime)
         val rawStartTimes = mutableListOf<String>()
         val rawTimeRanges = plan.items.map { item ->
-            val duration = if (item.type == PracticeItemType.ROTATION) {
-                (item.durationMinutes + item.restBetweenRoundsMinutes) * (if (item.rounds > 0) item.rounds else 1)
-            } else {
-                item.durationMinutes
-            }
+            val duration = calculatePracticeItemDurationMinutes(item)
             val startStr = formatCalTime(startCal)
             rawStartTimes.add(startStr)
             val endCal = (startCal.clone() as Calendar).apply { add(Calendar.MINUTE, duration) }
@@ -855,50 +847,44 @@ object PracticePdfExporter {
 
         val pdfDoc = android.graphics.pdf.PdfDocument()
         try {
-            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create() // A4サイズ (pt)
-            val page = pdfDoc.startPage(pageInfo)
-            val canvas = page.canvas
-
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            var pageNumber = 1
+            var page = pdfDoc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+            var canvas = page.canvas
 
-            // 背景白
-            canvas.drawColor(android.graphics.Color.WHITE)
+            fun drawPageHeader(pCanvas: android.graphics.Canvas, pageNo: Int): Float {
+                pCanvas.drawColor(android.graphics.Color.WHITE)
+                paint.color = android.graphics.Color.parseColor("#1E3A8A")
+                paint.style = android.graphics.Paint.Style.FILL
+                pCanvas.drawRect(24f, 24f, 571f, 54f, paint)
+                paint.color = android.graphics.Color.WHITE
+                paint.textSize = 15f
+                paint.isFakeBoldText = true
+                pCanvas.drawText("⚾ 【$teamName】 練習計画表", 36f, 44f, paint)
+                paint.textSize = 9f
+                paint.isFakeBoldText = false
+                val dateLabel = if (pageNo == 1) "作成日: ${plan.date}" else "${plan.date} (${pageNo}ページ)"
+                pCanvas.drawText(dateLabel, 470f, 44f, paint)
+                return 70f
+            }
 
-            // ヘッダーバー
-            paint.color = android.graphics.Color.parseColor("#1E3A8A")
-            paint.style = android.graphics.Paint.Style.FILL
-            canvas.drawRect(24f, 24f, 571f, 54f, paint)
+            fun drawTableHeader(pCanvas: android.graphics.Canvas, y: Float): Float {
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.parseColor("#1E3A8A")
+                pCanvas.drawRect(24f, y, 571f, y + 20f, paint)
+                paint.color = android.graphics.Color.WHITE
+                paint.textSize = 9.5f
+                paint.isFakeBoldText = true
+                pCanvas.drawText("時間", 30f, y + 14f, paint)
+                pCanvas.drawText("練習メニュー", 135f, y + 14f, paint)
+                pCanvas.drawText("担当", 350f, y + 14f, paint)
+                pCanvas.drawText("場所", 440f, y + 14f, paint)
+                return y + 20f
+            }
 
-            paint.color = android.graphics.Color.WHITE
-            paint.textSize = 15f
-            paint.isFakeBoldText = true
-            canvas.drawText("⚾ 【$teamName】 練習計画表", 36f, 44f, paint)
+            var currentY = drawPageHeader(canvas, pageNumber)
 
-            paint.textSize = 9f
-            paint.isFakeBoldText = false
-            canvas.drawText("作成日: ${plan.date}", 480f, 44f, paint)
-
-            // 基本情報ボックス
-            var currentY = 70f
-            paint.color = android.graphics.Color.parseColor("#EFF6FF")
-            canvas.drawRoundRect(24f, currentY, 571f, currentY + 68f, 6f, 6f, paint)
-
-            paint.color = android.graphics.Color.parseColor("#BFDBFE")
-            paint.style = android.graphics.Paint.Style.STROKE
-            paint.strokeWidth = 1f
-            canvas.drawRoundRect(24f, currentY, 571f, currentY + 68f, 6f, 6f, paint)
-
-            paint.style = android.graphics.Paint.Style.FILL
-            paint.color = android.graphics.Color.parseColor("#1E3A8A")
-            paint.textSize = 13f
-            paint.isFakeBoldText = true
-            canvas.drawText("${plan.date}  ${plan.title}", 34f, currentY + 18f, paint)
-
-            paint.color = android.graphics.Color.parseColor("#374151")
-            paint.textSize = 9.5f
-            paint.isFakeBoldText = false
-            canvas.drawText("⏰ 時間: ${plan.startTime} 〜 ${plan.endTime}    📍 場所: ${plan.location.ifBlank { "グラウンド" }}", 34f, currentY + 34f, paint)
-
+            // 基本情報ボックス（指導者行・選手行を分離し動的ボックス高さ）
             val coachesText = if (plan.participatingCoachNames.isEmpty()) {
                 "未設定"
             } else {
@@ -916,63 +902,87 @@ object PracticePdfExporter {
             } else ""
             val fullCoachesLine = "👤 指導者: $coachesText"
             val fullPlayersLine = "👥 参加選手: ${plan.participatingPlayerIds.size}名$attSuffix"
-            val combinedLine = if ((fullCoachesLine + "    " + fullPlayersLine).length <= 58) {
-                "$fullCoachesLine    $fullPlayersLine"
-            } else {
-                fullCoachesLine
-            }
-            canvas.drawText(combinedLine, 34f, currentY + 48f, paint)
 
-            var extraHeaderOffset = 0f
+            val infoLines = mutableListOf<Triple<String, Int, Boolean>>()
+            infoLines.add(Triple("⏰ 時間: ${plan.startTime} 〜 ${plan.endTime}    📍 場所: ${plan.location.ifBlank { "グラウンド" }}", android.graphics.Color.parseColor("#374151"), false))
+            infoLines.add(Triple(fullCoachesLine.let { if (it.length > 72) it.take(72) + "…" else it }, android.graphics.Color.parseColor("#374151"), false))
+            infoLines.add(Triple(fullPlayersLine.let { if (it.length > 72) it.take(72) + "…" else it }, android.graphics.Color.parseColor("#374151"), false))
             if (plan.guestPlayerNames.isNotEmpty()) {
                 val guestLine = "🌟 体験参加 (${plan.guestPlayerNames.size}名): ${plan.guestPlayerNames.joinToString("・")}"
-                val guestShort = if (guestLine.length > 58) guestLine.take(58) + "..." else guestLine
-                paint.color = android.graphics.Color.parseColor("#92400E")
-                paint.isFakeBoldText = true
-                canvas.drawText(guestShort, 34f, currentY + 61f, paint)
-                paint.isFakeBoldText = false
-                extraHeaderOffset = 13f
+                infoLines.add(Triple(if (guestLine.length > 68) guestLine.take(68) + "…" else guestLine, android.graphics.Color.parseColor("#92400E"), true))
             }
-
             if (plan.notes.isNotBlank()) {
-                val noteShort = if (plan.notes.length > 55) plan.notes.take(55) + "..." else plan.notes
-                paint.color = android.graphics.Color.parseColor("#6B7280")
-                canvas.drawText("📝 連絡: $noteShort", 34f, currentY + 62f + extraHeaderOffset, paint)
+                val noteShort = if (plan.notes.length > 68) plan.notes.take(68) + "…" else plan.notes
+                infoLines.add(Triple("📝 連絡: $noteShort", android.graphics.Color.parseColor("#6B7280"), false))
             }
+            val boxHeight = 26f + infoLines.size * 14f + 8f
 
-            currentY += 82f + extraHeaderOffset
+            paint.color = android.graphics.Color.parseColor("#EFF6FF")
+            paint.style = android.graphics.Paint.Style.FILL
+            canvas.drawRoundRect(24f, currentY, 571f, currentY + boxHeight, 6f, 6f, paint)
+            paint.color = android.graphics.Color.parseColor("#BFDBFE")
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 1f
+            canvas.drawRoundRect(24f, currentY, 571f, currentY + boxHeight, 6f, 6f, paint)
+
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = android.graphics.Color.parseColor("#1E3A8A")
+            paint.textSize = 13f
+            paint.isFakeBoldText = true
+            canvas.drawText("${plan.date}  ${plan.title}", 34f, currentY + 18f, paint)
+
+            paint.textSize = 9.5f
+            var lineY = currentY + 34f
+            infoLines.forEach { (text, col, bold) ->
+                paint.color = col
+                paint.isFakeBoldText = bold
+                canvas.drawText(text, 34f, lineY, paint)
+                lineY += 14f
+            }
+            paint.isFakeBoldText = false
+            currentY += boxHeight + 12f
 
             // スケジュール表ヘッダー
-            paint.color = android.graphics.Color.parseColor("#1E3A8A")
-            canvas.drawRect(24f, currentY, 571f, currentY + 20f, paint)
+            currentY = drawTableHeader(canvas, currentY)
 
-            paint.color = android.graphics.Color.WHITE
-            paint.textSize = 9.5f
-            paint.isFakeBoldText = true
-            canvas.drawText("時間", 30f, currentY + 14f, paint)
-            canvas.drawText("練習メニュー", 135f, currentY + 14f, paint)
-            canvas.drawText("担当", 350f, currentY + 14f, paint)
-            canvas.drawText("場所", 440f, currentY + 14f, paint)
+            fun ensureSpace(neededHeight: Float) {
+                if (currentY + neededHeight > 790f) {
+                    pdfDoc.finishPage(page)
+                    pageNumber++
+                    page = pdfDoc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+                    canvas = page.canvas
+                    currentY = drawPageHeader(canvas, pageNumber)
+                    currentY = drawTableHeader(canvas, currentY)
+                }
+            }
 
-            currentY += 20f
+            fun resolveGroupLabel(groupIdx: Int, explicitName: String?): String {
+                if (!explicitName.isNullOrBlank()) return explicitName.trim()
+                val label = if (groupIdx < 26) {
+                    ('A'.code + groupIdx).toChar().toString()
+                } else {
+                    "G${groupIdx + 1}"
+                }
+                return "${label}班"
+            }
 
             // アイテム描画
             var startCal = parseTimeToCalendar(plan.startTime)
             var displayRowIdx = 0
             plan.items.forEach { item ->
                 val isRotation = item.type == PracticeItemType.ROTATION
-                val duration = if (isRotation) (item.durationMinutes + item.restBetweenRoundsMinutes) * (if (item.rounds > 0) item.rounds else 1) else item.durationMinutes
+                val duration = calculatePracticeItemDurationMinutes(item)
                 val endCal = (startCal.clone() as Calendar).apply { add(Calendar.MINUTE, duration) }
                 val timeRange = "${formatCalTime(startCal)}~${formatCalTime(endCal)}"
                 startCal = endCal
                 if (!includeBreaks && isBreakCategory(item.category)) return@forEach
-                if (currentY > 790f) return@forEach
+                ensureSpace(if (isRotation) 40f else 22f)
                 val idx = displayRowIdx++
 
                 // 行背景
                 if (idx % 2 == 1) {
                     paint.color = android.graphics.Color.parseColor("#F9FAFB")
-                    canvas.drawRect(24f, currentY, 571f, currentY + (if (isRotation) 44f else 22f), paint)
+                    canvas.drawRect(24f, currentY, 571f, currentY + (if (isRotation) 22f else 22f), paint)
                 }
 
                 // 罫線
@@ -1010,10 +1020,10 @@ object PracticePdfExporter {
                 if (isRotation && item.stations.isNotEmpty()) {
                     val pairCount = maxOf(item.stations.size, item.groups.size)
                     for (pIdx in 0 until pairCount) {
-                        if (currentY > 790f) break
+                        ensureSpace(18f)
                         val st = item.stations.getOrNull(pIdx)
                         val grp = item.groups.getOrNull(pIdx)
-                        val groupLetter = ('A'.code + pIdx).toChar()
+                        val groupLabel = resolveGroupLabel(pIdx, grp?.groupName)
 
                         // 背景
                         paint.color = android.graphics.Color.parseColor("#FFFBEB")
@@ -1030,7 +1040,7 @@ object PracticePdfExporter {
                         paint.color = android.graphics.Color.parseColor("#1E3A8A")
                         paint.textSize = 8f
                         paint.isFakeBoldText = true
-                        canvas.drawText("ST${pIdx + 1} 【${groupLetter}班】", 36f, currentY + 11f, paint)
+                        canvas.drawText("ST${pIdx + 1} 【$groupLabel】", 36f, currentY + 11f, paint)
 
                         // メニュー & 担当
                         paint.color = android.graphics.Color.parseColor("#92400E")
@@ -1211,22 +1221,8 @@ object PracticePdfExporter {
             .replace("'", "&#39;")
     }
 
-    private fun parseTimeToCalendar(timeStr: String): Calendar {
-        val cal = Calendar.getInstance()
-        val parts = timeStr.split(":")
-        if (parts.size >= 2) {
-            val h = parts[0].toIntOrNull() ?: 9
-            val m = parts[1].toIntOrNull() ?: 0
-            cal.set(Calendar.HOUR_OF_DAY, h)
-            cal.set(Calendar.MINUTE, m)
-            cal.set(Calendar.SECOND, 0)
-        } else {
-            cal.set(Calendar.HOUR_OF_DAY, 9)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-        }
-        return cal
-    }
+    private fun parseTimeToCalendar(timeStr: String): Calendar =
+        PracticePlanEditViewModel.parseTimeToCalendar(timeStr)
 
     private fun formatCalTime(cal: Calendar): String {
         val h = cal.get(Calendar.HOUR_OF_DAY)

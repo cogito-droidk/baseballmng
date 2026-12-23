@@ -41,6 +41,8 @@ internal class JsonFileStore(
     private val _lastError = MutableStateFlow<StorageError?>(null)
     val lastError: StateFlow<StorageError?> = _lastError.asStateFlow()
 
+    private val corruptedFiles = ConcurrentHashMap.newKeySet<String>()
+
     fun file(name: String): File = File(baseDir, name)
 
     private fun lockFor(file: File): Any = fileLocks.computeIfAbsent(file.absolutePath) { Any() }
@@ -82,6 +84,7 @@ internal class JsonFileStore(
                 val content = file.readText()
                 storageJson.decodeFromString<List<T>>(content)
             } catch (_: Exception) {
+                corruptedFiles.add(file.absolutePath)
                 val quarantined = quarantineCorruptedFile(file)
                 recordError(file, "readList", quarantined)
                 emptyList()
@@ -91,9 +94,14 @@ internal class JsonFileStore(
 
     inline fun <reified T> writeList(file: File, data: List<T>): Boolean {
         return synchronized(lockFor(file)) {
+            if (data.isEmpty() && corruptedFiles.contains(file.absolutePath)) {
+                recordError(file, "writeList_blocked_corrupted")
+                return false
+            }
             try {
                 val content = storageJson.encodeToString(data)
                 writeTextAtomically(file, content)
+                corruptedFiles.remove(file.absolutePath)
                 true
             } catch (_: Exception) {
                 recordError(file, "writeList")
@@ -109,6 +117,7 @@ internal class JsonFileStore(
                 val content = file.readText()
                 storageJson.decodeFromString<T>(content)
             } catch (_: Exception) {
+                corruptedFiles.add(file.absolutePath)
                 val quarantined = quarantineCorruptedFile(file)
                 recordError(file, "readObject", quarantined)
                 null
@@ -118,6 +127,10 @@ internal class JsonFileStore(
 
     inline fun <reified T> writeObject(file: File, data: T?): Boolean {
         return synchronized(lockFor(file)) {
+            if (data == null && corruptedFiles.contains(file.absolutePath)) {
+                recordError(file, "writeObject_blocked_corrupted")
+                return false
+            }
             try {
                 if (data == null) {
                     if (file.exists()) {
@@ -127,6 +140,7 @@ internal class JsonFileStore(
                     val content = storageJson.encodeToString(data)
                     writeTextAtomically(file, content)
                 }
+                corruptedFiles.remove(file.absolutePath)
                 true
             } catch (_: Exception) {
                 recordError(file, "writeObject")
@@ -136,31 +150,47 @@ internal class JsonFileStore(
     }
 
     fun writeTextAtomically(target: File, content: String) {
-        val parent = target.parentFile
-        if (parent != null && !parent.exists()) {
+        val parent = target.parentFile ?: baseDir
+        if (!parent.exists()) {
             parent.mkdirs()
         }
         val bytes = content.toByteArray(Charsets.UTF_8)
-        val tmp = File(parent, "${target.name}.tmp")
-        FileOutputStream(tmp).use { fos ->
-            fos.write(bytes)
-            fos.flush()
-            fos.fd.sync()
-        }
-        if (tmp.renameTo(target)) {
-            return
-        }
-        // Windows 等で既存ファイルへの renameTo が失敗する場合の安全フォールバック
-        if (target.exists() && target.delete() && tmp.renameTo(target)) {
-            return
-        }
-        FileOutputStream(target).use { fos ->
-            fos.write(bytes)
-            fos.flush()
-            fos.fd.sync()
-        }
-        if (tmp.exists()) {
-            tmp.delete()
+        val tmp = File.createTempFile("${target.name}.", ".tmp", parent)
+        try {
+            FileOutputStream(tmp).use { fos ->
+                fos.write(bytes)
+                fos.flush()
+                fos.fd.sync()
+            }
+            if (tmp.renameTo(target)) {
+                return
+            }
+            // Windows 等で既存ファイルへの renameTo が失敗する場合の安全なバックアップ経由置換（target.delete() しない）
+            val backup = if (target.exists()) {
+                File.createTempFile("${target.name}.", ".bak", parent)
+            } else {
+                null
+            }
+            if (backup != null) {
+                backup.delete()
+                if (!target.renameTo(backup)) {
+                    throw java.io.IOException("Failed to move existing file to backup: ${target.name}")
+                }
+                if (tmp.renameTo(target)) {
+                    backup.delete()
+                    return
+                } else {
+                    backup.renameTo(target)
+                    throw java.io.IOException("Failed to replace target file atomically: ${target.name}")
+                }
+            }
+            if (!tmp.renameTo(target)) {
+                throw java.io.IOException("Failed to rename temp file to target: ${target.name}")
+            }
+        } finally {
+            if (tmp.exists()) {
+                tmp.delete()
+            }
         }
     }
 }

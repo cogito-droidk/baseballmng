@@ -114,7 +114,7 @@ fun StatsImportScreen(
         if (uri != null) {
             try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
-                    rawText = SecurityUtils.readTextWithLimit(stream, MAX_CSV_IMPORT_BYTES)
+                    rawText = SecurityUtils.readTextAutoCharsetWithLimit(stream, MAX_CSV_IMPORT_BYTES)
                     fileLoadError = null
                 }
             } catch (_: InputSizeLimitExceededException) {

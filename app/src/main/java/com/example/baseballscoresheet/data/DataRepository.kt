@@ -476,18 +476,39 @@ class DefaultDataRepository(
         withContext(ioDispatcher) {
             try {
                 val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
+                val targetGameId = data.game.id
 
-                // チーム・選手情報をバッチ書き込みでマージ（不要な繰り返しファイルI/Oを削減）
-                teamStore.insertTeamsBatch(listOf(data.homeTeam, data.visitorTeam))
-                teamStore.insertPlayersBatch(data.homePlayers + data.visitorPlayers)
+                // 既存チーム（特に自チーム）・既存選手を無条件で上書きせず、未登録IDのみ追加
+                val existingTeamIds = teamStore.teams.value.map { it.id }.toSet()
+                val newTeams = listOf(data.homeTeam, data.visitorTeam)
+                    .distinctBy { it.id }
+                    .filter { it.id !in existingTeamIds }
+                    .map { it.copy(isMyTeam = false) }
+                if (newTeams.isNotEmpty()) {
+                    teamStore.insertTeamsBatch(newTeams)
+                }
 
-                // 試合情報と記録の挿入
+                val existingPlayerIds = teamStore.players.value.map { it.id }.toSet()
+                val newPlayers = (data.homePlayers + data.visitorPlayers)
+                    .distinctBy { it.id }
+                    .filter { it.id !in existingPlayerIds }
+                if (newPlayers.isNotEmpty()) {
+                    teamStore.insertPlayersBatch(newPlayers)
+                }
+
+                // 試合情報と記録の挿入（対象試合IDに一致するデータのみ反映し他試合破壊を防止）
+                val scopedLineups = data.lineups.filter { it.gameId == targetGameId }
+                val scopedPitchRecords = data.pitchRecords.filter { it.gameId == targetGameId }
+                val scopedSubstitutions = data.substitutions.filter { it.gameId == targetGameId }
+
                 gameStore.insertGame(data.game, teamStore::currentMyTeamSeasonId)
-                gameStore.insertLineups(data.lineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+                if (scopedLineups.isNotEmpty()) {
+                    gameStore.insertLineups(scopedLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
+                }
                 gameStore.replaceGamePitchAndSubs(
-                    gameId = data.game.id,
-                    pitchRecords = data.pitchRecords,
-                    substitutions = data.substitutions
+                    gameId = targetGameId,
+                    pitchRecords = scopedPitchRecords,
+                    substitutions = scopedSubstitutions
                 )
                 true
             } catch (_: Exception) {

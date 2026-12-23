@@ -42,7 +42,8 @@ data class ParsedBatterCsvRow(
     val date: String = "",
     val opponentName: String = "",
     val tournamentName: String = "",
-    val divisionName: String = ""
+    val divisionName: String = "",
+    val errorReason: String? = null
 )
 
 data class ParsedPitcherCsvRow(
@@ -53,7 +54,8 @@ data class ParsedPitcherCsvRow(
     val date: String = "",
     val opponentName: String = "",
     val tournamentName: String = "",
-    val divisionName: String = ""
+    val divisionName: String = "",
+    val errorReason: String? = null
 )
 
 data class CsvParseResult(
@@ -65,6 +67,7 @@ data class CsvParseResult(
     val hasDateColumn: Boolean = false,
     val hasOpponentColumn: Boolean = false,
     val hasDivisionColumn: Boolean = false,
+    val hasGameTypeColumn: Boolean = false,
     val warnings: List<String> = emptyList()
 ) {
     val totalCount: Int
@@ -276,6 +279,7 @@ object CsvStatsImporter {
             hasDateColumn = idxDate >= 0,
             hasOpponentColumn = idxOpponent >= 0,
             hasDivisionColumn = idxDivision >= 0,
+            hasGameTypeColumn = idxGameType >= 0,
             warnings = warnings
         )
     }
@@ -341,36 +345,43 @@ object CsvStatsImporter {
 
             val numberStr = cols.getOrNull(idxNumber)?.trim().orEmpty()
             val nameStr = cols.getOrNull(idxName)?.trim().orEmpty()
-            val matched = matchPlayer(numberStr, nameStr, myPlayers)
+            val label = buildRowLabel(numberStr, nameStr, idx + 2)
+            val matched = matchPlayer(numberStr, nameStr, myPlayers, label, warnings)
 
-            val rowDate = normalizeDate(cols.getOrNull(idxDate)?.trim().orEmpty()).orEmpty()
+            val rawDate = cols.getOrNull(idxDate)?.trim().orEmpty()
+            val parsedDate = if (rawDate.isNotEmpty()) normalizeDate(rawDate) else null
+            val dateError = if (rawDate.isNotEmpty() && parsedDate == null) {
+                "日付形式が不正です: $rawDate"
+            } else {
+                null
+            }
+            val rowDate = parsedDate.orEmpty()
             val rowOpponent = cols.getOrNull(idxOpponent)?.trim().orEmpty()
             val rowTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
             val rowDivision = cols.getOrNull(idxDivision)?.trim().orEmpty()
 
-            val pa = parseIntOrZero(cols.getOrNull(idxPa))
-            val doubles = parseIntOrZero(cols.getOrNull(idxDoubles))
-            val triples = parseIntOrZero(cols.getOrNull(idxTriples))
-            val hr = parseIntOrZero(cols.getOrNull(idxHr))
+            val pa = parseIntOrZero(cols.getOrNull(idxPa), warnings, label, "打席")
+            val doubles = parseIntOrZero(cols.getOrNull(idxDoubles), warnings, label, "二塁打")
+            val triples = parseIntOrZero(cols.getOrNull(idxTriples), warnings, label, "三塁打")
+            val hr = parseIntOrZero(cols.getOrNull(idxHr), warnings, label, "本塁打")
             val singlesCell = cols.getOrNull(idxSingles)
             val singles = if (idxSingles >= 0 && !singlesCell.isNullOrBlank()) {
-                parseIntOrZero(singlesCell)
+                parseIntOrZero(singlesCell, warnings, label, "単打")
             } else {
-                val totalHits = parseIntOrZero(cols.getOrNull(idxHits))
+                val totalHits = parseIntOrZero(cols.getOrNull(idxHits), warnings, label, "安打")
                 (totalHits - doubles - triples - hr).coerceAtLeast(0)
             }
 
             val walks: Int
             val hbp: Int
             if (idxWalks >= 0 || idxHbp >= 0) {
-                walks = parseIntOrZero(cols.getOrNull(idxWalks))
-                hbp = parseIntOrZero(cols.getOrNull(idxHbp))
+                walks = parseIntOrZero(cols.getOrNull(idxWalks), warnings, label, "四球")
+                hbp = parseIntOrZero(cols.getOrNull(idxHbp), warnings, label, "死球")
             } else {
-                walks = parseIntOrZero(cols.getOrNull(idxBbHbp))
+                walks = parseIntOrZero(cols.getOrNull(idxBbHbp), warnings, label, "四死球")
                 hbp = 0
             }
 
-            val label = buildRowLabel(numberStr, nameStr, idx + 2)
             ParsedBatterCsvRow(
                 rowIndex = idx + 2,
                 rawLabel = label,
@@ -385,17 +396,18 @@ object CsvStatsImporter {
                     doubles = doubles,
                     triples = triples,
                     homeRuns = hr,
-                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo)),
-                    rbi = parseIntOrZero(cols.getOrNull(idxRbi)),
-                    runs = parseIntOrZero(cols.getOrNull(idxRuns)),
-                    stolenBases = parseIntOrZero(cols.getOrNull(idxSb)),
-                    sacHits = parseIntOrZero(cols.getOrNull(idxSacHit)),
-                    sacFlies = parseIntOrZero(cols.getOrNull(idxSacFly))
+                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo), warnings, label, "三振"),
+                    rbi = parseIntOrZero(cols.getOrNull(idxRbi), warnings, label, "打点"),
+                    runs = parseIntOrZero(cols.getOrNull(idxRuns), warnings, label, "得点"),
+                    stolenBases = parseIntOrZero(cols.getOrNull(idxSb), warnings, label, "盗塁"),
+                    sacHits = parseIntOrZero(cols.getOrNull(idxSacHit), warnings, label, "犠打"),
+                    sacFlies = parseIntOrZero(cols.getOrNull(idxSacFly), warnings, label, "犠飛")
                 ),
                 date = rowDate,
                 opponentName = rowOpponent,
                 tournamentName = rowTournament,
-                divisionName = rowDivision
+                divisionName = rowDivision,
+                errorReason = dateError
             )
         }
 
@@ -463,22 +475,37 @@ object CsvStatsImporter {
 
             val numberStr = cols.getOrNull(idxNumber)?.trim().orEmpty()
             val nameStr = cols.getOrNull(idxName)?.trim().orEmpty()
-            val matched = matchPlayer(numberStr, nameStr, myPlayers)
+            val label = buildRowLabel(numberStr, nameStr, idx + 2)
+            val matched = matchPlayer(numberStr, nameStr, myPlayers, label, warnings)
 
-            val rowDate = normalizeDate(cols.getOrNull(idxDate)?.trim().orEmpty()).orEmpty()
+            val rawDate = cols.getOrNull(idxDate)?.trim().orEmpty()
+            val parsedDate = if (rawDate.isNotEmpty()) normalizeDate(rawDate) else null
+            val dateError = if (rawDate.isNotEmpty() && parsedDate == null) {
+                "日付形式が不正です: $rawDate"
+            } else {
+                null
+            }
+            val rowDate = parsedDate.orEmpty()
             val rowOpponent = cols.getOrNull(idxOpponent)?.trim().orEmpty()
             val rowTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
             val rowDivision = cols.getOrNull(idxDivision)?.trim().orEmpty()
 
-            val outs = parseInningsToOuts(cols.getOrNull(idxIp))
-            val runs = parseIntOrZero(cols.getOrNull(idxRuns))
+            val rawIp = cols.getOrNull(idxIp)
+            val parsedOuts = parseInningsToOutsOrNull(rawIp)
+            val ipError = if (!rawIp.isNullOrBlank() && parsedOuts == null) {
+                warnings.add("${label}: 投球回の形式が不正です (${rawIp.trim()})")
+                "投球回の形式が不正です: ${rawIp.trim()}"
+            } else {
+                null
+            }
+            val outs = parsedOuts ?: 0
+            val runs = parseIntOrZero(cols.getOrNull(idxRuns), warnings, label, "失点")
             val er = if (idxEr >= 0 && !cols.getOrNull(idxEr).isNullOrBlank()) {
-                parseIntOrZero(cols.getOrNull(idxEr))
+                parseIntOrZero(cols.getOrNull(idxEr), warnings, label, "自責点")
             } else {
                 null
             }
 
-            val label = buildRowLabel(numberStr, nameStr, idx + 2)
             ParsedPitcherCsvRow(
                 rowIndex = idx + 2,
                 rawLabel = label,
@@ -487,18 +514,19 @@ object CsvStatsImporter {
                     playerId = matched?.id ?: -1L,
                     gamesPitched = 1,
                     outsRecorded = outs,
-                    pitchCount = parseIntOrZero(cols.getOrNull(idxPitches)),
-                    hitsAllowed = parseIntOrZero(cols.getOrNull(idxHits)),
+                    pitchCount = parseIntOrZero(cols.getOrNull(idxPitches), warnings, label, "投球数"),
+                    hitsAllowed = parseIntOrZero(cols.getOrNull(idxHits), warnings, label, "被安打"),
                     runsAllowed = runs,
                     earnedRuns = er,
-                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo)),
-                    walks = parseIntOrZero(cols.getOrNull(idxWalks)),
-                    hbp = parseIntOrZero(cols.getOrNull(idxHbp))
+                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo), warnings, label, "奪三振"),
+                    walks = parseIntOrZero(cols.getOrNull(idxWalks), warnings, label, "与四球"),
+                    hbp = parseIntOrZero(cols.getOrNull(idxHbp), warnings, label, "与死球")
                 ),
                 date = rowDate,
                 opponentName = rowOpponent,
                 tournamentName = rowTournament,
-                divisionName = rowDivision
+                divisionName = rowDivision,
+                errorReason = dateError ?: ipError
             )
         }
 
@@ -581,52 +609,75 @@ object CsvStatsImporter {
     }
 
     private val LEADING_DATE_PREFIX_REGEX = Regex("^\\d{8}[\\s_\\-・]*")
-    private val TRAILING_SEQ_SUFFIX_REGEX = Regex("[\\s_\\-#]*\\d{1,2}$")
+    private val TRAILING_SEQ_SUFFIX_REGEX = Regex("(?<![A-Za-z0-9])[\\s_\\-#]*\\d{1,2}$")
     private val MIXED_FRACTION_INNINGS_REGEX = Regex("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$")
     private val FRACTION_ONLY_INNINGS_REGEX = Regex("^(\\d+)\\s*/\\s*(\\d+)$")
 
-    internal fun parseInningsToOuts(raw: String?): Int {
+    internal fun parseInningsToOutsOrNull(raw: String?): Int? {
         val text = raw?.trim()
+            ?.removeSuffix("回")
+            ?.trim()
             ?.replace('　', ' ')
             ?.replace('／', '/')
             .orEmpty()
         if (text.isEmpty()) return 0
+        if (text.startsWith("-")) return null
 
         MIXED_FRACTION_INNINGS_REGEX.matchEntire(text)?.let { m ->
-            val whole = m.groupValues[1].toIntOrNull() ?: return 0
-            val num = m.groupValues[2].toIntOrNull() ?: return 0
-            val den = m.groupValues[3].toIntOrNull() ?: return 0
-            val fracOuts = if (den == 3 && num in 1..2) num else 0
-            return (whole * 3 + fracOuts).coerceAtLeast(0)
+            val whole = m.groupValues[1].toIntOrNull() ?: return null
+            val num = m.groupValues[2].toIntOrNull() ?: return null
+            val den = m.groupValues[3].toIntOrNull() ?: return null
+            if (den != 3 || num !in 1..2) return null
+            return whole * 3 + num
         }
         FRACTION_ONLY_INNINGS_REGEX.matchEntire(text)?.let { m ->
-            val num = m.groupValues[1].toIntOrNull() ?: return 0
-            val den = m.groupValues[2].toIntOrNull() ?: return 0
-            return if (den == 3 && num in 1..2) num else 0
+            val num = m.groupValues[1].toIntOrNull() ?: return null
+            val den = m.groupValues[2].toIntOrNull() ?: return null
+            if (den != 3 || num !in 1..2) return null
+            return num
         }
 
         val parts = text.split(".")
-        val whole = parts[0].toIntOrNull() ?: return 0
+        if (parts.size > 2) return null
+        val whole = parts[0].toIntOrNull() ?: return null
+        if (whole < 0) return null
         val fracPart = parts.getOrNull(1).orEmpty()
         val frac = when {
-            fracPart.startsWith("33") -> 1
-            fracPart.startsWith("66") || fracPart.startsWith("67") -> 2
-            fracPart.firstOrNull() == '1' -> 1
-            fracPart.firstOrNull() == '2' -> 2
-            else -> 0
+            fracPart.isEmpty() || fracPart == "0" || fracPart == "00" -> 0
+            fracPart == "1" || fracPart == "33" || fracPart == "333" -> 1
+            fracPart == "2" || fracPart == "66" || fracPart == "67" || fracPart == "666" || fracPart == "667" -> 2
+            else -> return null
         }
-        return (whole * 3 + frac).coerceAtLeast(0)
+        return whole * 3 + frac
     }
 
-    private fun matchPlayer(numberStr: String, nameStr: String, myPlayers: List<Player>): Player? {
+    internal fun parseInningsToOuts(raw: String?): Int = parseInningsToOutsOrNull(raw) ?: 0
+
+    private fun matchPlayer(
+        numberStr: String,
+        nameStr: String,
+        myPlayers: List<Player>,
+        rowLabel: String,
+        warnings: MutableList<String>
+    ): Player? {
         val num = numberStr.removePrefix("#").trim().toIntOrNull()
+        val normalizedName = nameStr.replace(" ", "").replace("　", "")
         if (num != null) {
-            myPlayers.firstOrNull { it.defaultUniformNumber == num }?.let { return it }
+            val byNum = myPlayers.firstOrNull { it.defaultUniformNumber == num }
+            if (byNum != null) {
+                if (normalizedName.isNotEmpty()) {
+                    val byNumName = byNum.name.replace(" ", "").replace("　", "")
+                    if (byNumName != normalizedName) {
+                        warnings.add("${rowLabel}: 背番号(#$num)の登録選手「${byNum.name}」とCSVの氏名「$nameStr」が一致しないため未紐付けにしました。")
+                        return null
+                    }
+                }
+                return byNum
+            }
         }
-        if (nameStr.isNotBlank()) {
-            val normalized = nameStr.replace(" ", "").replace("　", "")
+        if (normalizedName.isNotEmpty()) {
             myPlayers.firstOrNull {
-                it.name.replace(" ", "").replace("　", "") == normalized
+                it.name.replace(" ", "").replace("　", "") == normalizedName
             }?.let { return it }
         }
         return null
@@ -681,8 +732,25 @@ object CsvStatsImporter {
     }
 
     private fun detectDelimiter(headerLine: String): Char {
-        val tabs = headerLine.count { it == '\t' }
-        val commas = headerLine.count { it == ',' }
+        var tabs = 0
+        var commas = 0
+        var inQuotes = false
+        var i = 0
+        while (i < headerLine.length) {
+            val c = headerLine[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < headerLine.length && headerLine[i + 1] == '"') {
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                !inQuotes && c == '\t' -> tabs++
+                !inQuotes && c == ',' -> commas++
+            }
+            i++
+        }
         return if (tabs > commas) '\t' else ','
     }
 
@@ -714,12 +782,15 @@ object CsvStatsImporter {
         return result
     }
 
-    private fun normalizeHeader(raw: String): String = raw
-        .trim()
-        .removePrefix("Σ")
-        .removePrefix("Q")
-        .trim()
-        .lowercase()
+    private fun normalizeHeader(raw: String): String {
+        val trimmed = raw.trim().removePrefix("Σ").trim()
+        val withoutJapaneseQPrefix = if (trimmed.length >= 2 && trimmed[0] == 'Q' && trimmed[1].code >= 128) {
+            trimmed.substring(1)
+        } else {
+            trimmed
+        }
+        return withoutJapaneseQPrefix.trim().lowercase()
+    }
 
     private val RATE_HEADER_CHARS = charArrayOf('率', '/', '%', '圏')
 
@@ -811,8 +882,20 @@ object CsvStatsImporter {
         }
     }
 
-    private fun parseIntOrZero(raw: String?): Int {
+    private fun parseIntOrZero(
+        raw: String?,
+        warnings: MutableList<String>? = null,
+        rowLabel: String? = null,
+        fieldLabel: String? = null
+    ): Int {
         val cleaned = raw?.trim()?.replace(",", "").orEmpty()
-        return cleaned.toIntOrNull() ?: 0
+        val value = cleaned.toIntOrNull() ?: return 0
+        if (value < 0) {
+            if (warnings != null && rowLabel != null && fieldLabel != null) {
+                warnings.add("${rowLabel}: ${fieldLabel}に負数($value)が指定されたため0として処理しました。")
+            }
+            return 0
+        }
+        return value
     }
 }

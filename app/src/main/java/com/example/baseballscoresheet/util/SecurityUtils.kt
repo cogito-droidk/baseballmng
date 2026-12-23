@@ -68,6 +68,29 @@ object SecurityUtils {
     }
 
     /**
+     * 最大バイト数上限付きで InputStream を読み込み、UTF-8 厳密デコードを試みて
+     * 不正バイト列があれば MS932（Shift-JIS）へフォールバックして返す。
+     */
+    fun readTextAutoCharsetWithLimit(inputStream: InputStream, maxBytes: Long): String {
+        return decodeTextAutoCharset(readBytesWithLimit(inputStream, maxBytes))
+    }
+
+    /**
+     * バイト列を UTF-8 厳密検証（CodingErrorAction.REPORT）でデコードし、
+     * 失敗した場合は MS932（Shift-JIS）へフォールバックする。
+     */
+    fun decodeTextAutoCharset(bytes: ByteArray): String {
+        return try {
+            val decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            String(bytes, java.nio.charset.Charset.forName("MS932"))
+        }
+    }
+
+    /**
      * [targetFile] の正規パスが [parentDir] の直下にあることを検証する（パストラバーサル防止）。
      */
     fun isDirectChildOf(parentDir: File, targetFile: File): Boolean {

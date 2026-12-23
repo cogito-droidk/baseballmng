@@ -314,7 +314,7 @@ fun GameSetupScreen(
             } + bench.map { l ->
                 l.copy(gameId = planId, teamId = tid, battingOrder = 0, position = "控え", isStarter = false)
             }
-            repository.insertLineups(copied)
+            repository.insertTeamLineups(planId, tid, copied)
             Toast.makeText(context, "「$sourceLabel」からスタメンを読み込みました", Toast.LENGTH_SHORT).show()
         }
     }
@@ -339,23 +339,53 @@ fun GameSetupScreen(
                 val gameId = System.currentTimeMillis()
 
                 val visitorStarters = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
-                val visitorBench = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder <= 0 }
+                    .distinctBy { it.playerId }
+                val visitorStarterIds = visitorStarters.map { it.playerId }.toSet()
+                val visitorBench = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder <= 0 && it.playerId !in visitorStarterIds }
+                    .distinctBy { it.playerId }
                 val visitorAll = if (visitorStarters.isNotEmpty()) {
                     visitorStarters + visitorBench
                 } else {
-                    createTemporaryLineup(finalVisitorId, finalVisitorName, visitorPlanId) + visitorBench
+                    val temp = createTemporaryLineup(finalVisitorId, finalVisitorName, visitorPlanId)
+                    val tempIds = temp.map { it.playerId }.toSet()
+                    temp + visitorBench.filter { it.playerId !in tempIds }
                 }
 
                 val homeStarters = dbLineups.filter { it.gameId == homePlanId && it.battingOrder > 0 }
-                val homeBench = dbLineups.filter { it.gameId == homePlanId && it.battingOrder <= 0 }
+                    .distinctBy { it.playerId }
+                val homeStarterIds = homeStarters.map { it.playerId }.toSet()
+                val homeBench = dbLineups.filter { it.gameId == homePlanId && it.battingOrder <= 0 && it.playerId !in homeStarterIds }
+                    .distinctBy { it.playerId }
                 val homeAll = if (homeStarters.isNotEmpty()) {
                     homeStarters + homeBench
                 } else {
-                    createTemporaryLineup(finalHomeId, finalHomeName, homePlanId) + homeBench
+                    val temp = createTemporaryLineup(finalHomeId, finalHomeName, homePlanId)
+                    val tempIds = temp.map { it.playerId }.toSet()
+                    temp + homeBench.filter { it.playerId !in tempIds }
                 }
 
                 val visitorFinal = visitorAll.map { it.copy(gameId = gameId, teamId = finalVisitorId) }
                 val homeFinal = homeAll.map { it.copy(gameId = gameId, teamId = finalHomeId) }
+
+                fun hasInvalidLineup(teamName: String, teamLineups: List<GameLineup>): Boolean {
+                    val starters = teamLineups.filter { it.isStarter }
+                    val dupOrders = starters.map { it.battingOrder }.filter { it > 0 }.groupingBy { it }.eachCount().any { it.value > 1 }
+                    if (dupOrders) {
+                        Toast.makeText(context, "${teamName}の打順に重複があります。スタメンを確認してください", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                    if (!isTeeBall && !isTossBall) {
+                        if (starters.none { it.position == "ピッチャー" } || starters.none { it.position == "キャッチャー" }) {
+                            Toast.makeText(context, "${teamName}の投手・捕手を配置してください", Toast.LENGTH_SHORT).show()
+                            return true
+                        }
+                    }
+                    return false
+                }
+                if (hasInvalidLineup(finalVisitorName, visitorFinal) || hasInvalidLineup(finalHomeName, homeFinal)) {
+                    isStarting = false
+                    return@launch
+                }
 
                 val newGame = Game(
                     id = gameId,
@@ -865,7 +895,7 @@ fun GameSetupScreen(
                         }
                     }
                     if (newLineups.isNotEmpty()) {
-                        repository.insertLineups(newLineups)
+                        repository.insertTeamLineups(planId, tid, newLineups.distinctBy { it.playerId })
                         Toast.makeText(context, "${tName}のスタメンをOCRから${newLineups.size}名登録しました", Toast.LENGTH_SHORT).show()
                     }
                     showOcrImportForTop = null

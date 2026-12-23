@@ -270,17 +270,18 @@ internal class DispatchDataStore(
         vehicles: List<TeamVehicle>,
         seasonVehicles: List<SeasonVehicle>,
         dispatchPlans: List<DispatchPlan>
-    ) = withContext(ioDispatcher) {
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _vehicles.value = vehicles
-            store.writeList(vehiclesFile, vehicles)
-
-            _seasonVehicles.value = seasonVehicles
-            store.writeList(seasonVehiclesFile, seasonVehicles)
-
             val sorted = sortPlans(dispatchPlans)
-            _dispatchPlans.value = sorted
-            store.writeList(dispatchPlansFile, sorted)
+            val ok = store.writeList(vehiclesFile, vehicles) &&
+                store.writeList(seasonVehiclesFile, seasonVehicles) &&
+                store.writeList(dispatchPlansFile, sorted)
+            if (ok) {
+                _vehicles.value = vehicles
+                _seasonVehicles.value = seasonVehicles
+                _dispatchPlans.value = sorted
+            }
+            ok
         }
     }
 

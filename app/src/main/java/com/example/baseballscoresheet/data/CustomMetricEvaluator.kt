@@ -284,10 +284,16 @@ object CustomMetricEvaluator {
                 val tok = tokens[pos]
                 if (tok is Token.Op && (tok.ch == '*' || tok.ch == '/')) {
                     pos++
+                    val isLiteralZeroDiv = tok.ch == '/' && tokens.getOrNull(pos)?.let {
+                        it is Token.Number && it.value == 0.0
+                    } == true
                     val right = parseUnary()
                     left = if (tok.ch == '*') {
                         left * right
                     } else {
+                        if (isLiteralZeroDiv && syntaxOnly) {
+                            throw FormulaParseException("0で割ることはできません")
+                        }
                         if (right == 0.0) {
                             if (syntaxOnly) 1.0 else throw FormulaEvalNullException()
                         } else {
@@ -301,16 +307,18 @@ object CustomMetricEvaluator {
             return left
         }
 
-        private fun parseUnary(): Double = withDepthGuard {
+        private fun parseUnary(): Double {
             if (pos < tokens.size) {
                 val tok = tokens[pos]
                 if (tok is Token.Op && (tok.ch == '+' || tok.ch == '-')) {
                     pos++
-                    val v = parseUnary()
-                    return@withDepthGuard if (tok.ch == '-') -v else v
+                    return withDepthGuard {
+                        val v = parseUnary()
+                        if (tok.ch == '-') -v else v
+                    }
                 }
             }
-            parsePrimary()
+            return parsePrimary()
         }
 
         private fun parsePrimary(): Double {

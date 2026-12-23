@@ -11,9 +11,17 @@ import kotlinx.serialization.json.Json
 
 data class LineupValidationResult(
     val missingPositions: List<String>,
-    val missingOrders: List<Int>
+    val missingOrders: List<Int>,
+    val duplicateOrders: List<Int> = emptyList(),
+    val duplicatePositions: List<String> = emptyList(),
+    val duplicatePlayerIds: List<Long> = emptyList()
 ) {
-    val isDraft: Boolean get() = missingPositions.isNotEmpty() || missingOrders.isNotEmpty()
+    val isDraft: Boolean
+        get() = missingPositions.isNotEmpty() ||
+            missingOrders.isNotEmpty() ||
+            duplicateOrders.isNotEmpty() ||
+            duplicatePositions.isNotEmpty() ||
+            duplicatePlayerIds.isNotEmpty()
 }
 
 /**
@@ -44,13 +52,40 @@ class LineupSimulatorViewModel(
         val requiredPositions = when {
             isTeeBall -> PositionUtils.teeBallPositions
             isTossBall -> PositionUtils.tossBallPositions
+            useDH -> PositionUtils.standardPositions + "ＤＨ"
             else -> PositionUtils.standardPositions
         }
         val missingPositions = requiredPositions.filter { pos -> starters.none { it.position == pos } }
         val missingOrders = (1..maxBattingOrder).filter { o -> starters.none { it.battingOrder == o } }
+        val duplicateOrders = starters
+            .map { it.battingOrder }
+            .filter { it > 0 }
+            .groupingBy { it }
+            .eachCount()
+            .filter { it.value > 1 }
+            .keys
+            .sorted()
+        val duplicatePositions = starters
+            .map { it.position }
+            .filter { it.isNotBlank() && it != "未設定" }
+            .groupingBy { it }
+            .eachCount()
+            .filter { it.value > 1 }
+            .keys
+            .sorted()
+        val duplicatePlayerIds = starters
+            .map { it.playerId }
+            .groupingBy { it }
+            .eachCount()
+            .filter { it.value > 1 }
+            .keys
+            .sorted()
         return LineupValidationResult(
             missingPositions = missingPositions,
-            missingOrders = missingOrders
+            missingOrders = missingOrders,
+            duplicateOrders = duplicateOrders,
+            duplicatePositions = duplicatePositions,
+            duplicatePlayerIds = duplicatePlayerIds
         )
     }
 

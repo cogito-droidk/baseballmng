@@ -17,7 +17,8 @@ object DispatchLogic {
 
     data class AutoAssignResult(
         val assignments: List<VehicleAssignment>,
-        val unassignedPlayerIds: List<Long>
+        val unassignedPlayerIds: List<Long>,
+        val sanitizedSelfArrivalPlayerIds: List<Long> = emptyList()
     )
 
     data class AttendanceDispatchImportResult(
@@ -165,13 +166,19 @@ object DispatchLogic {
         random: Random = Random.Default
     ): AutoAssignResult {
         val fixedAssignedIds = assignments.flatMap { it.playerIds }.toSet()
-        val selfSet = selfArrivalPlayerIds.toSet()
+        // 配車済み選手は selfArrivalPlayerIds（自力組）から自動除外し重複を防ぐ
+        val sanitizedSelfArrival = selfArrivalPlayerIds.distinct().filter { it !in fixedAssignedIds }
+        val selfSet = sanitizedSelfArrival.toSet()
         val unassignedIds = participatingPlayerIds
             .distinct()
             .filter { it !in fixedAssignedIds && it !in selfSet }
 
         if (assignments.isEmpty() || unassignedIds.isEmpty()) {
-            return AutoAssignResult(assignments = assignments, unassignedPlayerIds = unassignedIds)
+            return AutoAssignResult(
+                assignments = assignments,
+                unassignedPlayerIds = unassignedIds,
+                sanitizedSelfArrivalPlayerIds = sanitizedSelfArrival
+            )
         }
 
         val mutablePlayersPerCar = assignments.map { it.playerIds.toMutableList() }
@@ -279,11 +286,12 @@ object DispatchLogic {
         }
 
         val updatedAssignments = assignments.mapIndexed { idx, a ->
-            a.copy(playerIds = mutablePlayersPerCar[idx].toList())
+            a.copy(playerIds = mutablePlayersPerCar[idx].distinct())
         }
         return AutoAssignResult(
             assignments = updatedAssignments,
-            unassignedPlayerIds = remainingUnassigned
+            unassignedPlayerIds = remainingUnassigned,
+            sanitizedSelfArrivalPlayerIds = sanitizedSelfArrival
         )
     }
 

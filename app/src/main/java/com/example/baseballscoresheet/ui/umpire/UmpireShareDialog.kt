@@ -66,11 +66,20 @@ fun UmpireShareDialog(
         memoInput,
         viewModel.inning,
         viewModel.isTopInning,
+        viewModel.isHomeBattingFirst,
         viewModel.balls,
         viewModel.strikes,
         viewModel.outs,
         viewModel.homeTeamName,
         viewModel.visitorTeamName,
+        viewModel.visitorInningScores,
+        viewModel.homeInningScores,
+        viewModel.visitorPitchers,
+        viewModel.homePitchers,
+        viewModel.maxInnings,
+        viewModel.maxInningReached,
+        viewModel.maxIsTopReached,
+        viewModel.changeRuleText,
         viewModel.quickMemos
     ) {
         viewModel.exportGameHistory(
@@ -346,7 +355,7 @@ private fun UmpireShareCardContent(
     val bottomName = if (history.isHomeBattingFirst) visitorName else homeName
     val topScores = if (history.isHomeBattingFirst) history.homeInningScores else history.visitorInningScores
     val bottomScores = if (history.isHomeBattingFirst) history.visitorInningScores else history.homeInningScores
-    val displayInningCount = maxOf(history.maxInnings, history.maxInningReached, 1).coerceAtMost(12)
+    val displayInningCount = maxOf(history.maxInnings, history.maxInningReached, 1).coerceAtMost(15)
     val dateStr = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN).format(Date(history.recordedAt))
 
     Column(

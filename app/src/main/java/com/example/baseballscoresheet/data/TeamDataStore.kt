@@ -144,6 +144,7 @@ internal class TeamDataStore(
 
     suspend fun deleteTeam(teamId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
+            val deletedWasMyTeam = _teams.value.any { it.id == teamId && it.isMyTeam }
             val current = _teams.value.filter { it.id != teamId }
             _teams.value = current
             store.writeList(teamsFile, current)
@@ -195,6 +196,16 @@ internal class TeamDataStore(
             if (currentDivisions.size != _teamDivisions.value.size) {
                 _teamDivisions.value = currentDivisions
                 store.writeList(teamDivisionsFile, currentDivisions)
+            }
+
+            // 自チーム削除時は不在状態を防ぐ
+            if (deletedWasMyTeam || _teams.value.none { it.isMyTeam }) {
+                if (_teams.value.isNotEmpty()) {
+                    setMyTeamLocked(_teams.value.first().id)
+                } else {
+                    val defaultTeam = Team(1L, "マイチーム", "マイチーム", isMyTeam = true)
+                    insertTeamLocked(defaultTeam)
+                }
             }
         }
     }
@@ -817,28 +828,25 @@ internal class TeamDataStore(
         seasonPlayers: List<SeasonPlayer>,
         seasonCoaches: List<SeasonCoach>,
         teamDivisions: List<TeamDivision>
-    ) = withContext(ioDispatcher) {
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _teams.value = teams
-            store.writeList(teamsFile, teams)
-
-            _players.value = players
-            store.writeList(playersFile, players)
-
-            _coaches.value = coaches
-            store.writeList(coachesFile, coaches)
-
-            _teamSeasons.value = teamSeasons
-            store.writeList(teamSeasonsFile, teamSeasons)
-
-            _seasonPlayers.value = seasonPlayers
-            store.writeList(seasonPlayersFile, seasonPlayers)
-
-            _seasonCoaches.value = seasonCoaches
-            store.writeList(seasonCoachesFile, seasonCoaches)
-
-            _teamDivisions.value = teamDivisions
-            store.writeList(teamDivisionsFile, teamDivisions)
+            val ok = store.writeList(teamsFile, teams) &&
+                store.writeList(playersFile, players) &&
+                store.writeList(coachesFile, coaches) &&
+                store.writeList(teamSeasonsFile, teamSeasons) &&
+                store.writeList(seasonPlayersFile, seasonPlayers) &&
+                store.writeList(seasonCoachesFile, seasonCoaches) &&
+                store.writeList(teamDivisionsFile, teamDivisions)
+            if (ok) {
+                _teams.value = teams
+                _players.value = players
+                _coaches.value = coaches
+                _teamSeasons.value = teamSeasons
+                _seasonPlayers.value = seasonPlayers
+                _seasonCoaches.value = seasonCoaches
+                _teamDivisions.value = teamDivisions
+            }
+            ok
         }
     }
 }

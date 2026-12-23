@@ -88,7 +88,7 @@ object ChouseisanCsvImporter {
 
     private val FULL_DATE_SLASH_REGEX = Regex("""(\d{4})[/-](\d{1,2})[/-](\d{1,2})""")
     private val FULL_DATE_KANJI_REGEX = Regex("""(\d{4})年(\d{1,2})月(\d{1,2})日?""")
-    private val SHORT_DATE_SLASH_REGEX = Regex("""(\d{1,2})/(\d{1,2})""")
+    private val SHORT_DATE_SLASH_REGEX = Regex("""(?<!\d)(\d{1,2})/(\d{1,2})(?!\d)""")
     private val SHORT_DATE_KANJI_REGEX = Regex("""(\d{1,2})月(\d{1,2})日?""")
     private val WEEKDAY_PARENS_REGEX = Regex("""^[\s　]*[（(]\s*[月火水木金土日祝・\s]+\s*[)）]""")
 
@@ -147,7 +147,8 @@ object ChouseisanCsvImporter {
             } else {
                 when (ch) {
                     '"' -> {
-                        if (currentCell.isEmpty()) {
+                        if (currentCell.all { it.isWhitespace() }) {
+                            currentCell.setLength(0)
                             inQuotes = true
                         } else {
                             currentCell.append(ch)
@@ -202,7 +203,8 @@ object ChouseisanCsvImporter {
         eligibleCoaches: List<Coach>,
         existingRecords: List<AttendanceRecord> = emptyList(),
         savedAliases: List<AttendanceImportAlias> = emptyList(),
-        forceTransposed: Boolean? = null
+        forceTransposed: Boolean? = null,
+        teamId: Long? = null
     ): ParseResult {
         val (text, encoding) = decodeCsvBytes(bytes)
         val rawRows = parseCsvRows(text)
@@ -257,7 +259,8 @@ object ChouseisanCsvImporter {
                 eligiblePlayers = eligiblePlayers,
                 eligibleCoaches = eligibleCoaches,
                 existingRecords = existingRecords,
-                savedAliases = savedAliases
+                savedAliases = savedAliases,
+                teamId = teamId
             )
         } else {
             parseTransposedOrientation(
@@ -268,7 +271,8 @@ object ChouseisanCsvImporter {
                 eligiblePlayers = eligiblePlayers,
                 eligibleCoaches = eligibleCoaches,
                 existingRecords = existingRecords,
-                savedAliases = savedAliases
+                savedAliases = savedAliases,
+                teamId = teamId
             )
         }
     }
@@ -309,7 +313,8 @@ object ChouseisanCsvImporter {
         eligiblePlayers: List<Player>,
         eligibleCoaches: List<Coach>,
         existingRecords: List<AttendanceRecord>,
-        savedAliases: List<AttendanceImportAlias>
+        savedAliases: List<AttendanceImportAlias>,
+        teamId: Long? = null
     ): ParseResult {
         val headerIdx = findHeaderRowIndex(rows)
         val headerRow = rows[headerIdx]
@@ -366,7 +371,8 @@ object ChouseisanCsvImporter {
                 findMatchingExistingRecord(
                     date = parsedDateInfo.date,
                     title = parsedDateInfo.title,
-                    existingRecords = existingRecords
+                    existingRecords = existingRecords,
+                    teamId = teamId
                 )?.id
             } else {
                 null
@@ -407,7 +413,8 @@ object ChouseisanCsvImporter {
         eligiblePlayers: List<Player>,
         eligibleCoaches: List<Coach>,
         existingRecords: List<AttendanceRecord>,
-        savedAliases: List<AttendanceImportAlias>
+        savedAliases: List<AttendanceImportAlias>,
+        teamId: Long? = null
     ): ParseResult {
         val headerIdx = findHeaderRowIndex(rows)
         val headerRow = rows[headerIdx]
@@ -462,7 +469,8 @@ object ChouseisanCsvImporter {
                 findMatchingExistingRecord(
                     date = parsedDateInfo.date,
                     title = parsedDateInfo.title,
-                    existingRecords = existingRecords
+                    existingRecords = existingRecords,
+                    teamId = teamId
                 )?.id
             } else {
                 null
@@ -549,7 +557,11 @@ object ChouseisanCsvImporter {
                 val prevYear = parts.getOrNull(0)?.toIntOrNull()
                 val prevMonth = parts.getOrNull(1)?.toIntOrNull()
                 if (prevYear != null && prevMonth != null) {
-                    year = if (prevMonth - month >= 4) prevYear + 1 else prevYear
+                    year = when {
+                        prevMonth - month >= 4 -> prevYear + 1
+                        month - prevMonth >= 4 -> prevYear - 1
+                        else -> prevYear
+                    }
                 }
             }
             if (SeasonLogic.isValidCalendarDate(year, month, day)) {
@@ -582,21 +594,23 @@ object ChouseisanCsvImporter {
         return !hasDutyKeyword
     }
 
-    /** 調整さんの「△」記号かどうかを判定する */
+    /** 調整さんの「△」記号かどうかを判定する（注釈付き "△(午前のみ)" 等も対応） */
     fun isTriangleSymbol(raw: String): Boolean {
         val t = raw.trim()
-        return t == "△" || t == "▲"
+        val head = t.firstOrNull() ?: return false
+        return head == '△' || head == '▲'
     }
 
-    /** 調整さんの出欠記号を AttendanceStatus へ変換する（○・△いずれも参加扱い） */
+    /** 調整さんの出欠記号を AttendanceStatus へ変換する（○・△いずれも参加扱い、注釈付きも認識） */
     fun parseStatusSymbol(raw: String): AttendanceStatus {
         val t = raw.trim()
         if (t.isEmpty()) return AttendanceStatus.UNDECIDED
+        val head = t.first()
         return when {
-            t == "○" || t == "◯" || t == "〇" || isTriangleSymbol(t) ||
-                t.equals("o", ignoreCase = true) || t == "参加" || t == "出席" -> AttendanceStatus.PRESENT
-            t == "×" || t == "✕" || t == "✖" || t.equals("x", ignoreCase = true) ||
-                t == "欠席" || t == "不可" -> AttendanceStatus.ABSENT
+            head == '○' || head == '◯' || head == '〇' || isTriangleSymbol(t) ||
+                t.equals("o", ignoreCase = true) || t.startsWith("参加") || t.startsWith("出席") -> AttendanceStatus.PRESENT
+            head == '×' || head == '✕' || head == '✖' || t.equals("x", ignoreCase = true) ||
+                t.startsWith("欠席") || t.startsWith("不可") -> AttendanceStatus.ABSENT
             else -> AttendanceStatus.UNDECIDED
         }
     }
@@ -918,18 +932,35 @@ object ChouseisanCsvImporter {
             val coachNotes = (existing?.coachNotes ?: emptyMap()).toMutableMap()
             val guestNames = (existing?.guestPlayerNames ?: emptyList()).toMutableList()
 
+            val seenPlayerIds = mutableSetOf<Long>()
+            val seenCoachIds = mutableSetOf<Long>()
             parseResult.members.forEach { member ->
                 val status = event.statusesByColumn.getOrNull(member.index) ?: return@forEach
                 val isTriangleWithComment = member.index in event.triangleColumnIndices && member.comment.isNotBlank()
                 when (val mapping = memberMappings[member.index] ?: member.defaultMapping) {
                     is MemberMapping.PlayerTarget -> {
-                        playerStatuses[mapping.playerId] = status
+                        if (!seenPlayerIds.add(mapping.playerId)) {
+                            // 重複マッピング時は確定済みを UNDECIDED で上書きしない
+                            val current = playerStatuses[mapping.playerId]
+                            if (status != AttendanceStatus.UNDECIDED || current == null || current == AttendanceStatus.UNDECIDED) {
+                                playerStatuses[mapping.playerId] = status
+                            }
+                        } else {
+                            val current = playerStatuses[mapping.playerId]
+                            if (status != AttendanceStatus.UNDECIDED || current == null || current == AttendanceStatus.UNDECIDED) {
+                                playerStatuses[mapping.playerId] = status
+                            }
+                        }
                         if (isTriangleWithComment) {
                             appendNoteIfAbsent(playerNotes, mapping.playerId, member.comment)
                         }
                     }
                     is MemberMapping.CoachTarget -> {
-                        coachStatuses[mapping.coachId] = status
+                        seenCoachIds.add(mapping.coachId)
+                        val current = coachStatuses[mapping.coachId]
+                        if (status != AttendanceStatus.UNDECIDED || current == null || current == AttendanceStatus.UNDECIDED) {
+                            coachStatuses[mapping.coachId] = status
+                        }
                         if (isTriangleWithComment) {
                             appendNoteIfAbsent(coachNotes, mapping.coachId, member.comment)
                         }

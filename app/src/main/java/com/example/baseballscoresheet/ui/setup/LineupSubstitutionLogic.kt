@@ -10,13 +10,17 @@ import kotlinx.serialization.Serializable
 data class SubStep(
     val id: Long = System.currentTimeMillis(),
     val inning: String,
-    val description: String
+    val description: String,
+    val targetBattingOrder: Int? = null,
+    val playerId: Long? = null
 )
 
 data class SubAssignment(
     val playerName: String,
     val fromPos: String,
-    val toPos: String
+    val toPos: String,
+    val targetBattingOrder: Int? = null,
+    val playerId: Long? = null
 )
 
 data class InningCell(
@@ -116,7 +120,7 @@ object LineupSubstitutionLogic {
 
         val pastSteps = subSteps
             .filter { step ->
-                val stepInningNum = inningNumber(step.inning) ?: 1
+                val stepInningNum = inningNumber(step.inning) ?: return@filter false
                 stepInningNum <= targetInningNum
             }
             .sortedWith(compareBy<SubStep> { inningSortValue(it.inning) }.thenBy { it.id })
@@ -131,11 +135,15 @@ object LineupSubstitutionLogic {
             val assignments = parseSubStepAssignments(step.description)
 
             val outAssignments = mutableListOf<Pair<Player, String>>()
-            val inAssignments = mutableListOf<Pair<Player, String>>()
+            val inAssignments = mutableListOf<Triple<Player, String, Int?>>()
             val regularAssignments = mutableListOf<Pair<Player, String>>()
 
+            val orderTagRegex = Regex("""(\d+)番""")
             for (assign in assignments) {
-                val playerObj = teamPlayers.find { it.name == assign.playerName } ?: continue
+                val resolvedPlayerId = assign.playerId ?: step.playerId
+                val playerObj = (resolvedPlayerId?.let { id -> teamPlayers.find { it.id == id } })
+                    ?: teamPlayers.find { it.name == assign.playerName }
+                    ?: continue
                 val rawNewPos = assign.toPos
                 val newPosFull = targetPositions.find { it.toPositionShort() == rawNewPos }
                     ?: when (rawNewPos) {
@@ -151,7 +159,10 @@ object LineupSubstitutionLogic {
                 if (wasStarter && isGoingToBench) {
                     outAssignments.add(Pair(playerObj, newPosFull))
                 } else if (!wasStarter && !isGoingToBench) {
-                    inAssignments.add(Pair(playerObj, newPosFull))
+                    val explicitOrder = assign.targetBattingOrder
+                        ?: step.targetBattingOrder
+                        ?: orderTagRegex.find(step.description)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    inAssignments.add(Triple(playerObj, newPosFull, explicitOrder))
                 } else {
                     regularAssignments.add(Pair(playerObj, newPosFull))
                 }
@@ -161,10 +172,10 @@ object LineupSubstitutionLogic {
             val pairCount = minOf(outAssignments.size, inAssignments.size)
             for (i in 0 until pairCount) {
                 val (outP, outNewPos) = outAssignments[i]
-                val (inP, inNewPos) = inAssignments[i]
+                val (inP, inNewPos, explicitOrder) = inAssignments[i]
 
                 val outLineup = effectiveMap[outP.id]
-                val inheritedOrder = outLineup?.battingOrder ?: 0
+                val inheritedOrder = explicitOrder ?: outLineup?.battingOrder ?: 0
 
                 effectiveMap[inP.id] = (effectiveMap[inP.id] ?: GameLineup(
                     gameId = simGameId,
@@ -210,17 +221,20 @@ object LineupSubstitutionLogic {
                 )
             }
 
-            // ペアにならなかった入る選手
+            // ペアにならなかった入る選手（空き枠投入時も対象打順を保持）
             for (i in pairCount until inAssignments.size) {
-                val (inP, inNewPos) = inAssignments[i]
+                val (inP, inNewPos, explicitOrder) = inAssignments[i]
+                val existingOrder = effectiveMap[inP.id]?.battingOrder ?: 0
+                val restoredOrder = explicitOrder ?: existingOrder
                 effectiveMap[inP.id] = (effectiveMap[inP.id] ?: GameLineup(
                     gameId = simGameId,
                     playerId = inP.id,
                     teamId = teamId,
-                    battingOrder = 0,
+                    battingOrder = restoredOrder,
                     position = inNewPos,
                     isStarter = true
                 )).copy(
+                    battingOrder = restoredOrder,
                     position = inNewPos,
                     isStarter = true
                 )
@@ -320,11 +334,14 @@ object LineupSubstitutionLogic {
                 val inPlayer = playerById[incomingSlot.playerId]
                 if (inPlayer != null) {
                     val inPosShort = incomingSlot.position.toPositionShort()
+                    val orderSuffix = if (incomingSlot.battingOrder > 0) " (${incomingSlot.battingOrder}番)" else ""
                     generated.add(
                         SubStep(
                             id = nextStepId(),
                             inning = inningLabel,
-                            description = "${inPlayer.name}: 控 → $inPosShort"
+                            description = "${inPlayer.name}: 控 → $inPosShort$orderSuffix",
+                            targetBattingOrder = incomingSlot.battingOrder.takeIf { it > 0 },
+                            playerId = inPlayer.id
                         )
                     )
                     handledPlayerIds.add(incomingSlot.playerId)

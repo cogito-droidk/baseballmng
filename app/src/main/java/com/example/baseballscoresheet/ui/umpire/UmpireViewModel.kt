@@ -33,7 +33,8 @@ class UmpireViewModel : ViewModel() {
         val isVibrationEnabled: Boolean,
         val changeRuleText: String,
         val maxInningReached: Int,
-        val maxIsTopReached: Boolean
+        val maxIsTopReached: Boolean,
+        val quickMemos: List<GameQuickMemo> = emptyList()
     )
 
     var strikes by mutableStateOf(0)
@@ -339,7 +340,8 @@ class UmpireViewModel : ViewModel() {
             isVibrationEnabled = isVibrationEnabled,
             changeRuleText = changeRuleText,
             maxInningReached = maxInningReached,
-            maxIsTopReached = maxIsTopReached
+            maxIsTopReached = maxIsTopReached,
+            quickMemos = quickMemos.toList()
         )
     }
 
@@ -370,6 +372,7 @@ class UmpireViewModel : ViewModel() {
             changeRuleText = last.changeRuleText
             maxInningReached = last.maxInningReached
             maxIsTopReached = last.maxIsTopReached
+            quickMemos = last.quickMemos
         }
     }
 
