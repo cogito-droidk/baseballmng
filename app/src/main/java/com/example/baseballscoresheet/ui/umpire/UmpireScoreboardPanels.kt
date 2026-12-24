@@ -68,6 +68,7 @@ internal fun UmpireScoreboardCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (fillSpace) Modifier.fillMaxHeight() else Modifier)
                 .padding(horizontal = AppSpacing.sm, vertical = 6.dp),
             verticalArrangement = Arrangement.Top
         ) {
@@ -101,9 +102,11 @@ internal fun UmpireScoreboardCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 球数・得点エリア (自チーム・相手チームのサイズを統一し、過度な縦引き伸ばしを抑える)
+            // 球数・得点エリア (画面サイズに応じて伸縮しつつ最小高さを確保)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (fillSpace) Modifier.weight(1f) else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -553,7 +556,13 @@ private fun RowScope.UmpireTeamScorePitchCard(
     Surface(
         modifier = Modifier
             .weight(1f)
-            .then(if (fillHeight) Modifier.heightIn(max = 172.dp) else Modifier),
+            .then(
+                if (fillHeight) {
+                    Modifier.fillMaxHeight().heightIn(min = 148.dp)
+                } else {
+                    Modifier.heightIn(min = 148.dp)
+                }
+            ),
         shape = RoundedCornerShape(10.dp),
         color = if (isOffense) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(

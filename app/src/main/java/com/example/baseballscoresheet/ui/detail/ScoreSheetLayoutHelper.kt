@@ -180,8 +180,8 @@ internal object ScoreSheetLayoutHelper {
         val margin = if (isInningEnd) 4.2f else 1.2f
         val maxCtrlX = 2f * (cellRightX - margin) - archMidX
         val maxCtrlY = 2f * (cellBottomY - margin) - archMidY
-        val ctrlX = (midX + dx * 2.35f).coerceAtMost(maxCtrlX)
-        val ctrlY = (midY + dy * 2.35f).coerceAtMost(maxCtrlY)
+        val ctrlX = (midX + dx * 3.0f).coerceAtMost(maxCtrlX)
+        val ctrlY = (midY + dy * 3.2f).coerceAtMost(maxCtrlY)
         val apexX = 0.25f * midX + 0.5f * ctrlX + 0.25f * rightX
         val apexY = 0.25f * bottomY + 0.5f * ctrlY + 0.25f * midY
         val textCenterX = archMidX + (apexX - archMidX) * 0.46f

@@ -323,11 +323,7 @@ fun UmpireModeScreen(
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
             val isCompactHeight = maxHeight < 760.dp
-            val baseMinFitHeight = when {
-                viewModel.isSimpleScoreMode -> 500f
-                viewModel.isLocked -> 840f
-                else -> 860f
-            }
+            val baseMinFitHeight = if (viewModel.isSimpleScoreMode) 500f else 860f
             val minFitHeight = (baseMinFitHeight * fontScale).dp
             val fitsInViewport = maxHeight >= minFitHeight
             val useTwoPane = ResponsiveWindowPolicy.shouldUseTwoPane(
@@ -467,10 +463,6 @@ fun UmpireModeScreen(
                         onSelectSimpleScoreMode = { viewModel.isSimpleScoreMode = it }
                     )
 
-                    if (viewModel.isLocked) {
-                        UmpireLockedBanner()
-                    }
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -536,10 +528,6 @@ fun UmpireModeScreen(
                         onSelectSimpleScoreMode = { viewModel.isSimpleScoreMode = it }
                     )
 
-                    if (viewModel.isLocked) {
-                        UmpireLockedBanner()
-                    }
-
                     if (viewModel.isSimpleScoreMode) {
                         scheduleCard()
                         simpleScoreCard(fitsInViewport, if (fitsInViewport) Modifier.weight(1f) else Modifier)
@@ -548,14 +536,7 @@ fun UmpireModeScreen(
                         rulePresetCard()
                         scheduleCard()
                         if (fitsInViewport) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                scoreboardCard(true, Modifier.fillMaxWidth())
-                            }
+                            scoreboardCard(true, Modifier.fillMaxWidth().weight(1f))
                         } else {
                             scoreboardCard(false, Modifier.fillMaxWidth())
                         }

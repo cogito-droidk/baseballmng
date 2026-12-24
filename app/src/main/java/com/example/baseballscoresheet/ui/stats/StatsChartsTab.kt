@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,8 +63,6 @@ import com.example.baseballscoresheet.data.TeamRecordSummary
 import com.example.baseballscoresheet.data.TeamStatsSnapshot
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
-import com.example.baseballscoresheet.theme.FieldDirt
-import com.example.baseballscoresheet.theme.FieldGrass
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.components.SectionLabel
@@ -607,14 +606,14 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
     val posCoords = remember {
         mapOf(
             1 to Offset(0.50f, 0.62f),
-            2 to Offset(0.50f, 0.87f),
-            3 to Offset(0.73f, 0.61f),
-            4 to Offset(0.62f, 0.44f),
-            5 to Offset(0.27f, 0.61f),
-            6 to Offset(0.38f, 0.44f),
-            7 to Offset(0.20f, 0.22f),
+            2 to Offset(0.50f, 0.88f),
+            3 to Offset(0.77f, 0.58f),
+            4 to Offset(0.65f, 0.42f),
+            5 to Offset(0.23f, 0.58f),
+            6 to Offset(0.35f, 0.42f),
+            7 to Offset(0.18f, 0.22f),
             8 to Offset(0.50f, 0.14f),
-            9 to Offset(0.80f, 0.22f)
+            9 to Offset(0.82f, 0.22f)
         )
     }
     val statByPos = remember(stats) { stats.associateBy { it.position } }
@@ -629,26 +628,144 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .height(232.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF103416))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
             ) {
                 val boxW = maxWidth
                 val boxH = maxHeight
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(color = FieldGrass)
-                    val home = Offset(size.width * 0.50f, size.height * 0.90f)
-                    val first = Offset(size.width * 0.72f, size.height * 0.62f)
-                    val second = Offset(size.width * 0.50f, size.height * 0.36f)
-                    val third = Offset(size.width * 0.28f, size.height * 0.62f)
+                    val widthPx = size.width
+                    val heightPx = size.height
+                    val cx = widthPx * 0.5f
+                    val homeY = heightPx * 0.88f
+                    val moundY = heightPx * 0.62f
+                    val firstX = widthPx * 0.74f
+                    val firstY = heightPx * 0.58f
+                    val thirdX = widthPx * 0.26f
+                    val thirdY = heightPx * 0.58f
+                    val secondX = widthPx * 0.5f
+                    val secondY = heightPx * 0.36f
 
-                    val dirtPath = Path().apply {
-                        moveTo(home.x, home.y + 12.dp.toPx())
-                        lineTo(first.x + 18.dp.toPx(), first.y)
-                        quadraticTo(size.width * 0.50f, size.height * 0.28f, third.x - 18.dp.toPx(), third.y)
+                    val home = Offset(cx, homeY)
+                    val first = Offset(firstX, firstY)
+                    val second = Offset(secondX, secondY)
+                    val third = Offset(thirdX, thirdY)
+                    val mound = Offset(cx, moundY)
+
+                    val grassLight = Color(0xFF236B2E)
+                    val grassDark = Color(0xFF1C5A26)
+                    val dirtColor = Color(0xFFB87B4B)
+                    val dirtTrackColor = Color(0xFF8C5A34)
+                    val moundDirtColor = Color(0xFFC48858)
+
+                    // 1. 外野ウォーニングトラック
+                    val fenceEdgeY = heightPx * 0.36f
+                    val fenceCtrlY = -heightPx * 0.22f
+                    val trackOffset = heightPx * 0.065f
+                    val warningTrackPath = Path().apply {
+                        moveTo(-widthPx * 0.15f, heightPx * 1.05f)
+                        lineTo(-widthPx * 0.15f, fenceEdgeY)
+                        quadraticTo(widthPx * 0.5f, fenceCtrlY, widthPx * 1.15f, fenceEdgeY)
+                        lineTo(widthPx * 1.15f, heightPx * 1.05f)
                         close()
                     }
-                    drawPath(path = dirtPath, color = FieldDirt)
+                    drawPath(warningTrackPath, color = dirtTrackColor)
 
+                    // 2. 外野フェンス内側の芝エリアに天然芝ストライプをクリップ描画
+                    val outfieldGrassPath = Path().apply {
+                        moveTo(-widthPx * 0.15f, heightPx * 1.05f)
+                        lineTo(-widthPx * 0.15f, fenceEdgeY + trackOffset)
+                        quadraticTo(
+                            widthPx * 0.5f,
+                            fenceCtrlY + trackOffset * 1.35f,
+                            widthPx * 1.15f,
+                            fenceEdgeY + trackOffset
+                        )
+                        lineTo(widthPx * 1.15f, heightPx * 1.05f)
+                        close()
+                    }
+                    clipPath(outfieldGrassPath) {
+                        val stripeCount = 12
+                        val stripeWidth = widthPx / stripeCount
+                        for (i in 0 until stripeCount) {
+                            drawRect(
+                                color = if (i % 2 == 0) grassLight else grassDark,
+                                topLeft = Offset(i * stripeWidth, 0f),
+                                size = Size(stripeWidth + 1f, heightPx)
+                            )
+                        }
+                    }
+
+                    // 外野フェンス白線アーチ
+                    val fenceArcPath = Path().apply {
+                        moveTo(-widthPx * 0.15f, fenceEdgeY)
+                        quadraticTo(widthPx * 0.5f, fenceCtrlY, widthPx * 1.15f, fenceEdgeY)
+                    }
+                    drawPath(
+                        fenceArcPath,
+                        color = Color.White.copy(alpha = 0.55f),
+                        style = Stroke(width = 2.8f)
+                    )
+
+                    // 3. 内野アンツーカー（扇形の土）
+                    val dirtSidePad = widthPx * 0.045f
+                    val dirtCtrlXPad = widthPx * 0.075f
+                    val dirtTopCtrlY = second.y - heightPx * 0.08f
+                    val infieldDirtPath = Path().apply {
+                        moveTo(home.x, home.y + heightPx * 0.03f)
+                        lineTo(first.x + dirtSidePad, first.y + heightPx * 0.025f)
+                        cubicTo(
+                            first.x + dirtCtrlXPad, dirtTopCtrlY,
+                            third.x - dirtCtrlXPad, dirtTopCtrlY,
+                            third.x - dirtSidePad, third.y + heightPx * 0.025f
+                        )
+                        close()
+                    }
+                    drawPath(infieldDirtPath, color = dirtColor)
+
+                    // 4. 内野芝生ダイヤモンド
+                    val infieldInset = 0.76f
+                    val centerInfield = Offset(cx, moundY)
+                    fun lerpInfield(p: Offset): Offset = Offset(
+                        centerInfield.x + (p.x - centerInfield.x) * infieldInset,
+                        centerInfield.y + (p.y - centerInfield.y) * infieldInset
+                    )
+                    val innerGrassPath = Path().apply {
+                        val hIn = lerpInfield(home)
+                        val fIn = lerpInfield(first)
+                        val sIn = lerpInfield(second)
+                        val tIn = lerpInfield(third)
+                        moveTo(hIn.x, hIn.y)
+                        lineTo(fIn.x, fIn.y)
+                        lineTo(sIn.x, sIn.y)
+                        lineTo(tIn.x, tIn.y)
+                        close()
+                    }
+                    drawPath(innerGrassPath, color = grassLight)
+
+                    // マウンド＆各ベース周囲の土サークル
+                    drawCircle(color = moundDirtColor, radius = widthPx * 0.062f, center = mound)
+                    drawCircle(color = dirtColor, radius = widthPx * 0.072f, center = home)
+                    drawCircle(color = dirtColor, radius = widthPx * 0.036f, center = first)
+                    drawCircle(color = dirtColor, radius = widthPx * 0.036f, center = second)
+                    drawCircle(color = dirtColor, radius = widthPx * 0.036f, center = third)
+
+                    // 5. ファウルライン
+                    val foulLength = 2.4f
+                    val rightFoulEnd = Offset(
+                        home.x + (first.x - home.x) * foulLength,
+                        home.y + (first.y - home.y) * foulLength
+                    )
+                    val leftFoulEnd = Offset(
+                        home.x + (third.x - home.x) * foulLength,
+                        home.y + (third.y - home.y) * foulLength
+                    )
+                    drawLine(Color.White.copy(alpha = 0.85f), home, rightFoulEnd, strokeWidth = 2.6f)
+                    drawLine(Color.White.copy(alpha = 0.85f), home, leftFoulEnd, strokeWidth = 2.6f)
+
+                    // 6. ダイヤモンドベースライン
                     val diamondPath = Path().apply {
                         moveTo(home.x, home.y)
                         lineTo(first.x, first.y)
@@ -656,31 +773,42 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
                         lineTo(third.x, third.y)
                         close()
                     }
-                    drawPath(path = diamondPath, color = FieldGrass)
+                    drawPath(diamondPath, color = Color.White.copy(alpha = 0.78f), style = Stroke(width = 2f))
 
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.85f),
-                        start = home,
-                        end = Offset(size.width * 0.94f, size.height * 0.32f),
-                        strokeWidth = 2.dp.toPx()
-                    )
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.85f),
-                        start = home,
-                        end = Offset(size.width * 0.06f, size.height * 0.32f),
-                        strokeWidth = 2.dp.toPx()
+                    // ピッチャープレート
+                    drawRect(
+                        color = Color.White,
+                        topLeft = Offset(mound.x - 6f, mound.y - 2f),
+                        size = Size(12f, 4f)
                     )
 
-                    val mound = Offset(size.width * 0.50f, size.height * 0.62f)
-                    drawCircle(color = FieldDirt, radius = 10.dp.toPx(), center = mound)
-                    val baseSize = 7.dp.toPx()
-                    listOf(first, second, third, home).forEach { b ->
-                        drawRect(
-                            color = Color.White,
-                            topLeft = Offset(b.x - baseSize / 2f, b.y - baseSize / 2f),
-                            size = Size(baseSize, baseSize)
-                        )
+                    // 各ベース
+                    val baseSize = 7.5f
+                    fun drawSquareBase(center: Offset) {
+                        val p = Path().apply {
+                            moveTo(center.x, center.y - baseSize)
+                            lineTo(center.x + baseSize, center.y)
+                            lineTo(center.x, center.y + baseSize)
+                            lineTo(center.x - baseSize, center.y)
+                            close()
+                        }
+                        drawPath(p, color = Color.White)
+                        drawPath(p, color = Color.Gray, style = Stroke(width = 1f))
                     }
+                    drawSquareBase(first)
+                    drawSquareBase(second)
+                    drawSquareBase(third)
+
+                    // ホームベース（五角形）
+                    val homePlate = Path().apply {
+                        moveTo(home.x, home.y - 6f)
+                        lineTo(home.x + 6f, home.y)
+                        lineTo(home.x + 6f, home.y + 6f)
+                        lineTo(home.x - 6f, home.y + 6f)
+                        lineTo(home.x - 6f, home.y)
+                        close()
+                    }
+                    drawPath(homePlate, color = Color.White)
                 }
 
                 val badgeSize = 36.dp

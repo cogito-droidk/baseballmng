@@ -1135,44 +1135,24 @@ object ScoreSheetRenderer {
             } else {
                 null
             }
-            val availFirstW: Float
-            val cx: Float
-            val ty: Float
-            if (infieldArch != null) {
-                availFirstW = (infieldArch.maxTextWidth - dotReserveW).coerceAtLeast(3.5f)
-                cx = infieldArch.textCenterX
-                val baseTextSize = minOf(originalTextSize, infieldArch.maxTextSize)
-                cornerPaint.textSize = baseTextSize
-                val measuredWidth = cornerPaint.measureText(displayBaseText)
-                val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
-                    measuredWidth = measuredWidth,
-                    maxWidth = availFirstW,
-                    minFontScale = 0.45f,
-                    minScaleX = 0.65f
-                )
-                cornerPaint.textSize = baseTextSize * fitted.fontScale
-                cornerPaint.textScaleX = originalScaleX * fitted.scaleX
-                ty = infieldArch.textCenterY + cornerPaint.textSize * 0.35f
-            } else {
-                val firstLayout = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
-                    midX = midX,
-                    rightEdgeX = x + w,
-                    bottomRoomBaseline = bottomRoomBaseline,
-                    isInningEnd = cell.isInningEnd
-                )
-                availFirstW = (firstLayout.maxWidth - dotReserveW).coerceAtLeast(4f)
-                cx = firstLayout.cx
-                ty = firstLayout.baselineY
-                val measuredWidth = cornerPaint.measureText(displayBaseText)
-                val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
-                    measuredWidth = measuredWidth,
-                    maxWidth = availFirstW,
-                    minFontScale = 0.45f,
-                    minScaleX = 0.65f
-                )
-                cornerPaint.textSize = originalTextSize * fitted.fontScale
-                cornerPaint.textScaleX = originalScaleX * fitted.scaleX
-            }
+            val firstLayout = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
+                midX = midX,
+                rightEdgeX = x + w,
+                bottomRoomBaseline = bottomRoomBaseline,
+                isInningEnd = cell.isInningEnd
+            )
+            val availFirstW = (firstLayout.maxWidth - dotReserveW).coerceAtLeast(4f)
+            val cx = firstLayout.cx
+            val ty = firstLayout.baselineY
+            val measuredWidth = cornerPaint.measureText(displayBaseText)
+            val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
+                measuredWidth = measuredWidth,
+                maxWidth = availFirstW,
+                minFontScale = 0.45f,
+                minScaleX = 0.65f
+            )
+            cornerPaint.textSize = originalTextSize * fitted.fontScale
+            cornerPaint.textScaleX = originalScaleX * fitted.scaleX
             val safeDrawText = if (cornerPaint.measureText(displayBaseText) > availFirstW) {
                 truncateText(displayBaseText, cornerPaint, availFirstW)
             } else {
