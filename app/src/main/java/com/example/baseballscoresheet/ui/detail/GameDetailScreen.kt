@@ -783,6 +783,208 @@ fun GameDetailScreen(
                             }
                         }
 
+                        val gameReviewSummarySection: @Composable () -> Unit = {
+                            if (pitchRecords.isNotEmpty()) {
+                                val reviewData = remember(game, pitchRecords, allPlayers, visitorTeam, homeTeam, totalVisitor, totalHome) {
+                                    val playerMap = allPlayers.associateBy { it.id }
+                                    val vName = visitorTeam?.abbreviation?.ifBlank { visitorTeam.name } ?: "先攻"
+                                    val hName = homeTeam?.abbreviation?.ifBlank { homeTeam.name } ?: "後攻"
+
+                                    var vRun = 0
+                                    var hRun = 0
+                                    var vLed = false
+                                    var hLed = false
+                                    var firstScoreLabel: String? = null
+                                    val inningRuns = mutableMapOf<Pair<Int, Boolean>, Int>()
+
+                                    var visitorWalksAllowed = 0
+                                    var homeWalksAllowed = 0
+                                    var visitorErrors = 0
+                                    var homeErrors = 0
+                                    var wpCount = 0
+                                    var pbCount = 0
+
+                                    val visitorPitchers = linkedMapOf<Long, Int>()
+                                    val homePitchers = linkedMapOf<Long, Int>()
+
+                                    for (rec in pitchRecords) {
+                                        if (rec.runsScored > 0) {
+                                            if (firstScoreLabel == null) {
+                                                firstScoreLabel = "先制: ${if (rec.isTop) vName else hName}"
+                                            }
+                                            if (rec.isTop) vRun += rec.runsScored else hRun += rec.runsScored
+                                            if (vRun > hRun) vLed = true else if (hRun > vRun) hLed = true
+                                            val key = rec.inning to rec.isTop
+                                            inningRuns[key] = (inningRuns[key] ?: 0) + rec.runsScored
+                                        }
+                                        if (rec.playResultType == "四死球" || rec.playResultDetail in listOf("四球", "死球")) {
+                                            if (rec.isTop) homeWalksAllowed++ else visitorWalksAllowed++
+                                        }
+                                        if (rec.errorFielder != null || rec.playResultType == "エラー") {
+                                            if (rec.isTop) homeErrors++ else visitorErrors++
+                                        }
+                                        if (rec.runnerMovements.any { it.cause == "WP" }) wpCount++
+                                        if (rec.runnerMovements.any { it.cause == "PB" }) pbCount++
+
+                                        if (rec.pitcherId > 0L) {
+                                            val map = if (rec.isTop) homePitchers else visitorPitchers
+                                            val prev = map[rec.pitcherId] ?: 0
+                                            val add = if (PlayClassification.isCountedPitch(rec)) 1 else 0
+                                            map[rec.pitcherId] = prev + add
+                                        }
+                                    }
+
+                                    val isComeback = (totalVisitor > totalHome && hLed) || (totalHome > totalVisitor && vLed)
+                                    val maxInningEntry = inningRuns.maxByOrNull { it.value }
+                                    val tags = buildList {
+                                        if (firstScoreLabel != null) add(firstScoreLabel)
+                                        if (isComeback) add("逆転勝ち")
+                                        if (maxInningEntry != null && maxInningEntry.value > 0) {
+                                            add("最多得点：${maxInningEntry.key.first}回（${maxInningEntry.value}点）")
+                                        }
+                                    }.take(3)
+
+                                    fun formatPitchers(map: Map<Long, Int>): String {
+                                        if (map.isEmpty()) return "-"
+                                        return map.entries.joinToString(" → ") { (pid, cnt) ->
+                                            val p = playerMap[pid]
+                                            if (p != null) {
+                                                val numPrefix = if (p.defaultUniformNumber >= 0) "#${p.defaultUniformNumber} " else ""
+                                                "$numPrefix${p.name} ${cnt}球"
+                                            } else {
+                                                "投手 ${cnt}球"
+                                            }
+                                        }
+                                    }
+
+                                    val pendingMemos = pitchRecords
+                                        .filter { it.isPending || it.memo.isNotBlank() }
+                                        .take(5)
+
+                                    listOf(
+                                        tags,
+                                        visitorWalksAllowed,
+                                        homeWalksAllowed,
+                                        visitorErrors,
+                                        homeErrors,
+                                        wpCount,
+                                        pbCount,
+                                        formatPitchers(visitorPitchers),
+                                        formatPitchers(homePitchers),
+                                        pendingMemos
+                                    )
+                                }
+
+                                @Suppress("UNCHECKED_CAST")
+                                val tags = reviewData[0] as List<String>
+                                val vBb = reviewData[1] as Int
+                                val hBb = reviewData[2] as Int
+                                val vErr = reviewData[3] as Int
+                                val hErr = reviewData[4] as Int
+                                val wp = reviewData[5] as Int
+                                val pb = reviewData[6] as Int
+                                val vPitchText = reviewData[7] as String
+                                val hPitchText = reviewData[8] as String
+                                @Suppress("UNCHECKED_CAST")
+                                val pendingMemos = reviewData[9] as List<PitchRecord>
+
+                                Spacer(modifier = Modifier.height(12.dp))
+                                FlatSectionCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "試合ふりかえりサマリー",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (tags.isNotEmpty()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                tags.forEach { tag ->
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = MaterialTheme.colorScheme.primaryContainer
+                                                    ) {
+                                                        Text(
+                                                            text = tag,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        @Composable
+                                        fun ReviewRow(label: String, value: String) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = value,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    textAlign = TextAlign.End,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
+                                        }
+
+                                        ReviewRow("与四死球（先攻 / 後攻）", "$vBb / $hBb")
+                                        ReviewRow("失策（先攻 / 後攻）", "$vErr / $hErr")
+                                        ReviewRow("暴投(WP) ・ 捕逸(PB)", "WP $wp ・ PB $pb")
+                                        ReviewRow("登板投手（先攻）", vPitchText)
+                                        ReviewRow("登板投手（後攻）", hPitchText)
+
+                                        if (pendingMemos.isNotEmpty()) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(Color(0xFFFEF9C3), RoundedCornerShape(8.dp))
+                                                    .padding(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "保留・メモ",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF713F12)
+                                                )
+                                                pendingMemos.forEach { rec ->
+                                                    Text(
+                                                        text = "${rec.inning}回${if (rec.isTop) "表" else "裏"}: ${rec.memo.ifBlank { "保留プレイ（要確認）" }}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color(0xFF713F12)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (isExpandedWidth) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -794,6 +996,7 @@ fun GameDetailScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     scoreSummarySection()
+                                    gameReviewSummarySection()
                                     Spacer(modifier = Modifier.height(16.dp))
                                     shareButtonSection()
                                 }
@@ -806,6 +1009,7 @@ fun GameDetailScreen(
                             }
                         } else {
                             scoreSummarySection()
+                            gameReviewSummarySection()
                             Spacer(modifier = Modifier.height(16.dp))
                             scoreSheetPreviewSection()
                             Spacer(modifier = Modifier.height(12.dp))

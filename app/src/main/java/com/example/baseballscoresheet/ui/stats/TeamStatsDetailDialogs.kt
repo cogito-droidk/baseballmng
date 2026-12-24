@@ -1,19 +1,28 @@
 package com.example.baseballscoresheet.ui.stats
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.BatterStats
 import com.example.baseballscoresheet.data.CustomMetricEvaluator
 import com.example.baseballscoresheet.data.CustomStatsMetric
@@ -118,6 +127,132 @@ internal fun BatterDetailDialog(
                     "-"
                 }
             )
+            val kBreakdownTotal = batter.swingingStrikeouts + batter.calledStrikeouts
+            val hitQualityTotal = batter.hitOverCount + batter.hitGapCount + batter.hitFrontCount + batter.buntHitCount
+            if (kBreakdownTotal > 0 || hitQualityTotal > 0 || batter.recentGames.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = AppSpacing.xs),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+            }
+            if (kBreakdownTotal > 0) {
+                val swingPct = (batter.swingingStrikeouts * 100.0 / kBreakdownTotal).toInt()
+                val calledPct = 100 - swingPct
+                DetailLine(
+                    "三振内訳（空振り / 見逃し）",
+                    "${batter.swingingStrikeouts} ($swingPct%) / ${batter.calledStrikeouts} ($calledPct%)"
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    if (batter.swingingStrikeouts > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(batter.swingingStrikeouts.toFloat() / kBreakdownTotal)
+                                .fillMaxHeight()
+                                .background(Color(0xFF2563EB))
+                        )
+                    }
+                    if (batter.calledStrikeouts > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(batter.calledStrikeouts.toFloat() / kBreakdownTotal)
+                                .fillMaxHeight()
+                                .background(Color(0xFFF59E0B))
+                        )
+                    }
+                }
+            }
+            if (hitQualityTotal > 0) {
+                Text(
+                    text = "安打の質",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    listOf(
+                        "頭越え" to batter.hitOverCount,
+                        "間抜き" to batter.hitGapCount,
+                        "野手前" to batter.hitFrontCount,
+                        "バント安打" to batter.buntHitCount
+                    ).forEach { (label, count) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(vertical = 4.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "$count",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+            if (batter.recentGames.isNotEmpty()) {
+                Text(
+                    text = "直近${batter.recentGames.size}試合の打撃推移",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    batter.recentGames.takeLast(5).forEach { g ->
+                        val dateLabel = if (g.date.length >= 10) {
+                            "${g.date.substring(5, 7)}/${g.date.substring(8, 10)}"
+                        } else {
+                            g.date
+                        }
+                        val cardBg = if (g.hits > 0) {
+                            Color(0xFF16A34A).copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(cardBg)
+                                .padding(vertical = 4.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = dateLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${g.hits}-${g.ab}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (g.hits > 0) Color(0xFF15803D) else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
             if (customMetrics.isNotEmpty()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = AppSpacing.xs),
@@ -166,6 +301,40 @@ internal fun PitcherDetailDialog(
             )
             DetailLine("ストライク率 / 初球S%", "${StatsFormatter.percent1(pitcher.strikeRate)} / ${StatsFormatter.percent1(pitcher.firstPitchStrikeRate)}")
             DetailLine("1打者平均球数 / GO/AO", "${StatsFormatter.decimal2(pitcher.pitchesPerBatter)} / ${StatsFormatter.decimal2(pitcher.goAoRatio)}")
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = AppSpacing.xs),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            DetailLine("直近7日間の累計球数", "${pitcher.last7DaysPitches} / 140球目安")
+            val loadColor = when {
+                pitcher.last7DaysPitches < 70 -> Color(0xFF16A34A)
+                pitcher.last7DaysPitches <= 110 -> Color(0xFFF59E0B)
+                else -> Color(0xFFE53935)
+            }
+            val loadFraction = (pitcher.last7DaysPitches / 140f).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            ) {
+                if (loadFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(loadFraction)
+                            .fillMaxHeight()
+                            .background(loadColor)
+                    )
+                }
+            }
+            if (pitcher.lastAppearanceDate != null) {
+                DetailLine(
+                    "前回登板",
+                    "${pitcher.lastAppearanceDate}（${pitcher.lastAppearancePitches}球）"
+                )
+            }
+            DetailLine("暴投 (WP) / 捕逸 (PB)", "${pitcher.wildPitches} / ${pitcher.passedBalls}")
             if (customMetrics.isNotEmpty()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = AppSpacing.xs),
