@@ -1662,4 +1662,274 @@ class StatsCalculatorTest {
         assertEquals(2, p.runsAllowed)
         assertEquals(1, p.earnedRuns)
     }
+
+    @Test
+    fun defenseErrorsByPosition_classifiesThrowingFieldingRunImpactAndExcludesOpponentDefense() {
+        val game = Game(
+            id = 910L, date = "2026-07-01", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        // myTeam is home -> myTeam defense is isTop = true
+        val records = listOf(
+            // 遊撃(6) 送球エラー + 2塁打者生還(runsScored=1) + 二次エラー捕手(2) 捕球エラー
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "送球エラー",
+                battedBallType = "送球", errorFielder = 6, secondaryErrorFielder = 2,
+                runsScored = 1, runnerStatusBefore = "010", runnerStatusAfter = "100"
+            ),
+            // 一塁(3) errorFielder=null, playResultType="エラー", fielderInvolved=3, scoredByError=true (runsScored=0 でも runImpact)
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 2, isTop = true,
+                batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "ファンブル",
+                fielderInvolved = 3, errorFielder = null, runsScored = 0,
+                runnerStatusBefore = "001", runnerStatusAfter = "100",
+                runnerMovements = listOf(RunnerMovement(98L, 3, 4, isOut = false, scoredByError = true))
+            ),
+            // 相手守備回 (isTop = false) のエラーは集計対象外
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = false,
+                batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "エラー",
+                errorFielder = 5, runsScored = 1, runnerStatusBefore = "000", runnerStatusAfter = "100"
+            )
+        )
+
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1, pitcher1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+
+        assertEquals(9, snap.defenseErrorsByPosition.size)
+        assertEquals((1..9).toList(), snap.defenseErrorsByPosition.map { it.position })
+
+        val ss = snap.defenseErrorsByPosition.first { it.position == 6 }
+        assertEquals(1, ss.totalErrors)
+        assertEquals(1, ss.throwingErrors)
+        assertEquals(0, ss.fieldingErrors)
+        assertEquals(1, ss.runImpactErrors)
+
+        val c = snap.defenseErrorsByPosition.first { it.position == 2 }
+        assertEquals(1, c.totalErrors)
+        assertEquals(1, c.throwingErrors) // battedBallType == "送球" on rec
+        assertEquals(1, c.runImpactErrors)
+
+        val fb = snap.defenseErrorsByPosition.first { it.position == 3 }
+        assertEquals(1, fb.totalErrors)
+        assertEquals(0, fb.throwingErrors)
+        assertEquals(1, fb.fieldingErrors)
+        assertEquals(1, fb.runImpactErrors)
+
+        val tb = snap.defenseErrorsByPosition.first { it.position == 5 }
+        assertEquals(0, tb.totalErrors)
+    }
+
+    @Test
+    fun inningTrends_averagesAcrossSixInningAndFourInningCalledGames() {
+        val g6 = Game(
+            id = 920L, date = "2026-07-10", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val g4 = Game(
+            id = 921L, date = "2026-07-11", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val records = listOf(
+            // g6: 1回表(守備) 2球・四球1・失点1、1回裏(攻撃) 得点2
+            PitchRecord(id = 1L, gameId = g6.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 2L, gameId = g6.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 2, pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球", runsScored = 1, runnerStatusBefore = "001", runnerStatusAfter = "100"),
+            PitchRecord(id = 3L, gameId = g6.id, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打", runsScored = 2, runnerStatusBefore = "100", runnerStatusAfter = "000"),
+            // g6: 6回表(守備) 1球
+            PitchRecord(id = 4L, gameId = g6.id, inning = 6, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1, pitchResult = "ストライク", playResultType = "アウト", playResultDetail = "三振", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+
+            // g4: 1回表(守備) 4球・失点0、4回裏(攻撃) 得点1
+            PitchRecord(id = 5L, gameId = g4.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1, pitchResult = "ストライク", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 6L, gameId = g4.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 2, pitchResult = "ファウル", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 7L, gameId = g4.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 3, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 8L, gameId = g4.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 4, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 9L, gameId = g4.id, inning = 4, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打", runsScored = 1, runnerStatusBefore = "001", runnerStatusAfter = "100")
+        )
+
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1, pitcher1),
+            games = listOf(g6, g4),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+
+        assertEquals(6, snap.inningTrends.size)
+        val inn1 = snap.inningTrends[0]
+        assertEquals(1, inn1.inning)
+        assertEquals(2, inn1.sampleGames)
+        assertEquals(1.0, inn1.avgRunsScored, 0.001)
+        assertEquals(0.5, inn1.avgRunsAllowed, 0.001)
+        assertEquals(3.0, inn1.avgCumulativePitches, 0.001)
+        assertEquals(0.5, inn1.avgWalksAllowed, 0.001)
+
+        val inn4 = snap.inningTrends[3]
+        assertEquals(4, inn4.inning)
+        assertEquals(2, inn4.sampleGames)
+        assertEquals(0.5, inn4.avgRunsScored, 0.001)
+        assertEquals(3.0, inn4.avgCumulativePitches, 0.001)
+
+        val inn6 = snap.inningTrends[5]
+        assertEquals(6, inn6.inning)
+        assertEquals(1, inn6.sampleGames)
+        assertEquals(3.0, inn6.avgCumulativePitches, 0.001) // g6: 2 pitches in inn1 + 1 pitch in inn6 = 3
+    }
+
+    @Test
+    fun battingOrderStats_aggregatesByOrderAndSkipsNullSafely() {
+        val game = Game(
+            id = 930L, date = "2026-07-15", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "", memo = "", isFinished = true
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = false,
+                batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, battingOrder = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                runnerMovements = listOf(RunnerMovement(batter1.id, 0, 1))
+            ),
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = false,
+                batterId = 12L, pitcherId = 98L, pitchNumberInAtBat = 1, battingOrder = 2,
+                pitchResult = "インプレイ", playResultType = "四死球", playResultDetail = "四球",
+                runnerStatusBefore = "100", runnerStatusAfter = "110"
+            ),
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = false,
+                batterId = 13L, pitcherId = 98L, pitchNumberInAtBat = 1, battingOrder = 3,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "二塁打",
+                rbi = 2, runsScored = 1, runnerStatusBefore = "110", runnerStatusAfter = "010",
+                runnerMovements = listOf(RunnerMovement(batter1.id, 1, 4))
+            ),
+            // battingOrder == null は安全にスキップ
+            PitchRecord(
+                id = 4L, gameId = game.id, inning = 2, isTop = false,
+                batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, battingOrder = null,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+                runnerStatusBefore = "000", runnerStatusAfter = "000"
+            )
+        )
+
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+
+        assertEquals(9, snap.battingOrderStats.size)
+        val first = snap.battingOrderStats[0]
+        assertEquals(1, first.battingOrder)
+        assertEquals(1, first.pa)
+        assertEquals(1, first.ab)
+        assertEquals(1, first.hits)
+        assertEquals(1, first.runs)
+        assertEquals(1.0, first.avg!!, 0.001)
+
+        val second = snap.battingOrderStats[1]
+        assertEquals(1, second.pa)
+        assertEquals(0, second.ab)
+        assertEquals(1, second.walksAndHbp)
+        assertEquals(1.0, second.obp!!, 0.001)
+
+        val third = snap.battingOrderStats[2]
+        assertEquals(2, third.rbi)
+    }
+
+    @Test
+    fun batterStats_computesStrikeoutBreakdownHitQualityAndRecentFiveGames() {
+        val games = (1..6).map { i ->
+            Game(
+                id = 940L + i, date = "2026-08-0$i", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+                location = "", memo = "", isFinished = true
+            )
+        }
+        val records = listOf(
+            // Game 1: 空振り三振 + 頭越え安打
+            PitchRecord(id = 1L, gameId = 941L, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 3, pitchResult = "ストライク", playResultType = "アウト", playResultDetail = "空振り三振", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 2L, gameId = 941L, inning = 3, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "二塁打", hitLocation = PitchRecord.HIT_LOC_OVER, runnerStatusBefore = "000", runnerStatusAfter = "010"),
+            // Game 2: 見逃し三振(PITCH_SUB_CALLED) + 間抜き安打
+            PitchRecord(id = 3L, gameId = 942L, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 3, pitchResult = "ストライク", pitchSubType = PitchRecord.PITCH_SUB_CALLED, playResultType = "アウト", playResultDetail = "三振", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 4L, gameId = 942L, inning = 3, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打", hitLocation = PitchRecord.HIT_LOC_GAP, runnerStatusBefore = "000", runnerStatusAfter = "100"),
+            // Game 3: 野手前 + バント安打
+            PitchRecord(id = 5L, gameId = 943L, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打", hitLocation = PitchRecord.HIT_LOC_FRONT, isBuntHit = true, runnerStatusBefore = "000", runnerStatusAfter = "100"),
+            // Game 4..6: 1打数ずつ
+            PitchRecord(id = 6L, gameId = 944L, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            PitchRecord(id = 7L, gameId = 945L, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打", runnerStatusBefore = "000", runnerStatusAfter = "100"),
+            PitchRecord(id = 8L, gameId = 946L, inning = 1, isTop = false, batterId = batter1.id, pitcherId = 98L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ", runnerStatusBefore = "000", runnerStatusAfter = "000")
+        )
+
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1),
+            games = games,
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+
+        val b = snap.batters.first { it.playerId == batter1.id }
+        assertEquals(1, b.swingingStrikeouts)
+        assertEquals(1, b.calledStrikeouts)
+        assertEquals(1, b.hitOverCount)
+        assertEquals(1, b.hitGapCount)
+        assertEquals(1, b.hitFrontCount)
+        assertEquals(1, b.buntHitCount)
+        assertEquals(5, b.recentGames.size)
+        assertEquals(listOf(942L, 943L, 944L, 945L, 946L), b.recentGames.map { it.gameId })
+    }
+
+    @Test
+    fun pitcherStats_computesWpPbLast7DaysPitchesAndLastAppearance() {
+        val gOld = Game(id = 950L, date = "2026-09-01", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id, location = "", memo = "", isFinished = true)
+        val gWeek1 = Game(id = 951L, date = "2026-09-05", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id, location = "", memo = "", isFinished = true)
+        val gLatest = Game(id = 952L, date = "2026-09-10", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id, location = "", memo = "", isFinished = true)
+        val ref = Calendar.getInstance().apply { set(2026, Calendar.SEPTEMBER, 10) }
+
+        val records = listOf(
+            // gOld (9日前 -> 7日間対象外): 1球
+            PitchRecord(id = 1L, gameId = gOld.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1, pitchResult = "ストライク", runnerStatusBefore = "000", runnerStatusAfter = "000"),
+            // gWeek1 (5日前 -> 7日間対象): 2球 + WP 1
+            PitchRecord(
+                id = 2L, gameId = gWeek1.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "ボール", runnerStatusBefore = "010", runnerStatusAfter = "001",
+                runnerMovements = listOf(RunnerMovement(99L, 2, 3, cause = "WP"))
+            ),
+            PitchRecord(id = 3L, gameId = gWeek1.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 2, pitchResult = "ストライク", runnerStatusBefore = "001", runnerStatusAfter = "001"),
+            // gLatest (当日 -> 7日間対象 & 前回登板): 3球 + PB 1
+            PitchRecord(
+                id = 4L, gameId = gLatest.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 1,
+                pitchResult = "ボール", runnerStatusBefore = "100", runnerStatusAfter = "010",
+                runnerMovements = listOf(RunnerMovement(99L, 1, 2, cause = "PB"))
+            ),
+            PitchRecord(id = 5L, gameId = gLatest.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 2, pitchResult = "ストライク", runnerStatusBefore = "010", runnerStatusAfter = "010"),
+            PitchRecord(id = 6L, gameId = gLatest.id, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher1.id, pitchNumberInAtBat = 3, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ", runnerStatusBefore = "010", runnerStatusAfter = "010")
+        )
+
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(pitcher1),
+            games = listOf(gOld, gWeek1, gLatest),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL),
+            referenceDate = ref
+        )
+
+        val p = snap.pitchers.first { it.playerId == pitcher1.id }
+        assertEquals(1, p.wildPitches)
+        assertEquals(1, p.passedBalls)
+        assertEquals(5, p.last7DaysPitches) // gWeek1(2) + gLatest(3)
+        assertEquals("2026-09-10", p.lastAppearanceDate)
+        assertEquals(3, p.lastAppearancePitches)
+    }
 }

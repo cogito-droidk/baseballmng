@@ -326,7 +326,7 @@ fun UmpireModeScreen(
             val baseMinFitHeight = when {
                 viewModel.isSimpleScoreMode -> 500f
                 viewModel.isLocked -> 840f
-                else -> 800f
+                else -> 860f
             }
             val minFitHeight = (baseMinFitHeight * fontScale).dp
             val fitsInViewport = maxHeight >= minFitHeight
