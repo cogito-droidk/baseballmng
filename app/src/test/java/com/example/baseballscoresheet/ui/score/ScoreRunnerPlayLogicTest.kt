@@ -208,6 +208,8 @@ class ScoreRunnerPlayLogicTest {
         assertEquals("6.2.5.1.4-5E", resolveRunnerEventCauseCode("挟殺エラー", 5, "6.2.5.1.4-5", isOut = false, symbols = symbols))
         assertEquals("-6 T.O", resolveRunnerEventCauseCode("オーバーラン死", null, "-6", isOut = true, symbols = symbols))
         assertEquals("6-4 F.O", resolveRunnerEventCauseCode("走塁死", null, "6-4", isOut = true, isForceOut = true, symbols = symbols))
+        assertEquals("ケ3E", resolveRunnerEventCauseCode("けん制悪送球", 3, "3", isOut = false, symbols = symbols))
+        assertEquals("ケ1E-3", resolveRunnerEventCauseCode("けん制悪送球", 1, "3", isOut = false, symbols = symbols))
     }
 
     @Test

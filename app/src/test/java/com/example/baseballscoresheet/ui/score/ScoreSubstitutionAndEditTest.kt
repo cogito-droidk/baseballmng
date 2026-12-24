@@ -624,4 +624,90 @@ class ScoreSubstitutionAndEditTest {
         assertEquals("ピッチャー", reliefSubs[0].oldPosition)
         assertEquals("ピッチャー", reliefSubs[0].newPosition)
     }
+
+    @Test
+    fun applyPlayRecordEdit_walkToStrikeout_updatesPitchResultOutsRunnersAndStats() {
+        val game = createGame()
+        val vPlayers = createPlayers(visitorTeam.id, 9, 1000L)
+        val hPlayers = createPlayers(homeTeam.id, 9, 2000L)
+        val lineups = createLineups(game.id, visitorTeam.id, vPlayers) +
+            createLineups(game.id, homeTeam.id, hPlayers)
+
+        val walkWithForcedRunners = PitchRecord(
+            id = 50L, gameId = game.id, inning = 1, isTop = true,
+            batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 4,
+            pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球",
+            outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 1,
+            runnerStatusBefore = "111", runnerStatusAfter = "111",
+            eventType = PitchRecord.EVENT_PITCH, battingOrder = 1,
+            isEarnedRun = true,
+            runnerMovements = listOf(
+                RunnerMovement(playerId = vPlayers[0].id, fromBase = 0, toBase = 1, isOut = false),
+                RunnerMovement(playerId = vPlayers[1].id, fromBase = 1, toBase = 2, isOut = false),
+                RunnerMovement(playerId = vPlayers[2].id, fromBase = 2, toBase = 3, isOut = false),
+                RunnerMovement(playerId = vPlayers[3].id, fromBase = 3, toBase = 4, isOut = false)
+            )
+        )
+        val followUp = PitchRecord(
+            id = 51L, gameId = game.id, inning = 1, isTop = true,
+            batterId = vPlayers[4].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+            outsBefore = 0, outsRecorded = 1,
+            runnerStatusBefore = "111", runnerStatusAfter = "111",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2,
+            runnerMovements = listOf(
+                RunnerMovement(playerId = vPlayers[4].id, fromBase = 0, toBase = 0, isOut = true, outCount = 1)
+            )
+        )
+
+        val editedSwinging = applyPlayRecordEdit(
+            record = walkWithForcedRunners,
+            selectedFielders = listOf(2),
+            memo = "四球から三振に訂正",
+            isPending = false,
+            newPlayResultDetail = "空振り三振"
+        )
+        assertEquals("ストライク", editedSwinging.pitchResult)
+        assertEquals(PitchRecord.PITCH_SUB_SWING, editedSwinging.pitchSubType)
+        assertEquals(1, editedSwinging.outsRecorded)
+        assertEquals(0, editedSwinging.runsScored)
+        assertEquals(0, editedSwinging.rbi)
+        assertEquals("111", editedSwinging.runnerStatusAfter)
+        assertEquals(3, editedSwinging.runnerMovements.first { it.fromBase == 3 }.toBase)
+
+        val editedCalled = applyPlayRecordEdit(
+            record = walkWithForcedRunners,
+            selectedFielders = listOf(2),
+            memo = "",
+            isPending = false,
+            newPlayResultDetail = "見逃し三振"
+        )
+        assertEquals("ストライク", editedCalled.pitchResult)
+        assertEquals(PitchRecord.PITCH_SUB_CALLED, editedCalled.pitchSubType)
+
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(editedSwinging, followUp),
+            inning = 1,
+            isTop = true,
+            editedRecordId = editedSwinging.id
+        )
+        val updatedFollowUp = normalized.first { it.id == followUp.id }
+        assertEquals(1, updatedFollowUp.outsBefore)
+
+        val live = GameStateReducer.reduceGameState(game, lineups, listOf(editedSwinging))
+        assertEquals(1, live.outs)
+        assertEquals(0, live.visitorTeamStats.walks)
+        assertEquals(1, live.visitorTeamStats.strikeouts)
+        assertEquals(0, live.batterStatsMap[vPlayers[0].id]?.walks ?: 0)
+        assertEquals(1, live.batterStatsMap[vPlayers[0].id]?.strikeouts ?: 0)
+        assertEquals(0, live.pitcherStatsMap[hPlayers[0].id]?.walksAllowed ?: 0)
+        assertEquals(1, live.pitcherStatsMap[hPlayers[0].id]?.strikeouts ?: 0)
+
+        // レガシーの食い違い（pitchResult="ボール" だが detail="見逃し三振"）も applyCompletedAtBat にフォールバックする
+        val mismatchedLegacy = editedCalled.copy(pitchResult = "ボール")
+        val legacyLive = GameStateReducer.reduceGameState(game, lineups, listOf(mismatchedLegacy))
+        assertEquals(1, legacyLive.outs)
+        assertEquals(0, legacyLive.visitorTeamStats.walks)
+        assertEquals(1, legacyLive.visitorTeamStats.strikeouts)
+    }
 }

@@ -41,7 +41,9 @@ class ScoreEntryViewModel(
         val companionRecord: PitchRecord? = null,
         val lineupsBefore: List<GameLineup>? = null,
         val lineupsAfter: List<GameLineup>? = null,
-        val addedSubstitutions: List<GameSubstitution> = emptyList()
+        val addedSubstitutions: List<GameSubstitution> = emptyList(),
+        val normalizedBefore: List<PitchRecord> = emptyList(),
+        val normalizedAfter: List<PitchRecord> = emptyList()
     )
 
     private var lastRecordTimestamp = 0L
@@ -113,11 +115,30 @@ class ScoreEntryViewModel(
         before: PitchRecord,
         after: PitchRecord
     ) = recordMutex.withLock {
+        val currentGameRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
+        val replacedRecords = currentGameRecords.map { if (it.id == after.id) after else it }
+        val normalizedChanged = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = replacedRecords,
+            inning = after.inning,
+            isTop = after.isTop,
+            editedRecordId = after.id
+        )
+        val finalAfter = normalizedChanged.find { it.id == after.id } ?: after
+        val normalizedAfter = normalizedChanged.filter { it.id != after.id }
+        val normalizedBefore = normalizedAfter.mapNotNull { changed ->
+            currentGameRecords.find { it.id == changed.id }
+        }
         clearRedoStack()
-        val entry = UndoEntry(record = after, previousRecord = before)
+        val entry = UndoEntry(
+            record = finalAfter,
+            previousRecord = before,
+            normalizedBefore = normalizedBefore,
+            normalizedAfter = normalizedAfter
+        )
         _undoStack.update { (it + entry).takeLast(MAX_UNDO_STEPS) }
         _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
-        repository.insertPitchRecord(after)
+        repository.insertPitchRecord(finalAfter)
+        normalizedAfter.forEach { repository.insertPitchRecord(it) }
     }
 
     @Synchronized
@@ -1013,6 +1034,7 @@ class ScoreEntryViewModel(
                     _undoRemaining.update { (it - 1).coerceAtLeast(0) }
                     _redoStack.update { (it + editEntry).takeLast(MAX_UNDO_STEPS) }
                     repository.insertPitchRecord(beforeRecord)
+                    editEntry.normalizedBefore.forEach { repository.insertPitchRecord(it) }
                     return@withLock
                 }
 
@@ -1073,6 +1095,7 @@ class ScoreEntryViewModel(
                 _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
                 if (restored.previousRecord != null) {
                     repository.insertPitchRecord(restored.record)
+                    restored.normalizedAfter.forEach { repository.insertPitchRecord(it) }
                     return@withLock
                 }
                 if (restored.lineupsAfter != null) {
