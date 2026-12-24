@@ -518,7 +518,38 @@ fun ScoreEntryScreen(
                     title = "投球カウント",
                     hint = "ストライク/ファウルはフリックで種別・バント対応",
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    isCompact = isCompact
+                    isCompact = isCompact,
+                    trailingAction = if (state.hasRunners) {
+                        {
+                            val isDark = isSystemInDarkTheme()
+                            val chipBg = if (isDark) Color(0xFF14532D).copy(alpha = 0.55f) else Color(0xFFDCFCE7)
+                            val chipBorder = if (isDark) Color(0xFF4ADE80).copy(alpha = 0.7f) else Color(0xFF16A34A)
+                            val chipFg = if (isDark) Color(0xFF86EFAC) else Color(0xFF166534)
+                            Surface(
+                                onClick = { showPickoffDialog = true },
+                                shape = RoundedCornerShape(999.dp),
+                                color = chipBg,
+                                border = BorderStroke(1.dp, chipBorder),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "牽制 ▸",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = chipFg,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -997,7 +1028,7 @@ fun ScoreEntryScreen(
                     enabled = runnersList.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("けん制悪送球を記録（E1等）")
+                    Text("けん制悪送球・捕球ミス（E1 / E3等）")
                 }
             }
         }

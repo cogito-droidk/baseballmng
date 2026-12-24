@@ -953,4 +953,89 @@ class PitchRecordEditHelperTest {
         assertEquals(setOf(1, 2, 3), occupiedBases.toSet())
         assertEquals(1, reduced.runsScored)
     }
+
+    @Test
+    fun applyPlayResultEdit_walkWithForcedRunnersToStrikeout_syncsPitchMetaRunnersStatsAndNextOutsBefore() {
+        val walkLoaded = sampleRecord(
+            pitchResult = "ボール",
+            eventType = PitchRecord.EVENT_PITCH,
+            playResultType = "四死球",
+            playResultDetail = "四球"
+        ).copy(
+            id = 10L,
+            outsBefore = 1,
+            outsRecorded = 0,
+            runsScored = 1,
+            rbi = 1,
+            runnerStatusBefore = "111",
+            runnerStatusAfter = "111",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 0, toBase = 1, isOut = false),
+                RunnerMovement(playerId = 11L, fromBase = 1, toBase = 2, isOut = false),
+                RunnerMovement(playerId = 12L, fromBase = 2, toBase = 3, isOut = false),
+                RunnerMovement(playerId = 13L, fromBase = 3, toBase = 4, isOut = false)
+            )
+        )
+        val nextRecord = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "ゴロ"
+        ).copy(
+            id = 11L,
+            batterId = 14L,
+            outsBefore = 1,
+            outsRecorded = 1,
+            runnerStatusBefore = "111",
+            runnerStatusAfter = "111",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 14L, fromBase = 0, toBase = 0, isOut = true, outCount = 2)
+            )
+        )
+
+        val swinging = PitchRecordEditHelper.applyPlayResultEdit(
+            record = walkLoaded,
+            newDetail = "空振り三振",
+            fielderInvolved = 2,
+            rbi = 1,
+            runsScored = 1,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals("ストライク", swinging.pitchResult)
+        assertEquals(PitchRecord.PITCH_SUB_SWING, swinging.pitchSubType)
+        assertEquals("アウト", swinging.playResultType)
+        assertEquals(1, swinging.outsRecorded)
+        assertEquals(0, swinging.runsScored)
+        assertEquals(0, swinging.rbi)
+        assertEquals("111", swinging.runnerStatusAfter)
+        assertTrue(swinging.runnerMovements.first { it.fromBase == 0 }.isOut)
+        assertEquals(1, swinging.runnerMovements.first { it.fromBase == 1 }.toBase)
+        assertEquals(2, swinging.runnerMovements.first { it.fromBase == 2 }.toBase)
+        assertEquals(3, swinging.runnerMovements.first { it.fromBase == 3 }.toBase)
+
+        val called = PitchRecordEditHelper.applyPlayResultEdit(
+            record = walkLoaded,
+            newDetail = "見逃し三振",
+            fielderInvolved = 2,
+            rbi = 1,
+            runsScored = 1,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals("ストライク", called.pitchResult)
+        assertEquals(PitchRecord.PITCH_SUB_CALLED, called.pitchSubType)
+        assertEquals(1, called.outsRecorded)
+        assertEquals(0, called.runsScored)
+        assertEquals(0, called.rbi)
+
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(swinging, nextRecord),
+            inning = 2,
+            isTop = true,
+            editedRecordId = swinging.id
+        )
+        val updatedNext = normalized.first { it.id == nextRecord.id }
+        assertEquals(2, updatedNext.outsBefore)
+    }
 }

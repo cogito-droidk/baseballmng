@@ -84,6 +84,7 @@ internal fun ActionCategorySection(
     hint: String,
     containerColor: Color,
     isCompact: Boolean = false,
+    trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Surface(
@@ -113,13 +114,17 @@ internal fun ActionCategorySection(
                     softWrap = false
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = hint,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (trailingAction != null) {
+                    trailingAction()
+                } else {
+                    Text(
+                        text = hint,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             content()
         }

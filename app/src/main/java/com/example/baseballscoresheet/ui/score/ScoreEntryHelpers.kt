@@ -303,7 +303,41 @@ internal fun applyPlayRecordEdit(
         }
         else -> record.runnerMovements to record.runnerStatusAfter
     }
+    val (updatedEventType, updatedPitchResult, updatedPitchSubType) = if (isAtBatEditable && !newPlayResultDetail.isNullOrBlank()) {
+        PitchRecordEditHelper.resolvePitchMetaForDetail(record, newPlayResultDetail)
+    } else {
+        Triple(record.eventType, record.pitchResult, record.pitchSubType)
+    }
+    val updatedRunsScored = if (isAtBatEditable && !newPlayResultDetail.isNullOrBlank() && updatedMovements.isNotEmpty()) {
+        updatedMovements.count { !it.isOut && it.toBase == 4 }
+    } else {
+        record.runsScored
+    }
+    val updatedOutsRecorded = if (isAtBatEditable && !newPlayResultDetail.isNullOrBlank()) {
+        if (updatedMovements.isNotEmpty()) {
+            updatedMovements.count { it.isOut }
+        } else {
+            val maxPossible = (3 - record.outsBefore).coerceAtLeast(0)
+            val wasOut = record.playResultType == "アウト"
+            val isOut = updatedPlayResultType == "アウト"
+            when (newPlayResultDetail) {
+                "三重殺" -> 3.coerceAtMost(maxPossible)
+                "併殺打" -> 2.coerceAtMost(maxPossible)
+                else -> when {
+                    !wasOut && isOut -> 1.coerceAtMost(maxPossible)
+                    wasOut && !isOut -> 0
+                    else -> record.outsRecorded
+                }
+            }
+        }
+    } else {
+        record.outsRecorded
+    }
+    val updatedRbi = if (updatedRunsScored == 0) 0 else record.rbi
     return record.copy(
+        eventType = updatedEventType,
+        pitchResult = updatedPitchResult,
+        pitchSubType = updatedPitchSubType,
         playResultType = updatedPlayResultType,
         playResultDetail = updatedDetail,
         playSequence = newSequence,
@@ -312,6 +346,9 @@ internal fun applyPlayRecordEdit(
         isEarnedRun = updatedIsEarnedRun,
         runnerMovements = updatedMovements,
         runnerStatusAfter = updatedRunnerStatusAfter,
+        outsRecorded = updatedOutsRecorded,
+        runsScored = updatedRunsScored,
+        rbi = updatedRbi,
         memo = memo.trim(),
         isPending = isPending
     )
@@ -468,7 +505,7 @@ internal fun resolveRunnerEventCauseCode(
         "けん制悪送球" -> {
             val dest = playSequence?.trim().orEmpty()
             val errPart = if (errorFielder != null) "${symbols.pickoff}${errorFielder}${symbols.error}" else "${symbols.pickoff}${symbols.error}"
-            val withDest = if (dest.isNotEmpty()) "$errPart-$dest" else errPart
+            val withDest = if (dest.isNotEmpty() && dest.toIntOrNull() != errorFielder) "$errPart-$dest" else errPart
             if (secondaryErrorFielder != null) "$withDest+${symbols.error}$secondaryErrorFielder" else withDest
         }
         "挟殺", "挟殺エラー" -> {

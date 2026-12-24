@@ -426,75 +426,83 @@ object GameStateReducer {
                     currentAtBatPitches++
                     when (record.pitchResult) {
                         "ボール" -> {
-                            balls++
-                            if (balls >= 4 || detail in PlayClassification.WALK_AND_HBP_DETAILS) {
-                                // 四球確定
-                                if (record.runnerMovements.isNotEmpty()) {
-                                    val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
-                                    runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
-                                    outs += applied.outsAdded
-                                    applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
-                                } else {
-                                    applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
-                                        scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
-                                        runner1 = n1; runner2 = n2; runner3 = n3
-                                    }
-                                }
-                                val isHbpPitch = PlayClassification.isHbp(record)
-                                if (record.batterId > 0L) {
-                                    val b = getBatter(record.batterId)
-                                    b.plateAppearances++
-                                    if (isHbpPitch) b.hbp++ else b.walks++
-                                    b.rbi += record.rbi
-                                }
-                                attackTeamStats.walks++
-                                attackTeamStats.rbi += record.rbi
-                                if (record.pitcherId > 0L) {
-                                    if (isHbpPitch) getPitcher(record.pitcherId).hbpAllowed++
-                                    else getPitcher(record.pitcherId).walksAllowed++
-                                }
-
-                                balls = 0; strikes = 0; currentAtBatPitches = 0
-                                currentInningBatterCount++
-                                if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
-                                else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
-                            }
-                        }
-                        "ストライク" -> {
-                            strikes++
-                            if (strikes >= 3 || detail in PlayClassification.STRIKEOUT_DETAILS) {
-                                val isStrikeoutSafe = detail == "振り逃げ(セーフ)" || detail == "振り逃げ"
-                                if (record.runnerMovements.isNotEmpty()) {
-                                    val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
-                                    runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
-                                    outs += applied.outsAdded
-                                    applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
-                                } else {
-                                    if (isStrikeoutSafe) {
+                            if (!detail.isNullOrBlank() && detail !in PlayClassification.WALK_AND_HBP_DETAILS) {
+                                applyCompletedAtBat(record)
+                            } else {
+                                balls++
+                                if (balls >= 4 || detail in PlayClassification.WALK_AND_HBP_DETAILS) {
+                                    // 四球確定
+                                    if (record.runnerMovements.isNotEmpty()) {
+                                        val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
+                                        runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
+                                        outs += applied.outsAdded
+                                        applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
+                                    } else {
                                         applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
                                             scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
                                             runner1 = n1; runner2 = n2; runner3 = n3
                                         }
-                                    } else {
-                                        outs++
                                     }
-                                }
-                                if (record.batterId > 0L) {
-                                    val b = getBatter(record.batterId)
-                                    b.plateAppearances++
-                                    b.atBats++
-                                    b.strikeouts++
-                                    b.rbi += record.rbi
-                                }
-                                attackTeamStats.rbi += record.rbi
-                                attackTeamStats.atBats++
-                                attackTeamStats.strikeouts++
-                                if (record.pitcherId > 0L) getPitcher(record.pitcherId).strikeouts++
+                                    val isHbpPitch = PlayClassification.isHbp(record)
+                                    if (record.batterId > 0L) {
+                                        val b = getBatter(record.batterId)
+                                        b.plateAppearances++
+                                        if (isHbpPitch) b.hbp++ else b.walks++
+                                        b.rbi += record.rbi
+                                    }
+                                    attackTeamStats.walks++
+                                    attackTeamStats.rbi += record.rbi
+                                    if (record.pitcherId > 0L) {
+                                        if (isHbpPitch) getPitcher(record.pitcherId).hbpAllowed++
+                                        else getPitcher(record.pitcherId).walksAllowed++
+                                    }
 
-                                balls = 0; strikes = 0; currentAtBatPitches = 0
-                                currentInningBatterCount++
-                                if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
-                                else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
+                                    balls = 0; strikes = 0; currentAtBatPitches = 0
+                                    currentInningBatterCount++
+                                    if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
+                                    else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
+                                }
+                            }
+                        }
+                        "ストライク" -> {
+                            if (!detail.isNullOrBlank() && detail !in PlayClassification.STRIKEOUT_DETAILS) {
+                                applyCompletedAtBat(record)
+                            } else {
+                                strikes++
+                                if (strikes >= 3 || detail in PlayClassification.STRIKEOUT_DETAILS) {
+                                    val isStrikeoutSafe = detail == "振り逃げ(セーフ)" || detail == "振り逃げ"
+                                    if (record.runnerMovements.isNotEmpty()) {
+                                        val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
+                                        runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
+                                        outs += applied.outsAdded
+                                        applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
+                                    } else {
+                                        if (isStrikeoutSafe) {
+                                            applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
+                                                scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                                                runner1 = n1; runner2 = n2; runner3 = n3
+                                            }
+                                        } else {
+                                            outs++
+                                        }
+                                    }
+                                    if (record.batterId > 0L) {
+                                        val b = getBatter(record.batterId)
+                                        b.plateAppearances++
+                                        b.atBats++
+                                        b.strikeouts++
+                                        b.rbi += record.rbi
+                                    }
+                                    attackTeamStats.rbi += record.rbi
+                                    attackTeamStats.atBats++
+                                    attackTeamStats.strikeouts++
+                                    if (record.pitcherId > 0L) getPitcher(record.pitcherId).strikeouts++
+
+                                    balls = 0; strikes = 0; currentAtBatPitches = 0
+                                    currentInningBatterCount++
+                                    if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
+                                    else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
+                                }
                             }
                         }
                         "ファウル" -> {

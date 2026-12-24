@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.theme.AppSpacing
@@ -146,6 +147,21 @@ object PitchRecordEditHelper {
     }
 
     /**
+     * 打撃結果の変更に応じて eventType / pitchResult / pitchSubType を同期する。
+     */
+    internal fun resolvePitchMetaForDetail(
+        record: PitchRecord,
+        newDetail: String
+    ): Triple<String?, String, String?> = when (newDetail) {
+        "見逃し三振" -> Triple(record.eventType, "ストライク", PitchRecord.PITCH_SUB_CALLED)
+        "空振り三振", "振り逃げ(セーフ)", "振り逃げ(アウト)" ->
+            Triple(record.eventType, "ストライク", PitchRecord.PITCH_SUB_SWING)
+        "スリーバント失敗" -> Triple(record.eventType, "ストライク", PitchRecord.PITCH_SUB_BUNT_FOUL)
+        in PlayClassification.WALK_AND_HBP_DETAILS -> Triple(record.eventType, "ボール", null)
+        else -> Triple(PitchRecord.EVENT_AT_BAT, "インプレイ", null)
+    }
+
+    /**
      * 打撃結果修正時に runnerMovements（打者ID・出塁/アウト・エラー原因・自責点フラグ）と runnerStatusAfter を同期する。
      * runnerMovements が空のレガシーレコードでは runnerStatusAfter を維持する。
      */
@@ -161,6 +177,7 @@ object PitchRecordEditHelper {
         }
         val wasExtraBaseHit = record.playResultDetail in setOf("本塁打", "ランニング本塁打", "三塁打")
         val wasHomeRun = record.playResultDetail in setOf("本塁打", "ランニング本塁打")
+        val wasWalkOrInterference = record.playResultType == "四死球" || record.playResultDetail == "打撃妨害"
         val earnedRunChanged = newIsEarnedRun != record.isEarnedRun
         val otherRunnerOuts = record.runnerMovements.filter { it.fromBase > 0 && it.isOut }
         val maxOtherOutCount = otherRunnerOuts.mapNotNull { it.outCount }.maxOrNull()
@@ -220,6 +237,9 @@ object PitchRecordEditHelper {
                             (m.fromBase + batterTargetBase).coerceAtMost(3)
                         }
                         m.copy(toBase = revertedBase)
+                    }
+                    wasWalkOrInterference && resolvedType == "アウト" && !m.isOut -> {
+                        m.copy(toBase = m.fromBase)
                     }
                     else -> m
                 }
@@ -419,13 +439,22 @@ object PitchRecordEditHelper {
         } else {
             record.outsRecorded
         }
+        val (updatedEventType, updatedPitchResult, updatedPitchSubType) = if (!isRunnerEvent) {
+            resolvePitchMetaForDetail(record, newDetail)
+        } else {
+            Triple(record.eventType, record.pitchResult, record.pitchSubType)
+        }
+        val adjustedRbi = if (syncedRunsScored == 0) 0 else rbi.coerceAtLeast(0)
         return record.copy(
+            eventType = updatedEventType,
+            pitchResult = updatedPitchResult,
+            pitchSubType = updatedPitchSubType,
             playResultType = resolvedType,
             playResultDetail = newDetail,
             fielderInvolved = fielderInvolved,
             errorFielder = updatedErrorFielder,
             secondaryErrorFielder = updatedSecondaryErrorFielder,
-            rbi = rbi.coerceAtLeast(0),
+            rbi = adjustedRbi,
             runsScored = syncedRunsScored,
             isEarnedRun = isEarnedRun,
             batterId = batterId,
