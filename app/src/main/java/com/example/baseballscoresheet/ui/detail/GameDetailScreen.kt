@@ -191,6 +191,7 @@ fun GameDetailScreen(
     var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var showZoomDialog by rememberSaveable { mutableStateOf(false) }
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
+    var showHighlightShareSheet by rememberSaveable { mutableStateOf(false) }
     var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -201,52 +202,16 @@ fun GameDetailScreen(
         }
     }
 
-    fun buildTextReport(): String {
-        val visitorName = visitorTeam?.name ?: "先攻"
-        val homeName = homeTeam?.name ?: "後攻"
-        val maxInn = maxOf(liveState.inning, liveState.visitorInningScores.size, liveState.homeInningScores.size).coerceAtLeast(1)
-        val vStats = liveState.visitorTeamStats
-        val hStats = liveState.homeTeamStats
-
-        val sb = StringBuilder()
-        sb.appendLine("⚾【試合結果速報】")
-        sb.appendLine("📅 日時: ${game.date} ${game.startTime}".trim())
-        if (game.location.isNotEmpty()) sb.appendLine("🏟 球場: ${game.location}")
-        sb.appendLine("─────────────────")
-        val endReasonSuffix = if (game.endReason.isNotBlank()) "（${game.endReason}）" else ""
-        sb.appendLine("$visitorName $totalVisitor - $totalHome $homeName$endReasonSuffix")
-        sb.appendLine("─────────────────")
-        sb.appendLine("【スコア】")
-        sb.appendLine("回  : ${(1..maxInn).joinToString(" ")} | 計 安 失")
-        val vLine = (1..maxInn).joinToString(" ") { inn ->
-            GameStateReducer.resolveScoreboardCellText(
-                inning = inn, isTopTeam = true, currentInning = liveState.inning, currentIsTop = liveState.isTop,
-                isGameFinished = game.isFinished, score = liveState.visitorInningScores.getOrNull(inn - 1),
-                hasTeamBattedInInning = inn in liveState.visitorBattedInnings,
-                visitorTotalRuns = totalVisitor, homeTotalRuns = totalHome, emptyPlaceholder = "-"
-            )
-        }
-        val hLine = (1..maxInn).joinToString(" ") { inn ->
-            GameStateReducer.resolveScoreboardCellText(
-                inning = inn, isTopTeam = false, currentInning = liveState.inning, currentIsTop = liveState.isTop,
-                isGameFinished = game.isFinished, score = liveState.homeInningScores.getOrNull(inn - 1),
-                hasTeamBattedInInning = inn in liveState.homeBattedInnings,
-                visitorTotalRuns = totalVisitor, homeTotalRuns = totalHome, emptyPlaceholder = "-"
-            )
-        }
-        sb.appendLine("${visitorTeam?.abbreviation?.take(2) ?: "先"}: $vLine | ${vStats.runs} ${vStats.hits} ${vStats.errors}")
-        sb.appendLine("${homeTeam?.abbreviation?.take(2) ?: "後"}: $hLine | ${hStats.runs} ${hStats.hits} ${hStats.errors}")
-
-        val hrRecords = pitchRecords.filter { it.playResultDetail == "本塁打" || it.playResultDetail == "ランニング本塁打" }
-        if (hrRecords.isNotEmpty()) {
-            val hrText = hrRecords.joinToString("、") { r ->
-                val pName = allPlayers.find { it.id == r.batterId }?.name ?: "不明"
-                "$pName(${r.inning}回)"
-            }
-            sb.appendLine("\n【本塁打】$hrText")
-        }
-        return sb.toString()
-    }
+    fun buildTextReport(): String = GameHighlightGenerator.generate(
+        game = game,
+        visitorTeam = visitorTeam,
+        homeTeam = homeTeam,
+        liveState = liveState,
+        pitchRecords = pitchRecords,
+        allPlayers = allPlayers,
+        visitorPitchers = bottomSheetModel.opponentPitchers,
+        homePitchers = topSheetModel.opponentPitchers
+    ).fullText
 
     fun copyTextReport() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -320,6 +285,50 @@ fun GameDetailScreen(
                 ScoreSheetRenderer.renderToBitmap(model, scale = 2.2f, substitutions = substitutions, allPlayers = allPlayers)
             }
             shareCustomBitmapAsync(bitmap, "score_${game.date}_$side.png", "スコアシート画像を共有")
+        }
+    }
+
+    fun shareHighlightWithScoreboardImage(highlightText: String) {
+        val visitorName = visitorTeam?.name ?: "先攻"
+        val homeName = homeTeam?.name ?: "後攻"
+        val visitorAbbr = visitorTeam?.abbreviation?.ifBlank { visitorName } ?: "先攻"
+        val homeAbbr = homeTeam?.abbreviation?.ifBlank { homeName } ?: "後攻"
+        val fileName = "scoreboard_${game.date}_${visitorAbbr}_vs_${homeAbbr}.png"
+        launchExport("スコアボード画像の共有に失敗しました") {
+            val bitmap = withContext(Dispatchers.Default) {
+                createScoreboardShareBitmap(
+                    game = game,
+                    visitorName = visitorName,
+                    homeName = homeName,
+                    visitorAbbr = visitorAbbr,
+                    homeAbbr = homeAbbr,
+                    liveState = liveState
+                )
+            }
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    ShareFileHelper.createSharedFile(
+                        context = context,
+                        subDir = "game_images",
+                        rawFileName = fileName,
+                        extension = "png"
+                    ).also { target ->
+                        FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                    }
+                }
+                val shared = ShareFileHelper.shareFile(
+                    context = context,
+                    file = file,
+                    mimeType = "image/png",
+                    chooserTitle = "スコアボード画像と速報を共有",
+                    text = highlightText
+                )
+                if (!shared) {
+                    Toast.makeText(context, "スコアボード画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                bitmap.recycle()
+            }
         }
     }
 
@@ -769,17 +778,33 @@ fun GameDetailScreen(
                         }
 
                         val shareButtonSection: @Composable () -> Unit = {
-                            // 他画面と統一：共有画面を開くメイン導線（TopAppBarの共有アイコンからも同じ画面が開く）
-                            Button(
-                                onClick = { showShareDialog = true },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("スコアシートを共有・保存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                // 他画面と統一：共有画面を開くメイン導線（TopAppBarの共有アイコンからも同じ画面が開く）
+                                Button(
+                                    onClick = { showShareDialog = true },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("スコアシートを共有・保存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { showHighlightShareSheet = true },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                ) {
+                                    Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("試合ハイライト・LINE速報を作成", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
 
@@ -1432,8 +1457,27 @@ fun GameDetailScreen(
             onSharePdf = { exportToPdf() },
             onShareText = { shareTextReport() },
             onCopyText = { copyTextReport() },
+            onOpenHighlightShare = {
+                showShareDialog = false
+                showHighlightShareSheet = true
+            },
             onZoomPreview = { showZoomDialog = true },
             onDismiss = { showShareDialog = false }
+        )
+    }
+
+    if (showHighlightShareSheet) {
+        GameHighlightShareSheet(
+            game = game,
+            visitorTeam = visitorTeam,
+            homeTeam = homeTeam,
+            liveState = liveState,
+            pitchRecords = pitchRecords,
+            allPlayers = allPlayers,
+            visitorPitchers = bottomSheetModel.opponentPitchers,
+            homePitchers = topSheetModel.opponentPitchers,
+            onShareWithScoreboardImage = { text -> shareHighlightWithScoreboardImage(text) },
+            onDismiss = { showHighlightShareSheet = false }
         )
     }
 
