@@ -465,7 +465,7 @@ internal fun UmpireScheduleCard(
     val startMinute = viewModel.startTimeMinute
     val hasTime = startHour != null && startMinute != null
     val timeStr = if (hasTime) {
-        String.format(Locale.getDefault(), "%02d:%02d", startHour, startMinute)
+        String.format(Locale.US, "%02d:%02d", startHour, startMinute)
     } else {
         "開始時刻"
     }
@@ -473,7 +473,7 @@ internal fun UmpireScheduleCard(
         val totalEnd = startHour * 60 + startMinute + viewModel.durationMinutes
         val endH = (totalEnd / 60) % 24
         val endM = totalEnd % 60
-        String.format(Locale.getDefault(), "%02d:%02d", endH, endM)
+        String.format(Locale.US, "%02d:%02d", endH, endM)
     } else {
         "--:--"
     }
