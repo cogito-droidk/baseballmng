@@ -197,6 +197,56 @@ class SecurityRemediationTest {
         val formula = "((H + BB) / PA) * 100"
         assertNull(CustomMetricEvaluator.validate(formula, CustomMetricTarget.BATTER))
         val result = CustomMetricEvaluator.evaluate(formula, mapOf("H" to 3.0, "BB" to 2.0, "PA" to 10.0))
-        assertEquals(50.0, result!!, 0.0001)
+        assertEquals(50.0, requireNotNull(result), 0.0001)
+    }
+
+    // --- 6. SecurityUtils 追加境界・文字コード自動判定・パス検証 ---
+
+    @Test
+    fun readTextAutoCharsetWithLimit_decodesUtf8AndMs932Fallback() {
+        val sample = "選手名,背番号\n山田太郎,10"
+        val utf8 = SecurityUtils.readTextAutoCharsetWithLimit(
+            ByteArrayInputStream(sample.toByteArray(Charsets.UTF_8)),
+            maxBytes = 1024L
+        )
+        assertEquals(sample, utf8)
+
+        val ms932Bytes = sample.toByteArray(java.nio.charset.Charset.forName("MS932"))
+        val ms932 = SecurityUtils.readTextAutoCharsetWithLimit(
+            ByteArrayInputStream(ms932Bytes),
+            maxBytes = 1024L
+        )
+        assertEquals(sample, ms932)
+    }
+
+    @Test(expected = InputSizeLimitExceededException::class)
+    fun readTextAutoCharsetWithLimit_throwsWhenExceedingLimit() {
+        val bytes = "あいうえお".toByteArray(Charsets.UTF_8)
+        SecurityUtils.readTextAutoCharsetWithLimit(ByteArrayInputStream(bytes), maxBytes = 4L)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun readBytesWithLimit_rejectsNonPositiveLimit() {
+        SecurityUtils.readBytesWithLimit(ByteArrayInputStream(byteArrayOf(1)), maxBytes = 0L)
+    }
+
+    @Test
+    fun pathBoundaryChecks_handleDirectChildAndSiblingPrefixCollision() {
+        val root = tempFolder.newFolder("root")
+        val baseDir = File(root, "files").apply { mkdirs() }
+        val siblingPrefixDir = File(root, "files_evil").apply { mkdirs() }
+        val directChild = File(baseDir, "a.json")
+        val grandChild = File(baseDir, "sub/b.json")
+        val siblingFile = File(siblingPrefixDir, "c.json")
+
+        assertTrue(SecurityUtils.isDirectChildOf(baseDir, directChild))
+        assertFalse(SecurityUtils.isDirectChildOf(baseDir, grandChild))
+        assertFalse(SecurityUtils.isDirectChildOf(baseDir, baseDir))
+        assertFalse(SecurityUtils.isDirectChildOf(baseDir, siblingFile))
+
+        assertTrue(SecurityUtils.isWithinDirectory(baseDir, baseDir))
+        assertTrue(SecurityUtils.isWithinDirectory(baseDir, grandChild))
+        // プレフィックスが一致するだけの兄弟ディレクトリは境界外として拒否
+        assertFalse(SecurityUtils.isWithinDirectory(baseDir, siblingFile))
     }
 }

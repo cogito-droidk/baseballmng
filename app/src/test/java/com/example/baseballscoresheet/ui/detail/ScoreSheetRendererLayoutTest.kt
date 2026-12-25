@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.detail
 
+import com.example.baseballscoresheet.data.AppSettings
+import com.example.baseballscoresheet.data.ScorebookSymbols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -452,6 +454,53 @@ class ScoreSheetRendererLayoutTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun computePageWidthAndInningCellWidth_preserveStandardUpTo12AndExpandBeyond() {
+        val standard1 = ScoreSheetLayoutHelper.computePageWidth(maxColumn = 1)
+        val standard9 = ScoreSheetLayoutHelper.computePageWidth(maxColumn = 9)
+        val standard12 = ScoreSheetLayoutHelper.computePageWidth(maxColumn = 12)
+        assertEquals(ScoreSheetRenderer.PAGE_WIDTH.toFloat(), standard1, 0.01f)
+        assertEquals(ScoreSheetRenderer.PAGE_WIDTH.toFloat(), standard9, 0.01f)
+        assertEquals(ScoreSheetRenderer.PAGE_WIDTH.toFloat(), standard12, 0.01f)
+
+        // 0以下でもクラッシュせず標準幅・正のセル幅を返す
+        val zeroWidth = ScoreSheetLayoutHelper.computePageWidth(maxColumn = 0)
+        assertEquals(ScoreSheetRenderer.PAGE_WIDTH.toFloat(), zeroWidth, 0.01f)
+        assertTrue(ScoreSheetLayoutHelper.computeInningCellWidth(maxColumn = 0, pageWidth = zeroWidth) > 0f)
+
+        // 13列以上（延長・打者一巡）では最小列幅36ptを確保してページ幅を拡張する
+        val expanded15 = ScoreSheetLayoutHelper.computePageWidth(maxColumn = 15)
+        assertTrue("15 columns should expand page width beyond 842pt", expanded15 > ScoreSheetRenderer.PAGE_WIDTH.toFloat())
+        val cellW15 = ScoreSheetLayoutHelper.computeInningCellWidth(maxColumn = 15, pageWidth = expanded15)
+        assertEquals(ScoreSheetLayoutHelper.MIN_INNING_CELL_WIDTH, cellW15, 0.01f)
+    }
+
+    @Test
+    fun scorebookConfig_applyAndResetToDefault_roundTripsCustomSymbols() {
+        val defaultSymbols = ScorebookSymbols()
+        val customSymbols = ScorebookSymbols(
+            strikeoutSwinging = "K-SW",
+            walk = "BB",
+            stolenBase = "SB"
+        )
+        try {
+            ScorebookConfig.apply(AppSettings(defaultSheetInnings = 99, scorebookSymbols = customSymbols))
+            assertEquals(15, ScorebookConfig.defaultSheetInnings)
+            assertEquals("K-SW", ScorebookConfig.symbols.strikeoutSwinging)
+            assertEquals("BB", ScorebookConfig.walkSymbol)
+            assertEquals("SB", ScorebookConfig.symbols.stolenBase)
+
+            ScorebookConfig.apply(AppSettings(defaultSheetInnings = 0))
+            assertEquals(1, ScorebookConfig.defaultSheetInnings)
+
+            ScorebookConfig.resetToDefault()
+            assertEquals(AppSettings.DEFAULT_SHEET_INNINGS, ScorebookConfig.defaultSheetInnings)
+            assertEquals(defaultSymbols, ScorebookConfig.symbols)
+        } finally {
+            ScorebookConfig.resetToDefault()
         }
     }
 }

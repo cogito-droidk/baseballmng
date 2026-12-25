@@ -211,4 +211,67 @@ class DispatchLogicTest {
         assertFalse(text.contains("定員"))
         assertFalse(text.contains("目安"))
     }
+
+    @Test
+    fun driverResolutionCapacityAndEligibleVehicles_coverEdgeCases() {
+        val cal = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.APRIL, 5) }
+        assertEquals("2026-04-05", DispatchLogic.todayDateString(cal))
+
+        val coach1 = Coach(10L, 1L, "最新コーチ名", role = "コーチ")
+        val coachesById = mapOf(10L to coach1)
+        val vehicle = TeamVehicle(
+            id = 1L,
+            teamId = 1L,
+            name = "1号車",
+            normalCapacity = 5,
+            luggageCapacity = 3,
+            canCarryLuggage = true,
+            driverCandidates = listOf(
+                DriverCandidate(name = "旧コーチ名", coachId = 10L),
+                DriverCandidate(name = "  保護者A ", coachId = null),
+                DriverCandidate(name = "最新コーチ名", coachId = null), // 重複
+                DriverCandidate(name = "   ", coachId = 999L)          // 削除済みコーチかつ空名
+            ),
+            familyPlayerIds = listOf(100L, 101L, 100L),
+            divisionIds = listOf(1L)
+        )
+        assertEquals(listOf("最新コーチ名", "保護者A"), DispatchLogic.resolveDriverCandidateNames(vehicle, coachesById))
+
+        // 荷物あり/なし・臨時車 (vehicle == null)・残枠超過マイナス
+        val normalAssign = VehicleAssignment(vehicleId = 1L, vehicleName = "1号車", playerIds = listOf(100L, 101L), coachIds = listOf(10L), guestRiders = listOf("母"))
+        assertEquals(5, DispatchLogic.effectiveCapacity(normalAssign, vehicle))
+        assertEquals(4, DispatchLogic.currentRiderCount(normalAssign))
+        assertEquals(1, DispatchLogic.remainingCapacity(normalAssign, vehicle))
+
+        val luggageAssign = normalAssign.copy(hasLuggage = true)
+        assertEquals(3, DispatchLogic.effectiveCapacity(luggageAssign, vehicle))
+        assertEquals(-1, DispatchLogic.remainingCapacity(luggageAssign, vehicle))
+
+        val tempAssign = VehicleAssignment(vehicleId = null, vehicleName = "臨時車", hasLuggage = true)
+        assertEquals(2, DispatchLogic.effectiveCapacity(tempAssign, null))
+        assertEquals(4, DispatchLogic.effectiveCapacity(tempAssign.copy(hasLuggage = false), null))
+
+        // createAssignmentForVehicle: 参加コーチを最優先ドライバーに選び、未配置の参加家族のみ自動配置
+        val created = DispatchLogic.createAssignmentForVehicle(
+            vehicle = vehicle,
+            coachesById = coachesById,
+            participatingPlayerIds = setOf(100L, 101L),
+            alreadyPlacedOrSelfIds = setOf(101L),
+            presentCoachIds = setOf(10L)
+        )
+        assertEquals("最新コーチ名", created.driverName)
+        assertEquals(listOf(100L), created.playerIds)
+
+        // resolveEligibleVehicles: 年度上書き・部門フィルタ（全体車両を含む）
+        val teamWideVehicle = TeamVehicle(id = 2L, teamId = 1L, name = "全体車", divisionIds = emptyList(), isActive = true)
+        val otherDivVehicle = TeamVehicle(id = 3L, teamId = 1L, name = "B部門車", divisionIds = listOf(2L), isActive = true)
+        val eligibleDiv1 = DispatchLogic.resolveEligibleVehicles(
+            vehicles = listOf(vehicle, teamWideVehicle, otherDivVehicle),
+            seasonVehicles = listOf(SeasonVehicle(seasonId = 50L, vehicleId = 1L, isActive = false, divisionIds = listOf(1L))),
+            teamId = 1L,
+            seasonId = 50L,
+            divisionId = 1L
+        )
+        assertEquals(listOf(2L), eligibleDiv1.map { it.id })
+    }
 }

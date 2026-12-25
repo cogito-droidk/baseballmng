@@ -272,4 +272,71 @@ class AttendanceStatsLogicTest {
         assertEquals(overviewAll.totalPlayerPresent, playerStatsAll.sumOf { it.presentCount })
         assertEquals(overviewAll.totalPlayerAbsent, playerStatsAll.sumOf { it.absentCount })
     }
+
+    @Test
+    fun formatRatePercent_andBuildCoachStats_coverEmptySortAndFallbackCoach() {
+        assertEquals("-", AttendanceStatsLogic.formatRatePercent(null))
+        assertEquals("0%", AttendanceStatsLogic.formatRatePercent(0f))
+        assertEquals("100%", AttendanceStatsLogic.formatRatePercent(1f))
+        assertEquals("76%", AttendanceStatsLogic.formatRatePercent(0.756f))
+
+        assertEquals(
+            emptyList<AttendanceStatsLogic.MemberAttendanceStat>(),
+            AttendanceStatsLogic.buildCoachStats(emptyList(), emptyList(), emptyList(), null)
+        )
+
+        val c1 = Coach(1L, 1L, "監督A", role = "監督", label = "6年")
+        val c2 = Coach(2L, 1L, "コーチB", role = "コーチ", label = "4年")
+        val c3 = Coach(3L, 1L, "卒業コーチC", role = "コーチ", label = "OB", isActive = false)
+        val records = listOf(
+            AttendanceRecord(
+                id = 1L,
+                teamId = 1L,
+                date = "2026-05-01",
+                coachStatuses = mapOf(
+                    1L to AttendanceStatus.PRESENT,
+                    2L to AttendanceStatus.ABSENT,
+                    3L to AttendanceStatus.PRESENT
+                )
+            ),
+            AttendanceRecord(
+                id = 2L,
+                teamId = 1L,
+                date = "2026-05-08",
+                coachStatuses = mapOf(
+                    1L to AttendanceStatus.ABSENT,
+                    2L to AttendanceStatus.ABSENT
+                )
+            )
+        )
+
+        val desc = AttendanceStatsLogic.buildCoachStats(
+            records = records,
+            coaches = listOf(c1, c2, c3),
+            seasonCoaches = emptyList(),
+            fallbackSeasonId = null,
+            sortOrder = AttendanceStatsLogic.MemberSortOrder.RATE_DESC
+        )
+        // c3 (100%) > c1 (50%) > c2 (0%)
+        assertEquals(listOf(3L, 1L, 2L), desc.map { it.id })
+        assertEquals("監督 6年", desc.first { it.id == 1L }.subLabel)
+
+        val asc = AttendanceStatsLogic.buildCoachStats(
+            records = records,
+            coaches = listOf(c1, c2, c3),
+            seasonCoaches = emptyList(),
+            fallbackSeasonId = null,
+            sortOrder = AttendanceStatsLogic.MemberSortOrder.RATE_ASC
+        )
+        assertEquals(listOf(2L, 1L, 3L), asc.map { it.id })
+
+        val roster = AttendanceStatsLogic.buildCoachStats(
+            records = records,
+            coaches = listOf(c1, c2, c3),
+            seasonCoaches = emptyList(),
+            fallbackSeasonId = null,
+            sortOrder = AttendanceStatsLogic.MemberSortOrder.ROSTER
+        )
+        assertEquals(listOf(1L, 2L, 3L), roster.map { it.id })
+    }
 }

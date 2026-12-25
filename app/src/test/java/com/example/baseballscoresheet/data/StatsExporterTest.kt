@@ -200,4 +200,92 @@ class StatsExporterTest {
         assertTrue(text.contains("1. 規定マン:"))
         assertFalse(text.contains("代打マン"))
     }
+
+    @Test
+    fun exportTeamSummaryCsv_andDispatchAllExportKinds() {
+        val snapshot = sampleSnapshot()
+        val summaryCsv = StatsExporter.export(
+            kind = StatsExportKind.TEAM_SUMMARY_CSV,
+            snapshot = snapshot,
+            periodLabel = "2026年度"
+        )
+        assertTrue(summaryCsv.startsWith("\uFEFF項目,値"))
+        assertTrue(summaryCsv.contains("チーム名,ベボマネ少年団"))
+        assertTrue(summaryCsv.contains("対象期間,2026年度"))
+        assertTrue(summaryCsv.contains("試合数,5"))
+
+        val anonymizedSummary = StatsExporter.exportTeamSummaryCsv(
+            snapshot = snapshot.copy(myTeam = null),
+            periodLabel = "全期間",
+            anonymizeNames = true
+        )
+        assertTrue(anonymizedSummary.contains("チーム名,自チーム"))
+
+        // export() ディスパッチ全4種が非空を返す
+        for (kind in StatsExportKind.entries) {
+            val out = StatsExporter.export(kind, snapshot, "今年度")
+            assertTrue("kind=$kind should produce output", out.isNotBlank())
+        }
+    }
+
+    @Test
+    fun exportPitchingCsv_andShareTextEdgeCases() {
+        val base = sampleSnapshot()
+        val noNumPitcher = base.pitchers.first().copy(
+            playerId = 99L,
+            playerName = "無背番号投手",
+            uniformNumber = Player.UNIFORM_NUMBER_NONE,
+            pitchCount = 0
+        )
+        val snap = base.copy(
+            myTeam = null,
+            record = TeamRecordSummary(games = 2, wins = 0, losses = 2, draws = 0, runsScored = 1, runsAllowed = 5),
+            teamPitching = noNumPitcher,
+            pitchers = listOf(noNumPitcher),
+            batters = listOf(BatterStats(playerId = 1L, playerName = "打席なし", uniformNumber = 10, pa = 0, ab = 0))
+        )
+        val pitcherCustom = listOf(
+            CustomStatsMetric(
+                id = 2L,
+                name = "奪三振/回",
+                target = CustomMetricTarget.PITCHER,
+                formula = "SO / IP",
+                format = CustomMetricFormat.DECIMAL2
+            )
+        )
+        val pitCsv = StatsExporter.exportPitchingCsv(snap, anonymizeNames = true, customMetrics = pitcherCustom)
+        assertFalse(pitCsv.contains("無背番号投手"))
+        assertTrue(pitCsv.contains(",選手1,"))
+        assertTrue(pitCsv.contains("奪三振/回"))
+
+        val shareText = StatsExporter.exportShareText(snap, "春季", anonymizeNames = false)
+        assertTrue(shareText.contains("自チーム 成績まとめ（春季）"))
+        assertTrue(shareText.contains("得失点差 -4"))
+        assertFalse(shareText.contains("総球数"))
+        assertFalse(shareText.contains("■ 打率トップ"))
+    }
+
+    @Test
+    fun statsFormatter_handlesBoundaryAndNonFiniteValues() {
+        assertEquals(".000", StatsFormatter.rate3(0.0))
+        assertEquals(".333", StatsFormatter.rate3(0.3333))
+        assertEquals("1.000", StatsFormatter.rate3(1.0))
+        assertEquals("1.250", StatsFormatter.rate3(1.25))
+        assertEquals("-", StatsFormatter.rate3(null))
+        assertEquals("-", StatsFormatter.rate3(Double.NaN))
+        assertEquals("-", StatsFormatter.rate3(Double.POSITIVE_INFINITY))
+
+        assertEquals("0.00", StatsFormatter.decimal2(0.0))
+        assertEquals("-", StatsFormatter.decimal2(null))
+        assertEquals("-", StatsFormatter.decimal2(Double.NEGATIVE_INFINITY))
+
+        assertEquals("5.5", StatsFormatter.decimal1(5.54))
+        assertEquals("-", StatsFormatter.decimal1(null))
+        assertEquals("-", StatsFormatter.decimal1(Double.NaN))
+
+        assertEquals("100.0%", StatsFormatter.percent1(1.0))
+        assertEquals("0.0%", StatsFormatter.percent1(0.0))
+        assertEquals("-", StatsFormatter.percent1(null))
+        assertEquals("-", StatsFormatter.percent1(Double.POSITIVE_INFINITY))
+    }
 }
