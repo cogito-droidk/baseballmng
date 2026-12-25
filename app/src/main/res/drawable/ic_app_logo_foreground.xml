@@ -5,54 +5,54 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- スコアブック1マス外枠（安全領域 26..82 内） -->
+    <!-- スコアブック1マス外枠（安全領域 25..83 内・1重枠スッキリ） -->
     <path
-        android:fillColor="#14FFFFFF"
-        android:strokeColor="#CCFFFFFF"
-        android:strokeWidth="2.0"
-        android:pathData="M30,26 L78,26 Q82,26 82,30 L82,78 Q82,82 78,82 L30,82 Q26,82 26,78 L26,30 Q26,26 30,26 Z" />
+        android:fillColor="#FF1E2420"
+        android:strokeColor="#FF4A554C"
+        android:strokeWidth="1.4"
+        android:pathData="M31,25 L77,25 Q83,25 83,31 L83,77 Q83,83 77,83 L31,83 Q25,83 25,77 L25,31 Q25,25 31,25 Z" />
 
     <!-- ボールカウント縦仕切り -->
     <path
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="1.6"
-        android:pathData="M38.5,26 L38.5,82" />
+        android:strokeColor="#FF4A554C"
+        android:strokeWidth="1.1"
+        android:pathData="M38,25 L38,83" />
 
     <!-- ボールカウント記号（● / ○ / ●） -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M32.25,36.8 A2.2,2.2 0 1,0 32.25,41.2 A2.2,2.2 0 1,0 32.25,36.8 Z" />
+        android:fillColor="#FF81C784"
+        android:pathData="M31.5,38.2 A1.8,1.8 0 1,0 31.5,41.8 A1.8,1.8 0 1,0 31.5,38.2 Z" />
     <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.4"
-        android:pathData="M32.25,51.8 A2.2,2.2 0 1,0 32.25,56.2 A2.2,2.2 0 1,0 32.25,51.8 Z" />
+        android:strokeColor="#FF81C784"
+        android:strokeWidth="1.2"
+        android:pathData="M31.5,52.2 A1.8,1.8 0 1,0 31.5,55.8 A1.8,1.8 0 1,0 31.5,52.2 Z" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M32.25,66.8 A2.2,2.2 0 1,0 32.25,71.2 A2.2,2.2 0 1,0 32.25,66.8 Z" />
+        android:fillColor="#FF81C784"
+        android:pathData="M31.5,66.2 A1.8,1.8 0 1,0 31.5,69.8 A1.8,1.8 0 1,0 31.5,66.2 Z" />
 
-    <!-- 四分割ガイド線 -->
+    <!-- 四分割点線ガイド -->
     <path
-        android:strokeColor="#55FFFFFF"
-        android:strokeWidth="1.4"
-        android:pathData="M60.25,26 L60.25,39.5 M60.25,68.5 L60.25,82 M38.5,54 L45.75,54 M74.75,54 L82,54" />
+        android:strokeColor="#FF4A554C"
+        android:strokeWidth="1.1"
+        android:pathData="M60.5,25.5 L60.5,28.1 M60.5,30.5 L60.5,33.1 M60.5,35.5 L60.5,38.1 M60.5,69.9 L60.5,72.5 M60.5,74.9 L60.5,77.5 M60.5,79.9 L60.5,82.5 M38.5,54 L41.0,54 M43.0,54 L45.0,54 M76.0,54 L78.0,54 M80.0,54 L82.5,54" />
 
-    <!-- ダイヤモンド 2塁・3塁・本塁進塁ライン（白） -->
+    <!-- ダイヤモンド 2塁・3塁・本塁進塁ライン（セージグリーン） -->
     <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.2"
+        android:strokeColor="#FF81C784"
+        android:strokeWidth="2.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M74.75,54 L60.25,39.5 L45.75,54 L60.25,68.5" />
+        android:pathData="M75.5,54 L60.5,39 L45.5,54 L60.5,69" />
 
     <!-- 1塁安打ライン（赤アクセント） -->
     <path
-        android:strokeColor="#FFFF5252"
-        android:strokeWidth="3.6"
+        android:strokeColor="#FFD32F2F"
+        android:strokeWidth="2.6"
         android:strokeLineCap="round"
-        android:pathData="M60.25,68.5 L74.75,54" />
+        android:pathData="M60.5,69 L75.5,54" />
 
     <!-- 中央の得点ドット（赤アクセント） -->
     <path
-        android:fillColor="#FFFF5252"
-        android:pathData="M60.25,50.2 A3.8,3.8 0 1,0 60.25,57.8 A3.8,3.8 0 1,0 60.25,50.2 Z" />
+        android:fillColor="#FFD32F2F"
+        android:pathData="M60.5,51.3 A2.7,2.7 0 1,0 60.5,56.7 A2.7,2.7 0 1,0 60.5,51.3 Z" />
 </vector>

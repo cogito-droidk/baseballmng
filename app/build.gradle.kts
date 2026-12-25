@@ -48,7 +48,11 @@ val gitRevision: String = runCatching {
 
 android {
     namespace = "com.example.baseballscoresheet"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     val devAbi = providers.gradleProperty("devAbi").orNull
     val isBundleTask = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
     val includeUniversalApk = providers.gradleProperty("includeUniversalApk").orNull?.toBooleanStrictOrNull() ?: false
@@ -196,7 +200,7 @@ dependencies {
   implementation("androidx.compose.material:material-icons-core")
 
   // Kotlinx Serialization JSON
-  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
   // ML Kit 日本語OCR（相手スタメン表の写真自動取込用）
   implementation(libs.mlkit.text.recognition.japanese)
