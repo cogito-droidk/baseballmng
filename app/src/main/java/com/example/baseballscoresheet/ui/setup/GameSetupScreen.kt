@@ -68,9 +68,23 @@ fun GameSetupScreen(
     var selectedPresetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var maxInnings by rememberSaveable { mutableIntStateOf(appSettings.defaultSheetInnings) }
     var durationMinutes by rememberSaveable { mutableIntStateOf(90) }
+    var noNewInningMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var changeRule5RunsEnabled by rememberSaveable { mutableStateOf(false) }
     var pitchLimitWarning by rememberSaveable { mutableIntStateOf(60) }
     var pitchLimitMax by rememberSaveable { mutableIntStateOf(70) }
+    var battingOrderRuleName by rememberSaveable { mutableStateOf(TournamentBattingOrderRule.STANDARD.name) }
+    var tieBreakerDefaultName by rememberSaveable { mutableStateOf(TournamentTieBreakerDefault.NONE.name) }
+    var appliedTournamentRuleName by rememberSaveable { mutableStateOf<String?>(null) }
+    var rulesExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val battingOrderRule = remember(battingOrderRuleName) {
+        TournamentBattingOrderRule.entries.find { it.name == battingOrderRuleName }
+            ?: TournamentBattingOrderRule.STANDARD
+    }
+    val tieBreakerDefault = remember(tieBreakerDefaultName) {
+        TournamentTieBreakerDefault.entries.find { it.name == tieBreakerDefaultName }
+            ?: TournamentTieBreakerDefault.NONE
+    }
 
     // 試合の基本情報
     var gameDate by rememberSaveable { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
@@ -82,8 +96,10 @@ fun GameSetupScreen(
     val selectableTeams = remember(teams) {
         teams.filter { it.isMyTeam || it.isSelectableOpponent }
     }
-    val tournamentSuggestions = remember(games, appSettings.savedTournaments) {
-        (appSettings.savedTournaments.map { it.trim() } + games.map { it.tournamentName.trim() })
+    val tournamentSuggestions = remember(games, appSettings.savedTournaments, appSettings.tournamentRules) {
+        (appSettings.savedTournaments.map { it.trim() } +
+            appSettings.tournamentRules.map { it.tournamentName.trim() } +
+            games.map { it.tournamentName.trim() })
             .filter { it.isNotEmpty() }
             .distinct()
     }
@@ -106,6 +122,53 @@ fun GameSetupScreen(
             1 -> PositionUtils.teeBallPositions
             2 -> PositionUtils.tossBallPositions
             else -> PositionUtils.standardPositions
+        }
+    }
+
+    val currentRuleState = GameSetupRuleState(
+        maxInnings = maxInnings,
+        durationMinutes = durationMinutes,
+        noNewInningMinutes = noNewInningMinutes,
+        pitchLimitWarning = pitchLimitWarning,
+        pitchLimitMax = pitchLimitMax,
+        changeRule5RunsEnabled = changeRule5RunsEnabled,
+        battingOrderRule = battingOrderRule,
+        ballFormat = TournamentBallFormat.fromFormatType(formatType),
+        tieBreakerDefault = tieBreakerDefault
+    )
+
+    fun applyRuleState(newState: GameSetupRuleState) {
+        maxInnings = newState.maxInnings
+        durationMinutes = newState.durationMinutes
+        noNewInningMinutes = newState.noNewInningMinutes
+        pitchLimitWarning = newState.pitchLimitWarning
+        pitchLimitMax = newState.pitchLimitMax
+        changeRule5RunsEnabled = newState.changeRule5RunsEnabled
+        battingOrderRuleName = newState.battingOrderRule.name
+        formatType = newState.ballFormat.formatType
+        tieBreakerDefaultName = newState.tieBreakerDefault.name
+    }
+
+    fun onTournamentNameChanged(newName: String) {
+        tournamentName = newName
+        val matchedRule = TournamentRuleLogic.findRuleForTournament(appSettings.tournamentRules, newName)
+        if (matchedRule != null) {
+            if (appliedTournamentRuleName != matchedRule.tournamentName) {
+                selectedPresetId = null
+                appliedTournamentRuleName = matchedRule.tournamentName
+                val applied = TournamentRuleLogic.applyTournamentRule(matchedRule)
+                applyRuleState(applied)
+                scope.launch {
+                    repository.updateDefaultSheetInnings(applied.maxInnings)
+                }
+                Toast.makeText(
+                    context,
+                    "「${matchedRule.tournamentName}」のルール（${TournamentRuleLogic.formatRuleSummary(applied)}）を自動反映しました",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        } else if (appliedTournamentRuleName != null) {
+            appliedTournamentRuleName = null
         }
     }
 
@@ -428,9 +491,12 @@ fun GameSetupScreen(
                     scheduledEndTime = scheduledEnd,
                     maxInnings = maxInnings,
                     durationMinutes = durationMinutes,
+                    noNewInningMinutes = noNewInningMinutes,
                     changeRule5RunsEnabled = changeRule5RunsEnabled,
                     pitchLimitWarning = pitchLimitWarning,
                     pitchLimitMax = pitchLimitMax,
+                    battingOrderRule = battingOrderRule,
+                    tieBreakerDefault = tieBreakerDefault,
                     isTeeBall = isTeeBall,
                     isTossBall = isTossBall,
                     divisionId = selectedDivisionId
@@ -528,6 +594,29 @@ fun GameSetupScreen(
                         }
                     }
 
+                    // 大会名選択（大会マスタにルールが紐づく場合は自動反映）
+                    TournamentNameField(
+                        value = tournamentName,
+                        onValueChange = { onTournamentNameChanged(it) },
+                        suggestions = tournamentSuggestions,
+                        label = "大会名（任意・ルール自動反映）",
+                        placeholder = "例: 春季大会 1回戦、練習試合"
+                    )
+
+                    // 適用中の試合ルールサマリー＆個別微調整
+                    GameSetupRulesSection(
+                        ruleState = currentRuleState,
+                        appliedTournamentRuleName = appliedTournamentRuleName,
+                        expanded = rulesExpanded,
+                        onToggleExpanded = { rulesExpanded = !rulesExpanded },
+                        onRuleStateChange = { updated ->
+                            applyRuleState(updated)
+                            scope.launch {
+                                repository.updateDefaultSheetInnings(updated.maxInnings)
+                            }
+                        }
+                    )
+
                     // プリセット連携（規定イニング数・大会ルールをワンタップ適用）
                     if (presets.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -547,13 +636,11 @@ fun GameSetupScreen(
                                         selected = selectedPresetId == preset.id,
                                         onClick = {
                                             selectedPresetId = preset.id
-                                            maxInnings = preset.maxInnings
-                                            durationMinutes = preset.durationMinutes
-                                            changeRule5RunsEnabled = preset.changeRuleText.contains("5点")
-                                            pitchLimitWarning = preset.pitchLimit1
-                                            pitchLimitMax = preset.pitchLimit2
+                                            appliedTournamentRuleName = null
+                                            val updated = TournamentRuleLogic.applyLegacyPreset(currentRuleState, preset)
+                                            applyRuleState(updated)
                                             scope.launch {
-                                                repository.updateDefaultSheetInnings(preset.maxInnings)
+                                                repository.updateDefaultSheetInnings(updated.maxInnings)
                                             }
                                             if (tournamentName.isBlank()) {
                                                 tournamentName = preset.name
@@ -639,12 +726,12 @@ fun GameSetupScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "球場・大会名・メモ（任意）",
+                                text = "球場・メモ（任意）",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (!optionalDetailsExpanded) {
-                                val summary = listOf(location, tournamentName, memo)
+                                val summary = listOf(location, memo)
                                     .map { it.trim() }
                                     .filter { it.isNotEmpty() }
                                     .joinToString(" ・ ")
@@ -673,14 +760,6 @@ fun GameSetupScreen(
                             suggestions = locationSuggestions,
                             label = "球場・場所（任意）",
                             placeholder = "例: 中央小学校、市民球場"
-                        )
-
-                        TournamentNameField(
-                            value = tournamentName,
-                            onValueChange = { tournamentName = it },
-                            suggestions = tournamentSuggestions,
-                            label = "大会名（任意）",
-                            placeholder = "例: 春季大会 1回戦、練習試合"
                         )
 
                         Box(modifier = Modifier.fillMaxWidth()) {

@@ -44,6 +44,8 @@ import com.example.baseballscoresheet.data.CustomMetricTarget
 import com.example.baseballscoresheet.data.CustomStatsMetric
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.NeutralTag
 
 @Composable
@@ -179,25 +181,13 @@ fun CustomMetricsManageDialog(
     }
 
     deletingMetric?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deletingMetric = null },
-            title = { Text("カスタム指標の削除") },
-            text = { Text("「${target.name}」を削除しますか？") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteMetric(target.id)
-                        deletingMetric = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
-                }
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forCustomMetric(metricName = target.name),
+            onConfirm = {
+                onDeleteMetric(target.id)
+                deletingMetric = null
             },
-            dismissButton = {
-                TextButton(onClick = { deletingMetric = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { deletingMetric = null }
         )
     }
 }

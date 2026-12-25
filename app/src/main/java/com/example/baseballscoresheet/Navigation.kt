@@ -32,6 +32,7 @@ import com.example.baseballscoresheet.ui.drill.DrillNoteListScreen
 import com.example.baseballscoresheet.ui.drill.DrillNoteDetailScreen
 import com.example.baseballscoresheet.ui.drill.DrillNoteEditScreen
 import com.example.baseballscoresheet.ui.rules.BaseballRuleGuideScreen
+import com.example.baseballscoresheet.ui.message.PracticeMatchMessageScreen
 import com.example.baseballscoresheet.ui.settings.SettingsScreen
 import com.example.baseballscoresheet.ui.stats.ManualGameEntryScreen
 import com.example.baseballscoresheet.ui.stats.StatsImportScreen
@@ -287,6 +288,9 @@ fun MainNavigation(repository: DataRepository) {
             onNavigateToVehicleManager = {
               backStack.add(VehicleManager)
             },
+            onNavigateToMessageBuilder = {
+              backStack.add(PracticeMatchMessageBuilder())
+            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -384,6 +388,18 @@ fun MainNavigation(repository: DataRepository) {
         // 初心者向け野球ルール図解
         entry<RuleGuide> {
           BaseballRuleGuideScreen(
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // 練習試合の調整・定型連絡メッセージビルダー
+        entry<PracticeMatchMessageBuilder> { key ->
+          PracticeMatchMessageScreen(
+            repository = repository,
+            initialOpponentName = key.initialOpponentName,
+            initialDate = key.initialDate,
+            initialDispatchPlanId = key.initialDispatchPlanId,
+            initialAttendanceRecordId = key.initialAttendanceRecordId,
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )

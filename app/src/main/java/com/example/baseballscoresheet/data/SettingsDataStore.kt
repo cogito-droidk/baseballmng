@@ -100,6 +100,36 @@ internal class SettingsDataStore(
         it.copy(savedTournaments = normalized)
     }
 
+    suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) = updateAndSave {
+        it.copy(practiceMatchContactSettings = settings.normalized())
+    }
+
+    suspend fun updateTournamentRules(rules: List<TournamentRuleConfig>) = updateAndSave {
+        val normalized = rules
+            .map { r -> TournamentRuleLogic.sanitize(r) }
+            .filter { r -> r.tournamentName.isNotEmpty() }
+            .distinctBy { r -> r.tournamentName }
+        it.copy(tournamentRules = normalized)
+    }
+
+    suspend fun saveTournamentMaster(
+        tournaments: List<String>,
+        rules: List<TournamentRuleConfig>
+    ) = updateAndSave {
+        val normalizedTournaments = tournaments
+            .map { s -> s.trim() }
+            .filter { s -> s.isNotBlank() }
+            .distinct()
+        val normalizedRules = rules
+            .map { r -> TournamentRuleLogic.sanitize(r) }
+            .filter { r -> r.tournamentName.isNotEmpty() }
+            .distinctBy { r -> r.tournamentName }
+        it.copy(
+            savedTournaments = normalizedTournaments,
+            tournamentRules = normalizedRules
+        )
+    }
+
     suspend fun updateDefaultSheetInnings(innings: Int) = updateAndSave(applyScorebookConfig = true) {
         it.copy(defaultSheetInnings = innings.coerceIn(1, 15))
     }

@@ -104,7 +104,6 @@ import com.example.baseballscoresheet.data.CustomStatsMetric
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.EraRunBasis
 import com.example.baseballscoresheet.data.Game
-import com.example.baseballscoresheet.data.GameOutcome
 import com.example.baseballscoresheet.data.GameResultBrief
 import com.example.baseballscoresheet.data.OpponentRecordSummary
 import com.example.baseballscoresheet.data.PitcherStats
@@ -126,7 +125,8 @@ import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
-import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadge
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
 import com.example.baseballscoresheet.ui.components.SectionLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -227,9 +227,9 @@ internal fun TeamSummaryTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        NeutralTag(
-                                            text = g.outcome.shortLabel,
-                                            accent = g.outcome == GameOutcome.WIN
+                                        GameOutcomeBadge(
+                                            badgeType = GameOutcomeBadgeLogic.fromOutcome(g.outcome),
+                                            compact = true
                                         )
                                         Text(
                                             text = "${g.date} vs ${g.opponentName}",
@@ -238,10 +238,13 @@ internal fun TeamSummaryTab(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Spacer(modifier = Modifier.width(AppSpacing.sm))
                                     Text(
                                         text = "${g.myScore} - ${g.opponentScore}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

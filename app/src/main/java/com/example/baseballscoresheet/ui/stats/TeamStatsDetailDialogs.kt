@@ -26,13 +26,13 @@ import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.BatterStats
 import com.example.baseballscoresheet.data.CustomMetricEvaluator
 import com.example.baseballscoresheet.data.CustomStatsMetric
-import com.example.baseballscoresheet.data.GameOutcome
 import com.example.baseballscoresheet.data.OpponentRecordSummary
 import com.example.baseballscoresheet.data.PitcherStats
 import com.example.baseballscoresheet.data.StatsFormatter
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
-import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadge
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
 
 
 @Composable
@@ -68,21 +68,27 @@ internal fun OpponentRecordDetailDialog(
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            NeutralTag(
-                                text = m.outcome.shortLabel,
-                                accent = m.outcome == GameOutcome.WIN
+                            GameOutcomeBadge(
+                                badgeType = GameOutcomeBadgeLogic.fromOutcome(m.outcome),
+                                compact = true
                             )
                             Text(
                                 text = m.date,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
                         Text(
                             text = "${m.myScore} - ${m.opponentScore}",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

@@ -131,10 +131,12 @@ data class AppSettings(
     val umpireVoiceStyle: UmpireVoiceStyle = UmpireVoiceStyle.ENERGETIC,
     val savedLocations: List<String> = emptyList(),
     val savedTournaments: List<String> = emptyList(),
+    val tournamentRules: List<TournamentRuleConfig> = emptyList(),
     val statsQualifiedPaFactor: Double = DEFAULT_QUALIFIED_PA_FACTOR,
     val statsQualifiedInningsFactor: Double = DEFAULT_QUALIFIED_INNINGS_FACTOR,
     val autoCheckAppUpdate: Boolean = true,
-    val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD
+    val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD,
+    val practiceMatchContactSettings: PracticeMatchContactSettings = PracticeMatchContactSettings()
 ) {
     companion object {
         const val DEFAULT_SHEET_INNINGS = 7

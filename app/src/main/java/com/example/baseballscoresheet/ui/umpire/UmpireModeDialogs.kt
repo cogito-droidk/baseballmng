@@ -1,5 +1,8 @@
 package com.example.baseballscoresheet.ui.umpire
 
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
+
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -442,6 +445,7 @@ internal fun UmpireModeDialogsHost(
     // 履歴削除確認ダイアログ
     dialogStates.historyToDelete?.let { target ->
         UmpireDeleteHistoryDialog(
+            history = target,
             onConfirmDelete = {
                 scope.launch {
                     repository.deleteUmpireHistory(target.id)
@@ -1231,33 +1235,18 @@ internal fun UmpireSaveHistoryDialog(
 
 @Composable
 internal fun UmpireDeleteHistoryDialog(
+    history: UmpireGameHistory,
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "履歴の削除",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Text(
-                text = "この試合履歴を削除しますか？",
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirmDelete) {
-                Text("削除", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
-            }
-        }
+    DeleteConfirmDialog(
+        content = DeleteConfirmFormatter.forUmpireHistory(
+            dateText = DeleteConfirmFormatter.formatEpochDateTime(history.recordedAt),
+            title = history.title,
+            visitorTeamName = history.visitorTeamName,
+            homeTeamName = history.homeTeamName
+        ),
+        onConfirm = onConfirmDelete,
+        onDismiss = onDismiss
     )
 }

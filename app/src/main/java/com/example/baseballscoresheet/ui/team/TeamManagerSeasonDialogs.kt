@@ -47,6 +47,8 @@ import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.DivisionMultiSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
@@ -165,22 +167,10 @@ internal fun OpponentTeamDeleteDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${opponent.name} の削除") },
-        text = {
-            Text("${opponent.name} を相手チーム一覧から削除します。\n過去の試合記録のチーム表示には影響する場合があります。本当によろしいですか？")
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirmDelete) {
-                Text("削除", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
-            }
-        }
+    DeleteConfirmDialog(
+        content = DeleteConfirmFormatter.forOpponentTeam(teamName = opponent.name),
+        onConfirm = onConfirmDelete,
+        onDismiss = onDismiss
     )
 }
 
@@ -541,22 +531,10 @@ internal fun SeasonDeleteDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${season.name} の削除") },
-        text = {
-            Text("${season.name} の年度別名簿を削除します（選手・コーチ本体や過去の試合記録は残ります）。よろしいですか？")
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirmDelete) {
-                Text("削除", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
-            }
-        }
+    DeleteConfirmDialog(
+        content = DeleteConfirmFormatter.forSeason(seasonName = season.name),
+        onConfirm = onConfirmDelete,
+        onDismiss = onDismiss
     )
 }
 

@@ -187,6 +187,15 @@ interface DataRepository {
     ) {}
     suspend fun updateSavedLocations(locations: List<String>) {}
     suspend fun updateSavedTournaments(tournaments: List<String>) {}
+    suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) {}
+    suspend fun updateTournamentRules(rules: List<TournamentRuleConfig>) {}
+    suspend fun saveTournamentMaster(
+        tournaments: List<String>,
+        rules: List<TournamentRuleConfig>
+    ) {
+        updateSavedTournaments(tournaments)
+        updateTournamentRules(rules)
+    }
 
     suspend fun exportAllData(): String
     suspend fun exportSelectedData(categories: Set<BackupCategory>): String = exportAllData()
@@ -731,6 +740,18 @@ class DefaultDataRepository(
     }
     override suspend fun updateSavedLocations(locations: List<String>) = afterInit { settingsStore.updateSavedLocations(locations) }
     override suspend fun updateSavedTournaments(tournaments: List<String>) = afterInit { settingsStore.updateSavedTournaments(tournaments) }
+    override suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) = afterInit {
+        settingsStore.updatePracticeMatchContactSettings(settings)
+    }
+    override suspend fun updateTournamentRules(rules: List<TournamentRuleConfig>) = afterInit {
+        settingsStore.updateTournamentRules(rules)
+    }
+    override suspend fun saveTournamentMaster(
+        tournaments: List<String>,
+        rules: List<TournamentRuleConfig>
+    ) = afterInit {
+        settingsStore.saveTournamentMaster(tournaments, rules)
+    }
     override suspend fun updateDefaultSheetInnings(innings: Int) = afterInit { settingsStore.updateDefaultSheetInnings(innings) }
     override suspend fun updateScoreInputMode(mode: ScoreInputMode) = afterInit { settingsStore.updateScoreInputMode(mode) }
     override suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = afterInit { settingsStore.updateScorebookSymbols(symbols) }

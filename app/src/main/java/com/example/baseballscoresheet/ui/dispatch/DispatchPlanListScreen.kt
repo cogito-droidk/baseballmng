@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import com.example.baseballscoresheet.ui.icons.outlined.ContentCopy
 import com.example.baseballscoresheet.ui.icons.outlined.DirectionsCar
+import com.example.baseballscoresheet.ui.icons.outlined.EditNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +32,7 @@ fun DispatchPlanListScreen(
     repository: DataRepository,
     onNavigateToEdit: (planId: Long, teamId: Long, isCopy: Boolean) -> Unit,
     onNavigateToVehicleManager: () -> Unit,
+    onNavigateToMessageBuilder: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -110,6 +112,7 @@ fun DispatchPlanListScreen(
         onDivisionSelected = { selectedDivisionId = it },
         activeVehicleCount = activeVehicleCount,
         onNavigateToVehicleManager = onNavigateToVehicleManager,
+        onNavigateToMessageBuilder = onNavigateToMessageBuilder,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },
         onEdit = { plan -> onNavigateToEdit(plan.id, plan.teamId, false) },
         onShare = { planToShare = it },
@@ -129,31 +132,20 @@ fun DispatchPlanListScreen(
     }
 
     planToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { planToDelete = null },
-            title = { Text("配車計画を削除しますか？") },
-            text = {
-                val label = target.title.ifBlank { target.destination.ifBlank { target.date } }
-                Text("「$label」（${target.date}）を削除しますか？\nこの操作は取り消せません。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            repository.deleteDispatchPlan(target.id)
-                            Toast.makeText(context, "配車計画を削除しました", Toast.LENGTH_SHORT).show()
-                        }
-                        planToDelete = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forDispatchPlan(
+                date = target.date,
+                title = target.title,
+                destination = target.destination
+            ),
+            onConfirm = {
+                scope.launch {
+                    repository.deleteDispatchPlan(target.id)
+                    Toast.makeText(context, "配車計画を削除しました", Toast.LENGTH_SHORT).show()
                 }
+                planToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { planToDelete = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { planToDelete = null }
         )
     }
 }
@@ -170,6 +162,7 @@ private fun DispatchPlanListContent(
     onDivisionSelected: (Long?) -> Unit,
     activeVehicleCount: Int,
     onNavigateToVehicleManager: () -> Unit,
+    onNavigateToMessageBuilder: () -> Unit = {},
     onAddNew: () -> Unit,
     onEdit: (DispatchPlan) -> Unit,
     onShare: (DispatchPlan) -> Unit = {},
@@ -202,6 +195,12 @@ private fun DispatchPlanListContent(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onNavigateToMessageBuilder) {
+                        Icon(
+                            imageVector = Icons.Outlined.EditNote,
+                            contentDescription = "練習試合メッセージ作成"
+                        )
+                    }
                     TextButton(onClick = onNavigateToVehicleManager) {
                         Icon(
                             imageVector = Icons.Outlined.DirectionsCar,

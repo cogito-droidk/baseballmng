@@ -40,6 +40,7 @@ internal fun ScoreSheetShareDialog(
     onSharePdf: () -> Unit,
     onShareText: () -> Unit,
     onCopyText: () -> Unit,
+    onOpenHighlightShare: () -> Unit,
     onZoomPreview: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -63,6 +64,11 @@ internal fun ScoreSheetShareDialog(
                     Icon(Icons.Outlined.MoreVert, contentDescription = "その他出力")
                 }
                 DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("試合ハイライト・LINE速報を作成") },
+                        onClick = { showMoreMenu = false; onOpenHighlightShare() }
+                    )
+                    HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("テキストで共有（LINE等）") },
                         onClick = { showMoreMenu = false; onShareText() }
