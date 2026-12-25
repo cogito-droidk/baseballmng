@@ -48,6 +48,7 @@ internal fun StrikeoutDecisionBottomSheet(
     hasRunners: Boolean = false,
     onSelectStrikeout: (detail: String, subType: String) -> Unit,
     onOpenDetailSheet: () -> Unit,
+    onContinueOverCount: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -179,6 +180,24 @@ internal fun StrikeoutDecisionBottomSheet(
                     text = "詳細入力シートで記録（走者進塁・送球を指定）",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onContinueOverCount()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "審判カウント誤りで続行（3Sでも継続）",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

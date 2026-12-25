@@ -136,6 +136,7 @@ object PlayClassification {
      * メタデータ（playResultType / playResultDetail）が欠落した EVENT_PITCH の4球目ボール／3球目ストライクを推定する。
      */
     fun inferCountFinishDetail(record: PitchRecord, ballsBefore: Int, strikesBefore: Int): String? {
+        if (record.isOverCountContinue) return null
         val isPitchLike = record.eventType == PitchRecord.EVENT_PITCH ||
             (record.eventType == null && record.pitchResult !in NON_AT_BAT_PITCH_RESULTS && record.pitchResult != "インプレイ")
         if (!isPitchLike) return null

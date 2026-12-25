@@ -2022,4 +2022,72 @@ class GameStateReducerTest {
         assertEquals(3, pStats.runsAllowed)
         assertEquals(2, pStats.earnedRuns) // エラー出塁の vPlayers[1] のみ非自責
     }
+
+    @Test
+    fun overCountContinue_fiveBallWalkAndFourStrikeout_trackCountsAndResetAfterAtBat() {
+        val game = createGame()
+        val vPlayers = createPlayers(visitorTeam.id, 9, 1000L)
+        val hPlayers = createPlayers(homeTeam.id, 9, 2000L)
+        val lineups = createLineups(game.id, visitorTeam.id, vPlayers) + createLineups(game.id, homeTeam.id, hPlayers)
+        val batter1 = vPlayers[0].id
+        val batter2 = vPlayers[1].id
+        val pitcherId = hPlayers[0].id
+
+        // 1番打者: 3ボール → 4球目(続行ボール) → 5球目(四球確定)
+        val walkRecords = listOf(
+            PitchRecord(id = 1L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 1, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 2L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 2, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 3L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 3, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 4L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 4, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1, isOverCountContinue = true, memo = "審判カウント誤り（続行）")
+        )
+        assertFalse(GameStateReducer.isAtBatFinishedRecord(walkRecords.last(), ballsBefore = 3, strikesBefore = 0))
+        val midWalk = GameStateReducer.reduceGameState(game, lineups, walkRecords)
+        assertEquals(3, midWalk.balls)
+        assertEquals(0, midWalk.strikes)
+        assertEquals(1, midWalk.overCountPitchesInAtBat)
+        assertEquals(0, midWalk.visitorTeamStats.walks)
+        assertEquals(4, midWalk.pitcherStatsMap[pitcherId]?.pitchCount)
+        assertEquals(4, midWalk.pitcherStatsMap[pitcherId]?.balls)
+
+        val walkFinish = PitchRecord(
+            id = 5L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId,
+            pitchNumberInAtBat = 5, pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球",
+            runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(batter1, 0, 1, cause = "BB"))
+        )
+        val afterWalk = GameStateReducer.reduceGameState(game, lineups, walkRecords + walkFinish)
+        assertEquals(0, afterWalk.overCountPitchesInAtBat)
+        assertEquals(1, afterWalk.batterStatsMap[batter1]?.plateAppearances)
+        assertEquals(1, afterWalk.batterStatsMap[batter1]?.walks)
+        assertEquals(5, afterWalk.pitcherStatsMap[pitcherId]?.pitchCount)
+        assertEquals(5, afterWalk.pitcherStatsMap[pitcherId]?.balls)
+
+        // 2番打者: 2ストライク → 3球目(続行ストライク) → 4球目(三振確定)
+        val soRecords = listOf(
+            PitchRecord(id = 6L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 1, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2),
+            PitchRecord(id = 7L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 2, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2),
+            PitchRecord(id = 8L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 3, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2, isOverCountContinue = true, memo = "審判カウント誤り（続行）")
+        )
+        assertFalse(GameStateReducer.isAtBatFinishedRecord(soRecords.last(), ballsBefore = 0, strikesBefore = 2))
+        val midSo = GameStateReducer.reduceGameState(game, lineups, walkRecords + walkFinish + soRecords)
+        assertEquals(2, midSo.strikes)
+        assertEquals(1, midSo.overCountPitchesInAtBat)
+        assertEquals(0, midSo.visitorTeamStats.strikeouts)
+
+        val soFinish = PitchRecord(
+            id = 9L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId,
+            pitchNumberInAtBat = 4, pitchResult = "ストライク", playResultType = "アウト", playResultDetail = "空振り三振",
+            runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2,
+            pitchSubType = PitchRecord.PITCH_SUB_SWING,
+            runnerMovements = listOf(RunnerMovement(batter2, 0, 0, isOut = true, outCount = 1, cause = "K"))
+        )
+        val afterSo = GameStateReducer.reduceGameState(game, lineups, walkRecords + walkFinish + soRecords + soFinish)
+        assertEquals(0, afterSo.overCountPitchesInAtBat)
+        assertEquals(1, afterSo.batterStatsMap[batter2]?.plateAppearances)
+        assertEquals(1, afterSo.batterStatsMap[batter2]?.strikeouts)
+        assertEquals(9, afterSo.pitcherStatsMap[pitcherId]?.pitchCount)
+        assertEquals(5, afterSo.pitcherStatsMap[pitcherId]?.balls)
+        assertEquals(4, afterSo.pitcherStatsMap[pitcherId]?.strikes)
+        assertEquals(1, afterSo.outs)
+    }
 }

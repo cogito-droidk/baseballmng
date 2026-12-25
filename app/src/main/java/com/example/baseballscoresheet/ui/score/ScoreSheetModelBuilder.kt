@@ -533,8 +533,8 @@ internal object ScoreSheetModelBuilder {
             val atBatDone = GameStateReducer.isAtBatFinishedRecord(record, balls, strikes)
             if (!atBatDone) {
                 when (record.pitchResult) {
-                    "ボール" -> balls++
-                    "ストライク" -> strikes++
+                    "ボール" -> balls = (balls + 1).coerceAtMost(3)
+                    "ストライク" -> strikes = (strikes + 1).coerceAtMost(2)
                     "ファウル" -> if (strikes < 2) strikes++
                 }
                 continue
@@ -1429,8 +1429,8 @@ internal object ScoreSheetModelBuilder {
             val detail = record.playResultDetail?.takeIf { it.isNotBlank() } ?: inferredFinish
             if (evType == PitchRecord.EVENT_PITCH && !GameStateReducer.isAtBatFinishedRecord(record, balls, strikes)) {
                 when (record.pitchResult) {
-                    "ボール" -> balls++
-                    "ストライク" -> strikes++
+                    "ボール" -> balls = (balls + 1).coerceAtMost(3)
+                    "ストライク" -> strikes = (strikes + 1).coerceAtMost(2)
                     "ファウル" -> if (strikes < 2) strikes++
                 }
                 return@forEachIndexed

@@ -31,6 +31,8 @@ import com.example.baseballscoresheet.ui.components.NeutralTag
 @Composable
 fun YouthQuickPlaySheet(
     outs: Int,
+    balls: Int = 0,
+    strikes: Int = 0,
     runner1: Player?,
     runner2: Player?,
     runner3: Player?,
@@ -41,7 +43,9 @@ fun YouthQuickPlaySheet(
     onGroundRuleDouble: () -> Unit,
     onInfieldFly: () -> Unit,
     onCatcherInterference: () -> Unit,
-    onAppealOut: (Int) -> Unit
+    onAppealOut: (Int) -> Unit,
+    onOverCountStrikeContinue: () -> Unit = {},
+    onOverCountBallContinue: () -> Unit = {}
 ) {
     val canUncaughtSafe = outs == 2 || runner1 == null
     val canInfieldFly = outs < 2 && runner1 != null && runner2 != null
@@ -214,6 +218,45 @@ fun YouthQuickPlaySheet(
                             Text("3塁 ${p.name}", maxLines = 1)
                         }
                     }
+                }
+            }
+
+            if (balls >= 3 || strikes >= 2) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = AppSpacing.xs),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Text(
+                    text = "審判カウント誤り（打席続行）",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (strikes >= 2) {
+                    QuickPlayRow(
+                        icon = Icons.Outlined.ReportProblem,
+                        title = "ストライク（続行・4S対応）",
+                        description = "球数・ストライクに加算しつつ打席を完了させずに続行します",
+                        badge = "続行",
+                        enabled = true,
+                        onClick = {
+                            onOverCountStrikeContinue()
+                            onDismiss()
+                        }
+                    )
+                }
+                if (balls >= 3) {
+                    QuickPlayRow(
+                        icon = Icons.Outlined.ReportProblem,
+                        title = "ボール（続行・5B対応）",
+                        description = "球数・ボールに加算しつつ打席を完了させずに続行します",
+                        badge = "続行",
+                        enabled = true,
+                        onClick = {
+                            onOverCountBallContinue()
+                            onDismiss()
+                        }
+                    )
                 }
             }
         }

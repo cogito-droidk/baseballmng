@@ -340,18 +340,44 @@ internal fun MatchupStatusCard(
                             )
                         }
                     }
-                    Text(
-                        text = "打者 ${live.currentInningBatterCount}人目",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        softWrap = false,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(start = 1.dp, bottom = 2.dp)
-                    )
+                    ) {
+                        Text(
+                            text = "打者 ${live.currentInningBatterCount}人目",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                     BsoLampRow("B", live.balls, 3, ballColor, inactiveColor)
                     BsoLampRow("S", live.strikes, 2, strikeColor, inactiveColor)
                     BsoLampRow("O", live.outs, 2, outColor, inactiveColor)
+                    if (live.overCountPitchesInAtBat > 0) {
+                        Surface(
+                            color = if (isDark) Color(0xFF7C2D12).copy(alpha = 0.7f) else Color(0xFFFFEDD5),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDark) Color(0xFFFB923C).copy(alpha = 0.8f) else Color(0xFFEA580C)
+                            ),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            Text(
+                                text = "超過 +${live.overCountPitchesInAtBat}球",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFFDBA74) else Color(0xFF9A3412),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                 }
 
                 val pStats = state.currentPitcherStats
