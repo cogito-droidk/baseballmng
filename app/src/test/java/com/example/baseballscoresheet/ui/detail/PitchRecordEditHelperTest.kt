@@ -1029,8 +1029,22 @@ class PitchRecordEditHelperTest {
         assertEquals(0, called.runsScored)
         assertEquals(0, called.rbi)
 
+        val priorOutAndLoaded = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "ゴロ"
+        ).copy(
+            id = 9L,
+            batterId = 9L,
+            outsBefore = 0,
+            outsRecorded = 1,
+            runsScored = 0,
+            rbi = 0,
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "111",
+            runnerMovements = emptyList()
+        )
         val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
-            allRecords = listOf(swinging, nextRecord),
+            allRecords = listOf(priorOutAndLoaded, swinging, nextRecord),
             inning = 2,
             isTop = true,
             editedRecordId = swinging.id
