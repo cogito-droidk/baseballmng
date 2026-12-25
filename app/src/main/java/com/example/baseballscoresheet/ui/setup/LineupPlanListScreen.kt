@@ -38,6 +38,8 @@ import com.example.baseballscoresheet.theme.TBallBadgeFg
 import com.example.baseballscoresheet.theme.TossBallBadgeBg
 import com.example.baseballscoresheet.theme.TossBallBadgeFg
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
@@ -577,29 +579,18 @@ fun LineupPlanListScreen(
 
         // 削除確認ダイアログ
         planToDelete?.let { plan ->
-            AlertDialog(
-                onDismissRequest = { planToDelete = null },
-                title = { Text("プランの削除") },
-                text = {
-                    Text("「${plan.date} ${plan.title.ifBlank { "（タイトルなし）" }}」を削除しますか？\nスタメンデータも一緒に削除されます。")
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                repository.deleteLineupPlan(plan.id)
-                                planToDelete = null
-                            }
-                        }
-                    ) {
-                        Text("削除", color = MaterialTheme.colorScheme.error)
+            DeleteConfirmDialog(
+                content = DeleteConfirmFormatter.forLineupPlan(
+                    date = plan.date,
+                    title = plan.title
+                ),
+                onConfirm = {
+                    scope.launch {
+                        repository.deleteLineupPlan(plan.id)
+                        planToDelete = null
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { planToDelete = null }) {
-                        Text("キャンセル")
-                    }
-                }
+                onDismiss = { planToDelete = null }
             )
         }
 

@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.PracticePlan
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
@@ -434,29 +436,19 @@ fun PracticePlanListScreen(
 
         // 削除確認ダイアログ
         planToDelete?.let { plan ->
-            AlertDialog(
-                onDismissRequest = { planToDelete = null },
-                title = { Text("練習計画の削除") },
-                text = { Text("「${plan.date} ${plan.title}」を削除しますか？\n（削除したデータは復元できません）") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                repository.deletePracticePlan(plan.id)
-                                planToDelete = null
-                                Toast.makeText(context, "練習計画を削除しました", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text("削除")
+            DeleteConfirmDialog(
+                content = DeleteConfirmFormatter.forPracticePlan(
+                    date = plan.date,
+                    title = plan.title
+                ),
+                onConfirm = {
+                    scope.launch {
+                        repository.deletePracticePlan(plan.id)
+                        planToDelete = null
+                        Toast.makeText(context, "練習計画を削除しました", Toast.LENGTH_SHORT).show()
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { planToDelete = null }) {
-                        Text("キャンセル")
-                    }
-                }
+                onDismiss = { planToDelete = null }
             )
         }
 

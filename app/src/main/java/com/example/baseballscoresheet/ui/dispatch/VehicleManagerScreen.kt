@@ -282,28 +282,16 @@ fun VehicleManagerScreen(
     }
 
     vehicleToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { vehicleToDelete = null },
-            title = { Text("車両を削除") },
-            text = { Text("「${target.name}」を車両マスタから削除しますか？\n（作成済みの配車計画の記録は残ります）") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            repository.deleteVehicle(target.id)
-                            Toast.makeText(context, "車両を削除しました", Toast.LENGTH_SHORT).show()
-                        }
-                        vehicleToDelete = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forVehicle(vehicleName = target.name),
+            onConfirm = {
+                scope.launch {
+                    repository.deleteVehicle(target.id)
+                    Toast.makeText(context, "車両を削除しました", Toast.LENGTH_SHORT).show()
                 }
+                vehicleToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { vehicleToDelete = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { vehicleToDelete = null }
         )
     }
 }

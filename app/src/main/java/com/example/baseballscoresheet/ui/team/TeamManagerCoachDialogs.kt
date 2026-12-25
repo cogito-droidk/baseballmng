@@ -33,6 +33,8 @@ import com.example.baseballscoresheet.data.Coach
 import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 
 internal data class CoachFormInput(
     val name: String,
@@ -229,51 +231,37 @@ internal fun CoachDeleteDialog(
     onRequestPermanentDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${coach.name} の除外・削除") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                if (selectedSeason != null && coach.isActive) {
-                    Text(
-                        text = "「${selectedSeason.name}から外す」を選ぶと、この年度では移行済・不在扱いになります。他年度の名簿はそのまま残ります。",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else {
-                    Text(
-                        text = "指導者データを完全に削除すると、すべての年度の名簿から消去されます。",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-                if (selectedSeason != null) {
-                    TextButton(
-                        onClick = onRequestPermanentDelete,
-                        contentPadding = PaddingValues(horizontal = 0.dp)
-                    ) {
-                        Text(
-                            text = "全年度から完全に削除する...",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (selectedSeason != null && coach.isActive) {
-                TextButton(onClick = { onRemoveFromSeason(selectedSeason) }) {
-                    Text("${selectedSeason.name}から外す", color = MaterialTheme.colorScheme.error)
-                }
+    val canRemoveFromSeason = selectedSeason != null && coach.isActive
+    DeleteConfirmDialog(
+        content = DeleteConfirmFormatter.forCoachSeasonRemove(
+            name = coach.name,
+            role = coach.role,
+            seasonName = selectedSeason?.name,
+            isActiveInSeason = coach.isActive
+        ),
+        onConfirm = {
+            if (canRemoveFromSeason && selectedSeason != null) {
+                onRemoveFromSeason(selectedSeason)
             } else {
-                TextButton(onClick = onRequestPermanentDelete) {
-                    Text("完全削除へ", color = MaterialTheme.colorScheme.error)
-                }
+                onRequestPermanentDelete()
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
+        onDismiss = onDismiss,
+        extraContent = if (selectedSeason != null) {
+            {
+                TextButton(
+                    onClick = onRequestPermanentDelete,
+                    contentPadding = PaddingValues(horizontal = 0.dp)
+                ) {
+                    Text(
+                        text = "全年度から完全に削除する...",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
+        } else {
+            null
         }
     )
 }
@@ -284,21 +272,12 @@ internal fun CoachPermanentDeleteDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${coach.name} を全年度から完全削除") },
-        text = {
-            Text("${coach.name} (${coach.role}) の指導者データ本体を削除します。すべての年度の名簿から消去されます。本当によろしいですか？")
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirmDelete) {
-                Text("完全に削除", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
-            }
-        }
+    DeleteConfirmDialog(
+        content = DeleteConfirmFormatter.forCoachPermanentDelete(
+            name = coach.name,
+            role = coach.role
+        ),
+        onConfirm = onConfirmDelete,
+        onDismiss = onDismiss
     )
 }

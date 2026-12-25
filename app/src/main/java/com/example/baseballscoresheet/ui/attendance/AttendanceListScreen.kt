@@ -321,31 +321,19 @@ fun AttendanceListScreen(
     }
 
     recordToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { recordToDelete = null },
-            title = { Text("出欠レコードを削除") },
-            text = {
-                val label = target.title.ifBlank { target.date }
-                Text("「$label」（${target.date}）を削除しますか？\nこの操作は取り消せません。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            repository.deleteAttendanceRecord(target.id)
-                            Toast.makeText(context, "出欠レコードを削除しました", Toast.LENGTH_SHORT).show()
-                        }
-                        recordToDelete = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forAttendanceRecord(
+                date = target.date,
+                title = target.title
+            ),
+            onConfirm = {
+                scope.launch {
+                    repository.deleteAttendanceRecord(target.id)
+                    Toast.makeText(context, "出欠レコードを削除しました", Toast.LENGTH_SHORT).show()
                 }
+                recordToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { recordToDelete = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { recordToDelete = null }
         )
     }
 }

@@ -384,27 +384,13 @@ fun DivisionManageDialog(
 
     // 削除確認ダイアログ
     deletingDivision?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deletingDivision = null },
-            title = { Text("部門を削除しますか？") },
-            text = {
-                Text("「${target.name}」を削除します。選手・試合・練習データ自体は消えず、この部門タグのみ解除されます。")
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forDivision(divisionName = target.name),
+            onConfirm = {
+                onDeleteDivision(target.id)
+                deletingDivision = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteDivision(target.id)
-                        deletingDivision = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingDivision = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { deletingDivision = null }
         )
     }
 }

@@ -40,6 +40,8 @@ import com.example.baseballscoresheet.data.PracticeItem
 import com.example.baseballscoresheet.data.PracticeItemType
 import com.example.baseballscoresheet.data.PracticePlan
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
@@ -457,29 +459,17 @@ fun DrillNoteDetailScreen(
 
     // 削除確認ダイアログ
     if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("メモの削除") },
-            text = { Text("「${note.title}」を削除しますか？") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            repository.deleteDrillNote(note.id)
-                            showDeleteConfirm = false
-                            Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
-                            onBack()
-                        }
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forDrillNote(title = note.title),
+            onConfirm = {
+                scope.launch {
+                    repository.deleteDrillNote(note.id)
+                    showDeleteConfirm = false
+                    Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
+                    onBack()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 

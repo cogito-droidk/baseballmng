@@ -1,5 +1,8 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -901,29 +904,18 @@ private fun TeamStatsScreenContent(
     }
 
     manualGameToDelete?.let { target ->
-        val label = target.memo.ifBlank {
-            if (target.manualStats?.sourceLabel == "csv_import") "CSV取り込み" else "簡易試合登録"
-        }
-        AlertDialog(
-            onDismissRequest = { manualGameToDelete = null },
-            title = { Text("成績データの削除") },
-            text = { Text("${target.date} の「$label」を削除しますか？\n（削除すると集計から除外されます）") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteManualGame(target.id)
-                        manualGameToDelete = null
-                        Toast.makeText(context, "成績データを削除しました", Toast.LENGTH_SHORT).show()
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
-                }
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forManualGame(
+                date = target.date,
+                memo = target.memo,
+                sourceLabel = target.manualStats?.sourceLabel
+            ),
+            onConfirm = {
+                onDeleteManualGame(target.id)
+                manualGameToDelete = null
+                Toast.makeText(context, "成績データを削除しました", Toast.LENGTH_SHORT).show()
             },
-            dismissButton = {
-                TextButton(onClick = { manualGameToDelete = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { manualGameToDelete = null }
         )
     }
 }
