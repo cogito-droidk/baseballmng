@@ -5,6 +5,8 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.detekt)
+  alias(libs.plugins.kover)
 }
 
 val appVersionName: String = providers.gradleProperty("appVersionName")
@@ -214,6 +216,45 @@ dependencies {
 configurations.configureEach {
   if (name.endsWith("LintChecksClasspath")) {
     exclude(group = "androidx.compose.material", module = "material-icons-core-desktop")
+  }
+}
+
+detekt {
+  buildUponDefaultConfig = true
+  allRules = false
+  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+  baseline = file("detekt-baseline.xml")
+  source.setFrom("src/main/java")
+}
+
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+  exclude("**/ui/icons/**")
+  reports {
+    html.required.set(true)
+    sarif.required.set(false)
+    checkstyle.required.set(false)
+    markdown.required.set(false)
+  }
+}
+
+tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
+  exclude("**/ui/icons/**")
+}
+
+kover {
+  reports {
+    filters {
+      excludes {
+        classes(
+          "*.BuildConfig",
+          "*.R",
+          "*.R$*",
+          "*ComposableSingletons*",
+          "com.example.baseballscoresheet.ui.icons.*"
+        )
+        annotatedBy("androidx.compose.ui.tooling.preview.Preview")
+      }
+    }
   }
 }
 

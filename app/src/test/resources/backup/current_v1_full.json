@@ -1,0 +1,230 @@
+{
+  "formatVersion": 1,
+  "exportedAt": 1766600000000,
+  "appSettings": {
+    "themeMode": "LIGHT",
+    "themeColor": "NAVY",
+    "defaultSheetInnings": 7,
+    "scoreInputMode": "STANDARD",
+    "scorebookSymbols": {
+      "strikeSwinging": "×",
+      "strikeLooking": "◎",
+      "ball": "●",
+      "foul": "△",
+      "walk": "B",
+      "hitByPitch": "DB",
+      "strikeoutSwinging": "SO",
+      "strikeoutLooking": "K",
+      "pickoff": "ケ"
+    }
+  },
+  "teams": [
+    {
+      "id": 1,
+      "name": "桜ヶ丘ファイターズ",
+      "abbreviation": "桜丘",
+      "isMyTeam": true
+    },
+    {
+      "id": 2,
+      "name": "青葉イーグルス",
+      "abbreviation": "青葉",
+      "isMyTeam": false
+    }
+  ],
+  "teamSeasons": [
+    {
+      "id": 50,
+      "teamId": 1,
+      "name": "2026年度",
+      "fiscalYear": 2026,
+      "startYearMonth": "2026-04",
+      "endYearMonth": "2027-03",
+      "isCurrent": true,
+      "createdAt": 1766500000000
+    }
+  ],
+  "players": [
+    {
+      "id": 10,
+      "teamId": 1,
+      "name": "山田 太郎",
+      "kana": "やまだ たろう",
+      "defaultUniformNumber": 1,
+      "throwBat": "右投右打",
+      "grade": "6年"
+    },
+    {
+      "id": 11,
+      "teamId": 1,
+      "name": "佐藤 次郎",
+      "kana": "さとう じろう",
+      "defaultUniformNumber": 10,
+      "throwBat": "左投左打",
+      "grade": "6年"
+    },
+    {
+      "id": 20,
+      "teamId": 2,
+      "name": "相手 投手",
+      "kana": "あいて とうしゅ",
+      "defaultUniformNumber": 1,
+      "throwBat": "右投右打",
+      "grade": "6年"
+    }
+  ],
+  "coaches": [
+    {
+      "id": 30,
+      "teamId": 1,
+      "name": "鈴木 監督",
+      "role": "監督",
+      "label": "6年"
+    }
+  ],
+  "games": [
+    {
+      "id": 200,
+      "date": "2026-05-10",
+      "homeTeamId": 1,
+      "visitorTeamId": 2,
+      "location": "市民球場",
+      "memo": "春季大会 1回戦",
+      "tournamentName": "春季大会",
+      "weather": "晴",
+      "isFinished": true,
+      "seasonId": 50
+    },
+    {
+      "id": 201,
+      "date": "2026-05-17",
+      "homeTeamId": 1,
+      "visitorTeamId": 2,
+      "location": "第二球場",
+      "memo": "単独記録試合",
+      "tournamentName": "練習試合",
+      "isFinished": true,
+      "seasonId": 50,
+      "manualStats": {
+        "myTeamScore": 4,
+        "opponentScore": 2,
+        "batterLines": [
+          {
+            "playerId": 10,
+            "pa": 3,
+            "singles": 1,
+            "doubles": 1,
+            "walks": 1,
+            "runs": 2,
+            "rbi": 1,
+            "stolenBases": 1
+          }
+        ],
+        "pitcherLines": [
+          {
+            "playerId": 11,
+            "gamesPitched": 1,
+            "outsRecorded": 15,
+            "pitchCount": 70,
+            "hitsAllowed": 3,
+            "runsAllowed": 2,
+            "earnedRuns": 1,
+            "strikeouts": 6,
+            "walks": 2,
+            "hbp": 0
+          }
+        ]
+      }
+    }
+  ],
+  "lineups": [
+    {
+      "gameId": 200,
+      "teamId": 1,
+      "playerId": 10,
+      "battingOrder": 1,
+      "position": "遊",
+      "isStarter": true
+    },
+    {
+      "gameId": 200,
+      "teamId": 1,
+      "playerId": 11,
+      "battingOrder": 2,
+      "position": "投",
+      "isStarter": true
+    },
+    {
+      "gameId": 200,
+      "teamId": 2,
+      "playerId": 20,
+      "battingOrder": 1,
+      "position": "投",
+      "isStarter": true
+    }
+  ],
+  "planLineups": [],
+  "pitchRecords": [
+    {
+      "id": 2001,
+      "gameId": 200,
+      "inning": 1,
+      "isTop": true,
+      "batterId": 20,
+      "pitcherId": 11,
+      "pitchNumberInAtBat": 1,
+      "pitchResult": "ボール",
+      "runnerStatusBefore": "000",
+      "runnerStatusAfter": "000"
+    },
+    {
+      "id": 2002,
+      "gameId": 200,
+      "inning": 1,
+      "isTop": true,
+      "batterId": 20,
+      "pitcherId": 11,
+      "pitchNumberInAtBat": 2,
+      "pitchResult": "ストライク(見逃し)",
+      "playResultType": "アウト",
+      "playResultDetail": "見逃し三振",
+      "runnerStatusBefore": "000",
+      "runnerStatusAfter": "000",
+      "runsScored": 0
+    },
+    {
+      "id": 2003,
+      "gameId": 200,
+      "inning": 1,
+      "isTop": false,
+      "batterId": 10,
+      "pitcherId": 20,
+      "pitchNumberInAtBat": 1,
+      "pitchResult": "ボール",
+      "playResultType": "四死球",
+      "playResultDetail": "四球",
+      "runnerStatusBefore": "000",
+      "runnerStatusAfter": "100",
+      "runsScored": 0
+    },
+    {
+      "id": 2004,
+      "gameId": 200,
+      "inning": 1,
+      "isTop": false,
+      "batterId": 11,
+      "pitcherId": 20,
+      "pitchNumberInAtBat": 1,
+      "pitchResult": "インプレイ",
+      "playResultType": "安打",
+      "playResultDetail": "本塁打",
+      "fielderInvolved": 7,
+      "runnerStatusBefore": "100",
+      "runnerStatusAfter": "000",
+      "runsScored": 2,
+      "rbiCount": 2,
+      "scoredRunnerIds": [10, 11],
+      "isEarnedRun": true
+    }
+  ]
+}

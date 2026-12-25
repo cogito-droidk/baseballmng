@@ -1,0 +1,63 @@
+name: Coverage Report (Kover)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-report-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  kover-coverage:
+    name: Generate Kover Coverage Report
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Run Kover coverage (Debug unit tests)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:koverLogDebug :app:koverXmlReportDebug :app:koverHtmlReportDebug
+
+      - name: Publish coverage summary to Job Summary
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          root = ET.parse("app/build/reports/kover/reportDebug.xml").getroot()
+          print("## Kover Coverage Summary (Debug Unit Tests)\n")
+          for c in root.findall("counter"):
+              m, cov = int(c.attrib["missed"]), int(c.attrib["covered"])
+              tot = m + cov
+              pct = (cov * 100.0 / tot) if tot else 0.0
+              print(f"- **{c.attrib['type']}**: {pct:.1f}% ({cov} / {tot})")
+          print("\n### By Package (LINE)\n| Package | Coverage | Covered / Total |\n|---|---:|---:|")
+          rows = []
+          for pkg in root.findall("package"):
+              line = next((c for c in pkg.findall("counter") if c.attrib["type"] == "LINE"), None)
+              if line is not None:
+                  m, cov = int(line.attrib["missed"]), int(line.attrib["covered"])
+                  tot = m + cov
+                  pct = (cov * 100.0 / tot) if tot else 0.0
+                  name = pkg.attrib["name"].replace("com/example/baseballscoresheet/", "").replace("com/example/baseballscoresheet", "(root)")
+                  rows.append((tot, name, pct, cov))
+          for tot, name, pct, cov in sorted(rows, reverse=True):
+              print(f"| `{name}` | {pct:.1f}% | {cov} / {tot} |")
+          PY
