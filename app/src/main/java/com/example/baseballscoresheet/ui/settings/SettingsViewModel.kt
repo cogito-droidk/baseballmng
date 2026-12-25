@@ -10,6 +10,8 @@ import com.example.baseballscoresheet.data.BackupCategory
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.ThemeMode
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -144,20 +146,38 @@ class SettingsViewModel(private val repository: DataRepository) : ViewModel() {
     }
 
     fun renameSavedTournament(oldName: String, newName: String) {
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty() || trimmed == oldName) return
-        val updated = appSettings.value.savedTournaments
-            .map { if (it == oldName) trimmed else it }
-            .distinct()
+        val current = appSettings.value
+        val updated = TournamentRuleLogic.renameTournament(current, oldName, newName)
+        if (updated == current) return
         viewModelScope.launch {
-            repository.updateSavedTournaments(updated)
+            repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
         }
     }
 
     fun removeSavedTournament(name: String) {
-        val updated = appSettings.value.savedTournaments.filterNot { it == name }
+        val current = appSettings.value
+        val updated = TournamentRuleLogic.removeTournament(current, name)
+        if (updated == current) return
         viewModelScope.launch {
-            repository.updateSavedTournaments(updated)
+            repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+        }
+    }
+
+    fun saveTournamentRule(rule: TournamentRuleConfig, oldTournamentName: String? = null) {
+        val current = appSettings.value
+        val updated = TournamentRuleLogic.upsertTournamentRule(current, rule, oldTournamentName)
+        if (updated == current) return
+        viewModelScope.launch {
+            repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+        }
+    }
+
+    fun clearTournamentRule(tournamentName: String) {
+        val current = appSettings.value
+        val updated = TournamentRuleLogic.clearTournamentRule(current, tournamentName)
+        if (updated == current) return
+        viewModelScope.launch {
+            repository.updateTournamentRules(updated.tournamentRules)
         }
     }
 

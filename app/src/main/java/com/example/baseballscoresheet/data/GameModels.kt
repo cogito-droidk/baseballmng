@@ -87,9 +87,12 @@ data class Game(
     val scheduledEndTime: String = "", // タイマー用の終了予定時刻（endTimeは実際の試合終了時刻）
     val maxInnings: Int = 7, // 規定イニング数
     val durationMinutes: Int = 90, // 試合制限時間（分）
+    val noNewInningMinutes: Int? = null, // 新イニング突入不可ライン（開始からの経過分・任意）
     val changeRule5RunsEnabled: Boolean = false, // 5点交代ルール有効フラグ
     val pitchLimitWarning: Int = 60, // 投手警告球数
-    val pitchLimitMax: Int = 70 // 投手上限球数
+    val pitchLimitMax: Int = 70, // 投手上限球数
+    val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD, // 打順ルール（通常 / DH制 / 全員打ち）
+    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE // タイブレーク既定方式
 ) {
     /**
      * スコアシート（1球記録）として管理する試合かどうか。
