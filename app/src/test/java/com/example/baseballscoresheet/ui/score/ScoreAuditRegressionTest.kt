@@ -151,7 +151,9 @@ class ScoreAuditRegressionTest {
         assertEquals(1, stats.totalPitches)
         assertEquals(0, stats.strikes)
         assertEquals(1, stats.balls)
-        assertEquals(3, stats.walksAllowed)
+        assertEquals(2, stats.walksAllowed)
+        assertEquals(1, stats.hbpAllowed)
+        assertEquals(3, stats.walksAndHbpAllowed)
     }
 
     // H4: 事後編集選択肢から括弧なし「振り逃げ」が排除され、かつ既存データの後方互換が保たれること

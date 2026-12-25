@@ -282,7 +282,7 @@ class GameStateReducerTest {
         assertEquals(0, live.outs)
         assertEquals(1, live.visitorTeamStats.doublePlays)
         assertEquals(3, live.pitcherStatsMap[pitcherId]?.outsRecorded)
-        assertEquals("1", live.pitcherStatsMap[pitcherId]?.inningsPitchedDisplay)
+        assertEquals("1.0", live.pitcherStatsMap[pitcherId]?.inningsPitchedDisplay)
     }
 
     @Test
@@ -1557,9 +1557,9 @@ class GameStateReducerTest {
             runnerStatusBefore = "001", runnerStatusAfter = "100",
             eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1
         )
-        // 旧データ（runnerMovements 空）の安打＋isEarnedRun=true -> 自責点1
+        // 旧データ（runnerMovements 空）の別イニング走者なし本塁打＋isEarnedRun=true -> 自責点1
         val legacyHit = PitchRecord(
-            id = 2L, gameId = game.id, inning = 1, isTop = true,
+            id = 2L, gameId = game.id, inning = 2, isTop = true,
             batterId = vPlayers[1].id, pitcherId = pitcherId, pitchNumberInAtBat = 1,
             pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
             fielderInvolved = 7, runsScored = 1, isEarnedRun = true,
@@ -1824,7 +1824,7 @@ class GameStateReducerTest {
             sacrificeBunts = 1,
             sacrificeFlies = 1
         )
-        assertEquals("0.667", stats.onBasePercentage)
+        assertEquals(".667", stats.onBasePercentage)
     }
 
     @Test

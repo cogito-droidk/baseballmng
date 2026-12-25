@@ -289,7 +289,7 @@ internal fun PitcherDetailDialog(
                     "-"
                 }
             )
-            DetailLine("防御率（${pitcher.baseInnings}回換算）", StatsFormatter.decimal2(pitcher.era))
+            DetailLine("防御率（${pitcher.baseInnings}回換算・${pitcher.eraRunBasis.label}）", StatsFormatter.decimal2(pitcher.era))
             DetailLine("WHIP / 奪三振率 / 与四球率", "${StatsFormatter.decimal2(pitcher.whip)} / ${StatsFormatter.decimal2(pitcher.kPerBase)} / ${StatsFormatter.decimal2(pitcher.bbPerBase)}")
             DetailLine("被安打 / 失点 / 自責点", "${pitcher.hitsAllowed} / ${pitcher.runsAllowed} / ${pitcher.earnedRuns}")
             DetailLine("奪三振 / 与四球 / 与死球", "${pitcher.strikeouts} / ${pitcher.walks} / ${pitcher.hbp}")

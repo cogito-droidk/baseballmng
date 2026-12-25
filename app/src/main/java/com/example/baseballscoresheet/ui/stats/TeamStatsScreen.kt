@@ -282,6 +282,15 @@ private fun TeamStatsScreenContent(
     } else {
         basePeriodLabel
     }
+    val activeDivisionLabel = uiState.filter.divisionId?.let { id ->
+        uiState.myTeamDivisions.find { it.id == id }?.name
+    }
+    val activeExportConditionLabel = buildList {
+        add(activePeriodLabel)
+        if (!activeDivisionLabel.isNullOrBlank()) add(activeDivisionLabel)
+        if (uiState.filter.tournamentName.isNotBlank()) add(uiState.filter.tournamentName)
+        if (uiState.filter.gameType != StatsGameTypeFilter.ALL) add(uiState.filter.gameType.label)
+    }.joinToString(" ・ ")
 
     Scaffold(
         topBar = {
@@ -790,7 +799,7 @@ private fun TeamStatsScreenContent(
 
     if (showExportDialog) {
         StatsExportDialog(
-            periodLabel = activePeriodLabel,
+            periodLabel = activeExportConditionLabel,
             anonymizeNames = anonymizeExport,
             onAnonymizeChanged = { anonymizeExport = it },
             onShareImage = { imgKind ->
@@ -801,9 +810,11 @@ private fun TeamStatsScreenContent(
                 pendingCsvContent = StatsExporter.export(
                     kind = kind,
                     snapshot = snapshot,
-                    periodLabel = activePeriodLabel,
+                    periodLabel = activeExportConditionLabel,
                     anonymizeNames = anonymizeExport,
-                    customMetrics = uiState.customMetrics
+                    customMetrics = uiState.customMetrics,
+                    qualifiedBatters = uiState.filteredBatters,
+                    qualifiedPitchers = uiState.filteredPitchers
                 )
                 createCsvLauncher.launch("baseball_stats_${kind.fileSuffix}.csv")
                 showExportDialog = false
@@ -812,10 +823,11 @@ private fun TeamStatsScreenContent(
                 val text = StatsExporter.export(
                     kind = kind,
                     snapshot = snapshot,
-                    periodLabel = activePeriodLabel,
+                    periodLabel = activeExportConditionLabel,
                     anonymizeNames = anonymizeExport,
                     customMetrics = uiState.customMetrics,
-                    qualifiedBatters = uiState.filteredBatters
+                    qualifiedBatters = uiState.filteredBatters,
+                    qualifiedPitchers = uiState.filteredPitchers
                 )
                 com.example.baseballscoresheet.ui.share.ShareFileHelper.sharePlainText(context, text, kind.label)
                 showExportDialog = false
@@ -824,10 +836,11 @@ private fun TeamStatsScreenContent(
                 val text = StatsExporter.export(
                     kind = kind,
                     snapshot = snapshot,
-                    periodLabel = activePeriodLabel,
+                    periodLabel = activeExportConditionLabel,
                     anonymizeNames = anonymizeExport,
                     customMetrics = uiState.customMetrics,
-                    qualifiedBatters = uiState.filteredBatters
+                    qualifiedBatters = uiState.filteredBatters,
+                    qualifiedPitchers = uiState.filteredPitchers
                 )
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 clipboard?.setPrimaryClip(ClipData.newPlainText(kind.label, text))
@@ -854,11 +867,12 @@ private fun TeamStatsScreenContent(
         StatsImagePreviewDialog(
             initialKind = initialKind,
             snapshot = snapshot,
-            periodLabel = activePeriodLabel,
+            periodLabel = activeExportConditionLabel,
             anonymizeNames = anonymizeExport,
             onAnonymizeChanged = { anonymizeExport = it },
             customMetrics = uiState.customMetrics,
             qualifiedBatters = uiState.filteredBatters,
+            qualifiedPitchers = uiState.filteredPitchers,
             onDismiss = { previewImageKind = null }
         )
     }

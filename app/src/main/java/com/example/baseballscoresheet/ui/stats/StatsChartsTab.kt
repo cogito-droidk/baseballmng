@@ -1074,14 +1074,33 @@ private fun BattingOrderProductivityCard(stats: List<BattingOrderStat>) {
     var sortAsc by rememberSaveable { mutableStateOf(true) }
 
     val sorted = remember(stats, sortCol, sortAsc) {
-        val comparator: Comparator<BattingOrderStat> = when (sortCol) {
-            "avg" -> compareBy<BattingOrderStat> { it.avg ?: -1.0 }.thenBy { it.battingOrder }
-            "obp" -> compareBy<BattingOrderStat> { it.obp ?: -1.0 }.thenBy { it.battingOrder }
-            "bb" -> compareBy<BattingOrderStat> { it.walksAndHbp }.thenBy { it.battingOrder }
-            "rbi" -> compareBy<BattingOrderStat> { it.rbi }.thenBy { it.battingOrder }
-            else -> compareBy { it.battingOrder }
+        fun compareNullableDouble(a: Double?, b: Double?, asc: Boolean): Int {
+            val aInvalid = a == null || a.isNaN()
+            val bInvalid = b == null || b.isNaN()
+            if (aInvalid && bInvalid) return 0
+            if (aInvalid) return 1 // null / NaN は昇順・降順とも常に末尾
+            if (bInvalid) return -1
+            return if (asc) a.compareTo(b) else b.compareTo(a)
         }
-        if (sortAsc) stats.sortedWith(comparator) else stats.sortedWith(comparator.reversed())
+        val comparator: Comparator<BattingOrderStat> = when (sortCol) {
+            "avg" -> Comparator<BattingOrderStat> { a, b -> compareNullableDouble(a.avg, b.avg, sortAsc) }
+                .thenBy { it.battingOrder }
+            "obp" -> Comparator<BattingOrderStat> { a, b -> compareNullableDouble(a.obp, b.obp, sortAsc) }
+                .thenBy { it.battingOrder }
+            "bb" -> {
+                val base = compareBy<BattingOrderStat> { it.walksAndHbp }.thenBy { it.battingOrder }
+                if (sortAsc) base else base.reversed()
+            }
+            "rbi" -> {
+                val base = compareBy<BattingOrderStat> { it.rbi }.thenBy { it.battingOrder }
+                if (sortAsc) base else base.reversed()
+            }
+            else -> {
+                val base = compareBy<BattingOrderStat> { it.battingOrder }
+                if (sortAsc) base else base.reversed()
+            }
+        }
+        stats.sortedWith(comparator)
     }
 
     fun onHeaderClick(col: String) {

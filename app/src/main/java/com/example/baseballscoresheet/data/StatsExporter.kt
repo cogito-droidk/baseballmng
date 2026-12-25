@@ -27,10 +27,11 @@ object StatsExporter {
         periodLabel: String,
         anonymizeNames: Boolean = false,
         customMetrics: List<CustomStatsMetric> = emptyList(),
-        qualifiedBatters: List<BatterStats> = snapshot.batters
+        qualifiedBatters: List<BatterStats> = snapshot.batters,
+        qualifiedPitchers: List<PitcherStats> = snapshot.pitchers
     ): String = when (kind) {
-        StatsExportKind.BATTING_CSV -> exportBattingCsv(snapshot, anonymizeNames, customMetrics)
-        StatsExportKind.PITCHING_CSV -> exportPitchingCsv(snapshot, anonymizeNames, customMetrics)
+        StatsExportKind.BATTING_CSV -> exportBattingCsv(snapshot, anonymizeNames, customMetrics, qualifiedBatters)
+        StatsExportKind.PITCHING_CSV -> exportPitchingCsv(snapshot, anonymizeNames, customMetrics, qualifiedPitchers)
         StatsExportKind.TEAM_SUMMARY_CSV -> exportTeamSummaryCsv(snapshot, periodLabel, anonymizeNames)
         StatsExportKind.SHARE_TEXT -> exportShareText(snapshot, periodLabel, anonymizeNames, qualifiedBatters)
     }
@@ -38,7 +39,8 @@ object StatsExporter {
     fun exportBattingCsv(
         snapshot: TeamStatsSnapshot,
         anonymizeNames: Boolean = false,
-        customMetrics: List<CustomStatsMetric> = emptyList()
+        customMetrics: List<CustomStatsMetric> = emptyList(),
+        batters: List<BatterStats> = snapshot.batters
     ): String {
         val batterCustom = customMetrics.filter { it.target == CustomMetricTarget.BATTER }
         val sb = StringBuilder(UTF8_BOM)
@@ -51,9 +53,11 @@ object StatsExporter {
         )
         batterCustom.forEach { headers.add(csvEscape(it.name)) }
         sb.appendLine(headers.joinToString(","))
-        snapshot.batters.forEachIndexed { idx, b ->
+        batters.forEachIndexed { idx, b ->
             val num = if (b.uniformNumber >= 0) b.uniformNumber.toString() else ""
-            val displayName = resolvePlayerLabel(b.playerName, b.uniformNumber, idx, anonymizeNames)
+            val idxInSnapshot = snapshot.batters.indexOfFirst { it.playerId == b.playerId }
+            val fallbackIdx = if (idxInSnapshot >= 0) idxInSnapshot else idx
+            val displayName = resolvePlayerLabel(b.playerName, b.uniformNumber, fallbackIdx, anonymizeNames)
             val cols = mutableListOf(
                 num,
                 csvEscape(displayName),
@@ -100,7 +104,8 @@ object StatsExporter {
     fun exportPitchingCsv(
         snapshot: TeamStatsSnapshot,
         anonymizeNames: Boolean = false,
-        customMetrics: List<CustomStatsMetric> = emptyList()
+        customMetrics: List<CustomStatsMetric> = emptyList(),
+        pitchers: List<PitcherStats> = snapshot.pitchers
     ): String {
         val pitcherCustom = customMetrics.filter { it.target == CustomMetricTarget.PITCHER }
         val base = snapshot.teamPitching.baseInnings
@@ -114,9 +119,11 @@ object StatsExporter {
         )
         pitcherCustom.forEach { headers.add(csvEscape(it.name)) }
         sb.appendLine(headers.joinToString(","))
-        snapshot.pitchers.forEachIndexed { idx, p ->
+        pitchers.forEachIndexed { idx, p ->
             val num = if (p.uniformNumber >= 0) p.uniformNumber.toString() else ""
-            val displayName = resolvePlayerLabel(p.playerName, p.uniformNumber, idx, anonymizeNames)
+            val idxInSnapshot = snapshot.pitchers.indexOfFirst { it.playerId == p.playerId }
+            val fallbackIdx = if (idxInSnapshot >= 0) idxInSnapshot else idx
+            val displayName = resolvePlayerLabel(p.playerName, p.uniformNumber, fallbackIdx, anonymizeNames)
             val cols = mutableListOf(
                 num,
                 csvEscape(displayName),
@@ -174,7 +181,8 @@ object StatsExporter {
         sb.appendLine("チーム出塁率,${StatsFormatter.rate3(bat.obp)}")
         sb.appendLine("チームOPS,${StatsFormatter.rate3(bat.ops)}")
         sb.appendLine("チーム盗塁,${bat.stolenBases}")
-        sb.appendLine("チーム防御率(${pit.baseInnings}回換算),${StatsFormatter.decimal2(pit.era)}")
+        val eraBasisShort = if (pit.eraRunBasis == EraRunBasis.EARNED_RUNS) "自責" else "失点"
+        sb.appendLine("チーム防御率(${pit.baseInnings}回換算・$eraBasisShort),${StatsFormatter.decimal2(pit.era)}")
         sb.appendLine("チームWHIP,${StatsFormatter.decimal2(pit.whip)}")
         sb.appendLine("チーム総投球数,${pit.pitchCount}")
         sb.appendLine("チーム奪三振,${pit.strikeouts}")
@@ -205,7 +213,7 @@ object StatsExporter {
             appendLine("打率 ${StatsFormatter.rate3(bat.avg)} / 出塁率 ${StatsFormatter.rate3(bat.obp)} / OPS ${StatsFormatter.rate3(bat.ops)}")
             appendLine("安打 ${bat.hits}（本${bat.homeRuns}） / 四死球 ${bat.bbAndHbp} / 三振 ${bat.strikeouts} / 盗塁 ${bat.stolenBases}")
             appendLine()
-            appendLine("■ チーム投球（${pit.baseInnings}回換算）")
+            appendLine("■ チーム投球（${pit.baseInnings}回換算・${pit.eraRunBasis.label}）")
             appendLine("防御率 ${StatsFormatter.decimal2(pit.era)} / WHIP ${StatsFormatter.decimal2(pit.whip)} / K/BB ${StatsFormatter.decimal2(pit.kPerBb)}")
             appendLine("投球回 ${pit.inningsDisplay} / 奪三振 ${pit.strikeouts} / 与四死球 ${pit.bbAndHbp}" +
                 if (pit.pitchCount > 0) " / 総球数 ${pit.pitchCount}球" else "")

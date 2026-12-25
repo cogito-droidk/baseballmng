@@ -248,15 +248,15 @@ class YouthBaseballRulesTest {
         repeat(2) { repeat(3) { vm.recordPitch("ストライク") } }
         assertEquals(2, vm.uiState.value.liveState.outs)
 
-        // 2ストライク後、振り逃げ(セーフ)を記録
+        // 2ストライク後、通常の振り逃げ(セーフ)を記録（公認野球規則9.16準拠：捕逸由来でないため自責対象）
         repeat(2) { vm.recordPitch("ストライク") }
         vm.recordPitch("ストライク", strikeoutDetail = "振り逃げ(セーフ)")
 
         val lastRecord = vm.uiState.value.pitchRecords.last()
         assertEquals("振り逃げ(セーフ)", lastRecord.playResultDetail)
-        assertFalse(lastRecord.isEarnedRun)
+        org.junit.Assert.assertTrue(lastRecord.isEarnedRun)
         assertEquals(1, vm.uiState.value.liveState.visitorTotalRuns)
-        assertEquals(0, vm.uiState.value.liveState.pitcherStatsMap[201L]?.earnedRuns)
+        assertEquals(1, vm.uiState.value.liveState.pitcherStatsMap[201L]?.earnedRuns)
 
         collectJob.cancel()
     }

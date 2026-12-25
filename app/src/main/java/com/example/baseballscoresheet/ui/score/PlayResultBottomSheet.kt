@@ -489,7 +489,8 @@ fun PlayResultBottomSheet(
             baseCoverSuffix = if (showBaseCoverSelector) baseCoverSuffix else null,
             countAsPitch = countAsPitch,
             isEarnedRun = when {
-                detail in listOf("エラー", "振り逃げ(セーフ)") -> false
+                detail == "エラー" -> false
+                detail == "振り逃げ(セーフ)" && (memo.contains("捕逸") || memo.contains("パスボール") || memo.contains("PB")) -> false
                 expectedRuns > 0 -> isEarnedRun
                 else -> true
             },

@@ -785,171 +785,35 @@ fun GameDetailScreen(
 
                         val gameReviewSummarySection: @Composable () -> Unit = {
                             if (pitchRecords.isNotEmpty()) {
-                                val reviewData = remember(game, pitchRecords, allPlayers, visitorTeam, homeTeam, totalVisitor, totalHome) {
-                                    val playerMap = allPlayers.associateBy { it.id }
+                                val review = remember(
+                                    pitchRecords,
+                                    liveState,
+                                    visitorTeam,
+                                    homeTeam,
+                                    topSheetModel.opponentPitchers,
+                                    bottomSheetModel.opponentPitchers
+                                ) {
                                     val vName = visitorTeam?.abbreviation?.ifBlank { visitorTeam.name } ?: "先攻"
                                     val hName = homeTeam?.abbreviation?.ifBlank { homeTeam.name } ?: "後攻"
-
-                                    var vRun = 0
-                                    var hRun = 0
-                                    var vLed = false
-                                    var hLed = false
-                                    var firstScoreLabel: String? = null
-                                    val inningRuns = mutableMapOf<Pair<Int, Boolean>, Int>()
-
-                                    var visitorWalksAllowed = 0
-                                    var homeWalksAllowed = 0
-                                    var visitorErrors = 0
-                                    var homeErrors = 0
-                                    var wpCount = 0
-                                    var pbCount = 0
-
-                                    val visitorPitchers = linkedMapOf<Long, Int>()
-                                    val homePitchers = linkedMapOf<Long, Int>()
-
-                                    var currentAtBatKey: Triple<Int, Boolean, Long>? = null
-                                    var currentBalls = 0
-                                    var currentStrikes = 0
-
-                                    for (rec in pitchRecords) {
-                                        if (rec.runsScored > 0) {
-                                            if (firstScoreLabel == null) {
-                                                firstScoreLabel = "先制: ${if (rec.isTop) vName else hName}"
-                                            }
-                                            if (rec.isTop) vRun += rec.runsScored else hRun += rec.runsScored
-                                            if (vRun > hRun) vLed = true else if (hRun > vRun) hLed = true
-                                            val key = rec.inning to rec.isTop
-                                            inningRuns[key] = (inningRuns[key] ?: 0) + rec.runsScored
-                                        }
-                                        if (rec.pitchResult == "チェンジ" || rec.eventType == PitchRecord.EVENT_INNING_CHANGE) {
-                                            currentAtBatKey = null
-                                            currentBalls = 0
-                                            currentStrikes = 0
-                                            continue
-                                        }
-                                        if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
-                                            continue
-                                        }
-
-                                        val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)
-                                        if (atBatKey != currentAtBatKey) {
-                                            currentAtBatKey = atBatKey
-                                            currentBalls = 0
-                                            currentStrikes = 0
-                                        }
-
-                                        val inferredFinish = PlayClassification.inferCountFinishDetail(rec, currentBalls, currentStrikes)
-                                        val effectiveRec = if (inferredFinish != null) {
-                                            rec.copy(
-                                                playResultDetail = inferredFinish,
-                                                playResultType = if (inferredFinish == "四球") "四死球" else "アウト"
-                                            )
-                                        } else {
-                                            rec
-                                        }
-
-                                        if (PlayClassification.isPlateAppearance(effectiveRec) && PlayClassification.isWalkOrHbp(effectiveRec)) {
-                                            if (rec.isTop) homeWalksAllowed++ else visitorWalksAllowed++
-                                        }
-                                        val errorCountInPlay = buildList {
-                                            if (rec.errorFielder in 1..9) add(rec.errorFielder)
-                                            if (rec.secondaryErrorFielder in 1..9) add(rec.secondaryErrorFielder)
-                                        }.size.let { explicit ->
-                                            if (explicit > 0) explicit
-                                            else if (rec.errorFielder == null && PlayClassification.effectivePlayResultType(effectiveRec) == "エラー") 1
-                                            else 0
-                                        }
-                                        if (errorCountInPlay > 0) {
-                                            if (rec.isTop) homeErrors += errorCountInPlay else visitorErrors += errorCountInPlay
-                                        }
-                                        if (PlayClassification.isWildPitchRecord(rec)) wpCount++
-                                        if (PlayClassification.isPassedBallRecord(rec)) pbCount++
-
-                                        if (rec.pitcherId > 0L && PlayClassification.isCountedPitch(rec)) {
-                                            val map = if (rec.isTop) homePitchers else visitorPitchers
-                                            map[rec.pitcherId] = (map[rec.pitcherId] ?: 0) + 1
-                                        }
-
-                                        if (PlayClassification.isPlateAppearance(effectiveRec)) {
-                                            currentAtBatKey = null
-                                            currentBalls = 0
-                                            currentStrikes = 0
-                                        } else if (rec.eventType != PitchRecord.EVENT_RUNNER && rec.pitchResult != "走塁イベント") {
-                                            if (rec.pitchResult == "ボール") {
-                                                currentBalls = (currentBalls + 1).coerceAtMost(3)
-                                            } else if (rec.pitchResult == "ストライク") {
-                                                currentStrikes = (currentStrikes + 1).coerceAtMost(2)
-                                            } else if (rec.pitchResult == "ファウル" && currentStrikes < 2) {
-                                                currentStrikes++
-                                            }
-                                        }
-                                    }
-
-                                    val isComeback = (totalVisitor > totalHome && hLed) || (totalHome > totalVisitor && vLed)
-                                    val maxInningEntry = inningRuns.maxByOrNull { it.value }
-                                    val tags = buildList {
-                                        if (firstScoreLabel != null) add(firstScoreLabel)
-                                        if (isComeback) add("逆転勝ち: ${if (totalVisitor > totalHome) vName else hName}")
-                                        if (maxInningEntry != null && maxInningEntry.value > 0) {
-                                            val inn = maxInningEntry.key.first
-                                            val isTop = maxInningEntry.key.second
-                                            add("最多得点：${inn}回${if (isTop) "表" else "裏"}（${if (isTop) vName else hName} ${maxInningEntry.value}点）")
-                                        }
-                                    }.take(3)
-
-                                    fun formatPitchers(map: Map<Long, Int>): String {
-                                        if (map.isEmpty()) return "-"
-                                        return map.entries.joinToString(" → ") { (pid, cnt) ->
-                                            val p = playerMap[pid]
-                                            if (p != null) {
-                                                val numPrefix = if (p.defaultUniformNumber >= 0) "#${p.defaultUniformNumber} " else ""
-                                                "$numPrefix${p.name} ${cnt}球"
-                                            } else {
-                                                "投手 ${cnt}球"
-                                            }
-                                        }
-                                    }
-
-                                    val pendingMemos = pitchRecords
-                                        .filter { rec ->
-                                            rec.isPending || (
-                                                rec.memo.isNotBlank() &&
-                                                    rec.eventType != PitchRecord.EVENT_SUBSTITUTION &&
-                                                    rec.pitchResult != "選手交代" &&
-                                                    rec.eventType != PitchRecord.EVENT_INNING_CHANGE &&
-                                                    rec.pitchResult != "チェンジ" &&
-                                                    rec.playResultDetail != "タイブレーク配置"
-                                                )
-                                        }
-                                        .sortedByDescending { it.isPending }
-                                        .take(5)
-
-                                    listOf(
-                                        tags,
-                                        visitorWalksAllowed,
-                                        homeWalksAllowed,
-                                        visitorErrors,
-                                        homeErrors,
-                                        wpCount,
-                                        pbCount,
-                                        formatPitchers(visitorPitchers),
-                                        formatPitchers(homePitchers),
-                                        pendingMemos
+                                    buildGameReviewSummary(
+                                        pitchRecords = pitchRecords,
+                                        liveState = liveState,
+                                        visitorShortName = vName,
+                                        homeShortName = hName,
+                                        visitorPitchers = bottomSheetModel.opponentPitchers,
+                                        homePitchers = topSheetModel.opponentPitchers
                                     )
                                 }
-
-                                @Suppress("UNCHECKED_CAST")
-                                val tags = reviewData[0] as List<String>
-                                val vBb = reviewData[1] as Int
-                                val hBb = reviewData[2] as Int
-                                val vErr = reviewData[3] as Int
-                                val hErr = reviewData[4] as Int
-                                val wp = reviewData[5] as Int
-                                val pb = reviewData[6] as Int
-                                val vPitchText = reviewData[7] as String
-                                val hPitchText = reviewData[8] as String
-                                @Suppress("UNCHECKED_CAST")
-                                val pendingMemos = reviewData[9] as List<PitchRecord>
+                                val tags = review.tags
+                                val vBb = review.visitorWalksAllowed
+                                val hBb = review.homeWalksAllowed
+                                val vErr = review.visitorErrors
+                                val hErr = review.homeErrors
+                                val wp = review.wildPitches
+                                val pb = review.passedBalls
+                                val vPitchText = review.visitorPitchersText
+                                val hPitchText = review.homePitchersText
+                                val pendingMemos = review.pendingMemos
 
                                 Spacer(modifier = Modifier.height(12.dp))
                                 FlatSectionCard(

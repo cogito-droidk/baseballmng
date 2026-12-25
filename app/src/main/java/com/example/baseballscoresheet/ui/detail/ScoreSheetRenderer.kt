@@ -700,7 +700,7 @@ object ScoreSheetRenderer {
         canvas.drawRect(left, top, left + width, top + height, borderPaint)
         canvas.drawLine(left, top + headerH, left + width, top + headerH, borderPaint)
 
-        val headers = listOf("投手", "回", "球", "安", "振", "四", "暴", "ボ", "自")
+        val headers = listOf("投手", "回", "球", "安", "振", "四死", "暴", "ボ", "自")
         val nameW = 104f
         val statW = (width - nameW) / (headers.size - 1)
         val colWidths = listOf(nameW) + List(headers.size - 1) { statW }
@@ -738,7 +738,7 @@ object ScoreSheetRenderer {
                 "${stat.pitchCount}",
                 "${stat.hitsAllowed}",
                 "${stat.strikeouts}",
-                "${stat.walksAllowed}",
+                "${stat.walksAllowed + stat.hbpAllowed}",
                 "${stat.wildPitches}",
                 "${stat.balks}",
                 "${stat.earnedRuns}"

@@ -129,7 +129,7 @@ class DirtyCsvAndOcrResilienceTest {
 
         val result = CsvStatsImporter.parse(csv, CsvImportMode.PITCHING, fictionalPlayers)
         assertEquals(2, result.totalCount)
-        assertEquals(2, result.matchedCount)
+        assertEquals(0, result.matchedCount) // 両行とも投球回不正で errorReason != null のため有効件数 0
         assertEquals(0, result.pitcherRows[0].line.outsRecorded)
         assertEquals(0, result.pitcherRows[0].line.pitchCount)
         assertEquals(0, result.pitcherRows[1].line.outsRecorded)

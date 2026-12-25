@@ -82,6 +82,7 @@ import java.util.Locale
 
 private data class BatterDraft(
     val player: Player,
+    val gamesPlayed: Int = 1,
     val pa: String = "",
     val walks: String = "",
     val hbp: String = "",
@@ -99,7 +100,7 @@ private data class BatterDraft(
 ) {
     fun toLine(): ManualBatterLine = ManualBatterLine(
         playerId = player.id,
-        gamesPlayed = 1,
+        gamesPlayed = gamesPlayed.coerceAtLeast(1),
         pa = (pa.toIntOrNull() ?: 0).coerceAtLeast(0),
         walks = (walks.toIntOrNull() ?: 0).coerceAtLeast(0),
         hbp = (hbp.toIntOrNull() ?: 0).coerceAtLeast(0),
@@ -118,6 +119,7 @@ private data class BatterDraft(
 
 private data class PitcherDraft(
     val player: Player,
+    val gamesPitched: Int = 1,
     val wholeInnings: String = "",
     val partialOuts: Int = 0, // 0, 1, 2
     val pitchCount: String = "",
@@ -132,7 +134,7 @@ private data class PitcherDraft(
         val outs = ((wholeInnings.toIntOrNull() ?: 0) * 3 + partialOuts).coerceAtLeast(0)
         return ManualPitcherLine(
             playerId = player.id,
-            gamesPitched = 1,
+            gamesPitched = gamesPitched.coerceAtLeast(1),
             outsRecorded = outs,
             pitchCount = (pitchCount.toIntOrNull() ?: 0).coerceAtLeast(0),
             hitsAllowed = (hitsAllowed.toIntOrNull() ?: 0).coerceAtLeast(0),
@@ -174,6 +176,7 @@ fun ManualGameEntryScreen(
         availableTournaments = uiState.availableTournaments,
         availableLocations = uiState.availableLocations,
         editingGame = editingGame,
+        isLoading = uiState.isLoading,
         isSaving = isSaving,
         onSave = { date, oppId, newOppName, newOppAbbr, myScore, oppScore, gameType, endReason, tournamentName, location, memo, batters, pitchers, divisionId ->
             if (isSaving) return@ManualGameEntryContent
@@ -220,6 +223,7 @@ private fun ManualGameEntryContent(
     availableTournaments: List<String> = emptyList(),
     availableLocations: List<String> = emptyList(),
     editingGame: Game? = null,
+    isLoading: Boolean = false,
     isSaving: Boolean = false,
     onSave: (
         date: String,
@@ -279,11 +283,7 @@ private fun ManualGameEntryContent(
         date = game.date.ifBlank { todayStr }
         val oppId = if (myTeamId != null && game.visitorTeamId == myTeamId) game.homeTeamId else game.visitorTeamId
         val oppTeam = allTeams.firstOrNull { it.id == oppId }
-        if (oppTeam != null && oppTeam.isSelectableOpponent) {
-            selectedOpponentId = oppTeam.id
-            newOpponentName = oppTeam.name
-            newOpponentAbbr = oppTeam.abbreviation
-        } else if (oppTeam != null) {
+        if (oppTeam != null) {
             selectedOpponentId = oppTeam.id
             newOpponentName = oppTeam.name
             newOpponentAbbr = oppTeam.abbreviation
@@ -311,10 +311,10 @@ private fun ManualGameEntryContent(
         initializedGameId = game.id
     }
 
-    LaunchedEffect(editingGame?.id, myPlayers) {
+    LaunchedEffect(editingGame?.id, myPlayers, isLoading) {
         val game = editingGame ?: return@LaunchedEffect
         if (linesInitializedGameId == game.id) return@LaunchedEffect
-        if (myPlayers.isEmpty()) return@LaunchedEffect
+        if (isLoading) return@LaunchedEffect
         val playerById = myPlayers.associateBy { it.id }
         val fallbackTeamId = allTeams.firstOrNull { it.isMyTeam }?.id ?: game.homeTeamId
         fun resolveOrPlaceholder(playerId: Long): Player =
@@ -333,6 +333,7 @@ private fun ManualGameEntryContent(
             batterDrafts.add(
                 BatterDraft(
                     player = player,
+                    gamesPlayed = line.gamesPlayed.coerceAtLeast(1),
                     pa = line.pa.takeIf { it > 0 }?.toString() ?: "",
                     walks = line.walks.takeIf { it > 0 }?.toString() ?: "",
                     hbp = line.hbp.takeIf { it > 0 }?.toString() ?: "",
@@ -358,6 +359,7 @@ private fun ManualGameEntryContent(
             pitcherDrafts.add(
                 PitcherDraft(
                     player = player,
+                    gamesPitched = line.gamesPitched.coerceAtLeast(1),
                     wholeInnings = whole.takeIf { it > 0 }?.toString() ?: "",
                     partialOuts = partial,
                     pitchCount = line.pitchCount.takeIf { it > 0 }?.toString() ?: "",
@@ -449,7 +451,10 @@ private fun ManualGameEntryContent(
             pitcherDrafts.isNotEmpty()
     }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var dateError by remember { mutableStateOf<String?>(null) }
     var batterValidationIssues by remember { mutableStateOf<List<ManualBatterValidationIssue>>(emptyList()) }
+    var pitcherValidationIssues by remember { mutableStateOf<List<ManualPitcherValidationIssue>>(emptyList()) }
+    val isEditReady = !isEditMode || (initializedGameId == editingGame?.id && linesInitializedGameId == editingGame?.id)
     val handleBack: () -> Unit = {
         if (hasUnsavedChanges) showDiscardDialog = true else onBack()
     }
@@ -457,33 +462,54 @@ private fun ManualGameEntryContent(
         showDiscardDialog = true
     }
 
-    val performSave: (List<ManualBatterLine>) -> Unit = { batterLines ->
-        onSave(
-            date,
-            selectedOpponentId,
-            newOpponentName,
-            newOpponentAbbr,
-            myScoreStr.toIntOrNull() ?: 0,
-            oppScoreStr.toIntOrNull() ?: 0,
-            gameType,
-            endReason,
-            tournamentName,
-            location,
-            memo,
-            batterLines,
-            pitcherDrafts.map { it.toLine() },
-            selectedDivisionId
-        )
+    val performSave: (String, List<ManualBatterLine>, List<ManualPitcherLine>) -> Unit =
+        { normalizedDate, batterLines, pitcherLines ->
+            onSave(
+                normalizedDate,
+                selectedOpponentId,
+                newOpponentName,
+                newOpponentAbbr,
+                myScoreStr.toIntOrNull() ?: 0,
+                oppScoreStr.toIntOrNull() ?: 0,
+                gameType,
+                endReason,
+                tournamentName,
+                location,
+                memo,
+                batterLines,
+                pitcherLines,
+                selectedDivisionId
+            )
+        }
+
+    val continueSaveAfterBatterCheck: (String, List<ManualBatterLine>) -> Unit = { normalizedDate, batterLines ->
+        val pitcherLines = pitcherDrafts.map { it.toLine() }
+        val pitcherNames = pitcherDrafts.associate { it.player.id to it.player.nameWithUniform }
+        val pIssues = validateManualPitcherLines(pitcherLines, pitcherNames)
+        if (pIssues.isNotEmpty()) {
+            pitcherValidationIssues = pIssues
+        } else {
+            performSave(normalizedDate, batterLines, pitcherLines)
+        }
     }
 
     val triggerSave: () -> Unit = {
-        val batterLines = batterDrafts.map { it.toLine() }
-        val playerNames = batterDrafts.associate { it.player.id to it.player.nameWithUniform }
-        val issues = validateManualBatterLines(batterLines, playerNames)
-        if (issues.isNotEmpty()) {
-            batterValidationIssues = issues
-        } else {
-            performSave(batterLines)
+        if (isEditReady && !isSaving) {
+            val normalizedDate = SeasonLogic.normalizeDateOrNull(date)
+            if (normalizedDate == null) {
+                dateError = "試合日は YYYY-MM-DD 形式で正しい日付を入力してください"
+            } else {
+                dateError = null
+                date = normalizedDate
+                val batterLines = batterDrafts.map { it.toLine() }
+                val playerNames = batterDrafts.associate { it.player.id to it.player.nameWithUniform }
+                val issues = validateManualBatterLines(batterLines, playerNames)
+                if (issues.isNotEmpty()) {
+                    batterValidationIssues = issues
+                } else {
+                    continueSaveAfterBatterCheck(normalizedDate, batterLines)
+                }
+            }
         }
     }
 
@@ -506,7 +532,7 @@ private fun ManualGameEntryContent(
                     }
                 },
                 actions = {
-                    TextButton(onClick = triggerSave, enabled = !isSaving) {
+                    TextButton(onClick = triggerSave, enabled = !isSaving && isEditReady) {
                         Text("保存", fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -533,8 +559,13 @@ private fun ManualGameEntryContent(
                 ) {
                     OutlinedTextField(
                         value = date,
-                        onValueChange = { date = it },
+                        onValueChange = {
+                            date = it
+                            if (dateError != null) dateError = null
+                        },
                         label = { Text("試合日 (YYYY-MM-DD)") },
+                        isError = dateError != null,
+                        supportingText = dateError?.let { err -> { Text(err) } },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         trailingIcon = {
@@ -894,6 +925,7 @@ private fun ManualGameEntryContent(
             Spacer(modifier = Modifier.height(AppSpacing.sm))
             Button(
                 onClick = triggerSave,
+                enabled = !isSaving && isEditReady,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("この内容で登録する")
@@ -996,7 +1028,12 @@ private fun ManualGameEntryContent(
                             }
                         }
                         batterValidationIssues = emptyList()
-                        performSave(corrected)
+                        val normalizedDate = SeasonLogic.normalizeDateOrNull(date)
+                        if (normalizedDate != null) {
+                            continueSaveAfterBatterCheck(normalizedDate, corrected)
+                        } else {
+                            dateError = "試合日は YYYY-MM-DD 形式で正しい日付を入力してください"
+                        }
                     }
                 ) {
                     Text("打席数を自動補正して保存")
@@ -1010,10 +1047,61 @@ private fun ManualGameEntryContent(
         )
     }
 
+    if (pitcherValidationIssues.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { pitcherValidationIssues = emptyList() },
+            title = { Text("投球成績の確認") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    Text("以下の投手で自責点が失点を上回っています。")
+                    pitcherValidationIssues.forEach { issue ->
+                        Text(
+                            text = "・${issue.playerName}: 自責点 ${issue.earnedRuns}（失点 ${issue.runsAllowed}）",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val correctedPitchers = autoCorrectManualPitcherLines(pitcherDrafts.map { it.toLine() })
+                        for (i in pitcherDrafts.indices) {
+                            val line = correctedPitchers[i]
+                            val currentEr = pitcherDrafts[i].earnedRuns.trim().toIntOrNull()?.coerceAtLeast(0)
+                            if (line.earnedRuns != currentEr) {
+                                pitcherDrafts[i] = pitcherDrafts[i].copy(
+                                    earnedRuns = line.earnedRuns?.toString() ?: ""
+                                )
+                            }
+                        }
+                        pitcherValidationIssues = emptyList()
+                        val normalizedDate = SeasonLogic.normalizeDateOrNull(date)
+                        if (normalizedDate != null) {
+                            performSave(normalizedDate, batterDrafts.map { it.toLine() }, correctedPitchers)
+                        } else {
+                            dateError = "試合日は YYYY-MM-DD 形式で正しい日付を入力してください"
+                        }
+                    }
+                ) {
+                    Text("自責点を失点に合わせて保存")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pitcherValidationIssues = emptyList() }) {
+                    Text("修正する")
+                }
+            }
+        )
+    }
+
     if (showDatePicker) {
         CalendarDatePickerDialog(
             initialDate = date,
-            onDateSelected = { date = it },
+            onDateSelected = {
+                date = it
+                dateError = null
+            },
             onDismiss = { showDatePicker = false }
         )
     }
@@ -1089,6 +1177,37 @@ internal fun autoCorrectManualBatterLines(
 ): List<ManualBatterLine> = lines.map { line ->
     val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits + line.strikeouts
     if (line.pa < requiredPa) line.copy(pa = requiredPa) else line
+}
+
+internal data class ManualPitcherValidationIssue(
+    val playerId: Long,
+    val playerName: String,
+    val runsAllowed: Int,
+    val earnedRuns: Int
+)
+
+internal fun validateManualPitcherLines(
+    lines: List<ManualPitcherLine>,
+    playerNames: Map<Long, String> = emptyMap()
+): List<ManualPitcherValidationIssue> = lines.mapNotNull { line ->
+    val er = line.earnedRuns
+    if (er != null && er > line.runsAllowed) {
+        ManualPitcherValidationIssue(
+            playerId = line.playerId,
+            playerName = playerNames[line.playerId] ?: "選手#${line.playerId}",
+            runsAllowed = line.runsAllowed,
+            earnedRuns = er
+        )
+    } else {
+        null
+    }
+}
+
+internal fun autoCorrectManualPitcherLines(
+    lines: List<ManualPitcherLine>
+): List<ManualPitcherLine> = lines.map { line ->
+    val er = line.earnedRuns
+    if (er != null && er > line.runsAllowed) line.copy(earnedRuns = line.runsAllowed) else line
 }
 
 @Preview(showBackground = true)

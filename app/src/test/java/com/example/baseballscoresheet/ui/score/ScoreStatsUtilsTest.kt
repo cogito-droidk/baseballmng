@@ -130,8 +130,8 @@ class ScoreStatsUtilsTest {
             sampleRecord(1L, pitchResult = "ストライク", playResultType = "アウト", playResultDetail = "空振り三振", outsRecorded = 1),
             sampleRecord(2L, pitchResult = "走塁イベント", playResultType = "アウト", playResultDetail = "牽制死", pitchNumberInAtBat = 0, outsRecorded = 1),
             sampleRecord(3L, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打", fielderInvolved = 9, outsRecorded = 1, runnerOutSequence = "9-5"),
-            sampleRecord(4L, pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球"),
-            sampleRecord(5L, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "併殺打", outsRecorded = 2)
+            sampleRecord(4L, pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球").copy(inning = 2),
+            sampleRecord(5L, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "併殺打", outsRecorded = 2).copy(inning = 2)
         )
 
         val stats = ScoreStatsUtils.calculatePitcherStats(records, pitcherId = 201L)
@@ -517,7 +517,7 @@ class ScoreStatsUtilsTest {
         assertEquals(1, stats.ab)
         assertEquals(1, stats.hits)
         assertEquals(1, stats.walks)
-        assertEquals("0.667", stats.obpDisplay)
+        assertEquals(".667", stats.obpDisplay)
     }
 
     @Test

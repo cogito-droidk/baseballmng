@@ -630,7 +630,7 @@ internal fun BatterQualificationDialog(
                 onTextChange = { minPaText = it }
             )
             Text(
-                text = "※ チーム合計の打撃成績には影響せず、個人一覧・率系グラフ・打率TOP5の表示のみに反映されます。",
+                text = "※ チーム合計の打撃成績には影響せず、個人一覧・率系グラフ・打撃エクスポートに反映されます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -710,7 +710,7 @@ internal fun PitcherQualificationDialog(
                 onTextChange = { minInningsText = it }
             )
             Text(
-                text = "※ チーム合計の投球成績には影響せず、個人一覧の表示のみに反映されます。",
+                text = "※ チーム合計の投球成績には影響せず、個人一覧・投手グラフ・個人投球エクスポートに反映されます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

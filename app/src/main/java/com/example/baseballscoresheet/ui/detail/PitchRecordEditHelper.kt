@@ -329,6 +329,67 @@ object PitchRecordEditHelper {
         return mutable.toList()
     }
 
+    /**
+     * 打点（RBI）対象外となるプレー種別・詳細かどうかを判定する。
+     * PlayClassification.kt / SCOREBOOK_NOTATION.md 準拠（走塁イベント・エラー・併殺打・三重殺・三振/振り逃げ・守備妨害・反則打球）。
+     */
+    fun isNonRbiPlay(
+        isRunnerEvent: Boolean,
+        playResultType: String?,
+        playResultDetail: String?
+    ): Boolean {
+        if (isRunnerEvent) return true
+        if (playResultType == "エラー" || playResultDetail == "エラー") return true
+        if (playResultDetail in PlayClassification.STRIKEOUT_DETAILS) return true
+        return playResultDetail in setOf("併殺打", "三重殺", "守備妨害", "反則打球")
+    }
+
+    /**
+     * 過去プレイ編集後の打点（RBI）を再計算する。
+     * - 生還数が 0、または打点対象外プレー（エラー・併殺打・振り逃げ等）は 0。
+     * - 呼び出し元で明示的に RBI を変更した場合（requestedRbi != record.rbi）は 0..打点対象生還数 の範囲で尊重。
+     * - 打撃結果の変更で打点対象外→対象へ変わった場合や、生還数が変化した場合（例: ゴロ→本塁打、単打→本塁打）は
+     *   非エラー生還数へ自動再計算する。
+     */
+    fun resolveEditedRbi(
+        record: PitchRecord,
+        isRunnerEvent: Boolean,
+        updatedPlayResultType: String?,
+        updatedDetail: String?,
+        updatedMovements: List<RunnerMovement>,
+        updatedRunsScored: Int,
+        updatedIsEarnedRun: Boolean,
+        requestedRbi: Int? = null
+    ): Int {
+        if (updatedRunsScored <= 0) return 0
+        if (isNonRbiPlay(isRunnerEvent, updatedPlayResultType, updatedDetail)) return 0
+
+        val eligibleRuns = if (updatedMovements.isNotEmpty()) {
+            val errorScored = updatedMovements.count { !it.isOut && it.toBase == 4 && it.scoredByError }
+            (updatedRunsScored - errorScored).coerceAtLeast(0)
+        } else {
+            if (updatedIsEarnedRun) updatedRunsScored else 0
+        }
+        if (eligibleRuns <= 0) return 0
+
+        val detailChanged = updatedDetail != record.playResultDetail || updatedPlayResultType != record.playResultType
+        val runsChanged = updatedRunsScored != record.runsScored
+        val wasNonRbi = isNonRbiPlay(
+            isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント",
+            playResultType = record.playResultType,
+            playResultDetail = record.playResultDetail
+        )
+        return when {
+            requestedRbi != null && requestedRbi != record.rbi -> requestedRbi.coerceIn(0, eligibleRuns)
+            detailChanged && (wasNonRbi || runsChanged) -> eligibleRuns
+            runsChanged -> {
+                val delta = updatedRunsScored - record.runsScored
+                (record.rbi + delta).coerceIn(0, eligibleRuns)
+            }
+            else -> (requestedRbi ?: record.rbi).coerceIn(0, eligibleRuns)
+        }
+    }
+
     fun applyPlayResultEdit(
         record: PitchRecord,
         newDetail: String,
@@ -480,7 +541,16 @@ object PitchRecordEditHelper {
         } else {
             Triple(record.eventType, record.pitchResult, record.pitchSubType)
         }
-        val adjustedRbi = if (syncedRunsScored == 0) 0 else rbi.coerceAtLeast(0)
+        val adjustedRbi = resolveEditedRbi(
+            record = record,
+            isRunnerEvent = isRunnerEvent,
+            updatedPlayResultType = resolvedType,
+            updatedDetail = newDetail,
+            updatedMovements = updatedMovements,
+            updatedRunsScored = syncedRunsScored,
+            updatedIsEarnedRun = isEarnedRun,
+            requestedRbi = rbi
+        )
         return record.copy(
             eventType = updatedEventType,
             pitchResult = updatedPitchResult,
@@ -600,7 +670,15 @@ object PitchRecordEditHelper {
                 rec.runsScored
             }
             val updatedRbi = if (movementsWerePruned) {
-                if (updatedRunsScored == 0) 0 else rec.rbi.coerceAtMost(updatedRunsScored)
+                resolveEditedRbi(
+                    record = rec,
+                    isRunnerEvent = isRunnerEvent,
+                    updatedPlayResultType = rec.playResultType,
+                    updatedDetail = rec.playResultDetail,
+                    updatedMovements = cleanedMovements,
+                    updatedRunsScored = updatedRunsScored,
+                    updatedIsEarnedRun = rec.isEarnedRun
+                )
             } else {
                 rec.rbi
             }
