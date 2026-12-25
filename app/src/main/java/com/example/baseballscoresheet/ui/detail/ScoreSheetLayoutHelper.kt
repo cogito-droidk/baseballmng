@@ -184,8 +184,8 @@ internal object ScoreSheetLayoutHelper {
         val margin = if (isInningEnd) 4.2f else 1.2f
         val maxCtrlX = 2f * (cellRightX - margin) - archMidX
         val maxCtrlY = 2f * (cellBottomY - margin) - archMidY
-        var ctrlX = (midX + dx * 3.0f).coerceAtMost(maxCtrlX)
-        var ctrlY = (midY + dy * 3.2f).coerceAtMost(maxCtrlY)
+        var ctrlX = (midX + dx * 3.4f).coerceAtMost(maxCtrlX)
+        var ctrlY = (midY + dy * 3.4f).coerceAtMost(maxCtrlY)
 
         if (targetCenterX != null && targetCenterY != null) {
             val pad = 1.6f
@@ -219,12 +219,12 @@ internal object ScoreSheetLayoutHelper {
 
         val apexX = 0.25f * midX + 0.5f * ctrlX + 0.25f * rightX
         val apexY = 0.25f * bottomY + 0.5f * ctrlY + 0.25f * midY
-        val textCenterX = archMidX + (apexX - archMidX) * 0.46f
-        val textCenterY = archMidY + (apexY - archMidY) * 0.46f
+        val textCenterX = archMidX + (apexX - archMidX) * 0.43f
+        val textCenterY = archMidY + (apexY - archMidY) * 0.43f
         val chordLen = kotlin.math.hypot(dx, dy)
         val archDepth = kotlin.math.hypot(apexX - archMidX, apexY - archMidY)
-        val maxTextWidth = maxOf(4f, minOf(chordLen * 0.72f, archDepth * 1.45f))
-        val maxTextSize = maxOf(4f, minOf(chordLen * 0.62f, archDepth * 0.95f))
+        val maxTextWidth = maxOf(4f, minOf(chordLen * 0.65f, archDepth * 1.05f))
+        val maxTextSize = maxOf(4f, minOf(chordLen * 0.52f, archDepth * 0.65f))
         return InfieldHitArchLayout(
             ctrlX = ctrlX,
             ctrlY = ctrlY,

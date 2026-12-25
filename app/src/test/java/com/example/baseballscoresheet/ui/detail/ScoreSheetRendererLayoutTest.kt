@@ -403,4 +403,55 @@ class ScoreSheetRendererLayoutTest {
         assertTrue("expanded arch must stay within cellRightX", expandedArch.apexX <= cellRightX)
         assertTrue("expanded arch must stay within cellBottomY", expandedArch.apexY <= cellBottomY)
     }
+
+    @Test
+    fun computeInfieldHitArchLayout_bezierCurveNeverEntersDigitBoundingBoxAcrossInnings() {
+        val colsList = listOf(5, 7, 9, 12)
+        val heights = listOf(45.6f, 34.2f)
+        val inningEndFlags = listOf(false, true)
+
+        for (cols in colsList) {
+            val cellW = 456f / cols
+            val bcW = minOf(8.8f, cellW * 0.24f)
+            val diaAreaW = cellW - bcW
+            for (h in heights) {
+                val midX = bcW + diaAreaW / 2f
+                val midY = h / 2f
+                val minDiaRadius = if (h < 30f) 4.0f else 5.5f
+                val d = minOf(diaAreaW * 0.24f, h * 0.26f).coerceIn(minDiaRadius, 10.5f)
+                val rightX = midX + d
+                val bottomY = midY + d
+                for (isInningEnd in inningEndFlags) {
+                    val arch = ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
+                        midX = midX,
+                        midY = midY,
+                        rightX = rightX,
+                        bottomY = bottomY,
+                        cellRightX = cellW,
+                        cellBottomY = h,
+                        isInningEnd = isInningEnd
+                    )
+                    val textSize = minOf(6.6f, h * 0.20f, arch.maxTextSize)
+                    val halfW = textSize * 0.28f
+                    val halfH = textSize * 0.35f
+                    val left = arch.textCenterX - halfW
+                    val right = arch.textCenterX + halfW
+                    val top = arch.textCenterY - halfH
+                    val bottom = arch.textCenterY + halfH
+
+                    for (step in 0..100) {
+                        val t = step / 100f
+                        val omt = 1f - t
+                        val bx = omt * omt * midX + 2f * omt * t * arch.ctrlX + t * t * rightX
+                        val by = omt * omt * bottomY + 2f * omt * t * arch.ctrlY + t * t * midY
+                        val insideBox = bx in left..right && by in top..bottom
+                        assertFalse(
+                            "cols=$cols h=$h isInningEnd=$isInningEnd t=$t: curve ($bx,$by) entered box [$left..$right, $top..$bottom]",
+                            insideBox
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

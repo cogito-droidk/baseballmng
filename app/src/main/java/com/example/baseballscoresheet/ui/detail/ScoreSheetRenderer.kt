@@ -1122,24 +1122,58 @@ object ScoreSheetRenderer {
             val originalTextSize = cornerPaint.textSize
             val originalScaleX = cornerPaint.textScaleX
             val displayBaseText = ScoreSheetLayoutHelper.computePlaySymbolDisplayText(text, droppedThirdStrikeSymbol)
-            val firstLayout = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
-                midX = midX,
-                rightEdgeX = x + w,
-                bottomRoomBaseline = bottomRoomBaseline,
-                isInningEnd = cell.isInningEnd
-            )
-            val availFirstW = (firstLayout.maxWidth - dotReserveW).coerceAtLeast(4f)
-            val cx = firstLayout.cx
-            val ty = firstLayout.baselineY
-            val measuredWidth = cornerPaint.measureText(displayBaseText)
-            val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
-                measuredWidth = measuredWidth,
-                maxWidth = availFirstW,
-                minFontScale = 0.45f,
-                minScaleX = 0.65f
-            )
-            cornerPaint.textSize = originalTextSize * fitted.fontScale
-            cornerPaint.textScaleX = originalScaleX * fitted.scaleX
+            val infieldArch = if (isInfieldHitStyle) {
+                ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
+                    midX = midX,
+                    midY = midY,
+                    rightX = rightX,
+                    bottomY = bottomY,
+                    cellRightX = x + w,
+                    cellBottomY = y + h,
+                    isInningEnd = cell.isInningEnd
+                )
+            } else {
+                null
+            }
+            val cx: Float
+            val ty: Float
+            val availFirstW: Float
+            if (infieldArch != null) {
+                val baseSize = minOf(originalTextSize, infieldArch.maxTextSize)
+                cornerPaint.textSize = baseSize
+                availFirstW = (infieldArch.maxTextWidth - dotReserveW).coerceAtLeast(4f)
+                val measuredWidth = cornerPaint.measureText(displayBaseText)
+                val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
+                    measuredWidth = measuredWidth,
+                    maxWidth = availFirstW,
+                    minFontScale = 0.45f,
+                    minScaleX = 0.65f
+                )
+                cornerPaint.textSize = baseSize * fitted.fontScale
+                cornerPaint.textScaleX = originalScaleX * fitted.scaleX
+                cx = infieldArch.textCenterX
+                val hasTrajectoryMark = text.any { it == '⌒' || it == '¯' || it == 'ˇ' }
+                ty = infieldArch.textCenterY + cornerPaint.textSize * (if (hasTrajectoryMark) 0.45f else 0.35f)
+            } else {
+                val firstLayout = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
+                    midX = midX,
+                    rightEdgeX = x + w,
+                    bottomRoomBaseline = bottomRoomBaseline,
+                    isInningEnd = cell.isInningEnd
+                )
+                availFirstW = (firstLayout.maxWidth - dotReserveW).coerceAtLeast(4f)
+                cx = firstLayout.cx
+                ty = firstLayout.baselineY
+                val measuredWidth = cornerPaint.measureText(displayBaseText)
+                val fitted = ScoreSheetLayoutHelper.computeFittedTextScale(
+                    measuredWidth = measuredWidth,
+                    maxWidth = availFirstW,
+                    minFontScale = 0.45f,
+                    minScaleX = 0.65f
+                )
+                cornerPaint.textSize = originalTextSize * fitted.fontScale
+                cornerPaint.textScaleX = originalScaleX * fitted.scaleX
+            }
             val safeDrawText = if (cornerPaint.measureText(displayBaseText) > availFirstW) {
                 truncateText(displayBaseText, cornerPaint, availFirstW)
             } else {
@@ -1178,21 +1212,7 @@ object ScoreSheetRenderer {
             }
             canvas.restore()
             // 内野安打: 1塁赤斜線の両端から右下へゆったり膨らむアーチ（clipRect外で描画して端切れを防止）
-            if (isInfieldHitStyle) {
-                val renderedTextW = cornerPaint.measureText(displayText)
-                val infieldArch = ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
-                    midX = midX,
-                    midY = midY,
-                    rightX = rightX,
-                    bottomY = bottomY,
-                    cellRightX = x + w,
-                    cellBottomY = y + h,
-                    isInningEnd = cell.isInningEnd,
-                    targetCenterX = cx,
-                    targetCenterY = ty - cornerPaint.textSize * 0.35f,
-                    targetHalfWidth = maxOf(renderedTextW / 2f, cornerPaint.textSize * 0.42f),
-                    targetHalfHeight = cornerPaint.textSize * 0.50f
-                )
+            if (infieldArch != null) {
                 val archPath = Path().apply {
                     moveTo(midX, bottomY)
                     quadTo(infieldArch.ctrlX, infieldArch.ctrlY, rightX, midY)
