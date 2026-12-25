@@ -115,7 +115,7 @@ internal fun ScoreEditMatrixSection(
             )
         }
 
-        // 色分け凡例（パワプロ風カラー統一）
+        // 色分け凡例（野球ゲーム風カラー統一）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -273,7 +273,7 @@ internal fun ScoreEditMatrixSection(
 }
 
 /**
- * パワプロ風打席結果カラー（打者カードバッジ・マトリクス表で共通使用）
+ * 野球ゲーム風打席結果カラー（打者カードバッジ・マトリクス表で共通使用）
  * - 安打: ピンク / 四死球・犠打・犠飛・打撃妨害: 黄色 / エラー・野選・他出塁: 灰色 / アウト・凡退: 薄青灰
  */
 @Composable

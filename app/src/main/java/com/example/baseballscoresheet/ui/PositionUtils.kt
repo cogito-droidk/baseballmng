@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.ui
 import androidx.compose.ui.graphics.Color
 
 /**
- * パワプロ風の守備ポジション4区分（投手・捕手・内野・外野＋その他）
+ * 野球ゲーム風の守備ポジション4区分（投手・捕手・内野・外野＋その他）
  * - 投手: 赤／ピンク系
  * - 捕手: 青／水色系
  * - 内野: 黄系
@@ -191,7 +191,7 @@ object PositionUtils {
     /** 守備位置選択リストの漢字表示 */
     val selectionListJapanese = selectionList.map { toJapanese[it] ?: it }
 
-    /** 守備位置名（カタカナ・漢字・略称）からパワプロ風4区分を判定 */
+    /** 守備位置名（カタカナ・漢字・略称）から野球ゲーム風4区分を判定 */
     fun getPositionCategory(posName: String): PositionCategory {
         val normalized = buildString(posName.length) {
             for (ch in posName.trim()) {
@@ -224,13 +224,13 @@ object PositionUtils {
         }
     }
 
-    /** 守備位置に応じたパワプロ風アクセントカラーを取得 */
+    /** 守備位置に応じた野球ゲーム風アクセントカラーを取得 */
     fun getPositionColor(posName: String): Color = getPositionCategory(posName).accentColor
 
-    /** 守備位置に応じたパワプロ風区分名（投手 / 捕手 / 内野 / 外野 / その他）を取得 */
+    /** 守備位置に応じた野球ゲーム風区分名（投手 / 捕手 / 内野 / 外野 / その他）を取得 */
     fun getPositionCategoryLabel(posName: String): String = getPositionCategory(posName).label
 
-    /** 守備位置に応じたパワプロ風区分略称（投 / 捕 / 内 / 外 / 他）を取得 */
+    /** 守備位置に応じた野球ゲーム風区分略称（投 / 捕 / 内 / 外 / 他）を取得 */
     fun getPositionCategoryShortLabel(posName: String): String = getPositionCategory(posName).shortLabel
 }
 

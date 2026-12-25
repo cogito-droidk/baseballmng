@@ -78,7 +78,7 @@ private val QuestClearFg = Color(0xFFB45309)
 private val QuestClearBorder = Color(0xFFF59E0B)
 
 /**
- * 栄冠ナイン風「チーム成長年表＆協力クエスト（シーズンミッション）」タブ。
+ * 野球ゲーム風「チーム成長年表＆協力クエスト（シーズンミッション）」タブ。
  */
 @Composable
 fun TeamGrowthQuestTab(
