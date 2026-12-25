@@ -176,12 +176,22 @@ object PlayClassification {
         if (detail == "暴投") return true
         val memo = record.memo
         if (memo.contains("暴投進塁")) return true
+        if (record.runnerMovements.any { it.cause.contains("WP") }) return true
         if (detail in setOf("振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ") &&
-            (memo.contains("暴投") || memo.contains("WP") || record.runnerMovements.any { it.cause.contains("WP") })
+            (memo.contains("暴投") || memo.contains("WP"))
         ) {
             return true
         }
         return false
+    }
+
+    /**
+     * このプレーで捕逸（PB）を計上すべきかどうかを判定する。
+     */
+    fun isPassedBallRecord(record: PitchRecord): Boolean {
+        if (record.playResultDetail == "捕逸") return true
+        if (record.memo.contains("捕逸進塁")) return true
+        return record.runnerMovements.any { it.cause.contains("PB") }
     }
 
     /**

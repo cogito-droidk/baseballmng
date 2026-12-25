@@ -807,6 +807,10 @@ fun GameDetailScreen(
                                     val visitorPitchers = linkedMapOf<Long, Int>()
                                     val homePitchers = linkedMapOf<Long, Int>()
 
+                                    var currentAtBatKey: Triple<Int, Boolean, Long>? = null
+                                    var currentBalls = 0
+                                    var currentStrikes = 0
+
                                     for (rec in pitchRecords) {
                                         if (rec.runsScored > 0) {
                                             if (firstScoreLabel == null) {
@@ -817,20 +821,67 @@ fun GameDetailScreen(
                                             val key = rec.inning to rec.isTop
                                             inningRuns[key] = (inningRuns[key] ?: 0) + rec.runsScored
                                         }
-                                        if (rec.playResultType == "四死球" || rec.playResultDetail in listOf("四球", "死球")) {
+                                        if (rec.pitchResult == "チェンジ" || rec.eventType == PitchRecord.EVENT_INNING_CHANGE) {
+                                            currentAtBatKey = null
+                                            currentBalls = 0
+                                            currentStrikes = 0
+                                            continue
+                                        }
+                                        if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
+                                            continue
+                                        }
+
+                                        val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)
+                                        if (atBatKey != currentAtBatKey) {
+                                            currentAtBatKey = atBatKey
+                                            currentBalls = 0
+                                            currentStrikes = 0
+                                        }
+
+                                        val inferredFinish = PlayClassification.inferCountFinishDetail(rec, currentBalls, currentStrikes)
+                                        val effectiveRec = if (inferredFinish != null) {
+                                            rec.copy(
+                                                playResultDetail = inferredFinish,
+                                                playResultType = if (inferredFinish == "四球") "四死球" else "アウト"
+                                            )
+                                        } else {
+                                            rec
+                                        }
+
+                                        if (PlayClassification.isPlateAppearance(effectiveRec) && PlayClassification.isWalkOrHbp(effectiveRec)) {
                                             if (rec.isTop) homeWalksAllowed++ else visitorWalksAllowed++
                                         }
-                                        if (rec.errorFielder != null || rec.playResultType == "エラー") {
-                                            if (rec.isTop) homeErrors++ else visitorErrors++
+                                        val errorCountInPlay = buildList {
+                                            if (rec.errorFielder in 1..9) add(rec.errorFielder)
+                                            if (rec.secondaryErrorFielder in 1..9) add(rec.secondaryErrorFielder)
+                                        }.size.let { explicit ->
+                                            if (explicit > 0) explicit
+                                            else if (rec.errorFielder == null && PlayClassification.effectivePlayResultType(effectiveRec) == "エラー") 1
+                                            else 0
                                         }
-                                        if (rec.runnerMovements.any { it.cause == "WP" }) wpCount++
-                                        if (rec.runnerMovements.any { it.cause == "PB" }) pbCount++
+                                        if (errorCountInPlay > 0) {
+                                            if (rec.isTop) homeErrors += errorCountInPlay else visitorErrors += errorCountInPlay
+                                        }
+                                        if (PlayClassification.isWildPitchRecord(rec)) wpCount++
+                                        if (PlayClassification.isPassedBallRecord(rec)) pbCount++
 
-                                        if (rec.pitcherId > 0L) {
+                                        if (rec.pitcherId > 0L && PlayClassification.isCountedPitch(rec)) {
                                             val map = if (rec.isTop) homePitchers else visitorPitchers
-                                            val prev = map[rec.pitcherId] ?: 0
-                                            val add = if (PlayClassification.isCountedPitch(rec)) 1 else 0
-                                            map[rec.pitcherId] = prev + add
+                                            map[rec.pitcherId] = (map[rec.pitcherId] ?: 0) + 1
+                                        }
+
+                                        if (PlayClassification.isPlateAppearance(effectiveRec)) {
+                                            currentAtBatKey = null
+                                            currentBalls = 0
+                                            currentStrikes = 0
+                                        } else if (rec.eventType != PitchRecord.EVENT_RUNNER && rec.pitchResult != "走塁イベント") {
+                                            if (rec.pitchResult == "ボール") {
+                                                currentBalls = (currentBalls + 1).coerceAtMost(3)
+                                            } else if (rec.pitchResult == "ストライク") {
+                                                currentStrikes = (currentStrikes + 1).coerceAtMost(2)
+                                            } else if (rec.pitchResult == "ファウル" && currentStrikes < 2) {
+                                                currentStrikes++
+                                            }
                                         }
                                     }
 
@@ -838,9 +889,11 @@ fun GameDetailScreen(
                                     val maxInningEntry = inningRuns.maxByOrNull { it.value }
                                     val tags = buildList {
                                         if (firstScoreLabel != null) add(firstScoreLabel)
-                                        if (isComeback) add("逆転勝ち")
+                                        if (isComeback) add("逆転勝ち: ${if (totalVisitor > totalHome) vName else hName}")
                                         if (maxInningEntry != null && maxInningEntry.value > 0) {
-                                            add("最多得点：${maxInningEntry.key.first}回（${maxInningEntry.value}点）")
+                                            val inn = maxInningEntry.key.first
+                                            val isTop = maxInningEntry.key.second
+                                            add("最多得点：${inn}回${if (isTop) "表" else "裏"}（${if (isTop) vName else hName} ${maxInningEntry.value}点）")
                                         }
                                     }.take(3)
 
@@ -858,7 +911,17 @@ fun GameDetailScreen(
                                     }
 
                                     val pendingMemos = pitchRecords
-                                        .filter { it.isPending || it.memo.isNotBlank() }
+                                        .filter { rec ->
+                                            rec.isPending || (
+                                                rec.memo.isNotBlank() &&
+                                                    rec.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                                                    rec.pitchResult != "選手交代" &&
+                                                    rec.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                                                    rec.pitchResult != "チェンジ" &&
+                                                    rec.playResultDetail != "タイブレーク配置"
+                                                )
+                                        }
+                                        .sortedByDescending { it.isPending }
                                         .take(5)
 
                                     listOf(
