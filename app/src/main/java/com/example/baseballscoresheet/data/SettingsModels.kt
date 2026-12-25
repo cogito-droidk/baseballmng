@@ -134,7 +134,8 @@ data class AppSettings(
     val statsQualifiedPaFactor: Double = DEFAULT_QUALIFIED_PA_FACTOR,
     val statsQualifiedInningsFactor: Double = DEFAULT_QUALIFIED_INNINGS_FACTOR,
     val autoCheckAppUpdate: Boolean = true,
-    val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD
+    val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD,
+    val practiceMatchContactSettings: PracticeMatchContactSettings = PracticeMatchContactSettings()
 ) {
     companion object {
         const val DEFAULT_SHEET_INNINGS = 7

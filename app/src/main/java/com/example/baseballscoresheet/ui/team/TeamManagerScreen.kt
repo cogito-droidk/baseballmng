@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import com.example.baseballscoresheet.PracticeMatchMessageBuilder
 import com.example.baseballscoresheet.data.Coach
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Player
@@ -266,7 +267,8 @@ fun TeamManagerScreen(
                 onSelectSeason = { selectedSeasonId = it },
                 onBulkGradeClick = { dialogState.showBulkGradeDialog = true },
                 onDivisionManageClick = { dialogState.showDivisionManageDialog = true },
-                onSeasonManageClick = { dialogState.showSeasonManageDialog = true }
+                onSeasonManageClick = { dialogState.showSeasonManageDialog = true },
+                onMessageBuilderClick = { onItemClick(PracticeMatchMessageBuilder()) }
             )
 
             // タブ切り替え (選手 / 指導者) ※相手チームはスコア記録側で都度入力・候補選択
