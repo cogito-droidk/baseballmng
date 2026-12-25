@@ -546,4 +546,46 @@ class StatsConsistencyTest {
         assertEquals(3, calcPitchers[myPitcher2]!!.runsAllowed)
         assertEquals(2, calcPitchers[myPitcher2]!!.earnedRuns)
     }
+
+    @Test
+    fun overCountContinue_matchesBetweenGameStateReducerAndStatsCalculator() {
+        val pitcherId = myPlayers[0].id
+        val batter1 = oppPlayers[0].id
+        val batter2 = oppPlayers[1].id
+
+        val records = listOf(
+            // 5B四球
+            PitchRecord(id = 1L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 1, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 2L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 2, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 3L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 3, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 4L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 4, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1, isOverCountContinue = true),
+            PitchRecord(id = 5L, gameId = game.id, inning = 1, isTop = true, batterId = batter1, pitcherId = pitcherId, pitchNumberInAtBat = 5, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            // 4S三振
+            PitchRecord(id = 6L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 1, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2),
+            PitchRecord(id = 7L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 2, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2),
+            PitchRecord(id = 8L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 3, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2, isOverCountContinue = true),
+            PitchRecord(id = 9L, gameId = game.id, inning = 1, isTop = true, batterId = batter2, pitcherId = pitcherId, pitchNumberInAtBat = 4, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2)
+        )
+
+        val live = GameStateReducer.reduceGameState(game, lineups, records)
+        val reducerP = live.pitcherStatsMap[pitcherId]!!
+        val snapshot = StatsCalculator.calculate(
+            teams = listOf(homeTeam, visitorTeam),
+            players = myPlayers + oppPlayers,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val calcP = snapshot.pitchers.first { it.playerId == pitcherId }
+
+        assertEquals(9, reducerP.pitchCount)
+        assertEquals(reducerP.pitchCount, calcP.pitchCount)
+        assertEquals(4, reducerP.strikes)
+        assertEquals(reducerP.strikes, calcP.strikePitches)
+        assertEquals(1, reducerP.walksAllowed)
+        assertEquals(reducerP.walksAllowed, calcP.bbAndHbp)
+        assertEquals(1, reducerP.strikeouts)
+        assertEquals(reducerP.strikeouts, calcP.strikeouts)
+        assertEquals(0, live.overCountPitchesInAtBat)
+    }
 }

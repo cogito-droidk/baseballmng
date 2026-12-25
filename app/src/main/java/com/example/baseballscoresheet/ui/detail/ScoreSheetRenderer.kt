@@ -1122,19 +1122,6 @@ object ScoreSheetRenderer {
             val originalTextSize = cornerPaint.textSize
             val originalScaleX = cornerPaint.textScaleX
             val displayBaseText = ScoreSheetLayoutHelper.computePlaySymbolDisplayText(text, droppedThirdStrikeSymbol)
-            val infieldArch = if (isInfieldHitStyle) {
-                ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
-                    midX = midX,
-                    midY = midY,
-                    rightX = rightX,
-                    bottomY = bottomY,
-                    cellRightX = x + w,
-                    cellBottomY = y + h,
-                    isInningEnd = cell.isInningEnd
-                )
-            } else {
-                null
-            }
             val firstLayout = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
                 midX = midX,
                 rightEdgeX = x + w,
@@ -1191,7 +1178,21 @@ object ScoreSheetRenderer {
             }
             canvas.restore()
             // 内野安打: 1塁赤斜線の両端から右下へゆったり膨らむアーチ（clipRect外で描画して端切れを防止）
-            if (infieldArch != null) {
+            if (isInfieldHitStyle) {
+                val renderedTextW = cornerPaint.measureText(displayText)
+                val infieldArch = ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
+                    midX = midX,
+                    midY = midY,
+                    rightX = rightX,
+                    bottomY = bottomY,
+                    cellRightX = x + w,
+                    cellBottomY = y + h,
+                    isInningEnd = cell.isInningEnd,
+                    targetCenterX = cx,
+                    targetCenterY = ty - cornerPaint.textSize * 0.35f,
+                    targetHalfWidth = maxOf(renderedTextW / 2f, cornerPaint.textSize * 0.42f),
+                    targetHalfHeight = cornerPaint.textSize * 0.50f
+                )
                 val archPath = Path().apply {
                     moveTo(midX, bottomY)
                     quadTo(infieldArch.ctrlX, infieldArch.ctrlY, rightX, midY)

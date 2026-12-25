@@ -356,6 +356,54 @@ class ScoreEntryViewModel(
     }
 
     /**
+     * 審判のカウント間違いにより 3ストライク（4S目以降）または 4ボール（5B目以降）でも打席が続行された1球を記録する。
+     */
+    fun recordOverCountContinuePitch(pitchResult: String, pitchSubType: String? = null) {
+        val state = uiState.value
+        val live = state.liveState
+        val isAllowed = when (pitchResult) {
+            "ボール" -> live.balls >= 3
+            "ストライク" -> live.strikes >= 2
+            else -> false
+        }
+        if (!isAllowed) return
+
+        val batterId = state.currentBatter?.id ?: -1L
+        val pitcherId = state.currentPitcher?.id ?: -1L
+        val orderNum = state.currentBattingOrderNumber
+        val status = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+
+        val record = PitchRecord(
+            id = nextUniqueId(),
+            gameId = gameId,
+            inning = live.inning,
+            isTop = live.isTop,
+            batterId = batterId,
+            pitcherId = pitcherId,
+            pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
+            pitchResult = pitchResult,
+            playResultType = null,
+            playResultDetail = null,
+            outsBefore = live.outs,
+            rbi = 0,
+            runsScored = 0,
+            runnerStatusBefore = status,
+            runnerStatusAfter = status,
+            eventType = PitchRecord.EVENT_PITCH,
+            battingOrder = orderNum,
+            pitchSubType = pitchSubType,
+            runnerMovements = emptyList(),
+            isPitchCounted = true,
+            memo = "審判カウント誤り（続行）",
+            isOverCountContinue = true
+        )
+
+        viewModelScope.launch {
+            insertPitchRecordAndClearRedo(record)
+        }
+    }
+
+    /**
      * フリック即確定用：四球または死球をフォース押し出し自動計算で即記録する
      */
     fun recordQuickWalkOrHbp(detail: String) {

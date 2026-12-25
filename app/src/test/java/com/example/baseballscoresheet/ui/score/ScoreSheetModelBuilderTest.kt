@@ -415,4 +415,40 @@ class ScoreSheetModelBuilderTest {
         assertEquals(c3.doubleStealGroupId, c4.doubleStealGroupId)
         assertNotEquals(c1.doubleStealGroupId, c3.doubleStealGroupId)
     }
+
+    @Test
+    fun overCountContinue_keepsAllPitchSymbolsForFiveBallWalkAndFourStrikeout() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val p1 = vPlayers[0].id
+        val p2 = vPlayers[1].id
+        val pitcherId = hPlayers[0].id
+
+        val records = listOf(
+            // 1番: 5ボール四球
+            PitchRecord(id = 1L, gameId = game.id, inning = 1, isTop = true, batterId = p1, pitcherId = pitcherId, pitchNumberInAtBat = 1, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 2L, gameId = game.id, inning = 1, isTop = true, batterId = p1, pitcherId = pitcherId, pitchNumberInAtBat = 2, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 3L, gameId = game.id, inning = 1, isTop = true, batterId = p1, pitcherId = pitcherId, pitchNumberInAtBat = 3, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1),
+            PitchRecord(id = 4L, gameId = game.id, inning = 1, isTop = true, batterId = p1, pitcherId = pitcherId, pitchNumberInAtBat = 4, pitchResult = "ボール", runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1, isOverCountContinue = true),
+            PitchRecord(id = 5L, gameId = game.id, inning = 1, isTop = true, batterId = p1, pitcherId = pitcherId, pitchNumberInAtBat = 5, pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球", runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 1, runnerMovements = listOf(RunnerMovement(p1, 0, 1, cause = "BB"))),
+            // 2番: 4ストライク三振
+            PitchRecord(id = 6L, gameId = game.id, inning = 1, isTop = true, batterId = p2, pitcherId = pitcherId, pitchNumberInAtBat = 1, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2),
+            PitchRecord(id = 7L, gameId = game.id, inning = 1, isTop = true, batterId = p2, pitcherId = pitcherId, pitchNumberInAtBat = 2, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2),
+            PitchRecord(id = 8L, gameId = game.id, inning = 1, isTop = true, batterId = p2, pitcherId = pitcherId, pitchNumberInAtBat = 3, pitchResult = "ストライク", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2, isOverCountContinue = true),
+            PitchRecord(id = 9L, gameId = game.id, inning = 1, isTop = true, batterId = p2, pitcherId = pitcherId, pitchNumberInAtBat = 4, pitchResult = "ストライク", playResultType = "アウト", playResultDetail = "空振り三振", runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_PITCH, battingOrder = 2, pitchSubType = PitchRecord.PITCH_SUB_SWING, runnerMovements = listOf(RunnerMovement(p2, 0, 0, isOut = true, outCount = 1, cause = "K")))
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+
+        val c1 = model.cells[0 to 1]!!
+        val c2 = model.cells[0 to 2]!!
+        assertEquals(5, c1.pitchSymbols.size)
+        assertEquals(4, c2.pitchSymbols.size)
+        assertTrue(c1.dest1IsWalk)
+        assertTrue(c2.isOut)
+    }
 }

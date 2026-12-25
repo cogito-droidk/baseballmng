@@ -104,6 +104,7 @@ object GameStateReducer {
         return when (type) {
             PitchRecord.EVENT_AT_BAT -> true
             PitchRecord.EVENT_PITCH -> {
+                if (record.isOverCountContinue) return false
                 when (record.pitchResult) {
                     "ボール" -> ballsBefore >= 3 || record.playResultDetail in PlayClassification.WALK_AND_HBP_DETAILS
                     "ストライク" -> strikesBefore >= 2 || record.playResultDetail in PlayClassification.STRIKEOUT_DETAILS
@@ -158,6 +159,7 @@ object GameStateReducer {
         var homeBatterIndex = 0
         var currentAtBatPitches = 0
         var currentInningBatterCount = 1
+        var overCountPitchesInAtBat = 0
         val tiebreakRunnerIds = mutableSetOf<Long>()
 
         // 集計用マップ
@@ -183,6 +185,7 @@ object GameStateReducer {
             strikes = 0
             currentAtBatPitches = 0
             currentInningBatterCount = 1
+            overCountPitchesInAtBat = 0
             tiebreakRunnerIds.clear()
             if (battingIsTop) {
                 isTop = false
@@ -214,6 +217,7 @@ object GameStateReducer {
                 strikes = 0
                 currentAtBatPitches = 0
                 currentInningBatterCount = 1
+                overCountPitchesInAtBat = 0
                 tiebreakRunnerIds.clear()
                 inning = record.inning
                 isTop = record.isTop
@@ -230,6 +234,7 @@ object GameStateReducer {
                 strikes = 0
                 currentAtBatPitches = 0
                 currentInningBatterCount = 1
+                overCountPitchesInAtBat = 0
                 tiebreakRunnerIds.clear()
             }
             inning = record.inning
@@ -416,6 +421,7 @@ object GameStateReducer {
                 balls = 0
                 strikes = 0
                 currentAtBatPitches = 0
+                overCountPitchesInAtBat = 0
                 currentInningBatterCount++
                 if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
                 else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
@@ -426,7 +432,10 @@ object GameStateReducer {
                     currentAtBatPitches++
                     when (record.pitchResult) {
                         "ボール" -> {
-                            if (!detail.isNullOrBlank() && detail !in PlayClassification.WALK_AND_HBP_DETAILS) {
+                            if (record.isOverCountContinue) {
+                                balls = (balls + 1).coerceAtMost(3)
+                                overCountPitchesInAtBat++
+                            } else if (!detail.isNullOrBlank() && detail !in PlayClassification.WALK_AND_HBP_DETAILS) {
                                 applyCompletedAtBat(record)
                             } else {
                                 balls++
@@ -457,7 +466,7 @@ object GameStateReducer {
                                         else getPitcher(record.pitcherId).walksAllowed++
                                     }
 
-                                    balls = 0; strikes = 0; currentAtBatPitches = 0
+                                    balls = 0; strikes = 0; currentAtBatPitches = 0; overCountPitchesInAtBat = 0
                                     currentInningBatterCount++
                                     if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
                                     else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
@@ -465,7 +474,10 @@ object GameStateReducer {
                             }
                         }
                         "ストライク" -> {
-                            if (!detail.isNullOrBlank() && detail !in PlayClassification.STRIKEOUT_DETAILS) {
+                            if (record.isOverCountContinue) {
+                                strikes = (strikes + 1).coerceAtMost(2)
+                                overCountPitchesInAtBat++
+                            } else if (!detail.isNullOrBlank() && detail !in PlayClassification.STRIKEOUT_DETAILS) {
                                 applyCompletedAtBat(record)
                             } else {
                                 strikes++
@@ -498,7 +510,7 @@ object GameStateReducer {
                                     attackTeamStats.strikeouts++
                                     if (record.pitcherId > 0L) getPitcher(record.pitcherId).strikeouts++
 
-                                    balls = 0; strikes = 0; currentAtBatPitches = 0
+                                    balls = 0; strikes = 0; currentAtBatPitches = 0; overCountPitchesInAtBat = 0
                                     currentInningBatterCount++
                                     if (isTop) visitorBatterIndex = (visitorBatterIndex + 1) % visitorOrderSize
                                     else homeBatterIndex = (homeBatterIndex + 1) % homeOrderSize
@@ -623,7 +635,8 @@ object GameStateReducer {
             batterStatsMap = batterStats.mapValues { it.value.toImmutable() },
             pitcherStatsMap = pitcherStats.mapValues { it.value.toImmutable() },
             currentAtBatPitchCount = currentAtBatPitches,
-            currentInningBatterCount = currentInningBatterCount
+            currentInningBatterCount = currentInningBatterCount,
+            overCountPitchesInAtBat = overCountPitchesInAtBat
         )
     }
 

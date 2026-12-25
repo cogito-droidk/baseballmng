@@ -353,4 +353,54 @@ class ScoreSheetRendererLayoutTest {
             assertTrue("${c.name}: maxTextSize >= 4f", arch.maxTextSize >= 4f)
         }
     }
+
+    @Test
+    fun computeInfieldHitArchLayout_expandsArchToEncloseTargetNumberInWideCell() {
+        val midX = 60f
+        val midY = 23f
+        val d = 10.5f
+        val rightX = midX + d
+        val bottomY = midY + d
+        val cellRightX = 110f
+        val cellBottomY = 46f
+
+        val baseArch = ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
+            midX = midX,
+            midY = midY,
+            rightX = rightX,
+            bottomY = bottomY,
+            cellRightX = cellRightX,
+            cellBottomY = cellBottomY,
+            isInningEnd = false
+        )
+        val firstLayout = ScoreSheetLayoutHelper.computeFirstBaseRoomLayout(
+            midX = midX,
+            rightEdgeX = cellRightX,
+            bottomRoomBaseline = midY + 14f,
+            isInningEnd = false
+        )
+        val targetX = firstLayout.cx
+        val targetY = firstLayout.baselineY - 2.3f
+        val halfW = 2.6f
+        val halfH = 3.2f
+
+        val expandedArch = ScoreSheetLayoutHelper.computeInfieldHitArchLayout(
+            midX = midX,
+            midY = midY,
+            rightX = rightX,
+            bottomY = bottomY,
+            cellRightX = cellRightX,
+            cellBottomY = cellBottomY,
+            isInningEnd = false,
+            targetCenterX = targetX,
+            targetCenterY = targetY,
+            targetHalfWidth = halfW,
+            targetHalfHeight = halfH
+        )
+
+        assertTrue("expanded arch should widen beyond base arch", expandedArch.apexX > baseArch.apexX)
+        assertTrue("expanded arch should enclose right edge of number", expandedArch.apexX > targetX + halfW)
+        assertTrue("expanded arch must stay within cellRightX", expandedArch.apexX <= cellRightX)
+        assertTrue("expanded arch must stay within cellBottomY", expandedArch.apexY <= cellBottomY)
+    }
 }

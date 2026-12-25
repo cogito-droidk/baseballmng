@@ -1484,6 +1484,8 @@ fun ScoreEntryScreen(
     if (showYouthQuickPlaySheet) {
         YouthQuickPlaySheet(
             outs = live.outs,
+            balls = live.balls,
+            strikes = live.strikes,
             runner1 = state.runner1Player,
             runner2 = state.runner2Player,
             runner3 = state.runner3Player,
@@ -1515,6 +1517,14 @@ fun ScoreEntryScreen(
             onAppealOut = { base ->
                 vm.recordQuickAppealOut(base)
                 Toast.makeText(context, "${base}塁走者の離塁アウトを記録しました", Toast.LENGTH_SHORT).show()
+            },
+            onOverCountStrikeContinue = {
+                vm.recordOverCountContinuePitch("ストライク")
+                Toast.makeText(context, "ストライク（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
+            },
+            onOverCountBallContinue = {
+                vm.recordOverCountContinuePitch("ボール")
+                Toast.makeText(context, "ボール（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1538,6 +1548,10 @@ fun ScoreEntryScreen(
             onOpenDetailSheet = {
                 showStrikeoutDialog = false
                 openPlaySheet(PlayCategory.OUT, "空振り三振")
+            },
+            onContinueOverCount = {
+                vm.recordOverCountContinuePitch("ストライク")
+                Toast.makeText(context, "ストライク（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { showStrikeoutDialog = false }
         )

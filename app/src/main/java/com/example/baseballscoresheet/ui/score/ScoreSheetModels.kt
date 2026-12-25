@@ -114,7 +114,8 @@ data class LiveGameState(
     val batterStatsMap: Map<Long, BatterGameStats> = emptyMap(),
     val pitcherStatsMap: Map<Long, PitcherGameStats> = emptyMap(),
     val currentAtBatPitchCount: Int = 0,
-    val currentInningBatterCount: Int = 1
+    val currentInningBatterCount: Int = 1,
+    val overCountPitchesInAtBat: Int = 0
 ) {
     val visitorTotalRuns: Int get() = visitorTeamStats.runs
     val homeTotalRuns: Int get() = homeTeamStats.runs

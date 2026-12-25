@@ -165,7 +165,8 @@ data class PitchRecord(
     val isBuntHit: Boolean = false, // バントヒットフラグ
     val isEarnedRun: Boolean = true, // 自責点フラグ（false=非自責点）
     val isPending: Boolean = false, // あとで確認（保留）フラグ
-    val memo: String = "" // プレイごとのコメント・メモ
+    val memo: String = "", // プレイごとのコメント・メモ
+    val isOverCountContinue: Boolean = false // 審判カウント誤りで3S/4Bでも続行した投球
 ) {
     companion object {
         const val EVENT_PITCH = "PITCH"
