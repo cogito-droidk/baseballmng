@@ -313,7 +313,7 @@ class ScoreEntryViewModelActionsTest {
         vm.updateGameTime("09:00", "11:00")
         val timedGame = repo.games.value.first { it.id == 5001L }
         assertEquals("09:00", timedGame.startTime)
-        assertEquals("11:00", timedGame.endTime)
+        assertEquals("11:00", timedGame.scheduledEndTime)
 
         var callbackCalled = false
         vm.finishGame(endReason = "  時間切れコールド  ") {
@@ -323,6 +323,7 @@ class ScoreEntryViewModelActionsTest {
         val finishedGame = repo.games.value.first { it.id == 5001L }
         assertTrue(finishedGame.isFinished)
         assertEquals("時間切れコールド", finishedGame.endReason)
+        assertTrue(finishedGame.endTime.isNotBlank())
 
         job.cancel()
     }
