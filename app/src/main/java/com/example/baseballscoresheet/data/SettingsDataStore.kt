@@ -100,6 +100,10 @@ internal class SettingsDataStore(
         it.copy(savedTournaments = normalized)
     }
 
+    suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) = updateAndSave {
+        it.copy(practiceMatchContactSettings = settings.normalized())
+    }
+
     suspend fun updateDefaultSheetInnings(innings: Int) = updateAndSave(applyScorebookConfig = true) {
         it.copy(defaultSheetInnings = innings.coerceIn(1, 15))
     }
