@@ -489,33 +489,26 @@ object PracticeMatchMessageBuilder {
             val matches = PLACEHOLDER_REGEX.findAll(line).toList()
             if (matches.isEmpty()) {
                 // 次の行が単独プレースホルダ行で空になる場合、直前の見出し行（例: "■ 配車メモ："）も省略する
-                val nextLine = rawLines.getOrNull(index + 1)
-                if (nextLine != null && isStandaloneEmptyPlaceholderLine(nextLine, values) &&
-                    (line.trimEnd().endsWith("：") || line.trimEnd().endsWith(":"))
-                ) {
+                if (shouldSkipHeadingLine(line, rawLines.getOrNull(index + 1), values)) {
                     index += 2
-                    continue
+                } else {
+                    renderedLines.add(line)
+                    index++
                 }
-                renderedLines.add(line)
+            } else {
+                val allEmpty = matches.all { match ->
+                    val key = match.groupValues[1]
+                    values[key].orEmpty().isBlank()
+                }
+                if (!allEmpty) {
+                    val replaced = PLACEHOLDER_REGEX.replace(line) { match ->
+                        val key = match.groupValues[1]
+                        values[key].orEmpty()
+                    }
+                    renderedLines.add(replaced)
+                }
                 index++
-                continue
             }
-
-            val allEmpty = matches.all { match ->
-                val key = match.groupValues[1]
-                values[key].orEmpty().isBlank()
-            }
-            if (allEmpty) {
-                index++
-                continue
-            }
-
-            val replaced = PLACEHOLDER_REGEX.replace(line) { match ->
-                val key = match.groupValues[1]
-                values[key].orEmpty()
-            }
-            renderedLines.add(replaced)
-            index++
         }
 
         // 連続空行を最大1行に正規化
@@ -536,6 +529,19 @@ object PracticeMatchMessageBuilder {
             normalized.removeAt(normalized.lastIndex)
         }
         return normalized.joinToString("\n")
+    }
+
+    private fun shouldSkipHeadingLine(
+        line: String,
+        nextLine: String?,
+        values: Map<String, String>
+    ): Boolean = nextLine != null &&
+        isHeadingLine(line) &&
+        isStandaloneEmptyPlaceholderLine(nextLine, values)
+
+    private fun isHeadingLine(line: String): Boolean {
+        val trimmed = line.trimEnd()
+        return trimmed.endsWith("：") || trimmed.endsWith(":")
     }
 
     private fun isStandaloneEmptyPlaceholderLine(
