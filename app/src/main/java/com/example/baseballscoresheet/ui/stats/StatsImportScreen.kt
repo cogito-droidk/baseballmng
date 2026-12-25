@@ -64,6 +64,7 @@ import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TeamDivision
+import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
@@ -167,6 +168,7 @@ fun StatsImportScreen(
         availableFiscalYears = availableFiscalYears,
         currentFiscalYear = currentFiscalYear,
         selectedFiscalYear = selectedFiscalYear,
+        myTeamSeasons = uiState.myTeamSeasons,
         myTeamDivisions = uiState.myTeamDivisions,
         selectedDivisionId = selectedDivisionId,
         opponentTeams = uiState.opponentTeams,
@@ -195,11 +197,25 @@ fun StatsImportScreen(
         },
         onImport = { fallbackDate, fallbackOpponent, fallbackTournament, divisionId, result ->
             if (isImporting) return@StatsImportContent
+            val needsFallbackDate = when (result.mode) {
+                CsvImportMode.GAME_RESULTS -> false
+                CsvImportMode.BATTING -> result.batterRows.any {
+                    it.matchedPlayer != null && it.errorReason == null && it.date.isBlank()
+                }
+                CsvImportMode.PITCHING -> result.pitcherRows.any {
+                    it.matchedPlayer != null && it.errorReason == null && it.date.isBlank()
+                }
+            }
+            val normalizedFallbackDate = SeasonLogic.normalizeDateOrNull(fallbackDate)
+            if (needsFallbackDate && normalizedFallbackDate == null) {
+                Toast.makeText(context, "共通の試合日は YYYY-MM-DD 形式で正しい日付を入力してください", Toast.LENGTH_SHORT).show()
+                return@StatsImportContent
+            }
             isImporting = true
             scope.launch {
                 try {
                     val count = viewModel.saveImportedCsvGames(
-                        fallbackDate = fallbackDate,
+                        fallbackDate = normalizedFallbackDate ?: fallbackDate,
                         fallbackOpponentName = fallbackOpponent,
                         fallbackTournamentName = fallbackTournament,
                         parseResult = result,
@@ -233,6 +249,7 @@ private fun StatsImportContent(
     availableFiscalYears: List<Int>,
     currentFiscalYear: Int,
     selectedFiscalYear: Int,
+    myTeamSeasons: List<TeamSeason> = emptyList(),
     myTeamDivisions: List<TeamDivision>,
     selectedDivisionId: Long?,
     opponentTeams: List<Team> = emptyList(),
@@ -269,11 +286,20 @@ private fun StatsImportContent(
         )
     }
 
+    val selectedSeason = remember(myTeamSeasons, selectedFiscalYear) {
+        myTeamSeasons.firstOrNull { it.fiscalYear == selectedFiscalYear }
+    }
     var fallbackDate by remember {
         mutableStateOf(
-            CsvStatsImporter.defaultDateForFiscalYear(selectedFiscalYear, currentFiscalYear, todayStr)
+            CsvStatsImporter.defaultDateForFiscalYear(
+                fiscalYear = selectedFiscalYear,
+                currentFiscalYear = currentFiscalYear,
+                todayDate = todayStr,
+                season = selectedSeason
+            )
         )
     }
+    var fallbackDateError by remember { mutableStateOf<String?>(null) }
     var fallbackOpponent by remember { mutableStateOf("") }
     var fallbackTournament by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -448,11 +474,14 @@ private fun StatsImportContent(
                                 selected = selectedFiscalYear == year,
                                 onClick = {
                                     onFiscalYearChange(year)
+                                    val nextSeason = myTeamSeasons.firstOrNull { it.fiscalYear == year }
                                     fallbackDate = CsvStatsImporter.defaultDateForFiscalYear(
                                         fiscalYear = year,
                                         currentFiscalYear = currentFiscalYear,
-                                        todayDate = todayStr
+                                        todayDate = todayStr,
+                                        season = nextSeason
                                     )
+                                    fallbackDateError = null
                                 },
                                 label = { Text("${year}年度") }
                             )
@@ -534,8 +563,17 @@ private fun StatsImportContent(
                     ) {
                         OutlinedTextField(
                             value = fallbackDate,
-                            onValueChange = { fallbackDate = it },
+                            onValueChange = {
+                                fallbackDate = it
+                                fallbackDateError = if (it.isNotBlank() && SeasonLogic.normalizeDateOrNull(it) == null) {
+                                    "YYYY-MM-DD 形式で正しい日付を入力してください"
+                                } else {
+                                    null
+                                }
+                            },
                             label = { Text("試合日 (YYYY-MM-DD)") },
+                            isError = fallbackDateError != null,
+                            supportingText = fallbackDateError?.let { err -> { Text(err) } },
                             singleLine = true,
                             trailingIcon = {
                                 IconButton(onClick = { showDatePicker = true }) {
@@ -806,7 +844,10 @@ private fun StatsImportContent(
     if (showDatePicker) {
         CalendarDatePickerDialog(
             initialDate = fallbackDate,
-            onDateSelected = { fallbackDate = it },
+            onDateSelected = {
+                fallbackDate = it
+                fallbackDateError = null
+            },
             onDismiss = { showDatePicker = false }
         )
     }

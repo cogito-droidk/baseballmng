@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.score
 import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
@@ -389,7 +390,15 @@ internal fun applyPlayRecordEdit(
     } else {
         record.outsRecorded
     }
-    val updatedRbi = if (updatedRunsScored == 0) 0 else record.rbi
+    val updatedRbi = PitchRecordEditHelper.resolveEditedRbi(
+        record = record,
+        isRunnerEvent = isRunnerEvent,
+        updatedPlayResultType = updatedPlayResultType,
+        updatedDetail = updatedDetail,
+        updatedMovements = updatedMovements,
+        updatedRunsScored = updatedRunsScored,
+        updatedIsEarnedRun = updatedIsEarnedRun
+    )
     return record.copy(
         eventType = updatedEventType,
         pitchResult = updatedPitchResult,
@@ -679,4 +688,33 @@ internal fun shouldAllowFollowUpRunnerEvent(
         else if (d in 1..3) runnersRemaining++
     }
     return outsAfter < 3 && runnersRemaining > 0
+}
+
+/**
+ * 打撃結果記録時の自責点フラグ（isEarnedRun）を解決する。
+ * エラー・打撃妨害および捕逸由来の振り逃げ(セーフ)は false、暴投由来の振り逃げ(セーフ)は true、その他は入力値を尊重する。
+ */
+internal fun resolvePlayResultIsEarnedRun(
+    normalizedType: String,
+    input: PlayResultInput,
+    movements: List<RunnerMovement>
+): Boolean {
+    val isDroppedThirdStrikeSafe = input.detail == "振り逃げ(セーフ)" || input.detail == "振り逃げ"
+    val isPassedBallDts = isDroppedThirdStrikeSafe && (
+        input.memo.contains("捕逸") ||
+            input.memo.contains("パスボール") ||
+            input.memo.contains("PB") ||
+            movements.any { it.cause.contains("PB") }
+        )
+    val isWildPitchDts = isDroppedThirdStrikeSafe && (
+        input.memo.contains("暴投") ||
+            input.memo.contains("WP") ||
+            movements.any { it.cause.contains("WP") }
+        )
+    return when {
+        normalizedType == "エラー" || input.detail == "打撃妨害" -> false
+        isPassedBallDts -> false
+        isWildPitchDts -> true
+        else -> input.isEarnedRun
+    }
 }

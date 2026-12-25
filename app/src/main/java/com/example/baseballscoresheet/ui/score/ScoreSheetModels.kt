@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.score
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.ScorebookSymbols
+import com.example.baseballscoresheet.data.StatsFormatter
 
 /**
  * 試合の打撃結果カテゴリ（UI入力用）
@@ -56,12 +57,12 @@ data class BatterGameStats(
         get() = (hits - doubles - triples - homeRuns).coerceAtLeast(0) + doubles * 2 + triples * 3 + homeRuns * 4
 
     val battingAverage: String
-        get() = if (atBats > 0) String.format(java.util.Locale.US, "%.3f", hits.toDouble() / atBats) else ".000"
+        get() = StatsFormatter.rate3(if (atBats > 0) hits.toDouble() / atBats else null)
 
     val onBasePercentage: String
         get() {
             val obpDenom = atBats + walks + hbp + sacrificeFlies
-            return if (obpDenom > 0) String.format(java.util.Locale.US, "%.3f", (hits + walks + hbp).toDouble() / obpDenom) else ".000"
+            return StatsFormatter.rate3(if (obpDenom > 0) (hits + walks + hbp).toDouble() / obpDenom else null)
         }
 }
 
@@ -85,9 +86,8 @@ data class PitcherGameStats(
 ) {
     val inningsPitchedDisplay: String
         get() {
-            val full = outsRecorded / 3
-            val rem = outsRecorded % 3
-            return if (rem == 0) "$full" else "$full.$rem"
+            val safeOuts = outsRecorded.coerceAtLeast(0)
+            return "${safeOuts / 3}.${safeOuts % 3}"
         }
 }
 

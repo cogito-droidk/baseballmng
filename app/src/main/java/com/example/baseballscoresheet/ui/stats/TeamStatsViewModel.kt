@@ -173,7 +173,7 @@ data class PitcherQualificationFilter(
         ): Int = if (teamGames <= 0 || !factor.isFinite() || factor <= 0.0) {
             0
         } else {
-            kotlin.math.round(teamGames * factor * 3.0).toInt().coerceAtLeast(3)
+            kotlin.math.round(teamGames * factor * 3.0).toInt().coerceAtLeast(1)
         }
 
         fun formatOutsAsInnings(outs: Int): String {
@@ -359,7 +359,7 @@ class TeamStatsViewModel(
             .distinct()
         val manualGames = raw.games
             .filter { !it.isScoreSheetGame }
-            .sortedByDescending { "${it.date}_${it.id}" }
+            .sortedWith(compareByDescending<Game> { it.date }.thenByDescending { it.id })
         val defaultPeriod = StatsPeriodFilter.fromKey(raw.defaultStatsPeriodKey)
 
         TeamStatsUiState(
@@ -633,6 +633,10 @@ class TeamStatsViewModel(
         editGameId: Long? = null
     ): Boolean {
         val myTeam = uiState.value.snapshot.myTeam ?: return false
+        val normalizedDate = SeasonLogic.normalizeDateOrNull(date) ?: return false
+        if (pitcherLines.any { it.earnedRuns != null && it.earnedRuns > it.runsAllowed }) {
+            return false
+        }
         val nowId = System.currentTimeMillis()
         val trimmedAbbr = newOpponentAbbr.trim()
         val resolvedOpponentId = if (opponentTeamId != null && opponentTeamId > 0L) {
@@ -673,21 +677,27 @@ class TeamStatsViewModel(
         val preservedSourceLabel = existingGame?.manualStats?.sourceLabel?.ifBlank { "manual" } ?: "manual"
         val filteredBatters = batterLines.filter {
             it.pa > 0 || it.ab > 0 || it.hits > 0 || it.rbi > 0 || it.runs > 0 ||
-                it.stolenBases > 0 || it.walks > 0 || it.hbp > 0 || it.sacHits > 0 || it.sacFlies > 0
+                it.stolenBases > 0 || it.walks > 0 || it.hbp > 0 || it.strikeouts > 0 ||
+                it.sacHits > 0 || it.sacFlies > 0
         }
         val filteredPitchers = pitcherLines.filter {
             it.outsRecorded > 0 || it.pitchCount > 0 || it.hitsAllowed > 0 || it.runsAllowed > 0 ||
                 (it.earnedRuns ?: 0) > 0 || it.walks > 0 || it.hbp > 0 || it.strikeouts > 0
         }
-        val updatedManualStats = (existingGame?.manualStats ?: ManualGameStats(
+        val baseManualStats = existingGame?.manualStats ?: ManualGameStats(
             myTeamScore = 0,
             opponentScore = 0
-        )).copy(
+        )
+        val clearOutcomeOverrides = baseManualStats.gameCountOverride == 1
+        val updatedManualStats = baseManualStats.copy(
             myTeamScore = myTeamScore.coerceAtLeast(0),
             opponentScore = opponentScore.coerceAtLeast(0),
             batterLines = filteredBatters,
             pitcherLines = filteredPitchers,
-            sourceLabel = preservedSourceLabel
+            sourceLabel = preservedSourceLabel,
+            winsOverride = if (clearOutcomeOverrides) null else baseManualStats.winsOverride,
+            lossesOverride = if (clearOutcomeOverrides) null else baseManualStats.lossesOverride,
+            drawsOverride = if (clearOutcomeOverrides) null else baseManualStats.drawsOverride
         )
 
         val isMyTeamVisitor = existingGame != null && existingGame.visitorTeamId == myTeam.id
@@ -696,14 +706,14 @@ class TeamStatsViewModel(
 
         val game = (existingGame ?: Game(
             id = nowId + 1L,
-            date = date.trim(),
+            date = normalizedDate,
             homeTeamId = finalHomeTeamId,
             visitorTeamId = finalVisitorTeamId,
             location = location.trim(),
             memo = memo.trim(),
             isFinished = true
         )).copy(
-            date = date.trim(),
+            date = normalizedDate,
             homeTeamId = finalHomeTeamId,
             visitorTeamId = finalVisitorTeamId,
             location = location.trim(),
@@ -834,20 +844,31 @@ class TeamStatsViewModel(
             return newTeam.id
         }
 
+        fun findMatchingManualGames(
+            date: String,
+            opponentId: Long,
+            targetDivisionId: Long?,
+            excludeGameIds: Set<Long> = emptySet()
+        ): List<Game> =
+            existingGames
+                .filter { g ->
+                    g.id !in excludeGameIds &&
+                        !g.isScoreSheetGame &&
+                        g.date == date &&
+                        ((g.homeTeamId == myTeam.id && g.visitorTeamId == opponentId) ||
+                            (g.visitorTeamId == myTeam.id && g.homeTeamId == opponentId)) &&
+                        g.divisionId == targetDivisionId
+                }
+                .sortedBy { it.id }
+
         fun findMatchingManualGame(
             date: String,
             opponentId: Long,
             targetDivisionId: Long?,
             excludeGameIds: Set<Long> = emptySet()
-        ): Game? =
-            existingGames.firstOrNull { g ->
-                g.id !in excludeGameIds &&
-                    !g.isScoreSheetGame &&
-                    g.date == date &&
-                    ((g.homeTeamId == myTeam.id && g.visitorTeamId == opponentId) ||
-                        (g.visitorTeamId == myTeam.id && g.homeTeamId == opponentId)) &&
-                    g.divisionId == targetDivisionId
-            }
+        ): Game? = findMatchingManualGames(date, opponentId, targetDivisionId, excludeGameIds).firstOrNull()
+
+        val normalizedFallbackDate = SeasonLogic.normalizeDateOrNull(fallbackDate) ?: fallbackDate.trim()
 
         var savedGamesCount = 0
 
@@ -938,7 +959,7 @@ class TeamStatsViewModel(
             CsvImportMode.BATTING -> {
                 val matched = parseResult.batterRows.filter { it.matchedPlayer != null && it.errorReason == null }
                 val grouped = matched.groupBy { row ->
-                    val d = row.date.ifBlank { fallbackDate.trim() }
+                    val d = row.date.ifBlank { normalizedFallbackDate }
                     val o = row.opponentName.ifBlank { fallbackOpponentName.trim().ifEmpty { "対戦相手" } }
                     val divId = CsvStatsImporter.resolveDivisionId(
                         rawDivisionName = row.divisionName,
@@ -949,48 +970,78 @@ class TeamStatsViewModel(
                 }
                 for ((key, rows) in grouped) {
                     val (gameDate, oppName, resolvedDivisionId) = key
+                    val validDate = SeasonLogic.normalizeDateOrNull(gameDate) ?: continue
                     val tournament = rows.firstOrNull { it.tournamentName.isNotBlank() }?.tournamentName
                         ?: fallbackTournamentName.trim()
                     val oppId = resolveOpponentId(oppName)
-                    val lines = aggregateDuplicateBatterLines(rows.map { it.line })
-                    val existing = findMatchingManualGame(gameDate, oppId, resolvedDivisionId)
-                    val updatedGame = if (existing != null) {
-                        val prevStats = existing.manualStats ?: ManualGameStats()
-                        val mergedBatters = mergeBatterLines(prevStats.batterLines, lines, duplicatePolicy)
-                        existing.copy(
-                            tournamentName = tournament.ifBlank { existing.tournamentName },
-                            divisionId = resolvedDivisionId ?: existing.divisionId,
-                            manualStats = prevStats.copy(batterLines = mergedBatters)
-                        )
-                    } else {
-                        Game(
-                            id = ++seqId,
-                            date = gameDate,
-                            homeTeamId = myTeam.id,
-                            visitorTeamId = oppId,
-                            location = "",
-                            memo = "CSV取り込み (個人打撃)",
-                            tournamentName = tournament,
-                            isFinished = true,
-                            divisionId = resolvedDivisionId,
-                            manualStats = ManualGameStats(
-                                batterLines = lines,
-                                sourceLabel = "csv_import",
-                                gameCountOverride = 0
+                    val matchingGames = findMatchingManualGames(validDate, oppId, resolvedDivisionId)
+                    val maxOccurrences = rows.groupingBy { it.line.playerId }.eachCount().values.maxOrNull() ?: 1
+                    if (matchingGames.size >= 2 && maxOccurrences >= 2) {
+                        // 同日ダブルヘッダーの既存試合が複数ある場合、選手の出現順に各試合へ振り分ける
+                        val perGameRows = MutableList(matchingGames.size) { mutableListOf<ManualBatterLine>() }
+                        val seenCounts = mutableMapOf<Long, Int>()
+                        for (row in rows) {
+                            val idx = (seenCounts[row.line.playerId] ?: 0).coerceAtMost(matchingGames.lastIndex)
+                            seenCounts[row.line.playerId] = idx + 1
+                            perGameRows[idx].add(row.line)
+                        }
+                        for (i in matchingGames.indices) {
+                            if (perGameRows[i].isEmpty()) continue
+                            val targetGame = matchingGames[i]
+                            val lines = aggregateDuplicateBatterLines(perGameRows[i])
+                            val prevStats = targetGame.manualStats ?: ManualGameStats()
+                            val mergedBatters = mergeBatterLines(prevStats.batterLines, lines, duplicatePolicy)
+                            val updatedGame = targetGame.copy(
+                                tournamentName = tournament.ifBlank { targetGame.tournamentName },
+                                divisionId = resolvedDivisionId ?: targetGame.divisionId,
+                                manualStats = prevStats.copy(batterLines = mergedBatters)
                             )
-                        )
+                            repository.insertGame(updatedGame)
+                            existingGames.removeAll { it.id == updatedGame.id }
+                            existingGames.add(updatedGame)
+                            savedGamesCount++
+                        }
+                    } else {
+                        val lines = aggregateDuplicateBatterLines(rows.map { it.line })
+                        val existing = matchingGames.firstOrNull()
+                        val updatedGame = if (existing != null) {
+                            val prevStats = existing.manualStats ?: ManualGameStats()
+                            val mergedBatters = mergeBatterLines(prevStats.batterLines, lines, duplicatePolicy)
+                            existing.copy(
+                                tournamentName = tournament.ifBlank { existing.tournamentName },
+                                divisionId = resolvedDivisionId ?: existing.divisionId,
+                                manualStats = prevStats.copy(batterLines = mergedBatters)
+                            )
+                        } else {
+                            Game(
+                                id = ++seqId,
+                                date = validDate,
+                                homeTeamId = myTeam.id,
+                                visitorTeamId = oppId,
+                                location = "",
+                                memo = "CSV取り込み (個人打撃)",
+                                tournamentName = tournament,
+                                isFinished = true,
+                                divisionId = resolvedDivisionId,
+                                manualStats = ManualGameStats(
+                                    batterLines = lines,
+                                    sourceLabel = "csv_import",
+                                    gameCountOverride = 0
+                                )
+                            )
+                        }
+                        repository.insertGame(updatedGame)
+                        existingGames.removeAll { it.id == updatedGame.id }
+                        existingGames.add(updatedGame)
+                        savedGamesCount++
                     }
-                    repository.insertGame(updatedGame)
-                    existingGames.removeAll { it.id == updatedGame.id }
-                    existingGames.add(updatedGame)
-                    savedGamesCount++
                 }
             }
 
             CsvImportMode.PITCHING -> {
                 val matched = parseResult.pitcherRows.filter { it.matchedPlayer != null && it.errorReason == null }
                 val grouped = matched.groupBy { row ->
-                    val d = row.date.ifBlank { fallbackDate.trim() }
+                    val d = row.date.ifBlank { normalizedFallbackDate }
                     val o = row.opponentName.ifBlank { fallbackOpponentName.trim().ifEmpty { "対戦相手" } }
                     val divId = CsvStatsImporter.resolveDivisionId(
                         rawDivisionName = row.divisionName,
@@ -1001,41 +1052,70 @@ class TeamStatsViewModel(
                 }
                 for ((key, rows) in grouped) {
                     val (gameDate, oppName, resolvedDivisionId) = key
+                    val validDate = SeasonLogic.normalizeDateOrNull(gameDate) ?: continue
                     val tournament = rows.firstOrNull { it.tournamentName.isNotBlank() }?.tournamentName
                         ?: fallbackTournamentName.trim()
                     val oppId = resolveOpponentId(oppName)
-                    val lines = aggregateDuplicatePitcherLines(rows.map { it.line })
-                    val existing = findMatchingManualGame(gameDate, oppId, resolvedDivisionId)
-                    val updatedGame = if (existing != null) {
-                        val prevStats = existing.manualStats ?: ManualGameStats()
-                        val mergedPitchers = mergePitcherLines(prevStats.pitcherLines, lines, duplicatePolicy)
-                        existing.copy(
-                            tournamentName = tournament.ifBlank { existing.tournamentName },
-                            divisionId = resolvedDivisionId ?: existing.divisionId,
-                            manualStats = prevStats.copy(pitcherLines = mergedPitchers)
-                        )
-                    } else {
-                        Game(
-                            id = ++seqId,
-                            date = gameDate,
-                            homeTeamId = myTeam.id,
-                            visitorTeamId = oppId,
-                            location = "",
-                            memo = "CSV取り込み (個人投球)",
-                            tournamentName = tournament,
-                            isFinished = true,
-                            divisionId = resolvedDivisionId,
-                            manualStats = ManualGameStats(
-                                pitcherLines = lines,
-                                sourceLabel = "csv_import",
-                                gameCountOverride = 0
+                    val matchingGames = findMatchingManualGames(validDate, oppId, resolvedDivisionId)
+                    val maxOccurrences = rows.groupingBy { it.line.playerId }.eachCount().values.maxOrNull() ?: 1
+                    if (matchingGames.size >= 2 && maxOccurrences >= 2) {
+                        val perGameRows = MutableList(matchingGames.size) { mutableListOf<ManualPitcherLine>() }
+                        val seenCounts = mutableMapOf<Long, Int>()
+                        for (row in rows) {
+                            val idx = (seenCounts[row.line.playerId] ?: 0).coerceAtMost(matchingGames.lastIndex)
+                            seenCounts[row.line.playerId] = idx + 1
+                            perGameRows[idx].add(row.line)
+                        }
+                        for (i in matchingGames.indices) {
+                            if (perGameRows[i].isEmpty()) continue
+                            val targetGame = matchingGames[i]
+                            val lines = aggregateDuplicatePitcherLines(perGameRows[i])
+                            val prevStats = targetGame.manualStats ?: ManualGameStats()
+                            val mergedPitchers = mergePitcherLines(prevStats.pitcherLines, lines, duplicatePolicy)
+                            val updatedGame = targetGame.copy(
+                                tournamentName = tournament.ifBlank { targetGame.tournamentName },
+                                divisionId = resolvedDivisionId ?: targetGame.divisionId,
+                                manualStats = prevStats.copy(pitcherLines = mergedPitchers)
                             )
-                        )
+                            repository.insertGame(updatedGame)
+                            existingGames.removeAll { it.id == updatedGame.id }
+                            existingGames.add(updatedGame)
+                            savedGamesCount++
+                        }
+                    } else {
+                        val lines = aggregateDuplicatePitcherLines(rows.map { it.line })
+                        val existing = matchingGames.firstOrNull()
+                        val updatedGame = if (existing != null) {
+                            val prevStats = existing.manualStats ?: ManualGameStats()
+                            val mergedPitchers = mergePitcherLines(prevStats.pitcherLines, lines, duplicatePolicy)
+                            existing.copy(
+                                tournamentName = tournament.ifBlank { existing.tournamentName },
+                                divisionId = resolvedDivisionId ?: existing.divisionId,
+                                manualStats = prevStats.copy(pitcherLines = mergedPitchers)
+                            )
+                        } else {
+                            Game(
+                                id = ++seqId,
+                                date = validDate,
+                                homeTeamId = myTeam.id,
+                                visitorTeamId = oppId,
+                                location = "",
+                                memo = "CSV取り込み (個人投球)",
+                                tournamentName = tournament,
+                                isFinished = true,
+                                divisionId = resolvedDivisionId,
+                                manualStats = ManualGameStats(
+                                    pitcherLines = lines,
+                                    sourceLabel = "csv_import",
+                                    gameCountOverride = 0
+                                )
+                            )
+                        }
+                        repository.insertGame(updatedGame)
+                        existingGames.removeAll { it.id == updatedGame.id }
+                        existingGames.add(updatedGame)
+                        savedGamesCount++
                     }
-                    repository.insertGame(updatedGame)
-                    existingGames.removeAll { it.id == updatedGame.id }
-                    existingGames.add(updatedGame)
-                    savedGamesCount++
                 }
             }
         }
@@ -1050,7 +1130,7 @@ class TeamStatsViewModel(
                 line
             } else {
                 prev.copy(
-                    gamesPlayed = maxOf(prev.gamesPlayed, line.gamesPlayed),
+                    gamesPlayed = prev.gamesPlayed + line.gamesPlayed,
                     pa = prev.pa + line.pa,
                     walks = prev.walks + line.walks,
                     hbp = prev.hbp + line.hbp,
@@ -1077,13 +1157,14 @@ class TeamStatsViewModel(
             grouped[line.playerId] = if (prev == null) {
                 line
             } else {
-                val mergedEr = if (prev.earnedRuns == null || line.earnedRuns == null) {
-                    null
-                } else {
-                    prev.earnedRuns + line.earnedRuns
+                val mergedEr = when {
+                    prev.earnedRuns == null && line.earnedRuns == null -> null
+                    prev.earnedRuns == null -> prev.runsAllowed + (line.earnedRuns ?: line.runsAllowed)
+                    line.earnedRuns == null -> prev.earnedRuns + line.runsAllowed
+                    else -> prev.earnedRuns + line.earnedRuns
                 }
                 prev.copy(
-                    gamesPitched = maxOf(prev.gamesPitched, line.gamesPitched),
+                    gamesPitched = prev.gamesPitched + line.gamesPitched,
                     outsRecorded = prev.outsRecorded + line.outsRecorded,
                     pitchCount = prev.pitchCount + line.pitchCount,
                     hitsAllowed = prev.hitsAllowed + line.hitsAllowed,

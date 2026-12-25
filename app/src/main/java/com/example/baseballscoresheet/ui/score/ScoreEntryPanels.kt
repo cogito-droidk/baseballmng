@@ -411,7 +411,7 @@ internal fun MatchupStatusCard(
                                 maxLines = 1
                             )
                             Text(
-                                text = "${pStats?.inningsPitchedDisplay ?: "0"}回  四死:${pStats?.walksAllowed ?: 0}  三振:${pStats?.strikeouts ?: 0}",
+                                text = "${pStats?.inningsPitchedDisplay ?: "0.0"}回  四死:${(pStats?.walksAllowed ?: 0) + (pStats?.hbpAllowed ?: 0)}  三振:${pStats?.strikeouts ?: 0}",
                                 fontSize = 9.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

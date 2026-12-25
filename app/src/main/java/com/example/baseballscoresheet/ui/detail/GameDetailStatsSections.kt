@@ -17,9 +17,110 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PlayClassification
+import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.score.BatterGameStats
+import com.example.baseballscoresheet.ui.score.LiveGameState
+import com.example.baseballscoresheet.ui.score.PitcherGameStats
 import com.example.baseballscoresheet.ui.score.TeamBoxStats
+
+internal data class GameReviewSummary(
+    val tags: List<String>,
+    val visitorWalksAllowed: Int,
+    val homeWalksAllowed: Int,
+    val visitorErrors: Int,
+    val homeErrors: Int,
+    val wildPitches: Int,
+    val passedBalls: Int,
+    val visitorPitchersText: String,
+    val homePitchersText: String,
+    val pendingMemos: List<PitchRecord>
+)
+
+internal fun buildGameReviewSummary(
+    pitchRecords: List<PitchRecord>,
+    liveState: LiveGameState,
+    visitorShortName: String,
+    homeShortName: String,
+    visitorPitchers: List<Pair<Player, PitcherGameStats>>,
+    homePitchers: List<Pair<Player, PitcherGameStats>>
+): GameReviewSummary {
+    val totalVisitor = liveState.visitorTotalRuns
+    val totalHome = liveState.homeTotalRuns
+    var firstScoreLabel: String? = null
+    var vRun = 0
+    var hRun = 0
+    var vLed = false
+    var hLed = false
+    val inningRuns = mutableMapOf<Pair<Int, Boolean>, Int>()
+    var wpCount = 0
+    var pbCount = 0
+
+    for (rec in pitchRecords) {
+        if (rec.runsScored > 0) {
+            if (firstScoreLabel == null) {
+                firstScoreLabel = "先制: ${if (rec.isTop) visitorShortName else homeShortName}"
+            }
+            if (rec.isTop) vRun += rec.runsScored else hRun += rec.runsScored
+            if (vRun > hRun) vLed = true else if (hRun > vRun) hLed = true
+            val key = rec.inning to rec.isTop
+            inningRuns[key] = (inningRuns[key] ?: 0) + rec.runsScored
+        }
+        if (PlayClassification.isWildPitchRecord(rec)) wpCount++
+        if (PlayClassification.isPassedBallRecord(rec)) pbCount++
+    }
+
+    val isComeback = (totalVisitor > totalHome && hLed) || (totalHome > totalVisitor && vLed)
+    val maxInningEntry = inningRuns.maxByOrNull { it.value }
+    val tags = buildList {
+        if (firstScoreLabel != null) add(firstScoreLabel)
+        if (isComeback) add("逆転勝ち: ${if (totalVisitor > totalHome) visitorShortName else homeShortName}")
+        if (maxInningEntry != null && maxInningEntry.value > 0) {
+            val inn = maxInningEntry.key.first
+            val isTop = maxInningEntry.key.second
+            add("最多得点：${inn}回${if (isTop) "表" else "裏"}（${if (isTop) visitorShortName else homeShortName} ${maxInningEntry.value}点）")
+        }
+    }.take(3)
+
+    fun formatPitchers(entries: List<Pair<Player, PitcherGameStats>>): String {
+        val active = entries.filter { it.second.pitchCount > 0 }
+        if (active.isEmpty()) return "-"
+        return active.joinToString(" → ") { (p, st) ->
+            val numPrefix = if (p.defaultUniformNumber >= 0) "#${p.defaultUniformNumber} " else ""
+            "$numPrefix${p.name} ${st.pitchCount}球"
+        }
+    }
+
+    val pendingMemos = pitchRecords
+        .filter { rec ->
+            rec.isPending || (
+                rec.memo.isNotBlank() &&
+                    rec.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                    rec.pitchResult != "選手交代" &&
+                    rec.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                    rec.pitchResult != "チェンジ" &&
+                    rec.playResultDetail != "タイブレーク配置"
+                )
+        }
+        .sortedByDescending { it.isPending }
+        .take(5)
+
+    return GameReviewSummary(
+        tags = tags,
+        // 与四死球は liveState の単一ソースから取得（先攻投手の与四死球 = 後攻攻撃時の四死球）
+        visitorWalksAllowed = liveState.homeTeamStats.walks,
+        homeWalksAllowed = liveState.visitorTeamStats.walks,
+        visitorErrors = liveState.visitorTeamStats.errors,
+        homeErrors = liveState.homeTeamStats.errors,
+        wildPitches = wpCount,
+        passedBalls = pbCount,
+        visitorPitchersText = formatPitchers(visitorPitchers),
+        homePitchersText = formatPitchers(homePitchers),
+        pendingMemos = pendingMemos
+    )
+}
 
 @Composable
 internal fun TeamComparisonStatsTab(

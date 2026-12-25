@@ -548,12 +548,23 @@ class DefaultDataRepository(
                 } else {
                     targetGameId
                 }
+                val remappedManualStats = data.game.manualStats?.let { ms ->
+                    ms.copy(
+                        batterLines = ms.batterLines.map { line ->
+                            line.copy(playerId = playerIdMap[line.playerId] ?: line.playerId)
+                        },
+                        pitcherLines = ms.pitcherLines.map { line ->
+                            line.copy(playerId = playerIdMap[line.playerId] ?: line.playerId)
+                        }
+                    )
+                }
                 val remappedGame = data.game.copy(
                     id = newGameId,
                     homeTeamId = teamIdMap[data.game.homeTeamId] ?: data.game.homeTeamId,
                     visitorTeamId = teamIdMap[data.game.visitorTeamId] ?: data.game.visitorTeamId,
                     seasonId = null,
-                    divisionId = null
+                    divisionId = null,
+                    manualStats = remappedManualStats
                 )
 
                 // 対象試合IDに一致するデータのみ抽出し、FK をすべて張り替えてから保存

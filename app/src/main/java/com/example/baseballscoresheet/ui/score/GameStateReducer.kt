@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.score
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PitchingResponsibilityTracker
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
@@ -160,8 +161,7 @@ object GameStateReducer {
         var currentAtBatPitches = 0
         var currentInningBatterCount = 1
         var overCountPitchesInAtBat = 0
-        val tiebreakRunnerIds = mutableSetOf<Long>()
-        var foulDropErrorBatterId: Long? = null
+        val responsibilityTracker = PitchingResponsibilityTracker()
 
         // 集計用マップ
         val batterStats = mutableMapOf<Long, MutableBatterStats>()
@@ -187,8 +187,7 @@ object GameStateReducer {
             currentAtBatPitches = 0
             currentInningBatterCount = 1
             overCountPitchesInAtBat = 0
-            tiebreakRunnerIds.clear()
-            foulDropErrorBatterId = null
+            responsibilityTracker.reset()
             if (battingIsTop) {
                 isTop = false
             } else {
@@ -220,8 +219,7 @@ object GameStateReducer {
                 currentAtBatPitches = 0
                 currentInningBatterCount = 1
                 overCountPitchesInAtBat = 0
-                tiebreakRunnerIds.clear()
-                foulDropErrorBatterId = null
+                responsibilityTracker.reset()
                 inning = record.inning
                 isTop = record.isTop
                 continue
@@ -238,8 +236,7 @@ object GameStateReducer {
                 currentAtBatPitches = 0
                 currentInningBatterCount = 1
                 overCountPitchesInAtBat = 0
-                tiebreakRunnerIds.clear()
-                foulDropErrorBatterId = null
+                responsibilityTracker.reset()
             }
             inning = record.inning
             isTop = record.isTop
@@ -247,18 +244,24 @@ object GameStateReducer {
             val attackTeamStats = if (isTop) visitorStats else homeStats
             val defenseTeamStats = if (isTop) homeStats else visitorStats
 
-            // 選手交代（代走）
+            // 選手交代（代走・代打）
             if (evType == PitchRecord.EVENT_SUBSTITUTION) {
                 val newId = record.subNewPlayerId
-                if (newId != null) {
-                    val replacedId = when (record.subBase) {
-                        1 -> runner1.also { runner1 = newId }
-                        2 -> runner2.also { runner2 = newId }
-                        3 -> runner3.also { runner3 = newId }
-                        else -> null
-                    }
-                    if (replacedId != null && replacedId in tiebreakRunnerIds && newId > 0L) {
-                        tiebreakRunnerIds.add(newId)
+                if (newId != null && newId > 0L) {
+                    val subBase = record.subBase
+                    if (subBase != null) {
+                        val replacedId = when (subBase) {
+                            1 -> runner1.also { runner1 = newId }
+                            2 -> runner2.also { runner2 = newId }
+                            3 -> runner3.also { runner3 = newId }
+                            else -> null
+                        }
+                        responsibilityTracker.onPinchRunner(subBase, newId, replacedId)
+                    } else if (record.batterId > 0L &&
+                        (record.playResultDetail == "代打" ||
+                            record.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
+                    ) {
+                        responsibilityTracker.onPinchHitter(record.batterId, newId)
                     }
                 }
                 continue
@@ -296,40 +299,14 @@ object GameStateReducer {
                 }
             }
 
-            // ファウル落球エラーがあった打者を追跡（出塁・生還時は非自責扱い）
-            if (detail == "ファウル落球エラー" && record.batterId > 0L) {
-                foulDropErrorBatterId = record.batterId
-            }
-            if (record.batterId > 0L &&
-                foulDropErrorBatterId == record.batterId &&
-                PlayClassification.isPlateAppearance(record) &&
-                effType != "アウト"
-            ) {
-                tiebreakRunnerIds.add(record.batterId)
-            }
-
-            // 得点加算（チーム・投手）
+            // チーム得点加算（投手別の失点・自責点は PitchingResponsibilityTracker で責任投手へ帰属）
             if (record.runsScored > 0) {
                 attackTeamStats.runs += record.runsScored
-                if (record.pitcherId > 0L) {
-                    getPitcher(record.pitcherId).earnedRuns += PlayClassification.computeEarnedRuns(record, tiebreakRunnerIds)
-                    getPitcher(record.pitcherId).runsAllowed += record.runsScored
-                }
             }
 
-            // エラー・打撃妨害・振り逃げ（セーフ）による出塁走者を非自責追跡へ追加
-            if (record.batterId > 0L && (
-                effType == "エラー" ||
-                    detail == "打撃妨害" ||
-                    detail == "振り逃げ(セーフ)" ||
-                    detail == "振り逃げ"
-                )
-            ) {
-                tiebreakRunnerIds.add(record.batterId)
-            }
-            if (PlayClassification.isPlateAppearance(record) && record.batterId == foulDropErrorBatterId) {
-                foulDropErrorBatterId = null
-            }
+            val ballsBeforeThisEvent = balls
+            val strikesBeforeThisEvent = strikes
+            val legacyScoredThisEvent = mutableListOf<Long>()
 
             // 走者ごとの得点加算（runnerMovements がある場合）
             val preCountedScoredIds = mutableSetOf<Long>()
@@ -362,7 +339,12 @@ object GameStateReducer {
                     runner2 = legacy.r2
                     runner3 = legacy.r3
                     outs = rec.outsBefore + legacy.outsAdded
-                    legacy.scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                    legacy.scoredIds.forEach {
+                        if (it > 0L) {
+                            getBatter(it).runs++
+                            legacyScoredThisEvent.add(it)
+                        }
+                    }
                 }
 
                 // 打撃成績集計
@@ -468,7 +450,12 @@ object GameStateReducer {
                                         applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
                                     } else {
                                         applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
-                                            scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                                            scoredIds.forEach {
+                                                if (it > 0L) {
+                                                    getBatter(it).runs++
+                                                    legacyScoredThisEvent.add(it)
+                                                }
+                                            }
                                             runner1 = n1; runner2 = n2; runner3 = n3
                                         }
                                     }
@@ -511,7 +498,12 @@ object GameStateReducer {
                                     } else {
                                         if (isStrikeoutSafe) {
                                             applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
-                                                scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                                                scoredIds.forEach {
+                                                    if (it > 0L) {
+                                                        getBatter(it).runs++
+                                                        legacyScoredThisEvent.add(it)
+                                                    }
+                                                }
                                                 runner1 = n1; runner2 = n2; runner3 = n3
                                             }
                                         } else {
@@ -538,7 +530,11 @@ object GameStateReducer {
                             }
                         }
                         "ファウル" -> {
-                            if (strikes < 2) strikes++
+                            if (!detail.isNullOrBlank() && PlayClassification.isPlateAppearance(record)) {
+                                applyCompletedAtBat(record)
+                            } else if (strikes < 2) {
+                                strikes++
+                            }
                         }
                         else -> {
                             if (isAtBatFinishedRecord(record, balls, strikes)) {
@@ -556,9 +552,6 @@ object GameStateReducer {
                         runner1 = applied.r1
                         runner2 = applied.r2
                         runner3 = applied.r3
-                        record.runnerMovements.forEach { mv ->
-                            if (mv.playerId > 0L) tiebreakRunnerIds.add(mv.playerId)
-                        }
                         if (record.outsBefore >= 1 || record.memo.contains("一死")) {
                             outs = maxOf(outs, 1)
                         }
@@ -574,7 +567,12 @@ object GameStateReducer {
                         runner2 = legacy.r2
                         runner3 = legacy.r3
                         outs += legacy.outsAdded
-                        legacy.scoredIds.forEach { if (it > 0L) getBatter(it).runs++ }
+                        legacy.scoredIds.forEach {
+                            if (it > 0L) {
+                                getBatter(it).runs++
+                                legacyScoredThisEvent.add(it)
+                            }
+                        }
                     }
                     if (isCountedPitch(record)) {
                         currentAtBatPitches++
@@ -583,27 +581,54 @@ object GameStateReducer {
                             "ストライク", "ファウル" -> if (strikes < 2) strikes++
                         }
                     }
-                    val stolenRunners = record.runnerMovements
-                        .filter { PlayClassification.isStolenBaseMovement(record, it) }
-                    if (stolenRunners.isNotEmpty()) {
-                        attackTeamStats.stolenBases += stolenRunners.size
-                        stolenRunners.forEach { mv ->
-                            if (mv.playerId > 0L) getBatter(mv.playerId).stolenBases++
-                        }
-                    } else if (detail in PlayClassification.STEAL_EVENT_DETAILS) {
-                        attackTeamStats.stolenBases++
-                        if (record.batterId > 0L) getBatter(record.batterId).stolenBases++
-                    }
                 }
             }
 
-            // 投手の奪アウト数加算
-            val rawOutsGained = if (record.outsRecorded != null ||
-                record.runnerMovements.isNotEmpty() ||
-                record.playResultType != null ||
-                record.playResultDetail != null
+            // 盗塁集計（走塁イベント単独に加え、打席イベント内の同時盗塁ムーブメントも対象）
+            val stolenRunners = record.runnerMovements
+                .filter { PlayClassification.isStolenBaseMovement(record, it) }
+            if (stolenRunners.isNotEmpty()) {
+                attackTeamStats.stolenBases += stolenRunners.size
+                stolenRunners.forEach { mv ->
+                    if (mv.playerId > 0L) getBatter(mv.playerId).stolenBases++
+                }
+            } else if (detail in PlayClassification.STEAL_EVENT_DETAILS) {
+                attackTeamStats.stolenBases++
+                if (record.batterId > 0L) getBatter(record.batterId).stolenBases++
+            }
+
+            // 責任走者・自責点（公認野球規則 9.16）および投手の奪アウト数加算
+            val inferredFinishDetail = PlayClassification.inferCountFinishDetail(
+                record,
+                ballsBeforeThisEvent,
+                strikesBeforeThisEvent
+            )
+            val effectiveRecForTracker = if (inferredFinishDetail != null) {
+                record.copy(
+                    playResultDetail = inferredFinishDetail,
+                    playResultType = if (inferredFinishDetail == "四球") "四死球" else "アウト"
+                )
+            } else {
+                record
+            }
+            val responsibilityResult = responsibilityTracker.processPlay(
+                record = effectiveRecForTracker,
+                legacyScoredIds = legacyScoredThisEvent,
+                runnersAfter = Triple(runner1, runner2, runner3)
+            )
+            for (attr in responsibilityResult.runAttributions) {
+                if (attr.pitcherId > 0L) {
+                    val pStat = getPitcher(attr.pitcherId)
+                    pStat.runsAllowed += attr.runsAllowed
+                    pStat.earnedRuns += attr.earnedRuns
+                }
+            }
+            val rawOutsGained = if (effectiveRecForTracker.outsRecorded != null ||
+                effectiveRecForTracker.runnerMovements.isNotEmpty() ||
+                effectiveRecForTracker.playResultType != null ||
+                effectiveRecForTracker.playResultDetail != null
             ) {
-                PlayClassification.computeOutsRecorded(record)
+                PlayClassification.computeOutsRecorded(effectiveRecForTracker)
             } else {
                 (outs - outsBeforeThisEvent).coerceAtLeast(0)
             }

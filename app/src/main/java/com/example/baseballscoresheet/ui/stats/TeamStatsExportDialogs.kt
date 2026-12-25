@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.BatterStats
 import com.example.baseballscoresheet.data.CustomStatsMetric
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.PitcherStats
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.StatsExportKind
 import com.example.baseballscoresheet.data.TeamStatsSnapshot
@@ -494,6 +495,7 @@ internal fun StatsImagePreviewDialog(
     onAnonymizeChanged: (Boolean) -> Unit,
     customMetrics: List<CustomStatsMetric>,
     qualifiedBatters: List<BatterStats> = snapshot.batters,
+    qualifiedPitchers: List<PitcherStats> = snapshot.pitchers,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -504,7 +506,7 @@ internal fun StatsImagePreviewDialog(
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
 
-    LaunchedEffect(selectedKind, snapshot, periodLabel, anonymizeNames, customMetrics, qualifiedBatters) {
+    LaunchedEffect(selectedKind, snapshot, periodLabel, anonymizeNames, customMetrics, qualifiedBatters, qualifiedPitchers) {
         isRendering = true
         zoomScale = 1f
         panOffset = Offset.Zero
@@ -516,7 +518,8 @@ internal fun StatsImagePreviewDialog(
                 periodLabel = periodLabel,
                 anonymizeNames = anonymizeNames,
                 customMetrics = customMetrics,
-                qualifiedBatters = qualifiedBatters
+                qualifiedBatters = qualifiedBatters,
+                qualifiedPitchers = qualifiedPitchers
             )
         }
         previewBitmap = rendered

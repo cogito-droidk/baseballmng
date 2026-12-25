@@ -3,8 +3,10 @@ package com.example.baseballscoresheet.ui.score
 import java.util.Locale
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PitchingResponsibilityTracker
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.ScorebookSymbols
+import com.example.baseballscoresheet.data.StatsFormatter
 import com.example.baseballscoresheet.ui.toPositionShort
 
 enum class AtBatBadgeCategory {
@@ -31,12 +33,12 @@ data class QuickBatterStats(
     val sacFlies: Int = 0
 ) {
     val avgDisplay: String
-        get() = if (ab > 0) String.format(java.util.Locale.US, "%.3f", hits.toDouble() / ab) else ".000"
+        get() = StatsFormatter.rate3(if (ab > 0) hits.toDouble() / ab else null)
 
     val obpDisplay: String
         get() {
             val obpDenom = ab + walks + sacFlies
-            return if (obpDenom > 0) String.format(java.util.Locale.US, "%.3f", (hits + walks).toDouble() / obpDenom) else ".000"
+            return StatsFormatter.rate3(if (obpDenom > 0) (hits + walks).toDouble() / obpDenom else null)
         }
 }
 
@@ -48,10 +50,18 @@ data class QuickPitcherStats(
     val walksAllowed: Int,
     val strikeouts: Int,
     val runsAllowed: Int,
-    val outsRecorded: Int
+    val outsRecorded: Int,
+    val hbpAllowed: Int = 0,
+    val earnedRuns: Int = 0
 ) {
+    val walksAndHbpAllowed: Int
+        get() = walksAllowed + hbpAllowed
+
     val inningsPitchedDisplay: String
-        get() = "${outsRecorded / 3}.${outsRecorded % 3}"
+        get() {
+            val safeOuts = outsRecorded.coerceAtLeast(0)
+            return "${safeOuts / 3}.${safeOuts % 3}"
+        }
 }
 
 object ScoreStatsUtils {
@@ -291,32 +301,76 @@ object ScoreStatsUtils {
         isTop: Boolean? = null
     ): QuickPitcherStats {
         val normalized = normalizeRecordsWithInferredFinishes(records)
-        val pitcherRecords = normalized.filter {
-            it.pitcherId == pitcherId &&
-                (isTop == null || it.isTop == isTop) &&
-                it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
-                it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
-                it.pitchResult != "チェンジ" &&
-                it.pitchResult != "選手交代"
+        var totalPitches = 0
+        var strikes = 0
+        var balls = 0
+        var hitsAllowed = 0
+        var walksAllowed = 0
+        var hbpAllowed = 0
+        var strikeouts = 0
+        var runsAllowed = 0
+        var earnedRuns = 0
+        var outsRecorded = 0
+
+        val tracker = PitchingResponsibilityTracker()
+        var currentHalfKey: Pair<Int, Boolean>? = null
+
+        for (rec in normalized) {
+            if (rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ") {
+                currentHalfKey = null
+                tracker.reset()
+                continue
+            }
+            if (isTop != null && rec.isTop != isTop) continue
+
+            val halfKey = Pair(rec.inning, rec.isTop)
+            if (currentHalfKey != halfKey) {
+                currentHalfKey = halfKey
+                tracker.reset()
+            }
+
+            if (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") {
+                val newId = rec.subNewPlayerId
+                val subBase = rec.subBase
+                if (subBase != null && newId != null && newId > 0L) {
+                    tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { it > 0L })
+                } else if (subBase == null && newId != null && newId > 0L &&
+                    (rec.playResultDetail == "代打" || rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
+                ) {
+                    tracker.onPinchHitter(rec.batterId, newId)
+                }
+                continue
+            }
+
+            // 対象投手の登板前・降板後も含めてイニング先頭から責任走者・自責点を追跡
+            val responsibility = tracker.processPlay(rec)
+            for (attr in responsibility.runAttributions) {
+                if (attr.pitcherId == pitcherId) {
+                    runsAllowed += attr.runsAllowed
+                    earnedRuns += attr.earnedRuns
+                }
+            }
+
+            if (rec.pitcherId != pitcherId) continue
+
+            if (PlayClassification.isCountedPitch(rec)) {
+                totalPitches++
+                val isStrikePitch = rec.pitchResult in listOf("ストライク", "ファウル", "インプレイ") ||
+                    (rec.eventType == PitchRecord.EVENT_RUNNER && rec.playResultDetail == "ファウル落球エラー")
+                if (isStrikePitch) {
+                    strikes++
+                } else {
+                    balls++
+                }
+            }
+            if (PlayClassification.isPlateAppearance(rec)) {
+                if (PlayClassification.isHit(rec)) hitsAllowed++
+                if (PlayClassification.isWalk(rec)) walksAllowed++
+                if (PlayClassification.isHbp(rec)) hbpAllowed++
+                if (PlayClassification.isStrikeout(rec)) strikeouts++
+            }
+            outsRecorded += responsibility.outsAdded
         }
-        val totalPitches = pitcherRecords.count { PlayClassification.isCountedPitch(it) }
-        val strikes = pitcherRecords.count {
-            PlayClassification.isCountedPitch(it) && it.pitchResult in listOf("ストライク", "ファウル", "インプレイ")
-        }
-        val balls = pitcherRecords.count {
-            PlayClassification.isCountedPitch(it) && it.pitchResult == "ボール"
-        }
-        val hitsAllowed = pitcherRecords.count {
-            PlayClassification.isPlateAppearance(it) && PlayClassification.isHit(it)
-        }
-        val walksAllowed = pitcherRecords.count {
-            PlayClassification.isPlateAppearance(it) && PlayClassification.isWalkOrHbp(it)
-        }
-        val strikeouts = pitcherRecords.count {
-            PlayClassification.isPlateAppearance(it) && PlayClassification.isStrikeout(it)
-        }
-        val runsAllowed = pitcherRecords.sumOf { it.runsScored }
-        val outsRecorded = pitcherRecords.sumOf { PlayClassification.computeOutsRecorded(it) }
 
         return QuickPitcherStats(
             totalPitches = totalPitches,
@@ -326,7 +380,9 @@ object ScoreStatsUtils {
             walksAllowed = walksAllowed,
             strikeouts = strikeouts,
             runsAllowed = runsAllowed,
-            outsRecorded = outsRecorded
+            outsRecorded = outsRecorded,
+            hbpAllowed = hbpAllowed,
+            earnedRuns = earnedRuns
         )
     }
 

@@ -80,15 +80,15 @@ data class CsvParseResult(
     val matchedCount: Int
         get() = when (mode) {
             CsvImportMode.GAME_RESULTS -> gameResultRows.count { it.isValid }
-            CsvImportMode.BATTING -> batterRows.count { it.matchedPlayer != null }
-            CsvImportMode.PITCHING -> pitcherRows.count { it.matchedPlayer != null }
+            CsvImportMode.BATTING -> batterRows.count { it.matchedPlayer != null && it.errorReason == null }
+            CsvImportMode.PITCHING -> pitcherRows.count { it.matchedPlayer != null && it.errorReason == null }
         }
 
     /** 複数試合まとめ取り込み時のユニーク試合数 */
     fun distinctGameCount(fallbackDate: String, fallbackOpponent: String): Int = when (mode) {
         CsvImportMode.GAME_RESULTS -> gameResultRows.count { it.isValid }
         CsvImportMode.BATTING -> batterRows
-            .filter { it.matchedPlayer != null }
+            .filter { it.matchedPlayer != null && it.errorReason == null }
             .map {
                 Triple(
                     it.date.ifBlank { fallbackDate },
@@ -99,7 +99,7 @@ data class CsvParseResult(
             .distinct()
             .size
         CsvImportMode.PITCHING -> pitcherRows
-            .filter { it.matchedPlayer != null }
+            .filter { it.matchedPlayer != null && it.errorReason == null }
             .map {
                 Triple(
                     it.date.ifBlank { fallbackDate },
@@ -298,6 +298,7 @@ object CsvStatsImporter {
         val idxNumber = findColumn(headers, listOf("背番号", "#", "番号", "no", "number"))
         val idxName = findColumn(headers, listOf("名前", "選手名", "選手", "name", "player"))
         val idxPa = findColumn(headers, listOf("打席数", "打席", "pa"))
+        val idxAb = findColumn(headers, listOf("打数", "ab"))
         val idxHits = findColumn(headers, listOf("安打", "ヒット", "h", "hits"))
         val idxSingles = findColumn(headers, listOf("単打", "1b"))
         val idxDoubles = findColumn(headers, listOf("二塁打", "2塁打", "2b"))
@@ -321,6 +322,7 @@ object CsvStatsImporter {
             if (idxNumber >= 0) add("背番号")
             if (idxName >= 0) add("選手名")
             if (idxPa >= 0) add("打席")
+            if (idxAb >= 0) add("打数")
             if (idxHits >= 0 || idxSingles >= 0) add("安打")
             if (idxDoubles >= 0) add("二塁打")
             if (idxTriples >= 0) add("三塁打")
@@ -337,6 +339,9 @@ object CsvStatsImporter {
 
         if (idxNumber < 0 && idxName < 0) {
             warnings.add("「背番号」または「選手名」列が見つかりません。")
+        }
+        if (idxPa < 0 && idxAb >= 0) {
+            warnings.add("「打席」列がないため、「打数」＋四死球・犠打・犠飛から打席数を自動補完します。")
         }
 
         val rows = dataLines.mapIndexedNotNull { idx, raw ->
@@ -360,16 +365,21 @@ object CsvStatsImporter {
             val rowTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
             val rowDivision = cols.getOrNull(idxDivision)?.trim().orEmpty()
 
-            val pa = parseIntOrZero(cols.getOrNull(idxPa), warnings, label, "打席")
             val doubles = parseIntOrZero(cols.getOrNull(idxDoubles), warnings, label, "二塁打")
             val triples = parseIntOrZero(cols.getOrNull(idxTriples), warnings, label, "三塁打")
             val hr = parseIntOrZero(cols.getOrNull(idxHr), warnings, label, "本塁打")
+            val extraBaseHits = doubles + triples + hr
             val singlesCell = cols.getOrNull(idxSingles)
+            var hitsConsistencyError: String? = null
             val singles = if (idxSingles >= 0 && !singlesCell.isNullOrBlank()) {
                 parseIntOrZero(singlesCell, warnings, label, "単打")
             } else {
                 val totalHits = parseIntOrZero(cols.getOrNull(idxHits), warnings, label, "安打")
-                (totalHits - doubles - triples - hr).coerceAtLeast(0)
+                if (idxHits >= 0 && totalHits < extraBaseHits) {
+                    hitsConsistencyError = "安打($totalHits)が長打合計($extraBaseHits)を下回っています"
+                    warnings.add("${label}: $hitsConsistencyError")
+                }
+                (totalHits - extraBaseHits).coerceAtLeast(0)
             }
 
             val walks: Int
@@ -380,6 +390,34 @@ object CsvStatsImporter {
             } else {
                 walks = parseIntOrZero(cols.getOrNull(idxBbHbp), warnings, label, "四死球")
                 hbp = 0
+            }
+
+            val strikeouts = parseIntOrZero(cols.getOrNull(idxSo), warnings, label, "三振")
+            val rbi = parseIntOrZero(cols.getOrNull(idxRbi), warnings, label, "打点")
+            val runs = parseIntOrZero(cols.getOrNull(idxRuns), warnings, label, "得点")
+            val stolenBases = parseIntOrZero(cols.getOrNull(idxSb), warnings, label, "盗塁")
+            val sacHits = parseIntOrZero(cols.getOrNull(idxSacHit), warnings, label, "犠打")
+            val sacFlies = parseIntOrZero(cols.getOrNull(idxSacFly), warnings, label, "犠飛")
+
+            val rawPaCell = cols.getOrNull(idxPa)
+            val rawAbCell = cols.getOrNull(idxAb)
+            val pa = when {
+                idxPa >= 0 && !rawPaCell.isNullOrBlank() -> parseIntOrZero(rawPaCell, warnings, label, "打席")
+                idxAb >= 0 && !rawAbCell.isNullOrBlank() -> {
+                    val abVal = parseIntOrZero(rawAbCell, warnings, label, "打数")
+                    abVal + walks + hbp + sacHits + sacFlies
+                }
+                else -> 0
+            }
+
+            val totalHitsComputed = singles + extraBaseHits
+            val requiredPa = walks + hbp + sacHits + sacFlies + totalHitsComputed + strikeouts
+            val paConsistencyError = if (pa < requiredPa) {
+                val msg = "打席($pa)が安打・四死球・犠打・犠飛・三振の合計($requiredPa)を下回っています"
+                warnings.add("${label}: $msg")
+                msg
+            } else {
+                null
             }
 
             ParsedBatterCsvRow(
@@ -396,18 +434,18 @@ object CsvStatsImporter {
                     doubles = doubles,
                     triples = triples,
                     homeRuns = hr,
-                    strikeouts = parseIntOrZero(cols.getOrNull(idxSo), warnings, label, "三振"),
-                    rbi = parseIntOrZero(cols.getOrNull(idxRbi), warnings, label, "打点"),
-                    runs = parseIntOrZero(cols.getOrNull(idxRuns), warnings, label, "得点"),
-                    stolenBases = parseIntOrZero(cols.getOrNull(idxSb), warnings, label, "盗塁"),
-                    sacHits = parseIntOrZero(cols.getOrNull(idxSacHit), warnings, label, "犠打"),
-                    sacFlies = parseIntOrZero(cols.getOrNull(idxSacFly), warnings, label, "犠飛")
+                    strikeouts = strikeouts,
+                    rbi = rbi,
+                    runs = runs,
+                    stolenBases = stolenBases,
+                    sacHits = sacHits,
+                    sacFlies = sacFlies
                 ),
                 date = rowDate,
                 opponentName = rowOpponent,
                 tournamentName = rowTournament,
                 divisionName = rowDivision,
-                errorReason = dateError
+                errorReason = dateError ?: hitsConsistencyError ?: paConsistencyError
             )
         }
 
@@ -505,6 +543,13 @@ object CsvStatsImporter {
             } else {
                 null
             }
+            val erError = if (er != null && er > runs) {
+                val msg = "自責点($er)が失点($runs)を上回っています"
+                warnings.add("${label}: $msg")
+                msg
+            } else {
+                null
+            }
 
             ParsedPitcherCsvRow(
                 rowIndex = idx + 2,
@@ -526,7 +571,7 @@ object CsvStatsImporter {
                 opponentName = rowOpponent,
                 tournamentName = rowTournament,
                 divisionName = rowDivision,
-                errorReason = dateError ?: ipError
+                errorReason = dateError ?: ipError ?: erError
             )
         }
 
@@ -663,22 +708,27 @@ object CsvStatsImporter {
         val num = numberStr.removePrefix("#").trim().toIntOrNull()
         val normalizedName = nameStr.replace(" ", "").replace("　", "")
         if (num != null) {
-            val byNum = myPlayers.firstOrNull { it.defaultUniformNumber == num }
-            if (byNum != null) {
+            val byNumList = myPlayers.filter { it.defaultUniformNumber == num }
+            if (byNumList.isNotEmpty()) {
                 if (normalizedName.isNotEmpty()) {
-                    val byNumName = byNum.name.replace(" ", "").replace("　", "")
-                    if (byNumName != normalizedName) {
-                        warnings.add("${rowLabel}: 背番号(#$num)の登録選手「${byNum.name}」とCSVの氏名「$nameStr」が一致しないため未紐付けにしました。")
-                        return null
-                    }
+                    val exactMatch = byNumList
+                        .filter { it.name.replace(" ", "").replace("　", "") == normalizedName }
+                        .sortedByDescending { it.isActive }
+                        .firstOrNull()
+                    if (exactMatch != null) return exactMatch
+                    val samplePlayer = byNumList.sortedByDescending { it.isActive }.first()
+                    warnings.add("${rowLabel}: 背番号(#$num)の登録選手「${samplePlayer.name}」とCSVの氏名「$nameStr」が一致しないため未紐付けにしました。")
+                    return null
                 }
-                return byNum
+                return byNumList.sortedByDescending { it.isActive }.first()
             }
         }
         if (normalizedName.isNotEmpty()) {
-            myPlayers.firstOrNull {
-                it.name.replace(" ", "").replace("　", "") == normalizedName
-            }?.let { return it }
+            myPlayers
+                .filter { it.name.replace(" ", "").replace("　", "") == normalizedName }
+                .sortedByDescending { it.isActive }
+                .firstOrNull()
+                ?.let { return it }
         }
         return null
     }

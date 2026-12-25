@@ -522,7 +522,7 @@ class StatsConsistencyTest {
 
             val reducerBbHbpAllowed = reducerP.walksAllowed + reducerP.hbpAllowed
             assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerBbHbpAllowed, calcP.bbAndHbp)
-            assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerBbHbpAllowed, utilsP.walksAllowed)
+            assertEquals("WalksAllowed mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerBbHbpAllowed, utilsP.walksAndHbpAllowed)
 
             assertEquals("Strikeouts mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerP.strikeouts, calcP.strikeouts)
             assertEquals("Strikeouts mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerP.strikeouts, utilsP.strikeouts)
@@ -530,21 +530,18 @@ class StatsConsistencyTest {
             assertEquals("RunsAllowed mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerP.runsAllowed, calcP.runsAllowed)
             assertEquals("RunsAllowed mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerP.runsAllowed, utilsP.runsAllowed)
 
-            // 自責点: GameStateReducer vs StatsCalculator vs PlayClassification 直接合算の完全一致
-            val expectedEarnedRuns = topRecords
-                .filter { it.pitcherId == pitcherId }
-                .sumOf { PlayClassification.computeEarnedRuns(it) }
+            // 自責点: GameStateReducer / StatsCalculator / ScoreStatsUtils の3者完全一致（公認野球規則9.16準拠）
             assertEquals("EarnedRuns mismatch for pitcher $pitcherId (Reducer vs StatsCalculator)", reducerP.earnedRuns, calcP.earnedRuns)
-            assertEquals("EarnedRuns mismatch for pitcher $pitcherId (Reducer vs PlayClassification)", reducerP.earnedRuns, expectedEarnedRuns)
+            assertEquals("EarnedRuns mismatch for pitcher $pitcherId (Reducer vs ScoreStatsUtils)", reducerP.earnedRuns, utilsP.earnedRuns)
         }
 
         // 先発・リリーフそれぞれの自責点期待値を明示確認
         // myPitcher1: 二塁打(自責1) + 犠飛(自責1) + エラー(非自責1) = 失点3・自責2
         assertEquals(3, calcPitchers[myPitcher1]!!.runsAllowed)
         assertEquals(2, calcPitchers[myPitcher1]!!.earnedRuns)
-        // myPitcher2: 本塁打3ラン(うち1人はscoredByError=true) = 失点3・自責2
+        // myPitcher2: 本塁打3ラン(b6はscoredByError=true、b7は打撃妨害b5からの野選継承で非自責、打者b8のみ自責1) = 失点3・自責1
         assertEquals(3, calcPitchers[myPitcher2]!!.runsAllowed)
-        assertEquals(2, calcPitchers[myPitcher2]!!.earnedRuns)
+        assertEquals(1, calcPitchers[myPitcher2]!!.earnedRuns)
     }
 
     @Test

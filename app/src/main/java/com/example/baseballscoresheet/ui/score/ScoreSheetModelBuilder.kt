@@ -1134,9 +1134,11 @@ internal object ScoreSheetModelBuilder {
         }
 
         // 個人守備成績（刺・補・失）：このチームが守備側のときの記録を守備位置番号→打順へ集計
+        // 攻撃回中に記録された守備交代も含めて時系列巻き戻しするため全レコードを渡し、集計対象半イニングを指定する
         val fieldingByOrder = computeFieldingByOrder(
-            records = sortedRecords.filter { it.isTop != isTop },
-            lineups = currentLineups
+            records = sortedRecords,
+            lineups = currentLineups,
+            defenseAttackIsTop = !isTop
         )
 
         // 行データの構築
@@ -1283,7 +1285,8 @@ internal object ScoreSheetModelBuilder {
     /** 守備側記録から守備位置番号ごとの刺殺・補殺・失策を時系列で集計し、各時点の守備選手（打順）へ帰属させる */
     internal fun computeFieldingByOrder(
         records: List<PitchRecord>,
-        lineups: List<GameLineup>
+        lineups: List<GameLineup>,
+        defenseAttackIsTop: Boolean? = null
     ): Map<Int, FieldingSummary> {
         val orderToPos = mutableMapOf<Int, Int>()
         val playerToOrder = mutableMapOf<Long, Int>()
@@ -1308,7 +1311,13 @@ internal object ScoreSheetModelBuilder {
         val subIndices = mutableListOf<Int>()
         records.forEachIndexed { idx, rec ->
             if (GameStateReducer.resolveEventType(rec) == PitchRecord.EVENT_SUBSTITUTION) {
-                subIndices.add(idx)
+                val belongsToDefenseTeam = defenseAttackIsTop == null ||
+                    rec.batterId in playerToOrder ||
+                    (rec.subNewPlayerId != null && rec.subNewPlayerId in playerToOrder) ||
+                    rec.isTop == defenseAttackIsTop
+                if (belongsToDefenseTeam) {
+                    subIndices.add(idx)
+                }
             }
         }
 
@@ -1370,24 +1379,49 @@ internal object ScoreSheetModelBuilder {
                 tally(seq[0])?.let { it.putOuts += if (doublePlayLike) outsInPlay.coerceAtLeast(2) else 1 }
                 return
             }
-            if (doublePlayLike && seq.size == 2) {
-                val totalOuts = outsInPlay.coerceAtLeast(2)
-                tally(seq[0])?.let { it.putOuts++; it.assists++ }
-                tally(seq[1])?.let { it.putOuts += (totalOuts - 1).coerceAtLeast(1) }
+            if (!doublePlayLike) {
+                // 1アウトプレー: 最後の野手に刺殺1、それ以外の各野手には1アウト最大1補殺（挟殺の重複触球を排除）
+                val assisted = mutableSetOf<Int>()
+                for (i in 0 until seq.lastIndex) {
+                    val pos = seq[i]
+                    if (assisted.add(pos)) {
+                        tally(pos)?.let { it.assists++ }
+                    }
+                }
+                tally(seq.last())?.let { it.putOuts++ }
                 return
             }
-            var recordedPutOuts = 0
+
+            // 併殺・三重殺・複数走者アウト: 総刺殺数は outsInPlay を上限とし、4人以上関与時のPO過大計上を防ぐ
+            val targetOuts = outsInPlay.coerceAtLeast(2)
+            if (seq.size == 2) {
+                tally(seq[0])?.let { it.putOuts++; it.assists++ }
+                tally(seq[1])?.let { it.putOuts += (targetOuts - 1).coerceAtLeast(1) }
+                return
+            }
+            // 最終野手に1PO、残りの (targetOuts - 1) 個のPOを最後から手前の中間野手へ1つずつ割り当て
+            val putOutIndices = mutableSetOf(seq.lastIndex)
+            var remainingOuts = targetOuts - 1
+            for (i in (seq.lastIndex - 1) downTo 1) {
+                if (remainingOuts <= 0) break
+                putOutIndices.add(i)
+                remainingOuts--
+            }
+            val assistCounts = mutableMapOf<Int, Int>()
             seq.forEachIndexed { i, pos ->
-                when {
-                    i == 0 -> tally(pos)?.let { it.assists++ }
-                    i == seq.lastIndex -> tally(pos)?.let { it.putOuts++; recordedPutOuts++ }
-                    doublePlayLike -> tally(pos)?.let { it.putOuts++; it.assists++; recordedPutOuts++ }
-                    else -> tally(pos)?.let { it.assists++ }
+                if (i in putOutIndices) {
+                    tally(pos)?.let { it.putOuts++ }
+                }
+                if (i < seq.lastIndex) {
+                    val prevCount = assistCounts[pos] ?: 0
+                    if (prevCount < targetOuts) {
+                        assistCounts[pos] = prevCount + 1
+                        tally(pos)?.let { it.assists++ }
+                    }
                 }
             }
-            if (doublePlayLike && outsInPlay > recordedPutOuts) {
-                val deficit = outsInPlay - recordedPutOuts
-                tally(seq.last())?.let { it.putOuts += deficit }
+            if (remainingOuts > 0) {
+                tally(seq.last())?.let { it.putOuts += remainingOuts }
             }
         }
         var balls = 0
@@ -1415,6 +1449,7 @@ internal object ScoreSheetModelBuilder {
                 }
                 return@forEachIndexed
             }
+            if (defenseAttackIsTop != null && record.isTop != defenseAttackIsTop) return@forEachIndexed
             if (evType != PitchRecord.EVENT_AT_BAT && evType != PitchRecord.EVENT_RUNNER && evType != PitchRecord.EVENT_PITCH) return@forEachIndexed
             val effType = PlayClassification.effectivePlayResultType(record)
             val errPos = record.errorFielder ?: record.fielderInvolved.takeIf { effType == "エラー" }
@@ -1479,6 +1514,15 @@ internal object ScoreSheetModelBuilder {
                     ?: if (detail == "三重殺") 3 else 2
                 when {
                     seq.isNotEmpty() -> applySequence(seq, isDp, dpOuts)
+                    detail == "振り逃げ(アウト)" -> {
+                        if (record.runnerOutSequence == "T.O") {
+                            tally(2)?.let { it.putOuts++ }
+                        } else {
+                            // 経路未設定の振り逃げアウトは標準的な 2-3（捕手補殺・一塁手刺殺）として計上
+                            tally(2)?.let { it.assists++ }
+                            tally(3)?.let { it.putOuts++ }
+                        }
+                    }
                     detail in PlayClassification.STRIKEOUT_DETAILS -> tally(2)?.let { it.putOuts++ }
                     record.fielderInvolved in 1..9 -> {
                         val f = record.fielderInvolved ?: return@forEachIndexed
@@ -1493,10 +1537,17 @@ internal object ScoreSheetModelBuilder {
                     }
                 }
             }
-            if (!isDp && record.runnerMovements.any { it.fromBase > 0 && it.isOut }) {
-                val runnerSeqStr = record.runnerOutSequence?.takeIf { it.isNotBlank() }
-                    ?: record.playSequence?.takeIf { !batterIsOut && it.isNotBlank() }
-                applySequence(parseFielderSequence(runnerSeqStr), false)
+            if (!isDp) {
+                val runnerOutsCount = record.runnerMovements.count { it.fromBase > 0 && it.isOut }
+                if (runnerOutsCount > 0) {
+                    val runnerSeqStr = record.runnerOutSequence?.takeIf { it.isNotBlank() }
+                        ?: record.playSequence?.takeIf { !batterIsOut && it.isNotBlank() }
+                    applySequence(
+                        seq = parseFielderSequence(runnerSeqStr),
+                        doublePlayLike = runnerOutsCount >= 2,
+                        outsInPlay = runnerOutsCount
+                    )
+                }
             }
         }
         return byOrder.mapValues { (_, t) -> FieldingSummary(t.putOuts, t.assists, t.errors) }

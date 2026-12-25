@@ -45,7 +45,8 @@ object StatsImageExporter {
         periodLabel: String,
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>,
-        qualifiedBatters: List<BatterStats> = snapshot.batters
+        qualifiedBatters: List<BatterStats> = snapshot.batters,
+        qualifiedPitchers: List<PitcherStats> = snapshot.pitchers
     ): Bitmap {
         return when (kind) {
             StatsImageKind.TEAM_SUMMARY -> renderTeamSummaryBitmap(
@@ -54,8 +55,20 @@ object StatsImageExporter {
                 anonymizeNames = anonymizeNames,
                 qualifiedBatters = qualifiedBatters
             )
-            StatsImageKind.BATTING_TABLE -> renderBattingTableBitmap(snapshot, periodLabel, anonymizeNames, customMetrics)
-            StatsImageKind.PITCHING_TABLE -> renderPitchingTableBitmap(snapshot, periodLabel, anonymizeNames, customMetrics)
+            StatsImageKind.BATTING_TABLE -> renderBattingTableBitmap(
+                snapshot = snapshot,
+                periodLabel = periodLabel,
+                anonymizeNames = anonymizeNames,
+                customMetrics = customMetrics,
+                batters = qualifiedBatters
+            )
+            StatsImageKind.PITCHING_TABLE -> renderPitchingTableBitmap(
+                snapshot = snapshot,
+                periodLabel = periodLabel,
+                anonymizeNames = anonymizeNames,
+                customMetrics = customMetrics,
+                pitchers = qualifiedPitchers
+            )
         }
     }
 
@@ -85,9 +98,10 @@ object StatsImageExporter {
         periodLabel: String,
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>,
-        qualifiedBatters: List<BatterStats> = snapshot.batters
+        qualifiedBatters: List<BatterStats> = snapshot.batters,
+        qualifiedPitchers: List<PitcherStats> = snapshot.pitchers
     ): Boolean {
-        val bitmap = renderBitmap(kind, snapshot, periodLabel, anonymizeNames, customMetrics, qualifiedBatters)
+        val bitmap = renderBitmap(kind, snapshot, periodLabel, anonymizeNames, customMetrics, qualifiedBatters, qualifiedPitchers)
         return try {
             shareBitmap(context, kind, bitmap)
         } finally {
@@ -144,8 +158,9 @@ object StatsImageExporter {
         y += 24f
 
         // チーム投球カード
+        val eraBasisShort = if (pit.eraRunBasis == EraRunBasis.EARNED_RUNS) "自責" else "失点"
         y = drawSectionCard(
-            canvas, width, y, "チーム投球（${snapshot.pitchers.size}名・${pit.baseInnings}回換算）",
+            canvas, width, y, "チーム投球（${snapshot.pitchers.size}名・${pit.baseInnings}回換算・$eraBasisShort）",
             buildTeamPitchingSummaryRows(pit)
         )
 
@@ -166,15 +181,18 @@ object StatsImageExporter {
         snapshot: TeamStatsSnapshot,
         periodLabel: String,
         anonymizeNames: Boolean,
-        customMetrics: List<CustomStatsMetric>
+        customMetrics: List<CustomStatsMetric>,
+        batters: List<BatterStats> = snapshot.batters
     ): Bitmap {
         val customCols = customMetrics.filter { it.target == CustomMetricTarget.BATTER }
         val headers = mutableListOf("選手", "打席", "打数", "安打", "打率", "出塁", "OPS", "四死", "三振", "得点", "打点", "盗塁")
         customCols.forEach { headers.add(it.name.take(6)) }
 
-        val rows = snapshot.batters.mapIndexed { idx, b ->
+        val rows = batters.mapIndexed { idx, b ->
             val name = if (anonymizeNames) {
-                StatsExporter.resolvePlayerLabel(b.playerName, b.uniformNumber, idx, true)
+                val idxInSnapshot = snapshot.batters.indexOfFirst { it.playerId == b.playerId }
+                val fallbackIdx = if (idxInSnapshot >= 0) idxInSnapshot else idx
+                StatsExporter.resolvePlayerLabel(b.playerName, b.uniformNumber, fallbackIdx, true)
             } else {
                 val badge = if (b.uniformNumber >= 0) "#${b.uniformNumber} " else ""
                 "$badge${b.playerName}"
@@ -220,7 +238,8 @@ object StatsImageExporter {
     internal fun buildPitchingTableData(
         snapshot: TeamStatsSnapshot,
         anonymizeNames: Boolean,
-        customMetrics: List<CustomStatsMetric>
+        customMetrics: List<CustomStatsMetric>,
+        pitchers: List<PitcherStats> = snapshot.pitchers
     ): Pair<List<String>, List<List<String>>> {
         val customCols = customMetrics.filter { it.target == CustomMetricTarget.PITCHER }
         val isEarnedBasis = snapshot.teamPitching.eraRunBasis == EraRunBasis.EARNED_RUNS
@@ -228,9 +247,11 @@ object StatsImageExporter {
         val headers = mutableListOf("選手", "登板", "回", "球数", "防御率", "WHIP", "被安", runsHeader, "奪三", "四死", "K/BB")
         customCols.forEach { headers.add(it.name.take(6)) }
 
-        val rows = snapshot.pitchers.mapIndexed { idx, p ->
+        val rows = pitchers.mapIndexed { idx, p ->
             val name = if (anonymizeNames) {
-                StatsExporter.resolvePlayerLabel(p.playerName, p.uniformNumber, idx, true)
+                val idxInSnapshot = snapshot.pitchers.indexOfFirst { it.playerId == p.playerId }
+                val fallbackIdx = if (idxInSnapshot >= 0) idxInSnapshot else idx
+                StatsExporter.resolvePlayerLabel(p.playerName, p.uniformNumber, fallbackIdx, true)
             } else {
                 val badge = if (p.uniformNumber >= 0) "#${p.uniformNumber} " else ""
                 "$badge${p.playerName}"
@@ -261,12 +282,14 @@ object StatsImageExporter {
         snapshot: TeamStatsSnapshot,
         periodLabel: String,
         anonymizeNames: Boolean,
-        customMetrics: List<CustomStatsMetric>
+        customMetrics: List<CustomStatsMetric>,
+        pitchers: List<PitcherStats> = snapshot.pitchers
     ): Bitmap {
-        val (headers, rows) = buildPitchingTableData(snapshot, anonymizeNames, customMetrics)
+        val (headers, rows) = buildPitchingTableData(snapshot, anonymizeNames, customMetrics, pitchers)
 
         val teamLabel = if (anonymizeNames) "自チーム" else (snapshot.myTeam?.name ?: "自チーム")
-        val sub = "対象期間: $periodLabel（${snapshot.teamPitching.baseInnings}回換算）" +
+        val eraBasisShort = if (snapshot.teamPitching.eraRunBasis == EraRunBasis.EARNED_RUNS) "自責" else "失点"
+        val sub = "対象期間: $periodLabel（${snapshot.teamPitching.baseInnings}回換算・$eraBasisShort）" +
             if (anonymizeNames) " ・ 個人情報非表示" else ""
         return renderTableBitmap("$teamLabel 個人投球成績", sub, headers, rows)
     }

@@ -718,7 +718,7 @@ class ScoreEntryViewModelFuzzTest {
             assertEquals("$ctx Pitcher($pid) hitsAllowed (Reducer vs Utils)", rP?.hitsAllowed ?: 0, uP.hitsAllowed)
 
             assertEquals("$ctx Pitcher($pid) walksAllowed (Reducer vs Calc)", rP?.walksAllowed ?: 0, cP?.bbAndHbp ?: 0)
-            assertEquals("$ctx Pitcher($pid) walksAllowed (Reducer vs Utils)", rP?.walksAllowed ?: 0, uP.walksAllowed)
+            assertEquals("$ctx Pitcher($pid) walksAllowed (Reducer vs Utils)", rP?.walksAllowed ?: 0, uP.walksAndHbpAllowed)
 
             assertEquals("$ctx Pitcher($pid) strikeouts (Reducer vs Calc)", rP?.strikeouts ?: 0, cP?.strikeouts ?: 0)
             assertEquals("$ctx Pitcher($pid) strikeouts (Reducer vs Utils)", rP?.strikeouts ?: 0, uP.strikeouts)

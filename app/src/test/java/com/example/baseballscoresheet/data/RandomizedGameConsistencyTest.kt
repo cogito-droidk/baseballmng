@@ -945,7 +945,7 @@ class RandomizedGameConsistencyTest {
 
             val rBbAllowed = (rP?.walksAllowed ?: 0) + (rP?.hbpAllowed ?: 0)
             assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs StatsCalculator", rBbAllowed, cP?.bbAndHbp ?: 0)
-            assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs ScoreStatsUtils", rBbAllowed, uP.walksAllowed)
+            assertEquals("$ctx Pitcher($pid) walksAllowed: Reducer vs ScoreStatsUtils", rBbAllowed, uP.walksAndHbpAllowed)
 
             assertEquals("$ctx Pitcher($pid) strikeouts: Reducer vs StatsCalculator", rP?.strikeouts ?: 0, cP?.strikeouts ?: 0)
             assertEquals("$ctx Pitcher($pid) strikeouts: Reducer vs ScoreStatsUtils", rP?.strikeouts ?: 0, uP.strikeouts)

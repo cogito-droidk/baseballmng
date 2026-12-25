@@ -128,8 +128,8 @@ class QualificationFilterTest {
         listOf(0.5, 1.0, 1.5, 2.0).forEach { factor ->
             assertEquals(0, PitcherQualificationFilter.qualifiedMinOuts(0, factor))
         }
-        // 係数 0.5（四捨五入・下限3アウト=1回）
-        assertEquals(3, PitcherQualificationFilter.qualifiedMinOuts(1, 0.5))
+        // 係数 0.5（四捨五入・下限1アウト）
+        assertEquals(2, PitcherQualificationFilter.qualifiedMinOuts(1, 0.5)) // 1 * 0.5 * 3 = 1.5 -> 2アウト(0.2回)
         assertEquals(8, PitcherQualificationFilter.qualifiedMinOuts(5, 0.5)) // 5 * 0.5 * 3 = 7.5 -> 8アウト(2.2回)
         assertEquals(12, PitcherQualificationFilter.qualifiedMinOuts(8, 0.5)) // 4回
         // 係数 1.0

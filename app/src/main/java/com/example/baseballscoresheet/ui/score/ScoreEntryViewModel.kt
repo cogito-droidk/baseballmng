@@ -446,7 +446,7 @@ class ScoreEntryViewModel(
             pitchSubType = resolvedSubType,
             runnerMovements = movements,
             isPitchCounted = true,
-            isEarnedRun = playResultDetail != "振り逃げ(セーフ)"
+            isEarnedRun = true
         )
 
         insertPitchRecordAndClearRedoUnlocked(record)
@@ -839,7 +839,7 @@ class ScoreEntryViewModel(
             battedBallType = input.battedBallType,
             hitLocation = input.hitLocation,
             isBuntHit = input.isBuntHit,
-            isEarnedRun = if (normalizedType == "エラー" || input.detail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")) false else input.isEarnedRun,
+            isEarnedRun = resolvePlayResultIsEarnedRun(normalizedType, input, movements),
             isPending = input.isPending,
             memo = input.memo.trim()
         )
