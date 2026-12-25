@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
 import com.example.baseballscoresheet.data.AppSettings
+import com.example.baseballscoresheet.data.AttendanceRecord
 import com.example.baseballscoresheet.data.BatterStats
 import com.example.baseballscoresheet.data.CsvImportMode
 import com.example.baseballscoresheet.data.CsvParseResult
@@ -12,21 +13,31 @@ import com.example.baseballscoresheet.data.CustomStatsMetric
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.EraRunBasis
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.ManualBatterLine
 import com.example.baseballscoresheet.data.ManualGameStats
 import com.example.baseballscoresheet.data.ManualPitcherLine
 import com.example.baseballscoresheet.data.PitcherStats
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.PlayerAbilityCalculator
+import com.example.baseballscoresheet.data.PlayerAbilityProfile
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.SeasonPlayer
 import com.example.baseballscoresheet.data.StatsCalculator
 import com.example.baseballscoresheet.data.StatsFilterConfig
 import com.example.baseballscoresheet.data.StatsGameTypeFilter
 import com.example.baseballscoresheet.data.StatsPeriodFilter
+import com.example.baseballscoresheet.data.StatsTrendCalculator
+import com.example.baseballscoresheet.data.StatsTrendSnapshot
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TeamDivision
+import com.example.baseballscoresheet.data.TeamGrowthQuestCalculator
+import com.example.baseballscoresheet.data.TeamGrowthSummary
+import com.example.baseballscoresheet.data.TeamPowerRadar
 import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.data.TeamStatsSnapshot
+import com.example.baseballscoresheet.data.TrendDirection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -242,7 +253,19 @@ data class TeamStatsUiState(
     val hiddenBattingKeys: Set<String> = emptySet(),
     val hiddenPitchingKeys: Set<String> = emptySet(),
     val qualifiedPaFactor: Double = AppSettings.DEFAULT_QUALIFIED_PA_FACTOR,
-    val qualifiedInningsFactor: Double = AppSettings.DEFAULT_QUALIFIED_INNINGS_FACTOR
+    val qualifiedInningsFactor: Double = AppSettings.DEFAULT_QUALIFIED_INNINGS_FACTOR,
+    val trendSnapshot: StatsTrendSnapshot = StatsTrendSnapshot.empty(),
+    val showTrendBadges: Boolean = true,
+    val trendRecentGames: Int = StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES,
+    val playerAbilityProfiles: Map<Long, PlayerAbilityProfile> = emptyMap(),
+    val teamGrowthSummary: TeamGrowthSummary = TeamGrowthSummary(
+        teamTitle = "",
+        teamTitleDescription = "",
+        currentPower = TeamPowerRadar(0, 0, 0, 0, 0),
+        growthTimeline = emptyList(),
+        milestones = emptyList(),
+        quests = emptyList()
+    )
 )
 
 enum class CsvDuplicateMergePolicy(val label: String) {
@@ -259,6 +282,12 @@ class TeamStatsViewModel(
     private val sortFlow = MutableStateFlow(SortState())
     private val batterQualificationFlow = MutableStateFlow(BatterQualificationFilter())
     private val pitcherQualificationFlow = MutableStateFlow(PitcherQualificationFilter())
+    private val trendConfigFlow = MutableStateFlow(
+        TrendConfig(
+            showBadges = true,
+            recentWindowGames = StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES
+        )
+    )
 
     init {
         scope.launch {
@@ -279,6 +308,20 @@ class TeamStatsViewModel(
         val batterDesc: Boolean = true,
         val pitcherKey: PitcherSortKey = PitcherSortKey.IP,
         val pitcherDesc: Boolean = true
+    )
+
+    private data class TrendConfig(
+        val showBadges: Boolean = true,
+        val recentWindowGames: Int = StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES
+    )
+
+    private data class AuxiliaryData(
+        val divisions: List<TeamDivision>,
+        val seasons: List<TeamSeason>,
+        val seasonPlayers: List<SeasonPlayer>,
+        val lineups: List<GameLineup>,
+        val substitutions: List<GameSubstitution>,
+        val attendanceRecords: List<AttendanceRecord>
     )
 
     val uiState: StateFlow<TeamStatsUiState> = combine(
@@ -302,20 +345,46 @@ class TeamStatsViewModel(
                 savedLocations = settings.savedLocations,
                 savedTournaments = settings.savedTournaments,
                 qualifiedPaFactor = AppSettings.clampQualificationFactor(settings.statsQualifiedPaFactor),
-                qualifiedInningsFactor = AppSettings.clampQualificationFactor(settings.statsQualifiedInningsFactor)
+                qualifiedInningsFactor = AppSettings.clampQualificationFactor(settings.statsQualifiedInningsFactor),
+                customTeamQuestTargets = settings.customTeamQuestTargets
             )
         },
         combine(
-            repository.teamDivisions,
-            repository.teamSeasons,
-            repository.seasonPlayers
-        ) { divisions, seasons, seasonPlayers ->
-            Triple(divisions, seasons, seasonPlayers)
+            combine(
+                repository.teamDivisions,
+                repository.teamSeasons,
+                repository.seasonPlayers
+            ) { divisions, seasons, seasonPlayers ->
+                Triple(divisions, seasons, seasonPlayers)
+            },
+            combine(
+                repository.lineups,
+                repository.substitutions,
+                repository.attendanceRecords
+            ) { lineups, substitutions, attendanceRecords ->
+                Triple(lineups, substitutions, attendanceRecords)
+            }
+        ) { (divisions, seasons, seasonPlayers), (lineups, substitutions, attendanceRecords) ->
+            AuxiliaryData(
+                divisions = divisions,
+                seasons = seasons,
+                seasonPlayers = seasonPlayers,
+                lineups = lineups,
+                substitutions = substitutions,
+                attendanceRecords = attendanceRecords
+            )
         },
         filterFlow,
         sortFlow,
-        combine(batterQualificationFlow, pitcherQualificationFlow) { bq, pq -> bq to pq }
-    ) { raw, (allDivisions, allSeasons, allSeasonPlayers), filter, sort, (batterQual, pitcherQual) ->
+        combine(
+            batterQualificationFlow,
+            pitcherQualificationFlow,
+            trendConfigFlow
+        ) { bq, pq, tc -> Triple(bq, pq, tc) }
+    ) { raw, aux, filter, sort, (batterQual, pitcherQual, trendConfig) ->
+        val allDivisions = aux.divisions
+        val allSeasons = aux.seasons
+        val allSeasonPlayers = aux.seasonPlayers
         val myTeamId = raw.teams.firstOrNull { it.isMyTeam }?.id
         val myTeamSeasons = if (myTeamId != null) {
             allSeasons
@@ -331,6 +400,46 @@ class TeamStatsViewModel(
             games = raw.games,
             pitchRecords = raw.records,
             filter = filter,
+            currentSeason = currentSeason
+        )
+        val trendSnap = StatsTrendCalculator.calculate(
+            teams = raw.teams,
+            players = raw.players,
+            games = raw.games,
+            pitchRecords = raw.records,
+            filter = filter,
+            recentWindowGames = trendConfig.recentWindowGames,
+            currentSeason = currentSeason
+        )
+        val risingPlayerIds = buildSet {
+            trendSnap.batterTrends.forEach { (id, summary) ->
+                if (summary.primaryTrend?.direction == TrendDirection.UP) add(id)
+            }
+            trendSnap.pitcherTrends.forEach { (id, summary) ->
+                if (summary.primaryTrend?.direction == TrendDirection.UP) add(id)
+            }
+        }
+        val abilityProfiles = PlayerAbilityCalculator.calculateAll(
+            teams = raw.teams,
+            players = raw.players,
+            games = raw.games,
+            pitchRecords = raw.records,
+            lineups = aux.lineups,
+            substitutions = aux.substitutions,
+            attendanceRecords = aux.attendanceRecords,
+            filter = filter,
+            snapshot = snap,
+            risingPlayerIds = risingPlayerIds,
+            currentSeason = currentSeason
+        )
+        val growthSummary = TeamGrowthQuestCalculator.calculate(
+            teams = raw.teams,
+            players = raw.players,
+            games = raw.games,
+            pitchRecords = raw.records,
+            filter = filter,
+            snapshot = snap,
+            customQuestTargets = raw.customTeamQuestTargets,
             currentSeason = currentSeason
         )
         val sortedBatters = sortBatters(snap.batters, sort.batterKey, sort.batterDesc)
@@ -392,7 +501,12 @@ class TeamStatsViewModel(
             hiddenBattingKeys = raw.hiddenBattingKeys,
             hiddenPitchingKeys = raw.hiddenPitchingKeys,
             qualifiedPaFactor = raw.qualifiedPaFactor,
-            qualifiedInningsFactor = raw.qualifiedInningsFactor
+            qualifiedInningsFactor = raw.qualifiedInningsFactor,
+            trendSnapshot = trendSnap,
+            showTrendBadges = trendConfig.showBadges,
+            trendRecentGames = trendConfig.recentWindowGames,
+            playerAbilityProfiles = abilityProfiles,
+            teamGrowthSummary = growthSummary
         )
     }.stateIn(
         scope = scope,
@@ -413,8 +527,24 @@ class TeamStatsViewModel(
         val savedLocations: List<String>,
         val savedTournaments: List<String>,
         val qualifiedPaFactor: Double,
-        val qualifiedInningsFactor: Double
+        val qualifiedInningsFactor: Double,
+        val customTeamQuestTargets: Map<String, Int>
     )
+
+    fun setShowTrendBadges(enabled: Boolean) {
+        trendConfigFlow.update { it.copy(showBadges = enabled) }
+    }
+
+    fun setTrendRecentGames(windowGames: Int) {
+        val safeWindow = windowGames.coerceIn(2, 15)
+        trendConfigFlow.update { it.copy(recentWindowGames = safeWindow) }
+    }
+
+    fun updateCustomTeamQuestTargets(targets: Map<String, Int>) {
+        scope.launch {
+            repository.updateCustomTeamQuestTargets(targets)
+        }
+    }
 
     fun setPeriod(period: StatsPeriodFilter) {
         filterFlow.update { it.copy(period = period) }

@@ -532,6 +532,11 @@ internal fun BatterListTab(
     sortDesc: Boolean,
     onSortClick: (BatterSortKey) -> Unit,
     onOpenCustomMetrics: () -> Unit,
+    batterTrends: Map<Long, com.example.baseballscoresheet.data.BatterTrendSummary> = emptyMap(),
+    showTrendBadges: Boolean = true,
+    trendRecentGames: Int = com.example.baseballscoresheet.data.StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES,
+    onToggleTrendBadges: (Boolean) -> Unit = {},
+    onSelectTrendWindow: (Int) -> Unit = {},
     onSelectPlayer: (BatterStats) -> Unit
 ) {
     var preset by rememberSaveable { mutableStateOf(BatterColumnPreset.BASIC) }
@@ -688,6 +693,14 @@ internal fun BatterListTab(
             }
         }
 
+        TrendToggleBar(
+            enabled = showTrendBadges,
+            recentWindowGames = trendRecentGames,
+            onToggleEnabled = onToggleTrendBadges,
+            onSelectWindow = onSelectTrendWindow,
+            modifier = Modifier.padding(start = AppSpacing.lg, end = AppSpacing.lg, bottom = AppSpacing.xs)
+        )
+
         if (batters.isEmpty() && totalBatterCount > 0) {
             EmptyStateView(
                 icon = Icons.Outlined.BarChart,
@@ -791,16 +804,26 @@ internal fun BatterListTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val badge = if (b.uniformNumber >= 0) "#${b.uniformNumber} " else ""
-                        Text(
-                            text = "$badge${b.playerName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        val primaryDirection = batterTrends[b.playerId]?.primaryTrend?.direction
+                        Row(
                             modifier = Modifier
                                 .width(116.dp)
-                                .padding(start = AppSpacing.lg, end = AppSpacing.sm)
-                        )
+                                .padding(start = AppSpacing.lg, end = AppSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "$badge${b.playerName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (showTrendBadges && primaryDirection != null) {
+                                TrendBadge(direction = primaryDirection, compact = true)
+                            }
+                        }
                         Row(modifier = Modifier.horizontalScroll(hScroll)) {
                             columns.forEach { col ->
                                 Text(
@@ -847,6 +870,11 @@ internal fun PitcherListTab(
     sortDesc: Boolean,
     onSortClick: (PitcherSortKey) -> Unit,
     onOpenCustomMetrics: () -> Unit,
+    pitcherTrends: Map<Long, com.example.baseballscoresheet.data.PitcherTrendSummary> = emptyMap(),
+    showTrendBadges: Boolean = true,
+    trendRecentGames: Int = com.example.baseballscoresheet.data.StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES,
+    onToggleTrendBadges: (Boolean) -> Unit = {},
+    onSelectTrendWindow: (Int) -> Unit = {},
     onSelectPlayer: (PitcherStats) -> Unit
 ) {
     var preset by rememberSaveable { mutableStateOf(PitcherColumnPreset.BASIC) }
@@ -997,6 +1025,14 @@ internal fun PitcherListTab(
             }
         }
 
+        TrendToggleBar(
+            enabled = showTrendBadges,
+            recentWindowGames = trendRecentGames,
+            onToggleEnabled = onToggleTrendBadges,
+            onSelectWindow = onSelectTrendWindow,
+            modifier = Modifier.padding(start = AppSpacing.lg, end = AppSpacing.lg, bottom = AppSpacing.xs)
+        )
+
         if (pitchers.isEmpty() && totalPitcherCount > 0) {
             EmptyStateView(
                 icon = Icons.Outlined.BarChart,
@@ -1099,16 +1135,26 @@ internal fun PitcherListTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val badge = if (p.uniformNumber >= 0) "#${p.uniformNumber} " else ""
-                        Text(
-                            text = "$badge${p.playerName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        val primaryDirection = pitcherTrends[p.playerId]?.primaryTrend?.direction
+                        Row(
                             modifier = Modifier
                                 .width(116.dp)
-                                .padding(start = AppSpacing.lg, end = AppSpacing.sm)
-                        )
+                                .padding(start = AppSpacing.lg, end = AppSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "$badge${p.playerName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (showTrendBadges && primaryDirection != null) {
+                                TrendBadge(direction = primaryDirection, compact = true)
+                            }
+                        }
                         Row(modifier = Modifier.horizontalScroll(hScroll)) {
                             columns.forEach { col ->
                                 Text(

@@ -26,6 +26,11 @@ class TeamManagerViewModel(
     val seasonPlayers = repository.seasonPlayers
     val seasonCoaches = repository.seasonCoaches
     val teamDivisions = repository.teamDivisions
+    val games = repository.games
+    val pitchRecords = repository.pitchRecords
+    val lineups = repository.lineups
+    val substitutions = repository.substitutions
+    val attendanceRecords = repository.attendanceRecords
 
     suspend fun insertTeam(team: Team) = repository.insertTeam(team)
     suspend fun saveTeam(team: Team) = repository.insertTeam(team)

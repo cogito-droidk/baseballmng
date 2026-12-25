@@ -104,6 +104,13 @@ internal class SettingsDataStore(
         it.copy(practiceMatchContactSettings = settings.normalized())
     }
 
+    suspend fun updateCustomTeamQuestTargets(targets: Map<String, Int>) = updateAndSave {
+        val sanitized = targets
+            .mapKeys { (k, _) -> k.trim() }
+            .filter { (k, v) -> k.isNotEmpty() && v > 0 }
+        it.copy(customTeamQuestTargets = sanitized)
+    }
+
     suspend fun updateTournamentRules(rules: List<TournamentRuleConfig>) = updateAndSave {
         val normalized = rules
             .map { r -> TournamentRuleLogic.sanitize(r) }

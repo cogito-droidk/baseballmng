@@ -1,0 +1,747 @@
+package com.example.baseballscoresheet.ui.stats
+
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.data.BadgeTier
+import com.example.baseballscoresheet.data.EvaluatedSpecialBadge
+import com.example.baseballscoresheet.data.PlayerAbilityProfile
+import com.example.baseballscoresheet.data.SpecialBadgeCategory
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.SectionLabel
+import com.example.baseballscoresheet.ui.icons.outlined.Download
+import com.example.baseballscoresheet.ui.icons.outlined.TipsAndUpdates
+import com.example.baseballscoresheet.ui.share.ShareBottomActionBar
+import com.example.baseballscoresheet.ui.share.ShareFullScreenDialogScaffold
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 選手の6軸能力パラメータ＆特殊能力バッジ詳細を表示するボトムシート。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerAbilitySheet(
+    profile: PlayerAbilityProfile,
+    conditionLabel: String? = null,
+    periodLabel: String,
+    teamName: String = "",
+    onDismiss: () -> Unit
+) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedCategoryKey by rememberSaveable { mutableStateOf("ALL") }
+    var inspectedBadge by remember { mutableStateOf<EvaluatedSpecialBadge?>(null) }
+    var showShareDialog by remember { mutableStateOf(false) }
+
+    val player = profile.player
+    val subtitle = buildString {
+        append(periodLabel)
+        if (!conditionLabel.isNullOrBlank()) {
+            append(" ・ ")
+            append(conditionLabel)
+        }
+    }
+
+    AppFormBottomSheet(
+        title = player.nameWithUniform,
+        subtitle = subtitle,
+        onDismiss = onDismiss,
+        dismissText = "閉じる"
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            // 選手属性タグ
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (player.defaultPosition.isNotBlank()) {
+                    NeutralTag(text = player.defaultPosition)
+                }
+                if (player.throwBat.isNotBlank()) {
+                    NeutralTag(text = player.throwBat)
+                }
+                if (player.grade.isNotBlank()) {
+                    NeutralTag(text = player.grade)
+                }
+                NeutralTag(
+                    text = "特能 ${profile.unlockedBadges.size}/${profile.badges.size}",
+                    accent = profile.unlockedBadges.isNotEmpty()
+                )
+            }
+
+            // タブ切替
+            PrimaryTabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = {
+                        Text(
+                            text = "能力＆獲得バッジ",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = {
+                        Text(
+                            text = "特能図鑑(${profile.unlockedBadges.size}/${profile.badges.size})",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+            }
+
+            if (selectedTab == 0) {
+                AbilityOverviewSection(
+                    profile = profile,
+                    onBadgeClick = { inspectedBadge = it },
+                    onShareCardClick = { showShareDialog = true }
+                )
+            } else {
+                BadgeEncyclopediaSection(
+                    badges = profile.badges,
+                    selectedCategoryKey = selectedCategoryKey,
+                    onSelectCategoryKey = { selectedCategoryKey = it },
+                    onBadgeClick = { inspectedBadge = it }
+                )
+            }
+        }
+    }
+
+    inspectedBadge?.let { badge ->
+        BadgeDetailDialog(
+            badge = badge,
+            onDismiss = { inspectedBadge = null }
+        )
+    }
+
+    if (showShareDialog) {
+        PlayerCardShareDialog(
+            profile = profile,
+            teamName = teamName,
+            periodLabel = periodLabel,
+            conditionLabel = conditionLabel,
+            onDismiss = { showShareDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AbilityOverviewSection(
+    profile: PlayerAbilityProfile,
+    onBadgeClick: (EvaluatedSpecialBadge) -> Unit,
+    onShareCardClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+    ) {
+        // 6角形レーダーチャートカード
+        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(AppSpacing.lg)) {
+                PlayerAbilityRadarChart(radar = profile.radar)
+            }
+        }
+
+        // 獲得済み特殊能力バッジ
+        SectionLabel(
+            title = "獲得した特殊能力（${profile.unlockedBadges.size}個）"
+        )
+        if (profile.unlockedBadges.isEmpty()) {
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "この条件ではまだ特殊能力を獲得していません。試合や練習を重ねてバッジを集めよう！",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(AppSpacing.lg)
+                )
+            }
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                profile.unlockedBadges.forEach { badge ->
+                    SpecialBadgeChip(
+                        badge = badge,
+                        onClick = { onBadgeClick(badge) }
+                    )
+                }
+            }
+        }
+
+        // 次の目標ヒント
+        if (profile.nextGoalHints.isNotEmpty()) {
+            SectionLabel(title = "次の目標ヒント")
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    profile.nextGoalHints.forEachIndexed { idx, goal ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onBadgeClick(goal) }
+                                .padding(vertical = AppSpacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.TipsAndUpdates,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                Text(
+                                    text = goal.nextHint ?: goal.definition.conditionSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                LinearProgressIndicator(
+                                    progress = { goal.progressRatio.coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                )
+                            }
+                            TierTag(tier = goal.definition.tier)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 選手カード共有ボタン
+        Button(
+            onClick = onShareCardClick,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Share,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(AppSpacing.sm))
+            Text("選手カードを共有")
+        }
+    }
+}
+
+@Composable
+private fun BadgeEncyclopediaSection(
+    badges: List<EvaluatedSpecialBadge>,
+    selectedCategoryKey: String,
+    onSelectCategoryKey: (String) -> Unit,
+    onBadgeClick: (EvaluatedSpecialBadge) -> Unit
+) {
+    val filteredBadges = remember(badges, selectedCategoryKey) {
+        val list = if (selectedCategoryKey == "ALL") {
+            badges
+        } else {
+            badges.filter { it.definition.category.name == selectedCategoryKey }
+        }
+        list.sortedWith(
+            compareByDescending<EvaluatedSpecialBadge> { it.isUnlocked }
+                .thenByDescending { it.progressRatio }
+                .thenBy { it.definition.tier.rank }
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = selectedCategoryKey == "ALL",
+                onClick = { onSelectCategoryKey("ALL") },
+                label = { Text("すべて (${badges.size})") }
+            )
+            SpecialBadgeCategory.entries.forEach { cat ->
+                val count = badges.count { it.definition.category == cat }
+                val unlockedCount = badges.count { it.definition.category == cat && it.isUnlocked }
+                FilterChip(
+                    selected = selectedCategoryKey == cat.name,
+                    onClick = { onSelectCategoryKey(cat.name) },
+                    label = { Text("${cat.label} $unlockedCount/$count") }
+                )
+            }
+        }
+
+        filteredBadges.forEach { badge ->
+            EncyclopediaBadgeRow(
+                badge = badge,
+                onClick = { onBadgeClick(badge) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EncyclopediaBadgeRow(
+    badge: EvaluatedSpecialBadge,
+    onClick: () -> Unit
+) {
+    val def = badge.definition
+    val (bg, fg, border) = if (badge.isUnlocked) {
+        tierColors(def.tier)
+    } else {
+        Triple(
+            MaterialTheme.colorScheme.surfaceContainerLowest,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.outlineVariant
+        )
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (badge.isUnlocked) bg.copy(alpha = 0.45f) else bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    TierTag(tier = def.tier)
+                    Text(
+                        text = def.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (badge.isUnlocked) MaterialTheme.colorScheme.onSurface else fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (badge.isUnlocked) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "獲得済",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = fg
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "${(badge.progressRatio * 100f).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text(
+                text = def.conditionSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (!badge.isUnlocked) {
+                LinearProgressIndicator(
+                    progress = { badge.progressRatio.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                )
+                badge.nextHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecialBadgeChip(
+    badge: EvaluatedSpecialBadge,
+    onClick: () -> Unit
+) {
+    val (bg, fg, border) = tierColors(badge.definition.tier)
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            Text(
+                text = badge.definition.tier.label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg
+            )
+            Text(
+                text = badge.definition.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = fg
+            )
+        }
+    }
+}
+
+@Composable
+private fun TierTag(tier: BadgeTier) {
+    val (bg, fg, border) = tierColors(tier)
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Text(
+            text = tier.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+private fun tierColors(tier: BadgeTier): Triple<Color, Color, Color> = when (tier) {
+    BadgeTier.GOLD -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B))
+    BadgeTier.SILVER -> Triple(Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF38BDF8))
+    BadgeTier.BRONZE -> Triple(Color(0xFFF3E8FF), Color(0xFF6B21A8), Color(0xFFC084FC))
+}
+
+@Composable
+private fun BadgeDetailDialog(
+    badge: EvaluatedSpecialBadge,
+    onDismiss: () -> Unit
+) {
+    val def = badge.definition
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                TierTag(tier = def.tier)
+                Text(text = def.name)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                Text(
+                    text = def.description,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "カテゴリ: ${def.category.label}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "獲得条件: ${def.conditionSummary}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (badge.isUnlocked) {
+                    Text(
+                        text = "ステータス: 獲得済み",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    badge.nextHint?.let { hint ->
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("閉じる")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PlayerCardShareDialog(
+    profile: PlayerAbilityProfile,
+    teamName: String,
+    periodLabel: String,
+    conditionLabel: String?,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isRendering by remember { mutableStateOf(true) }
+    var isSharing by remember { mutableStateOf(false) }
+    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(profile, teamName, periodLabel, conditionLabel) {
+        isRendering = true
+        zoomScale = 1f
+        panOffset = Offset.Zero
+        val old = previewBitmap
+        val rendered = withContext(Dispatchers.Default) {
+            PlayerCardImageExporter.renderPlayerCardBitmap(
+                profile = profile,
+                teamName = teamName,
+                periodLabel = periodLabel,
+                conditionLabel = conditionLabel
+            )
+        }
+        previewBitmap = rendered
+        old?.recycle()
+        isRendering = false
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewBitmap?.recycle()
+            previewBitmap = null
+        }
+    }
+
+    ShareFullScreenDialogScaffold(
+        title = "選手カード共有",
+        subtitle = "${profile.player.name}（$periodLabel）",
+        onDismiss = onDismiss,
+        actions = {
+            if (zoomScale > 1.01f) {
+                TextButton(
+                    onClick = {
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    }
+                ) {
+                    Text("ズーム解除")
+                }
+            }
+        },
+        bottomBar = {
+            ShareBottomActionBar(
+                secondaryLabel = "PNG保存",
+                secondaryIcon = Icons.Outlined.Download,
+                secondaryEnabled = !isRendering && !isSharing && previewBitmap != null,
+                onSecondaryClick = {
+                    val bmp = previewBitmap ?: return@ShareBottomActionBar
+                    if (isSharing) return@ShareBottomActionBar
+                    isSharing = true
+                    val ok = PlayerCardImageExporter.savePlayerCardToGallery(context, profile, bmp)
+                    isSharing = false
+                    Toast.makeText(
+                        context,
+                        if (ok) "ギャラリーに選手カードを保存しました" else "画像の保存に失敗しました",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                primaryLabel = if (isSharing) "処理中..." else "画像を共有",
+                primaryIcon = Icons.Outlined.Share,
+                primaryEnabled = !isRendering && !isSharing && previewBitmap != null,
+                onPrimaryClick = {
+                    val bmp = previewBitmap ?: return@ShareBottomActionBar
+                    if (isSharing) return@ShareBottomActionBar
+                    isSharing = true
+                    val ok = PlayerCardImageExporter.sharePlayerCardBitmap(context, profile, bmp)
+                    isSharing = false
+                    if (!ok) {
+                        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .pointerInput(profile.player.id) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (zoomScale * zoom).coerceIn(1f, 3f)
+                        zoomScale = nextScale
+                        panOffset = if (nextScale > 1f) panOffset + pan else Offset.Zero
+                    }
+                },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            val bmp = previewBitmap
+            if (isRendering || bmp == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(AppSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    Text(
+                        text = "下記の内容がPNG画像として共有されます（ピンチで拡大可能）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Card(
+                        modifier = Modifier
+                            .widthIn(max = 520.dp)
+                            .fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "${profile.player.name} 選手カード",
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat())
+                                .graphicsLayer(
+                                    scaleX = zoomScale,
+                                    scaleY = zoomScale,
+                                    translationX = panOffset.x,
+                                    translationY = panOffset.y
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

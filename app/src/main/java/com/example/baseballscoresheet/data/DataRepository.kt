@@ -188,6 +188,7 @@ interface DataRepository {
     suspend fun updateSavedLocations(locations: List<String>) {}
     suspend fun updateSavedTournaments(tournaments: List<String>) {}
     suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) {}
+    suspend fun updateCustomTeamQuestTargets(targets: Map<String, Int>) {}
     suspend fun updateTournamentRules(rules: List<TournamentRuleConfig>) {}
     suspend fun saveTournamentMaster(
         tournaments: List<String>,
@@ -742,6 +743,10 @@ class DefaultDataRepository(
     override suspend fun updateSavedTournaments(tournaments: List<String>) = afterInit { settingsStore.updateSavedTournaments(tournaments) }
     override suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) = afterInit {
         settingsStore.updatePracticeMatchContactSettings(settings)
+    }
+
+    override suspend fun updateCustomTeamQuestTargets(targets: Map<String, Int>) = afterInit {
+        settingsStore.updateCustomTeamQuestTargets(targets)
     }
     override suspend fun updateTournamentRules(rules: List<TournamentRuleConfig>) = afterInit {
         settingsStore.updateTournamentRules(rules)

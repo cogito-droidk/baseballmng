@@ -1,0 +1,333 @@
+package com.example.baseballscoresheet.data
+
+import java.util.Calendar
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlayerAbilityCalculatorTest {
+
+    private fun samplePlayer(
+        id: Long = 1L,
+        name: String = "山田 太郎",
+        throwBat: String = "右投右打"
+    ): Player = Player(
+        id = id,
+        teamId = 10L,
+        name = name,
+        kana = "やまだ たろう",
+        defaultUniformNumber = 1,
+        throwBat = throwBat,
+        defaultPosition = "ショート",
+        grade = "6年"
+    )
+
+    private fun sampleBatterStats(
+        playerId: Long = 1L,
+        games: Int = 0,
+        pa: Int = 0,
+        ab: Int = 0,
+        hits: Int = 0,
+        singles: Int = hits,
+        doubles: Int = 0,
+        triples: Int = 0,
+        homeRuns: Int = 0,
+        walks: Int = 0,
+        hbp: Int = 0,
+        strikeouts: Int = 0,
+        runs: Int = 0,
+        rbi: Int = 0,
+        stolenBases: Int = 0,
+        sacHits: Int = 0,
+        sacFlies: Int = 0
+    ): BatterStats = BatterStats(
+        playerId = playerId,
+        playerName = "山田 太郎",
+        uniformNumber = 1,
+        games = games,
+        pa = pa,
+        ab = ab,
+        hits = hits,
+        singles = singles,
+        doubles = doubles,
+        triples = triples,
+        homeRuns = homeRuns,
+        walks = walks,
+        hbp = hbp,
+        strikeouts = strikeouts,
+        runs = runs,
+        rbi = rbi,
+        stolenBases = stolenBases,
+        sacHits = sacHits,
+        sacFlies = sacFlies
+    )
+
+    private fun samplePitcherStats(
+        playerId: Long = 1L,
+        games: Int = 0,
+        outsRecorded: Int = 0,
+        pitchCount: Int = 0,
+        hitsAllowed: Int = 0,
+        runsAllowed: Int = 0,
+        earnedRuns: Int = 0,
+        strikeouts: Int = 0,
+        walks: Int = 0,
+        hbp: Int = 0
+    ): PitcherStats = PitcherStats(
+        playerId = playerId,
+        playerName = "山田 太郎",
+        uniformNumber = 1,
+        games = games,
+        outsRecorded = outsRecorded,
+        pitchCount = pitchCount,
+        hitsAllowed = hitsAllowed,
+        runsAllowed = runsAllowed,
+        earnedRuns = earnedRuns,
+        strikeouts = strikeouts,
+        walks = walks,
+        hbp = hbp
+    )
+
+    @Test
+    fun catalog_hasAtLeast100UniqueBadgesAcrossAllCategories_andEvaluatesSafely() {
+        val all = PlayerAbilityCatalog.allBadges
+        assertTrue("Catalog must contain at least 100 badges, actual=${all.size}", all.size >= 100)
+
+        val uniqueIds = all.map { it.id }.toSet()
+        assertEquals("All badge IDs must be unique", all.size, uniqueIds.size)
+
+        val categories = all.map { it.category }.toSet()
+        assertEquals(
+            "All 5 SpecialBadgeCategory values must be represented",
+            SpecialBadgeCategory.entries.toSet(),
+            categories
+        )
+
+        val emptyInput = PlayerAbilityInput(player = samplePlayer())
+        val evaluated = PlayerAbilityCalculator.evaluateBadges(emptyInput)
+        assertEquals(all.size, evaluated.size)
+        evaluated.forEach { badge ->
+            assertTrue("currentValue must be finite for ${badge.definition.id}", badge.currentValue.isFinite())
+            assertTrue(
+                "progressRatio must be in 0..1 for ${badge.definition.id}",
+                badge.progressRatio in 0f..1f
+            )
+        }
+    }
+
+    @Test
+    fun abilityGrade_fromScoreBoundaries() {
+        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(99))
+        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(85))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(84))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(75))
+        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(65))
+        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(50))
+        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(35))
+        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(34))
+        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(0))
+    }
+
+    @Test
+    fun evaluateBadges_boundaryValues() {
+        fun badgeUnlocked(input: PlayerAbilityInput, id: String): Boolean {
+            val found = PlayerAbilityCalculator.evaluateBadges(input).firstOrNull { it.definition.id == id }
+            assertNotNull("Badge $id not found", found)
+            return found?.isUnlocked ?: false
+        }
+
+        val player = samplePlayer()
+
+        // 初ヒット
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, batterStats = sampleBatterStats(hits = 0)), "eff_first_hit"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, batterStats = sampleBatterStats(hits = 1)), "eff_first_hit"))
+
+        // 盗塁○ (3) / 盗塁◎ (10)
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, batterStats = sampleBatterStats(stolenBases = 2)), "run_sb_bronze"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, batterStats = sampleBatterStats(stolenBases = 3)), "run_sb_bronze"))
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, batterStats = sampleBatterStats(stolenBases = 9)), "run_sb_silver"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, batterStats = sampleBatterStats(stolenBases = 10)), "run_sb_silver"))
+
+        // ドクターK (15)
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, pitcherStats = samplePitcherStats(strikeouts = 14)), "pit_k_silver"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, pitcherStats = samplePitcherStats(strikeouts = 15)), "pit_k_silver"))
+
+        // ユーティリティ (2ポジ) / スーパーユーティリティ (3ポジ)
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, positionsPlayed = setOf("ショート")), "def_util_2"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, positionsPlayed = setOf("ショート", "セカンド")), "def_util_2"))
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, positionsPlayed = setOf("ショート", "セカンド")), "def_util_3"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, positionsPlayed = setOf("ショート", "セカンド", "サード")), "def_util_3"))
+
+        // 皆勤マン (出席率90%以上・対象5回以上)
+        assertFalse(
+            badgeUnlocked(
+                PlayerAbilityInput(player, attendanceCount = 4, attendanceTotalEvents = 4, attendanceRate = 1.0),
+                "eff_attend_gold"
+            )
+        )
+        assertFalse(
+            badgeUnlocked(
+                PlayerAbilityInput(player, attendanceCount = 4, attendanceTotalEvents = 5, attendanceRate = 0.8),
+                "eff_attend_gold"
+            )
+        )
+        assertTrue(
+            badgeUnlocked(
+                PlayerAbilityInput(player, attendanceCount = 9, attendanceTotalEvents = 10, attendanceRate = 0.9),
+                "eff_attend_gold"
+            )
+        )
+
+        // 急成長中
+        assertFalse(badgeUnlocked(PlayerAbilityInput(player, isRisingTrend = false), "eff_rising"))
+        assertTrue(badgeUnlocked(PlayerAbilityInput(player, isRisingTrend = true), "eff_rising"))
+    }
+
+    @Test
+    fun computeRadar_alwaysWithin0To99_andSwitchesSixthAxisLabel() {
+        val player = samplePlayer()
+
+        // データなし（野手軸）
+        val emptyRadar = PlayerAbilityCalculator.computeRadar(PlayerAbilityInput(player))
+        assertFalse(emptyRadar.isPitcherAxis)
+        assertEquals("貢献度", emptyRadar.axisLabels[5])
+        emptyRadar.axisValues.forEach { v ->
+            assertTrue("Empty radar value out of range: $v", v in 0..99)
+        }
+        assertTrue(emptyRadar.overallScore in 0..99)
+
+        // 極端な高成績（投手軸）
+        val extremeInput = PlayerAbilityInput(
+            player = player,
+            batterStats = sampleBatterStats(
+                games = 30, pa = 120, ab = 90, hits = 60,
+                singles = 20, doubles = 15, triples = 10, homeRuns = 15,
+                walks = 25, hbp = 5, strikeouts = 2, runs = 50, rbi = 60,
+                stolenBases = 40, sacHits = 5, sacFlies = 5
+            ),
+            pitcherStats = samplePitcherStats(
+                games = 15, outsRecorded = 120, pitchCount = 400,
+                hitsAllowed = 10, runsAllowed = 0, earnedRuns = 0,
+                strikeouts = 80, walks = 2, hbp = 0
+            ),
+            gamesPlayed = 30,
+            errorlessGames = 30,
+            positionsPlayed = setOf("ピッチャー", "ショート", "センター"),
+            assists = 30,
+            doublePlays = 5,
+            attendanceCount = 30,
+            attendanceTotalEvents = 30,
+            attendanceRate = 1.0
+        )
+        val extremeRadar = PlayerAbilityCalculator.computeRadar(extremeInput)
+        assertTrue(extremeRadar.isPitcherAxis)
+        assertEquals("投手力", extremeRadar.axisLabels[5])
+        extremeRadar.axisValues.forEach { v ->
+            assertTrue("Extreme radar value out of range: $v", v in 0..99)
+        }
+        assertTrue("Extreme radar overallScore should be high", extremeRadar.overallScore >= 85)
+        assertEquals(AbilityGrade.S, extremeRadar.overallGrade)
+    }
+
+    @Test
+    fun evaluateBadges_generatesEncouragingNextHints() {
+        val player = samplePlayer()
+        val input = PlayerAbilityInput(
+            player = player,
+            batterStats = sampleBatterStats(games = 3, pa = 8, ab = 7, hits = 0, stolenBases = 1),
+            gamesPlayed = 3
+        )
+        val badges = PlayerAbilityCalculator.evaluateBadges(input).associateBy { it.definition.id }
+
+        val stealBronze = badges["run_sb_bronze"]
+        assertNotNull(stealBronze)
+        assertFalse(stealBronze?.isUnlocked ?: true)
+        assertEquals("あと2盗塁で『盗塁○』！", stealBronze?.nextHint)
+
+        val firstHit = badges["eff_first_hit"]
+        assertNotNull(firstHit)
+        assertFalse(firstHit?.isUnlocked ?: true)
+        assertEquals("あと1安打で『初ヒット』！", firstHit?.nextHint)
+    }
+
+    @Test
+    fun calculateAll_integratesGameRecordsAndAttendanceWithFilter() {
+        val myTeam = Team(id = 10L, name = "レッドスターズ", abbreviation = "RS", isMyTeam = true)
+        val oppTeam = Team(id = 20L, name = "ブルーソックス", abbreviation = "BS", isMyTeam = false)
+        val p1 = samplePlayer(id = 1L, name = "山田 太郎")
+
+        val game = Game(
+            id = 100L,
+            date = "2026-05-10",
+            homeTeamId = myTeam.id,
+            visitorTeamId = oppTeam.id,
+            location = "市民球場",
+            memo = "",
+            isFinished = true
+        )
+        val lineups = listOf(
+            GameLineup(gameId = 100L, playerId = 1L, teamId = myTeam.id, battingOrder = 1, position = "ショート", isStarter = true)
+        )
+        val subs = listOf(
+            GameSubstitution(
+                id = 1L, gameId = 100L, inning = 3, isTop = true, teamId = myTeam.id,
+                battingOrder = 1, outPlayerId = 1L, inPlayerId = 1L,
+                type = "守備交代", oldPosition = "ショート", newPosition = "セカンド"
+            )
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 100L, inning = 1, isTop = false,
+                batterId = 1L, pitcherId = 99L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                fielderInvolved = 8, outsBefore = 2, rbi = 2, runsScored = 2,
+                runnerStatusBefore = "111", runnerStatusAfter = "110",
+                eventType = PitchRecord.EVENT_AT_BAT
+            )
+        )
+        val attendance = (1..5).map { idx ->
+            AttendanceRecord(
+                id = idx.toLong(),
+                teamId = myTeam.id,
+                date = "2026-05-0$idx",
+                title = "練習$idx",
+                playerStatuses = mapOf(1L to AttendanceStatus.PRESENT)
+            )
+        }
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val refCal = Calendar.getInstance().apply { set(2026, Calendar.MAY, 20) }
+        val snapshot = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(p1),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = filter,
+            referenceDate = refCal
+        )
+
+        val profiles = PlayerAbilityCalculator.calculateAll(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(p1),
+            games = listOf(game),
+            pitchRecords = records,
+            lineups = lineups,
+            substitutions = subs,
+            attendanceRecords = attendance,
+            filter = filter,
+            snapshot = snapshot,
+            risingPlayerIds = setOf(1L),
+            referenceDate = refCal
+        )
+
+        val profile = profiles[1L]
+        assertNotNull(profile)
+        val unlockedIds = profile?.unlockedBadges?.map { it.definition.id }?.toSet().orEmpty()
+        assertTrue("初ヒット should be unlocked", "eff_first_hit" in unlockedIds)
+        assertTrue("満塁男 should be unlocked", "bat_bases_loaded" in unlockedIds)
+        assertTrue("ユーティリティ should be unlocked", "def_util_2" in unlockedIds)
+        assertTrue("皆勤マン should be unlocked", "eff_attend_gold" in unlockedIds)
+        assertTrue("急成長中 should be unlocked", "eff_rising" in unlockedIds)
+    }
+}
