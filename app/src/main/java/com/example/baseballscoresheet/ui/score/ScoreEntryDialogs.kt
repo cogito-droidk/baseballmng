@@ -400,6 +400,7 @@ internal fun ScoreEntryLocalSettingsSheet(
     onChangeRule5RunsEnabledChange: (Boolean) -> Unit,
     onPitchLimitWarningChange: (Int) -> Unit,
     onPitchLimitMaxChange: (Int) -> Unit,
+    onApplyPreset: (GamePreset) -> Unit,
     onUpdateGameTime: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -429,16 +430,7 @@ internal fun ScoreEntryLocalSettingsSheet(
                             DropdownMenuItem(
                                 text = { Text("${preset.name} (${preset.durationMinutes}分 / ${preset.maxInnings}回 / ${preset.pitchLimit2}球)") },
                                 onClick = {
-                                    onDurationMinutesChange(preset.durationMinutes)
-                                    onMaxInningsChange(preset.maxInnings)
-                                    onChangeRule5RunsEnabledChange(preset.changeRuleText.contains("5点"))
-                                    onPitchLimitWarningChange(preset.pitchLimit1)
-                                    onPitchLimitMaxChange(preset.pitchLimit2)
-                                    if (game.startTime.isNotBlank()) {
-                                        ScoreStatsUtils.calculateEndTime(game.startTime, preset.durationMinutes)?.let { newEnd ->
-                                            onUpdateGameTime(game.startTime, newEnd)
-                                        }
-                                    }
+                                    onApplyPreset(preset)
                                     expandedPreset = false
                                 }
                             )
@@ -455,10 +447,13 @@ internal fun ScoreEntryLocalSettingsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
+                    val displayScheduledEnd = game.scheduledEndTime.ifBlank {
+                        if (!game.isFinished) game.endTime else ""
+                    }
                     Text("開始〜終了予定", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = if (game.startTime.isNotBlank() && game.endTime.isNotBlank()) {
-                            "${game.startTime} 〜 ${game.endTime}"
+                        text = if (game.startTime.isNotBlank() && displayScheduledEnd.isNotBlank()) {
+                            "${game.startTime} 〜 $displayScheduledEnd"
                         } else {
                             "未設定"
                         },

@@ -11,6 +11,11 @@ import com.example.baseballscoresheet.ui.icons.outlined.ExpandLess
 import com.example.baseballscoresheet.ui.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +76,37 @@ fun <T> List<T>.groupByYearMonthDesc(dateSelector: (T) -> String): List<YearMont
                 items = list.sortedByDescending { normalizedDateSortKey(dateSelector(it)) }
             )
         }
+}
+
+/**
+ * 年月セクションの展開状態を画面回転・詳細画面からの復帰を跨いで保持する共通ヘルパー。
+ * 展開中の月が1つもない場合は先頭（最新月）を自動で開く。
+ */
+@Composable
+fun rememberExpandedYearMonths(
+    sections: List<YearMonthSection<*>>,
+    resetKey: Any? = null
+): SnapshotStateMap<String, Boolean> {
+    val saver = listSaver<SnapshotStateMap<String, Boolean>, String>(
+        save = { map -> map.filterValues { it }.keys.toList() },
+        restore = { keys ->
+            mutableStateMapOf<String, Boolean>().apply {
+                keys.forEach { put(it, true) }
+            }
+        }
+    )
+    val expandedMonths = rememberSaveable(saver = saver) {
+        mutableStateMapOf<String, Boolean>().apply {
+            sections.firstOrNull()?.key?.let { put(it, true) }
+        }
+    }
+    LaunchedEffect(sections, resetKey) {
+        val latestKey = sections.firstOrNull()?.key
+        if (latestKey != null && sections.none { expandedMonths[it.key] == true }) {
+            expandedMonths[latestKey] = true
+        }
+    }
+    return expandedMonths
 }
 
 @Composable

@@ -35,6 +35,7 @@ import com.example.baseballscoresheet.DrillNoteEdit
 import com.example.baseballscoresheet.PracticePlanEdit
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.DrillNote
+import com.example.baseballscoresheet.data.PracticeCategories
 import com.example.baseballscoresheet.data.PracticeItem
 import com.example.baseballscoresheet.data.PracticeItemType
 import com.example.baseballscoresheet.data.PracticePlan
@@ -60,6 +61,20 @@ fun DrillNoteDetailScreen(
 
     val drillNotes by repository.drillNotes.collectAsState()
     val practicePlans by repository.practicePlans.collectAsState()
+    val teams by repository.teams.collectAsState()
+    val teamSeasons by repository.teamSeasons.collectAsState()
+
+    val myTeamId = remember(teams) {
+        teams.find { it.isMyTeam }?.id ?: teams.firstOrNull()?.id ?: 1L
+    }
+    val currentSeasonId = remember(teamSeasons, myTeamId) {
+        teamSeasons.firstOrNull { it.teamId == myTeamId && it.isCurrent }?.id
+    }
+    val selectablePlans = remember(practicePlans, myTeamId) {
+        practicePlans
+            .filter { it.teamId == myTeamId && !it.isCancelled }
+            .sortedWith(compareByDescending<PracticePlan> { it.date }.thenByDescending { it.id })
+    }
 
     val note = drillNotes.find { it.id == noteId }
 
@@ -103,6 +118,21 @@ fun DrillNoteDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        val shareText = PracticeCategories.buildDrillNoteShareText(note)
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, note.title)
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(sendIntent, "ドリルノートを共有"))
+                        }.onFailure {
+                            Toast.makeText(context, "共有アプリを開けませんでした", Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Share, contentDescription = "テキスト共有")
+                    }
                     IconButton(onClick = {
                         scope.launch { repository.toggleDrillFavorite(note.id) }
                     }) {
@@ -459,9 +489,9 @@ fun DrillNoteDetailScreen(
             id = UUID.randomUUID().toString(),
             type = PracticeItemType.GENERAL,
             title = note.title,
-            category = note.category,
+            category = PracticeCategories.normalizeDrillCategoryToPractice(note.category),
             durationMinutes = if (note.estimatedMinutes > 0) note.estimatedMinutes else 15,
-            notes = (note.keyPoints.joinToString("\n・", prefix = "・") + "\n" + note.description).trim()
+            notes = PracticeCategories.formatDrillNotesForPractice(note.keyPoints, note.description)
         )
 
         AppFormBottomSheet(
@@ -472,8 +502,9 @@ fun DrillNoteDetailScreen(
                 scope.launch {
                     val newPlan = PracticePlan(
                         id = System.currentTimeMillis(),
-                        teamId = 1L,
-                        date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()),
+                        teamId = myTeamId,
+                        seasonId = currentSeasonId,
+                        date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()),
                         title = "新規練習計画",
                         items = listOf(newItem)
                     )
@@ -488,9 +519,9 @@ fun DrillNoteDetailScreen(
         ) {
             Text("追加する練習計画を選択してください：", style = MaterialTheme.typography.bodyMedium)
 
-            if (practicePlans.isEmpty()) {
+            if (selectablePlans.isEmpty()) {
                 Text(
-                    "作成済みの練習計画がありません。新しく練習計画を作成します。",
+                    "追加できる練習計画がありません。新しく練習計画を作成します。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -500,7 +531,7 @@ fun DrillNoteDetailScreen(
                         .fillMaxWidth()
                         .heightIn(max = 240.dp)
                 ) {
-                    items(practicePlans, key = { it.id }) { plan ->
+                    items(selectablePlans, key = { it.id }) { plan ->
                         FlatSectionCard(
                             modifier = Modifier
                                 .fillMaxWidth()

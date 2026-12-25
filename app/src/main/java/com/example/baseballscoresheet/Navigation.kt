@@ -356,6 +356,7 @@ fun MainNavigation(repository: DataRepository) {
             repository = repository,
             onNavigateToManualEntry = { backStack.add(ManualGameEntry()) },
             onNavigateToManualEdit = { gameId -> backStack.add(ManualGameEntry(editGameId = gameId)) },
+            onNavigateToGameDetail = { gameId -> backStack.add(GameDetail(gameId)) },
             onNavigateToImport = { backStack.add(StatsImport) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)

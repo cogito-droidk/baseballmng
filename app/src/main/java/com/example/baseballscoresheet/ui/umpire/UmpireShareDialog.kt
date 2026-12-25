@@ -92,10 +92,13 @@ fun UmpireShareDialog(
         title = "試合カウント画像保存・共有",
         subtitle = "スコア・カウント・球数を1枚の画像に保存",
         onDismiss = onDismiss,
-        actions = {
-            IconButton(
-                onClick = {
-                    if (isProcessing) return@IconButton
+        bottomBar = {
+            com.example.baseballscoresheet.ui.share.ShareBottomActionBar(
+                secondaryLabel = "PNG保存",
+                secondaryIcon = Icons.Outlined.Download,
+                secondaryEnabled = !isProcessing,
+                onSecondaryClick = {
+                    if (isProcessing) return@ShareBottomActionBar
                     isProcessing = true
                     coroutineScope.launch {
                         try {
@@ -109,13 +112,11 @@ fun UmpireShareDialog(
                         }
                     }
                 },
-                enabled = !isProcessing
-            ) {
-                Icon(Icons.Outlined.Download, contentDescription = "端末に保存", tint = MaterialTheme.colorScheme.primary)
-            }
-            Button(
-                onClick = {
-                    if (isProcessing) return@Button
+                primaryLabel = if (isProcessing) "処理中..." else "画像を共有",
+                primaryIcon = Icons.Outlined.Share,
+                primaryEnabled = !isProcessing,
+                onPrimaryClick = {
+                    if (isProcessing) return@ShareBottomActionBar
                     isProcessing = true
                     coroutineScope.launch {
                         try {
@@ -128,14 +129,8 @@ fun UmpireShareDialog(
                             isProcessing = false
                         }
                     }
-                },
-                enabled = !isProcessing,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(if (isProcessing) "処理中..." else "共有", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
+                }
+            )
         }
     ) { innerPadding ->
             Box(

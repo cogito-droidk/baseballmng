@@ -400,6 +400,41 @@ internal fun UmpireModeDialogsHost(
                     Toast.makeText(context, "履歴の状態をカウント画面に復元しました", Toast.LENGTH_SHORT).show()
                 }
             },
+            onRegisterAsGameHistory = {
+                scope.launch {
+                    val teams = repository.teams.value
+                    val myTeam = teams.firstOrNull { it.isMyTeam } ?: teams.firstOrNull()
+                    if (myTeam == null) {
+                        Toast.makeText(context, "自チームが未登録のため登録できません", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val oppName = historyItem.visitorTeamName.trim().ifBlank { "相手チーム" }
+                    val existingOpp = teams.firstOrNull { !it.isMyTeam && it.name == oppName }
+                    val oppId = if (existingOpp != null) {
+                        existingOpp.id
+                    } else {
+                        val newOppId = System.currentTimeMillis()
+                        repository.insertTeam(
+                            Team(
+                                id = newOppId,
+                                name = oppName,
+                                abbreviation = oppName.take(3)
+                            )
+                        )
+                        newOppId
+                    }
+                    val currentSeasonId = repository.teamSeasons.value
+                        .firstOrNull { it.teamId == myTeam.id && it.isCurrent }?.id
+                    val manualGame = com.example.baseballscoresheet.data.buildManualGameFromUmpireHistory(
+                        history = historyItem,
+                        myTeamId = myTeam.id,
+                        opponentTeamId = oppId,
+                        seasonId = currentSeasonId
+                    )
+                    repository.insertGame(manualGame)
+                    Toast.makeText(context, "試合履歴（チーム成績）へ登録しました", Toast.LENGTH_SHORT).show()
+                }
+            },
             onDismiss = { dialogStates.selectedHistoryItem = null }
         )
     }

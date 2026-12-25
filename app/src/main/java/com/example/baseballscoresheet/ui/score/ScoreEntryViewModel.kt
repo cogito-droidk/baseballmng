@@ -1698,10 +1698,36 @@ class ScoreEntryViewModel(
     /**
      * 試合開始・終了予定時刻を更新する
      */
-    fun updateGameTime(startTime: String, endTime: String) {
+    fun updateGameTime(startTime: String, scheduledEndTime: String) {
         val game = uiState.value.game ?: return
         viewModelScope.launch {
-            repository.insertGame(game.copy(startTime = startTime, endTime = endTime))
+            repository.insertGame(game.copy(startTime = startTime, scheduledEndTime = scheduledEndTime))
+        }
+    }
+
+    /**
+     * 試合ローカルルール（規定イニング・制限時間・5点交代・球数制限）を永続化する
+     */
+    fun updateLocalRules(
+        maxInnings: Int? = null,
+        durationMinutes: Int? = null,
+        changeRule5RunsEnabled: Boolean? = null,
+        pitchLimitWarning: Int? = null,
+        pitchLimitMax: Int? = null,
+        scheduledEndTime: String? = null
+    ) {
+        val game = uiState.value.game ?: return
+        viewModelScope.launch {
+            repository.insertGame(
+                game.copy(
+                    maxInnings = maxInnings ?: game.maxInnings,
+                    durationMinutes = durationMinutes ?: game.durationMinutes,
+                    changeRule5RunsEnabled = changeRule5RunsEnabled ?: game.changeRule5RunsEnabled,
+                    pitchLimitWarning = pitchLimitWarning ?: game.pitchLimitWarning,
+                    pitchLimitMax = pitchLimitMax ?: game.pitchLimitMax,
+                    scheduledEndTime = scheduledEndTime ?: game.scheduledEndTime
+                )
+            )
         }
     }
 
@@ -1746,12 +1772,25 @@ class ScoreEntryViewModel(
     }
 
     /**
-     * 試合終了を確定する
+     * 試合終了を確定する（実際の終了時刻が未設定なら現在時刻を自動記録）
      */
     fun finishGame(endReason: String = "", onFinished: () -> Unit) {
         val game = uiState.value.game ?: return
+        val resolvedEndTime = if (game.endTime.isNotBlank()) {
+            game.endTime
+        } else {
+            val cal = java.util.Calendar.getInstance()
+            val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            ScoreStatsUtils.formatClockTime(nowMinutes)
+        }
         viewModelScope.launch {
-            repository.insertGame(game.copy(isFinished = true, endReason = endReason.trim()))
+            repository.insertGame(
+                game.copy(
+                    isFinished = true,
+                    endReason = endReason.trim(),
+                    endTime = resolvedEndTime
+                )
+            )
             onFinished()
         }
     }

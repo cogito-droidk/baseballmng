@@ -92,7 +92,13 @@ fun DispatchPlanListScreen(
             )
     }
 
+    val allPlayers by repository.players.collectAsState()
+    val allCoaches by repository.coaches.collectAsState()
+    val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
+    val coachesById = remember(allCoaches) { allCoaches.associateBy { it.id } }
+
     var planToDelete by remember { mutableStateOf<DispatchPlan?>(null) }
+    var planToShare by remember { mutableStateOf<DispatchPlan?>(null) }
 
     DispatchPlanListContent(
         plans = filteredPlans,
@@ -106,16 +112,26 @@ fun DispatchPlanListScreen(
         onNavigateToVehicleManager = onNavigateToVehicleManager,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },
         onEdit = { plan -> onNavigateToEdit(plan.id, plan.teamId, false) },
+        onShare = { planToShare = it },
         onDuplicate = { plan -> onNavigateToEdit(plan.id, plan.teamId, true) },
         onRequestDelete = { planToDelete = it },
         onBack = onBack,
         modifier = modifier
     )
 
+    planToShare?.let { target ->
+        DispatchShareDialog(
+            plan = target,
+            playersById = playersById,
+            coachesById = coachesById,
+            onDismiss = { planToShare = null }
+        )
+    }
+
     planToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { planToDelete = null },
-            title = { Text("配車計画を削除") },
+            title = { Text("配車計画を削除しますか？") },
             text = {
                 val label = target.title.ifBlank { target.destination.ifBlank { target.date } }
                 Text("「$label」（${target.date}）を削除しますか？\nこの操作は取り消せません。")
@@ -156,6 +172,7 @@ private fun DispatchPlanListContent(
     onNavigateToVehicleManager: () -> Unit,
     onAddNew: () -> Unit,
     onEdit: (DispatchPlan) -> Unit,
+    onShare: (DispatchPlan) -> Unit = {},
     onDuplicate: (DispatchPlan) -> Unit,
     onRequestDelete: (DispatchPlan) -> Unit,
     onBack: () -> Unit,
@@ -164,17 +181,7 @@ private fun DispatchPlanListContent(
     val groupedPlans = remember(plans) {
         plans.groupByYearMonthDesc { it.date }
     }
-    val expandedMonths = remember {
-        mutableStateMapOf<String, Boolean>().apply {
-            groupedPlans.firstOrNull()?.key?.let { put(it, true) }
-        }
-    }
-    LaunchedEffect(groupedPlans, selectedSeasonId) {
-        val latestKey = groupedPlans.firstOrNull()?.key
-        if (latestKey != null && groupedPlans.none { expandedMonths[it.key] == true }) {
-            expandedMonths[latestKey] = true
-        }
-    }
+    val expandedMonths = rememberExpandedYearMonths(groupedPlans, selectedSeasonId)
 
     Scaffold(
         topBar = {
@@ -307,19 +314,51 @@ private fun DispatchPlanListContent(
                                                 )
                                             }
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                IconButton(onClick = { onDuplicate(plan) }) {
+                                                IconButton(onClick = { onShare(plan) }) {
                                                     Icon(
-                                                        imageVector = Icons.Outlined.ContentCopy,
-                                                        contentDescription = "複製",
+                                                        imageVector = Icons.Outlined.Share,
+                                                        contentDescription = "共有",
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                IconButton(onClick = { onRequestDelete(plan) }) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Delete,
-                                                        contentDescription = "削除",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
+                                                var showCardMenu by remember { mutableStateOf(false) }
+                                                Box {
+                                                    IconButton(onClick = { showCardMenu = true }) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.MoreVert,
+                                                            contentDescription = "その他の操作",
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    DropdownMenu(
+                                                        expanded = showCardMenu,
+                                                        onDismissRequest = { showCardMenu = false }
+                                                    ) {
+                                                        DropdownMenuItem(
+                                                            text = { Text("複製") },
+                                                            leadingIcon = {
+                                                                Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                                                            },
+                                                            onClick = {
+                                                                showCardMenu = false
+                                                                onDuplicate(plan)
+                                                            }
+                                                        )
+                                                        DropdownMenuItem(
+                                                            text = { Text("削除", color = MaterialTheme.colorScheme.error) },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    Icons.Outlined.Delete,
+                                                                    contentDescription = null,
+                                                                    tint = MaterialTheme.colorScheme.error
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                showCardMenu = false
+                                                                onRequestDelete(plan)
+                                                            }
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -351,8 +390,9 @@ private fun DispatchPlanListContent(
                                                 dotColor = MaterialTheme.colorScheme.primary
                                             )
                                             NeutralTag(text = "乗車 ${totalRiders}名")
-                                            if (plan.selfArrivalPlayerIds.isNotEmpty()) {
-                                                NeutralTag(text = "自力 ${plan.selfArrivalPlayerIds.size}名")
+                                            val selfArrivalCount = plan.selfArrivalPlayerIds.size + plan.selfArrivalCoachIds.size
+                                            if (selfArrivalCount > 0) {
+                                                NeutralTag(text = "自力 ${selfArrivalCount}名")
                                             }
                                             if (divName != null) {
                                                 DivisionTagBadge(label = divName)

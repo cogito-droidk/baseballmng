@@ -200,10 +200,21 @@ internal class BackupCoordinator(
 
     suspend fun importAllData(
         backup: AppBackupData,
+        selectedCategories: Set<BackupCategory>? = null,
         onBeforeFinalize: (() -> Unit)? = null
     ): Boolean = withContext(ioDispatcher) {
         if (backup.formatVersion !in 1..AppBackupData.CURRENT_FORMAT_VERSION) {
             lastImportError = "未対応のバックアップ形式バージョンです (${backup.formatVersion})"
+            return@withContext false
+        }
+        val availableCats = backup.resolvedCategories()
+        val cats = if (selectedCategories != null) {
+            availableCats.intersect(selectedCategories)
+        } else {
+            availableCats
+        }
+        if (cats.isEmpty()) {
+            lastImportError = "復元対象のカテゴリが選択されていません"
             return@withContext false
         }
         lastImportError = null
@@ -213,7 +224,6 @@ internal class BackupCoordinator(
             return false
         }
         try {
-            val cats = backup.resolvedCategories()
             val includeRoster = BackupCategory.TEAM_ROSTER in cats
             val includeAttendance = BackupCategory.ATTENDANCE in cats
             val includeDispatch = BackupCategory.DISPATCH in cats

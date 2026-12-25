@@ -123,6 +123,7 @@ private data class PitcherDraft(
     val pitchCount: String = "",
     val hitsAllowed: String = "",
     val runsAllowed: String = "",
+    val earnedRuns: String = "", // 空欄 = 未設定（失点ベース）
     val strikeouts: String = "",
     val walks: String = "",
     val hbp: String = ""
@@ -136,7 +137,7 @@ private data class PitcherDraft(
             pitchCount = (pitchCount.toIntOrNull() ?: 0).coerceAtLeast(0),
             hitsAllowed = (hitsAllowed.toIntOrNull() ?: 0).coerceAtLeast(0),
             runsAllowed = (runsAllowed.toIntOrNull() ?: 0).coerceAtLeast(0),
-            earnedRuns = null,
+            earnedRuns = earnedRuns.trim().toIntOrNull()?.coerceAtLeast(0),
             strikeouts = (strikeouts.toIntOrNull() ?: 0).coerceAtLeast(0),
             walks = (walks.toIntOrNull() ?: 0).coerceAtLeast(0),
             hbp = (hbp.toIntOrNull() ?: 0).coerceAtLeast(0)
@@ -362,6 +363,7 @@ private fun ManualGameEntryContent(
                     pitchCount = line.pitchCount.takeIf { it > 0 }?.toString() ?: "",
                     hitsAllowed = line.hitsAllowed.takeIf { it > 0 }?.toString() ?: "",
                     runsAllowed = line.runsAllowed.takeIf { it > 0 }?.toString() ?: "",
+                    earnedRuns = line.earnedRuns?.toString() ?: "",
                     strikeouts = line.strikeouts.takeIf { it > 0 }?.toString() ?: "",
                     walks = line.walks.takeIf { it > 0 }?.toString() ?: "",
                     hbp = line.hbp.takeIf { it > 0 }?.toString() ?: ""
@@ -382,14 +384,17 @@ private fun ManualGameEntryContent(
             g?.isTossBall == true -> StatsGameTypeFilter.TOSS_BALL
             else -> StatsGameTypeFilter.REGULAR
         }
-        val initialOpponentId = if (g != null) {
+        val initialOpponentTeam = if (g != null) {
             val oppId = if (myTeamId != null && g.visitorTeamId == myTeamId) g.homeTeamId else g.visitorTeamId
-            allTeams.firstOrNull { it.id == oppId }?.id
+            allTeams.firstOrNull { it.id == oppId }
         } else {
             null
         }
+        val initialOpponentId = initialOpponentTeam?.id
         date != (g?.date ?: date) ||
             selectedOpponentId != initialOpponentId ||
+            newOpponentName != (initialOpponentTeam?.name ?: "") ||
+            newOpponentAbbr != (initialOpponentTeam?.abbreviation ?: "") ||
             myScoreStr != (ms?.myTeamScore ?: 0).toString() ||
             oppScoreStr != (ms?.opponentScore ?: 0).toString() ||
             gameType != expectedGameType ||
@@ -398,7 +403,6 @@ private fun ManualGameEntryContent(
             tournamentName != (g?.tournamentName ?: "") ||
             location != (g?.location ?: "") ||
             memo != (g?.memo ?: "") ||
-            newOpponentName.isNotEmpty() ||
             (linesInitializedGameId == g?.id && (
                 batterDrafts.map { it.player.id } != (initialEditBatterIds ?: emptyList<Long>()) ||
                     pitcherDrafts.map { it.player.id } != (initialEditPitcherIds ?: emptyList<Long>()) ||
@@ -422,6 +426,7 @@ private fun ManualGameEntryContent(
                             (d.pitchCount.toIntOrNull() ?: 0) != l.pitchCount ||
                             (d.hitsAllowed.toIntOrNull() ?: 0) != l.hitsAllowed ||
                             (d.runsAllowed.toIntOrNull() ?: 0) != l.runsAllowed ||
+                            d.earnedRuns.trim().toIntOrNull()?.coerceAtLeast(0) != l.earnedRuns ||
                             (d.strikeouts.toIntOrNull() ?: 0) != l.strikeouts ||
                             (d.walks.toIntOrNull() ?: 0) != l.walks ||
                             (d.hbp.toIntOrNull() ?: 0) != l.hbp
@@ -872,6 +877,9 @@ private fun ManualGameEntryContent(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                            CompactNumField("自責点(任意)", draft.earnedRuns, Modifier.weight(1f)) {
+                                pitcherDrafts[idx] = draft.copy(earnedRuns = it)
+                            }
                             CompactNumField("与四球", draft.walks, Modifier.weight(1f)) {
                                 pitcherDrafts[idx] = draft.copy(walks = it)
                             }

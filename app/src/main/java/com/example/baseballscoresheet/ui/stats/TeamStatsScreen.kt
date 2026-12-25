@@ -149,6 +149,7 @@ fun TeamStatsScreen(
     repository: DataRepository,
     onNavigateToManualEntry: () -> Unit,
     onNavigateToManualEdit: (Long) -> Unit = {},
+    onNavigateToGameDetail: (Long) -> Unit = {},
     onNavigateToImport: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -183,6 +184,7 @@ fun TeamStatsScreen(
         onDeleteCustomMetric = viewModel::deleteCustomMetric,
         onNavigateToManualEntry = onNavigateToManualEntry,
         onNavigateToManualEdit = onNavigateToManualEdit,
+        onNavigateToGameDetail = onNavigateToGameDetail,
         onNavigateToImport = onNavigateToImport,
         onBack = onBack,
         modifier = modifier
@@ -222,12 +224,13 @@ private fun TeamStatsScreenContent(
     onDeleteCustomMetric: (Long) -> Unit,
     onNavigateToManualEntry: () -> Unit,
     onNavigateToManualEdit: (Long) -> Unit = {},
+    onNavigateToGameDetail: (Long) -> Unit = {},
     onNavigateToImport: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    var isFilterExpanded by remember { mutableStateOf(false) }
+    var isFilterExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showCustomPeriodDialog by remember { mutableStateOf(false) }
     var showRecentGamesDialog by remember { mutableStateOf(false) }
     var showBatterQualificationDialog by remember { mutableStateOf(false) }
@@ -588,6 +591,9 @@ private fun TeamStatsScreenContent(
                         baseInnings = uiState.filter.baseInnings,
                         eraRunBasis = uiState.filter.eraRunBasis,
                         hiddenSummaryKeys = uiState.hiddenSummaryKeys,
+                        onOpenGame = { gameId, isManual ->
+                            if (isManual) onNavigateToManualEdit(gameId) else onNavigateToGameDetail(gameId)
+                        },
                         onSelectOpponent = { selectedOpponentDetail = it }
                     )
                     1 -> BatterListTab(

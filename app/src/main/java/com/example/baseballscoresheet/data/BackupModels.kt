@@ -8,7 +8,7 @@ enum class BackupCategory(val label: String, val description: String) {
     ATTENDANCE("出欠管理", "イベントごとの出欠・メモ・体験生"),
     DISPATCH("配車管理", "車両マスタ・年度別車両・配車計画"),
     PRACTICE("練習メニュー・テンプレート", "練習計画・プリセット・ローテーション種目"),
-    DRILL_NOTES("指導・ドリルノート", "練習メモ・画像・動画リンク"),
+    DRILL_NOTES("指導・ドリルノート", "練習メモ・動画リンク（添付画像は別端末へ引き継がれません）"),
     LINEUP_PLANS("スタメン検討プラン", "打順・守備・交代プラン"),
     GAMES_AND_STATS("試合記録・スコア・成績", "試合・スコアブック・投球記録・チーム/個人成績"),
     UMPIRE("審判・カウント履歴", "進行中のカウント・審判履歴"),

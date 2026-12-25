@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.stats
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +73,7 @@ import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.SectionLabel
 import com.example.baseballscoresheet.ui.components.TournamentNameField
 import com.example.baseballscoresheet.util.InputSizeLimitExceededException
@@ -275,6 +277,15 @@ private fun StatsImportContent(
     var fallbackOpponent by remember { mutableStateOf("") }
     var fallbackTournament by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedImport = rawText.isNotBlank()
+    val handleBack: () -> Unit = {
+        if (hasUnsavedImport) showDiscardDialog = true else onBack()
+    }
+    BackHandler(enabled = hasUnsavedImport) {
+        showDiscardDialog = true
+    }
 
     val guide = remember(mode) { CsvStatsImporter.formatGuide(mode) }
 
@@ -289,7 +300,7 @@ private fun StatsImportContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = handleBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "戻る"
@@ -797,6 +808,18 @@ private fun StatsImportContent(
             initialDate = fallbackDate,
             onDateSelected = { fallbackDate = it },
             onDismiss = { showDatePicker = false }
+        )
+    }
+
+    if (showDiscardDialog) {
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDialog = false },
+            title = "取り込みを中断しますか？",
+            message = "読み込み済みのCSVデータは取り込まれずに破棄されます。"
         )
     }
 }

@@ -93,6 +93,8 @@ fun DrillNoteListScreen(
         }
     }
 
+    var noteToDelete by remember { mutableStateOf<DrillNote?>(null) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -277,13 +279,40 @@ fun DrillNoteListScreen(
                                     repository.insertDrillNote(copied)
                                     Toast.makeText(context, "練習ノートをコピーしました", Toast.LENGTH_SHORT).show()
                                 }
-                            }
+                            },
+                            onRequestDelete = { noteToDelete = note }
                         )
                     }
                 }
             }
             }
         }
+    }
+
+    noteToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { noteToDelete = null },
+            title = { Text("メモを削除しますか？") },
+            text = { Text("「${target.title}」を削除しますか？\nこの操作は取り消せません。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            repository.deleteDrillNote(target.id)
+                            Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
+                        }
+                        noteToDelete = null
+                    }
+                ) {
+                    Text("削除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { noteToDelete = null }) {
+                    Text("キャンセル")
+                }
+            }
+        )
     }
 }
 
@@ -293,6 +322,7 @@ fun DrillNoteCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onCopy: () -> Unit = {},
+    onRequestDelete: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     FlatSectionCard(
@@ -362,17 +392,6 @@ fun DrillNoteCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = onCopy,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.ContentCopy,
-                            contentDescription = "このノートをコピー",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(
                         onClick = onToggleFavorite,
                         modifier = Modifier.size(32.dp)
                     ) {
@@ -382,6 +401,49 @@ fun DrillNoteCard(
                             tint = if (note.isFavorite) FavoriteStar else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
+                    }
+                    var showCardMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(
+                            onClick = { showCardMenu = true },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.MoreVert,
+                                contentDescription = "その他の操作",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showCardMenu,
+                            onDismissRequest = { showCardMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("コピーを作成") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                                },
+                                onClick = {
+                                    showCardMenu = false
+                                    onCopy()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("削除", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    showCardMenu = false
+                                    onRequestDelete()
+                                }
+                            )
+                        }
                     }
                 }
             }

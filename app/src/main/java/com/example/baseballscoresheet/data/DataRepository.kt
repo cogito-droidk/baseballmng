@@ -192,6 +192,8 @@ interface DataRepository {
     suspend fun exportSelectedData(categories: Set<BackupCategory>): String = exportAllData()
     fun parseBackupData(jsonString: String): AppBackupData?
     suspend fun importAllData(backup: AppBackupData): Boolean
+    suspend fun importSelectedData(backup: AppBackupData, categories: Set<BackupCategory>): Boolean =
+        importAllData(backup)
 }
 
 interface PracticeMigrationStore {
@@ -731,5 +733,8 @@ class DefaultDataRepository(
     override fun parseBackupData(jsonString: String): AppBackupData? = BackupCodec.decode(jsonString)
     override suspend fun importAllData(backup: AppBackupData): Boolean = afterInit {
         backupCoordinator.importAllData(backup)
+    }
+    override suspend fun importSelectedData(backup: AppBackupData, categories: Set<BackupCategory>): Boolean = afterInit {
+        backupCoordinator.importAllData(backup, selectedCategories = categories)
     }
 }
