@@ -106,3 +106,57 @@ data class UmpireGameHistory(
     val savedState: UmpireSavedState? = null,
     val quickMemos: List<GameQuickMemo> = emptyList()
 )
+
+/**
+ * 審判モードの試合履歴から、チーム成績集計用の簡易試合レコード（ManualGameStats付きGame）を生成する。
+ */
+fun buildManualGameFromUmpireHistory(
+    history: UmpireGameHistory,
+    myTeamId: Long,
+    opponentTeamId: Long,
+    seasonId: Long?,
+    gameId: Long = System.currentTimeMillis()
+): Game {
+    val dateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .format(java.util.Date(history.recordedAt))
+    val myScore = history.homeInningScores.sum()
+    val oppScore = history.visitorInningScores.sum()
+    val visitorId = if (history.isHomeBattingFirst) myTeamId else opponentTeamId
+    val homeId = if (history.isHomeBattingFirst) opponentTeamId else myTeamId
+    val startTimeStr = if (history.startTimeHour != null && history.startTimeMinute != null) {
+        String.format(java.util.Locale.US, "%02d:%02d", history.startTimeHour, history.startTimeMinute)
+    } else {
+        ""
+    }
+    val memoParts = buildList {
+        if (history.memo.isNotBlank()) add(history.memo.trim())
+        if (history.quickMemos.isNotEmpty()) {
+            val summary = history.quickMemos.joinToString("\n") { m ->
+                val half = if (m.isTopInning) "表" else "裏"
+                val player = m.playerName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+                val note = m.note.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
+                "・${m.inning}回$half ${m.tag}$player$note"
+            }
+            add("【振り返りメモ】\n$summary")
+        }
+    }
+    return Game(
+        id = gameId,
+        date = dateStr,
+        homeTeamId = homeId,
+        visitorTeamId = visitorId,
+        location = "",
+        memo = memoParts.joinToString("\n\n"),
+        isFinished = true,
+        startTime = startTimeStr,
+        tournamentName = history.title.trim(),
+        seasonId = seasonId,
+        maxInnings = history.maxInnings,
+        durationMinutes = history.durationMinutes,
+        manualStats = ManualGameStats(
+            myTeamScore = myScore,
+            opponentScore = oppScore,
+            sourceLabel = "umpire_history"
+        )
+    )
+}

@@ -62,6 +62,7 @@ data class HomeSummary(
     val coachCount: Int = 0,
     val totalGames: Int = 0,
     val activeGameCount: Int = 0,
+    val latestActiveGameId: Long? = null,
     val latestGameDate: String? = null,
     val umpireInProgressLabel: String? = null,
     val practicePlanCount: Int = 0,
@@ -108,7 +109,9 @@ internal fun buildHomeSummary(
     }
 
     val scoreGames = games.filter { it.isScoreSheetGame }
-    val activeGames = scoreGames.count { !it.isFinished }
+    val activeScoreGames = scoreGames.filter { !it.isFinished }
+    val activeGames = activeScoreGames.size
+    val latestActiveGameId = activeScoreGames.maxByOrNull { "${it.date}_${it.id}" }?.id
     val latestGame = scoreGames.maxByOrNull { "${it.date}_${it.id}" }
     val latestPractice = practicePlans.maxByOrNull { "${it.date}_${it.id}" }
     val latestAttendance = attendanceRecords.maxByOrNull { "${it.date}_${it.id}" }
@@ -183,6 +186,7 @@ internal fun buildHomeSummary(
         coachCount = myCoaches.size,
         totalGames = scoreGames.size,
         activeGameCount = activeGames,
+        latestActiveGameId = latestActiveGameId,
         latestGameDate = latestGame?.date?.takeIf { it.isNotBlank() },
         umpireInProgressLabel = umpireLabel,
         practicePlanCount = practicePlans.size,
@@ -294,12 +298,27 @@ private fun HomeScreenContent(
         topBar = {
             TopAppBar(
                 title = {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_app_brand_mark),
-                        contentDescription = "ベボマネ",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_app_brand_mark),
+                            contentDescription = "ベボマネ",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        if (summary.teamName.isNotBlank()) {
+                            Text(
+                                text = summary.teamName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 },
                 actions = {
                     IconButton(onClick = { onItemClick(Settings) }) {
@@ -347,6 +366,15 @@ private fun HomeScreenContent(
                     onClick = { onItemClick(ScoreMode) }
                 )
 
+                summary.latestActiveGameId?.let { activeId ->
+                    FilledTonalButton(
+                        onClick = { onItemClick(com.example.baseballscoresheet.ScoreEntry(activeId)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("記録中の試合をすぐ再開", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
                 SecondaryActionCard(
                     title = "試合カウント・審判",
                     subtitle = summary.umpireInProgressLabel ?: "BSOカウント・投球数・試合時間",
@@ -359,7 +387,7 @@ private fun HomeScreenContent(
                 SecondaryActionCard(
                     title = "チーム・個人成績",
                     subtitle = summary.statsSummaryText ?: "勝敗・チーム打率・個人成績・簡易登録・CSV取込",
-                    statusTag = null,
+                    statusTag = if (summary.statsSummaryText != null) summary.statsPeriodLabel else null,
                     icon = Icons.Outlined.BarChart,
                     highlightSubtitle = summary.statsSummaryText != null,
                     contentPadding = cardPadding,

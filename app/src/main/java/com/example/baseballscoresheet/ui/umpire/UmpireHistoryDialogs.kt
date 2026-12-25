@@ -206,6 +206,7 @@ internal fun UmpireHistoryDetailDialog(
     history: UmpireGameHistory,
     onEdit: () -> Unit,
     onRestore: (() -> Unit)?,
+    onRegisterAsGameHistory: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val homeName = history.homeTeamName.ifBlank { "自チーム" }
@@ -232,8 +233,16 @@ internal fun UmpireHistoryDetailDialog(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onRegisterAsGameHistory != null) {
+                    OutlinedButton(onClick = onRegisterAsGameHistory) {
+                        Text("試合成績へ登録")
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
                 TextButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,

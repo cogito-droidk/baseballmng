@@ -141,28 +141,39 @@ fun ScoreEntryScreen(
     var showQuickBatterSelect by rememberSaveable { mutableStateOf(false) }
     var quickRunnerSelectBase by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    // 試合ローカルルール・時間制限設定
-    var maxInnings by rememberSaveable { mutableIntStateOf(7) }
-    var durationMinutes by rememberSaveable { mutableIntStateOf(90) }
-    var changeRule5RunsEnabled by rememberSaveable { mutableStateOf(false) }
-    var pitchLimitWarning by rememberSaveable { mutableIntStateOf(60) }
-    var pitchLimitMax by rememberSaveable { mutableIntStateOf(70) }
+    // 試合ローカルルール・時間制限設定（Gameへ永続化・再開時も保持）
+    val maxInnings = state.game?.maxInnings ?: 7
+    val durationMinutes = state.game?.durationMinutes ?: 90
+    val changeRule5RunsEnabled = state.game?.changeRule5RunsEnabled ?: false
+    val pitchLimitWarning = state.game?.pitchLimitWarning ?: 60
+    val pitchLimitMax = state.game?.pitchLimitMax ?: 70
+    var lastAnnouncedPitchWarningPlayerId by rememberSaveable { mutableLongStateOf(-1L) }
     var lastAnnouncedPitchLimitPlayerId by rememberSaveable { mutableLongStateOf(-1L) }
     var remainingMinutes by remember { mutableStateOf<Int?>(null) }
     var showWalkoffDialog by rememberSaveable { mutableStateOf(false) }
     var walkoffDismissed by rememberSaveable { mutableStateOf(false) }
 
-    // 投球数上限アラート
+    // 投球数警告・上限アラート
     val currentPitcherId = state.currentPitcher?.id ?: -1L
     val currentPitchCount = state.currentPitcherStats?.pitchCount ?: 0
-    LaunchedEffect(currentPitchCount, currentPitcherId, pitchLimitMax) {
-        if (currentPitcherId > 0L && currentPitchCount >= pitchLimitMax && lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
-            Toast.makeText(
-                context,
-                "${state.currentPitcher?.name ?: "投手"}の球数が上限（$pitchLimitMax 球）に達しました",
-                Toast.LENGTH_LONG
-            ).show()
-            lastAnnouncedPitchLimitPlayerId = currentPitcherId
+    LaunchedEffect(currentPitchCount, currentPitcherId, pitchLimitWarning, pitchLimitMax) {
+        if (currentPitcherId > 0L) {
+            if (currentPitchCount >= pitchLimitMax && lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
+                Toast.makeText(
+                    context,
+                    "${state.currentPitcher?.name ?: "投手"}の球数が上限（$pitchLimitMax 球）に達しました",
+                    Toast.LENGTH_LONG
+                ).show()
+                lastAnnouncedPitchLimitPlayerId = currentPitcherId
+                lastAnnouncedPitchWarningPlayerId = currentPitcherId
+            } else if (currentPitchCount >= pitchLimitWarning && lastAnnouncedPitchWarningPlayerId != currentPitcherId) {
+                Toast.makeText(
+                    context,
+                    "${state.currentPitcher?.name ?: "投手"}の球数が警告ライン（$pitchLimitWarning 球）に達しました",
+                    Toast.LENGTH_LONG
+                ).show()
+                lastAnnouncedPitchWarningPlayerId = currentPitcherId
+            }
         }
     }
 
@@ -174,16 +185,18 @@ fun ScoreEntryScreen(
         }
     }
 
-    // 試合終了予定時刻から残り時間を30秒ごとに再計算
-    val endTimeValue = state.game?.endTime ?: ""
-    LaunchedEffect(endTimeValue) {
-        if (endTimeValue.isBlank()) {
+    // 試合終了予定時刻から残り時間を30秒ごとに再計算（旧データ互換として未終了時のendTimeにもフォールバック）
+    val scheduledEndTimeValue = state.game?.let { g ->
+        g.scheduledEndTime.ifBlank { if (!g.isFinished) g.endTime else "" }
+    } ?: ""
+    LaunchedEffect(scheduledEndTimeValue) {
+        if (scheduledEndTimeValue.isBlank()) {
             remainingMinutes = null
         } else {
             while (true) {
                 val cal = Calendar.getInstance()
                 val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-                remainingMinutes = ScoreStatsUtils.calculateRemainingMinutes(endTimeValue, nowMinutes)
+                remainingMinutes = ScoreStatsUtils.calculateRemainingMinutes(scheduledEndTimeValue, nowMinutes)
                 delay(30_000L)
             }
         }
@@ -1510,6 +1523,10 @@ fun ScoreEntryScreen(
                 vm.recordQuickInfieldFly()
                 Toast.makeText(context, "インフィールドフライを記録しました", Toast.LENGTH_SHORT).show()
             },
+            onFoulFlyDropError = { fielder ->
+                vm.recordFoulFlyDropError(fielder)
+                Toast.makeText(context, "ファウルフライ落球エラー(E$fielder)を記録しました", Toast.LENGTH_SHORT).show()
+            },
             onCatcherInterference = {
                 vm.recordQuickCatcherInterference()
                 Toast.makeText(context, "打撃妨害を記録しました", Toast.LENGTH_SHORT).show()
@@ -1889,12 +1906,27 @@ fun ScoreEntryScreen(
             changeRule5RunsEnabled = changeRule5RunsEnabled,
             pitchLimitWarning = pitchLimitWarning,
             pitchLimitMax = pitchLimitMax,
-            onDurationMinutesChange = { durationMinutes = it },
-            onMaxInningsChange = { maxInnings = it },
-            onChangeRule5RunsEnabledChange = { changeRule5RunsEnabled = it },
-            onPitchLimitWarningChange = { pitchLimitWarning = it },
-            onPitchLimitMaxChange = { pitchLimitMax = it },
-            onUpdateGameTime = { start, end -> vm.updateGameTime(start, end) },
+            onDurationMinutesChange = { vm.updateLocalRules(durationMinutes = it) },
+            onMaxInningsChange = { vm.updateLocalRules(maxInnings = it) },
+            onChangeRule5RunsEnabledChange = { vm.updateLocalRules(changeRule5RunsEnabled = it) },
+            onPitchLimitWarningChange = { vm.updateLocalRules(pitchLimitWarning = it) },
+            onPitchLimitMaxChange = { vm.updateLocalRules(pitchLimitMax = it) },
+            onApplyPreset = { preset ->
+                val newScheduledEnd = if (game.startTime.isNotBlank()) {
+                    ScoreStatsUtils.calculateEndTime(game.startTime, preset.durationMinutes)
+                } else {
+                    null
+                }
+                vm.updateLocalRules(
+                    maxInnings = preset.maxInnings,
+                    durationMinutes = preset.durationMinutes,
+                    changeRule5RunsEnabled = preset.changeRuleText.contains("5点"),
+                    pitchLimitWarning = preset.pitchLimit1,
+                    pitchLimitMax = preset.pitchLimit2,
+                    scheduledEndTime = newScheduledEnd
+                )
+            },
+            onUpdateGameTime = { start, scheduledEnd -> vm.updateGameTime(start, scheduledEnd) },
             onDismiss = { showLocalSettingsDialog = false }
         )
     }

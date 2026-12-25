@@ -53,6 +53,7 @@ import com.example.baseballscoresheet.ui.components.SeasonFilterBar
 import com.example.baseballscoresheet.ui.components.YearMonthSectionHeader
 import com.example.baseballscoresheet.ui.components.filterBySeason
 import com.example.baseballscoresheet.ui.components.groupByYearMonthDesc
+import com.example.baseballscoresheet.ui.components.rememberExpandedYearMonths
 import com.example.baseballscoresheet.ui.components.sortedForFilter
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -126,17 +127,7 @@ fun LineupPlanListScreen(
     val groupedPlans = remember(myTeamPlans) {
         myTeamPlans.groupByYearMonthDesc { it.date }
     }
-    val expandedMonths = remember {
-        mutableStateMapOf<String, Boolean>().apply {
-            groupedPlans.firstOrNull()?.key?.let { put(it, true) }
-        }
-    }
-    LaunchedEffect(groupedPlans, selectedSeasonId) {
-        val latestKey = groupedPlans.firstOrNull()?.key
-        if (latestKey != null && groupedPlans.none { expandedMonths[it.key] == true }) {
-            expandedMonths[latestKey] = true
-        }
-    }
+    val expandedMonths = rememberExpandedYearMonths(groupedPlans, selectedSeasonId)
     val lineups by repository.lineups.collectAsState()
     val allPlayers by repository.players.collectAsState()
     val lineupsByPlanId = remember(lineups) { lineups.groupBy { it.gameId } }

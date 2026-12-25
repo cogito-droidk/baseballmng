@@ -14,6 +14,10 @@ import com.example.baseballscoresheet.ui.icons.outlined.ReportProblem
 import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +47,7 @@ fun YouthQuickPlaySheet(
     onGroundRuleDouble: () -> Unit,
     onInfieldFly: () -> Unit,
     onCatcherInterference: () -> Unit,
+    onFoulFlyDropError: (Int) -> Unit = {},
     onAppealOut: (Int) -> Unit,
     onOverCountStrikeContinue: () -> Unit = {},
     onOverCountBallContinue: () -> Unit = {}
@@ -50,6 +55,7 @@ fun YouthQuickPlaySheet(
     val canUncaughtSafe = outs == 2 || runner1 == null
     val canInfieldFly = outs < 2 && runner1 != null && runner2 != null
     val hasAnyRunner = runner1 != null || runner2 != null || runner3 != null
+    var showFoulErrorFielderPicker by remember { mutableStateOf(false) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -163,6 +169,52 @@ fun YouthQuickPlaySheet(
                     onDismiss()
                 }
             )
+
+            QuickPlayRow(
+                icon = Icons.Outlined.ReportProblem,
+                title = "ファウルフライ落球エラー",
+                description = "打席・走者は継続し、守備側チーム失策数（E）に +1 記録",
+                badge = "失策・継続",
+                enabled = true,
+                onClick = { showFoulErrorFielderPicker = !showFoulErrorFielderPicker }
+            )
+            if (showFoulErrorFielderPicker) {
+                val fielderLabels = listOf(
+                    1 to "1投", 2 to "2捕", 3 to "3一", 4 to "4二", 5 to "5三",
+                    6 to "6遊", 7 to "7左", 8 to "8中", 9 to "9右"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text(
+                        text = "落球した野手を選択",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    fielderLabels.chunked(5).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            rowItems.forEach { (num, label) ->
+                                OutlinedButton(
+                                    onClick = {
+                                        onFoulFlyDropError(num)
+                                        onDismiss()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (hasAnyRunner) {
                 HorizontalDivider(

@@ -48,6 +48,7 @@ import com.example.baseballscoresheet.ui.components.SeasonFilterBar
 import com.example.baseballscoresheet.ui.components.YearMonthSectionHeader
 import com.example.baseballscoresheet.ui.components.filterBySeason
 import com.example.baseballscoresheet.ui.components.groupByYearMonthDesc
+import com.example.baseballscoresheet.ui.components.rememberExpandedYearMonths
 import com.example.baseballscoresheet.ui.components.sortedForFilter
 import kotlinx.coroutines.launch
 
@@ -111,17 +112,7 @@ fun ScoreModeScreen(
     val groupedGames = remember(scoreGames) {
         scoreGames.groupByYearMonthDesc { it.date }
     }
-    val expandedMonths = remember {
-        mutableStateMapOf<String, Boolean>().apply {
-            groupedGames.firstOrNull()?.key?.let { put(it, true) }
-        }
-    }
-    LaunchedEffect(groupedGames, selectedSeasonId) {
-        val latestKey = groupedGames.firstOrNull()?.key
-        if (latestKey != null && groupedGames.none { expandedMonths[it.key] == true }) {
-            expandedMonths[latestKey] = true
-        }
-    }
+    val expandedMonths = rememberExpandedYearMonths(groupedGames, selectedSeasonId)
 
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
     var gameToEditRoster by remember { mutableStateOf<Game?>(null) }

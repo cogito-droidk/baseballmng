@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -15,11 +17,13 @@ import com.example.baseballscoresheet.ui.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -126,6 +130,44 @@ fun ShareDualActionRow(
             Icon(primaryIcon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(AppSpacing.xs))
             Text(primaryLabel)
+        }
+    }
+}
+
+/**
+ * 共有プレビューダイアログの bottomBar に固定配置する標準アクションバー。
+ */
+@Composable
+fun ShareBottomActionBar(
+    secondaryLabel: String,
+    secondaryIcon: ImageVector,
+    onSecondaryClick: () -> Unit,
+    primaryLabel: String,
+    primaryIcon: ImageVector,
+    onPrimaryClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    secondaryEnabled: Boolean = true,
+    primaryEnabled: Boolean = true
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ShareDualActionRow(
+                secondaryLabel = secondaryLabel,
+                secondaryIcon = secondaryIcon,
+                onSecondaryClick = onSecondaryClick,
+                primaryLabel = primaryLabel,
+                primaryIcon = primaryIcon,
+                onPrimaryClick = onPrimaryClick,
+                secondaryEnabled = secondaryEnabled,
+                primaryEnabled = primaryEnabled,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md)
+            )
         }
     }
 }

@@ -327,71 +327,23 @@ fun SettingsScreen(
     }
 
     pendingImportBackup?.let { backup ->
-        val exportedDateStr = remember(backup.exportedAt) {
-            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN).format(Date(backup.exportedAt))
-        }
-        val includedCats = remember(backup) { backup.resolvedCategories() }
-        AlertDialog(
-            onDismissRequest = { pendingImportBackup = null },
-            title = { Text("バックアップから復元しますか？") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (backup.isPartialBackup) {
-                            "このファイルに含まれる項目のみ上書き復元されます。含まれないデータはそのまま残ります。"
-                        } else {
-                            "現在のアプリ内データはすべてバックアップ内容で上書きされます。"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    if (backup.isPartialBackup) {
-                        Text(
-                            text = "対象項目: ${includedCats.joinToString("・") { it.label }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    HorizontalDivider()
-                    Text(
-                        "作成日時: $exportedDateStr",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "チーム: ${backup.teams.size}件 / 選手: ${backup.players.size}名 / コーチ: ${backup.coaches.size}名\n" +
-                            "出欠: ${backup.attendanceRecords.size}件 / 車両: ${backup.teamVehicles.size}台 / 配車: ${backup.dispatchPlans.size}件\n" +
-                            "練習計画: ${backup.practicePlans.size}件 / ドリルノート: ${backup.drillNotes.size}件\n" +
-                            "試合記録: ${backup.games.size}件 / スタメン案: ${backup.lineupPlans.size}件",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+        BackupRestoreSheet(
+            backup = backup,
+            onConfirmRestore = { selectedCats ->
+                val target = backup
+                pendingImportBackup = null
+                scope.launch {
+                    isProcessing = true
+                    val ok = viewModel.importSelectedData(target, selectedCats)
+                    isProcessing = false
+                    Toast.makeText(
+                        context,
+                        if (ok) "選択した${selectedCats.size}項目を復元しました" else "復元に失敗しました",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = backup
-                        pendingImportBackup = null
-                        scope.launch {
-                            isProcessing = true
-                            val ok = viewModel.importAllData(target)
-                            isProcessing = false
-                            Toast.makeText(
-                                context,
-                                if (ok) "バックアップを復元しました" else "復元に失敗しました",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                ) {
-                    Text("上書きして復元", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingImportBackup = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { pendingImportBackup = null }
         )
     }
 

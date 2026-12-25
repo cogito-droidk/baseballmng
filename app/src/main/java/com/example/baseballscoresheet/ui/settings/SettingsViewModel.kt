@@ -177,6 +177,10 @@ class SettingsViewModel(private val repository: DataRepository) : ViewModel() {
         return repository.importAllData(backup)
     }
 
+    suspend fun importSelectedData(backup: AppBackupData, categories: Set<BackupCategory>): Boolean {
+        return repository.importSelectedData(backup, categories)
+    }
+
     class Factory(private val repository: DataRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

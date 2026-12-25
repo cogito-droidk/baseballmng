@@ -38,6 +38,7 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.ui.PositionUtils
 import com.example.baseballscoresheet.ui.components.DivisionFilterBar
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -182,6 +183,17 @@ fun LineupSimulatorScreen(
         }
     }
 
+    var savedSnapshot by remember { mutableStateOf<String?>(null) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    fun computeCurrentSnapshot(): String {
+        val lineupsKey = simulatorLineups
+            .sortedWith(compareBy<GameLineup> { it.battingOrder }.thenBy { it.playerId })
+            .joinToString("|") { "${it.playerId}:${it.battingOrder}:${it.position}:${it.isStarter}" }
+        val subsKey = subSteps.joinToString("|") { it.toString() }
+        return "$selectedTeamId;$isTeeBall;$isTossBall;$useDH;$plannedInnings;$selectedDivisionFilterId;$lineupsKey;$subsKey"
+    }
+
     LaunchedEffect(currentPlan?.subNotes) {
         val notes = currentPlan?.subNotes ?: ""
         if (notes.startsWith("[{")) {
@@ -189,6 +201,7 @@ fun LineupSimulatorScreen(
                 val list = Json.decodeFromString<List<SubStep>>(notes)
                 subSteps.clear()
                 subSteps.addAll(list)
+                savedSnapshot = computeCurrentSnapshot()
             } catch (_: Exception) {
                 // 古いテキスト形式の場合は無視
             }
@@ -206,6 +219,7 @@ fun LineupSimulatorScreen(
                 simulatorLineups = simulatorLineups,
                 onUseDhDetected = { useDH = it }
             )
+            savedSnapshot = computeCurrentSnapshot()
         }
     }
 
@@ -296,6 +310,7 @@ fun LineupSimulatorScreen(
                 plannedInnings = plannedInnings,
                 divisionId = selectedDivisionFilterId
             )
+            savedSnapshot = computeCurrentSnapshot()
             Toast.makeText(
                 context,
                 if (validation.isDraft) "下書き（未設定項目あり）を保存しました" else "スタメン設定を保存しました",
@@ -305,7 +320,16 @@ fun LineupSimulatorScreen(
         }
     }
 
-    BackHandler { saveSimulatorLineup(onSaved = onBack) }
+    val handleBack: () -> Unit = {
+        val hasUnsaved = savedSnapshot != null && savedSnapshot != computeCurrentSnapshot()
+        if (hasUnsaved) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler { handleBack() }
 
     Scaffold(
         topBar = {
@@ -316,7 +340,7 @@ fun LineupSimulatorScreen(
                     editingTitleText = currentPlan?.title ?: ""
                     showEditTitleDialog = true
                 },
-                onBackClick = { saveSimulatorLineup(onSaved = onBack) },
+                onBackClick = handleBack,
                 onShareClick = {
                     saveSimulatorLineup()
                     showShareDialog = true
@@ -667,5 +691,20 @@ fun LineupSimulatorScreen(
                 }
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        UnsavedChangesDialog(
+            onSaveAndExit = {
+                showDiscardDialog = false
+                saveSimulatorLineup(onSaved = onBack)
+            },
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDialog = false },
+            title = "未保存の変更があります"
+        )
     }
 }

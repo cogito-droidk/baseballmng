@@ -14,6 +14,7 @@ import com.example.baseballscoresheet.ui.icons.outlined.CalendarToday
 import com.example.baseballscoresheet.ui.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import com.example.baseballscoresheet.ui.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import com.example.baseballscoresheet.ui.icons.outlined.Visibility
 import androidx.compose.material3.*
@@ -40,6 +41,7 @@ import com.example.baseballscoresheet.ui.components.SeasonFilterBar
 import com.example.baseballscoresheet.ui.components.YearMonthSectionHeader
 import com.example.baseballscoresheet.ui.components.filterBySeason
 import com.example.baseballscoresheet.ui.components.groupByYearMonthDesc
+import com.example.baseballscoresheet.ui.components.rememberExpandedYearMonths
 import com.example.baseballscoresheet.ui.components.sortedForFilter
 import kotlinx.coroutines.launch
 
@@ -118,17 +120,7 @@ fun PracticePlanListScreen(
     val groupedPlans = remember(teamPlans) {
         teamPlans.groupByYearMonthDesc { it.date }
     }
-    val expandedMonths = remember {
-        mutableStateMapOf<String, Boolean>().apply {
-            groupedPlans.firstOrNull()?.key?.let { put(it, true) }
-        }
-    }
-    LaunchedEffect(groupedPlans, selectedSeasonId) {
-        val latestKey = groupedPlans.firstOrNull()?.key
-        if (latestKey != null && groupedPlans.none { expandedMonths[it.key] == true }) {
-            expandedMonths[latestKey] = true
-        }
-    }
+    val expandedMonths = rememberExpandedYearMonths(groupedPlans, selectedSeasonId)
 
     var planToDelete by remember { mutableStateOf<PracticePlan?>(null) }
     var planToShare by remember { mutableStateOf<PracticePlan?>(null) }
@@ -308,44 +300,6 @@ fun PracticePlanListScreen(
                                             )
                                         }
 
-                                        // 中止（雨天等）トグルボタン
-                                        IconButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    val next = !plan.isCancelled
-                                                    repository.insertPracticePlan(plan.copy(isCancelled = next))
-                                                    Toast.makeText(
-                                                        context,
-                                                        if (next) "中止にしました（既定では一覧から非表示・集計除外）" else "中止マークを解除しました",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
-                                            },
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (plan.isCancelled) Icons.Filled.EventBusy else Icons.Outlined.EventBusy,
-                                                contentDescription = if (plan.isCancelled) "中止マークを解除" else "中止（雨天等）としてマーク",
-                                                tint = if (plan.isCancelled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-
-                                        // コピー作成ボタン
-                                        IconButton(
-                                            onClick = {
-                                                onNavigateToEdit(plan.id, teamId, true)
-                                            },
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.ContentCopy,
-                                                contentDescription = "この計画をコピーして新規作成",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-
                                         // 共有・出力メニューボタン
                                         IconButton(
                                             onClick = { planToShare = plan },
@@ -359,17 +313,74 @@ fun PracticePlanListScreen(
                                             )
                                         }
 
-                                        // 削除ボタン
-                                        IconButton(
-                                            onClick = { planToDelete = plan },
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.Delete,
-                                                contentDescription = "削除",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                        // その他の操作（中止・コピー・削除）をオーバーフローメニューへ集約
+                                        var showCardMenu by remember { mutableStateOf(false) }
+                                        Box {
+                                            IconButton(
+                                                onClick = { showCardMenu = true },
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.MoreVert,
+                                                    contentDescription = "その他の操作",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            DropdownMenu(
+                                                expanded = showCardMenu,
+                                                onDismissRequest = { showCardMenu = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text("コピーして新規作成") },
+                                                    leadingIcon = {
+                                                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                                                    },
+                                                    onClick = {
+                                                        showCardMenu = false
+                                                        onNavigateToEdit(plan.id, teamId, true)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(if (plan.isCancelled) "中止マークを解除" else "中止（雨天等）にする")
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = if (plan.isCancelled) Icons.Filled.EventBusy else Icons.Outlined.EventBusy,
+                                                            contentDescription = null
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showCardMenu = false
+                                                        scope.launch {
+                                                            val next = !plan.isCancelled
+                                                            repository.insertPracticePlan(plan.copy(isCancelled = next))
+                                                            Toast.makeText(
+                                                                context,
+                                                                if (next) "中止にしました（既定では一覧から非表示・集計除外）" else "中止マークを解除しました",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text("削除", color = MaterialTheme.colorScheme.error)
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            Icons.Outlined.Delete,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.error
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showCardMenu = false
+                                                        planToDelete = plan
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }

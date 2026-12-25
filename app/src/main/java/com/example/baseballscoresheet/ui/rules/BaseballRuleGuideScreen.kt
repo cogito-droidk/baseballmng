@@ -102,7 +102,7 @@ fun BaseballRuleGuideScreen(
         }
     }
 
-    BackHandler {
+    val handleNavigateBack: () -> Unit = {
         val currentWebView = webView
         if (currentWebView != null && currentWebView.canGoBack()) {
             currentWebView.goBack()
@@ -110,6 +110,8 @@ fun BaseballRuleGuideScreen(
             onBack()
         }
     }
+
+    BackHandler { handleNavigateBack() }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -143,7 +145,7 @@ fun BaseballRuleGuideScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = handleNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "戻る"

@@ -386,17 +386,7 @@ private fun AttendanceListContent(
             showChartsShareDialog = false
         }
     }
-    val expandedMonths = remember {
-        mutableStateMapOf<String, Boolean>().apply {
-            groupedRecords.firstOrNull()?.key?.let { put(it, true) }
-        }
-    }
-    LaunchedEffect(groupedRecords, selectedSeasonId) {
-        val latestKey = groupedRecords.firstOrNull()?.key
-        if (latestKey != null && groupedRecords.none { expandedMonths[it.key] == true }) {
-            expandedMonths[latestKey] = true
-        }
-    }
+    val expandedMonths = rememberExpandedYearMonths(groupedRecords, selectedSeasonId)
 
     Scaffold(
         topBar = {

@@ -315,6 +315,29 @@ fun AttendanceEditScreen(
             }
         },
         onRemoveGuest = { guestName -> guestPlayerNames.remove(guestName) },
+        onShare = {
+            val shareText = AttendanceLogic.buildShareText(
+                date = date.trim().ifEmpty { todayStr },
+                title = title,
+                players = eligiblePlayers,
+                playerStatuses = playerStatuses,
+                playerNotes = playerNotes,
+                coaches = eligibleCoaches,
+                coachStatuses = coachStatuses,
+                coachNotes = coachNotes,
+                guestPlayerNames = guestPlayerNames
+            )
+            val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "出欠状況 ${date.trim().ifEmpty { todayStr }}")
+                putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+            }
+            runCatching {
+                context.startActivity(android.content.Intent.createChooser(sendIntent, "出欠状況を共有"))
+            }.onFailure {
+                Toast.makeText(context, "共有アプリを開けませんでした", Toast.LENGTH_SHORT).show()
+            }
+        },
         onSave = ::saveAndExit,
         isSaving = isSaving,
         onBack = handleBack,
@@ -388,6 +411,7 @@ private fun AttendanceEditContent(
     guestPlayerNames: List<String>,
     onAddGuest: (String) -> Unit,
     onRemoveGuest: (String) -> Unit,
+    onShare: () -> Unit = {},
     onSave: () -> Unit,
     isSaving: Boolean = false,
     onBack: () -> Unit,
@@ -449,6 +473,12 @@ private fun AttendanceEditContent(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "出欠をテキスト共有"
+                        )
+                    }
                     TextButton(onClick = onSave, enabled = !isSaving) {
                         Text(
                             text = "保存",

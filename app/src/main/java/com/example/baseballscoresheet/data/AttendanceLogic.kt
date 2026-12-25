@@ -333,4 +333,71 @@ object AttendanceLogic {
     fun isAbsent(playerId: Long, record: AttendanceRecord?): Boolean {
         return record?.playerStatuses?.get(playerId) == AttendanceStatus.ABSENT
     }
+
+    /**
+     * 出欠状況を LINE 等で共有するためのプレーンテキストを生成する。
+     */
+    fun buildShareText(
+        date: String,
+        title: String,
+        players: List<Player>,
+        playerStatuses: Map<Long, AttendanceStatus>,
+        playerNotes: Map<Long, String>,
+        coaches: List<Coach>,
+        coachStatuses: Map<Long, AttendanceStatus>,
+        coachNotes: Map<Long, String>,
+        guestPlayerNames: List<String> = emptyList()
+    ): String {
+        val sb = StringBuilder()
+        val headerTitle = title.trim().ifEmpty { "出欠状況" }
+        sb.appendLine("【出欠状況】$date $headerTitle")
+
+        fun formatPlayer(p: Player): String {
+            val note = playerNotes[p.id]?.trim().orEmpty()
+            return if (note.isNotEmpty()) "${p.name}（$note）" else p.name
+        }
+
+        val presentPlayers = players.filter { (playerStatuses[it.id] ?: AttendanceStatus.UNDECIDED) == AttendanceStatus.PRESENT }
+        val absentPlayers = players.filter { (playerStatuses[it.id] ?: AttendanceStatus.UNDECIDED) == AttendanceStatus.ABSENT }
+        val undecidedPlayers = players.filter { (playerStatuses[it.id] ?: AttendanceStatus.UNDECIDED) == AttendanceStatus.UNDECIDED }
+
+        sb.appendLine()
+        sb.appendLine("■ 選手（参加 ${presentPlayers.size} / 欠席 ${absentPlayers.size} / 未回答 ${undecidedPlayers.size}）")
+        if (presentPlayers.isNotEmpty()) {
+            sb.appendLine("参加: ${presentPlayers.joinToString("、", transform = ::formatPlayer)}")
+        }
+        if (absentPlayers.isNotEmpty()) {
+            sb.appendLine("欠席: ${absentPlayers.joinToString("、", transform = ::formatPlayer)}")
+        }
+        if (undecidedPlayers.isNotEmpty()) {
+            sb.appendLine("未回答: ${undecidedPlayers.joinToString("、", transform = ::formatPlayer)}")
+        }
+
+        val cleanedGuests = guestPlayerNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanedGuests.isNotEmpty()) {
+            sb.appendLine("体験・ゲスト（${cleanedGuests.size}名）: ${cleanedGuests.joinToString("、")}")
+        }
+
+        val presentCoaches = coaches.filter { (coachStatuses[it.id] ?: AttendanceStatus.UNDECIDED) == AttendanceStatus.PRESENT }
+        val absentCoaches = coaches.filter { (coachStatuses[it.id] ?: AttendanceStatus.UNDECIDED) == AttendanceStatus.ABSENT }
+        val undecidedCoaches = coaches.filter { (coachStatuses[it.id] ?: AttendanceStatus.UNDECIDED) == AttendanceStatus.UNDECIDED }
+        if (coaches.isNotEmpty()) {
+            fun formatCoach(c: Coach): String {
+                val note = coachNotes[c.id]?.trim().orEmpty()
+                return if (note.isNotEmpty()) "${c.name}（$note）" else c.name
+            }
+            sb.appendLine()
+            sb.appendLine("■ 指導者（参加 ${presentCoaches.size} / 欠席 ${absentCoaches.size} / 未回答 ${undecidedCoaches.size}）")
+            if (presentCoaches.isNotEmpty()) {
+                sb.appendLine("参加: ${presentCoaches.joinToString("、", transform = ::formatCoach)}")
+            }
+            if (absentCoaches.isNotEmpty()) {
+                sb.appendLine("欠席: ${absentCoaches.joinToString("、", transform = ::formatCoach)}")
+            }
+            if (undecidedCoaches.isNotEmpty()) {
+                sb.appendLine("未回答: ${undecidedCoaches.joinToString("、", transform = ::formatCoach)}")
+            }
+        }
+        return sb.toString().trimEnd()
+    }
 }

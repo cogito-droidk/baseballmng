@@ -138,6 +138,7 @@ internal fun TeamSummaryTab(
     baseInnings: Int,
     eraRunBasis: EraRunBasis,
     hiddenSummaryKeys: Set<String> = emptySet(),
+    onOpenGame: ((gameId: Long, isManual: Boolean) -> Unit)? = null,
     onSelectOpponent: (OpponentRecordSummary) -> Unit = {}
 ) {
     val rec = snapshot.record
@@ -208,7 +209,16 @@ internal fun TeamSummaryTab(
                             )
                             rec.recentGames.forEach { g ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (onOpenGame != null && g.gameId > 0L) {
+                                                Modifier.clickable { onOpenGame(g.gameId, g.isManual) }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -500,6 +510,7 @@ private data class BatterColSpec(
     val header: String,
     val width: Dp,
     val sortKey: BatterSortKey?,
+    val customMetric: CustomStatsMetric? = null,
     val value: (BatterStats) -> String
 )
 
@@ -521,7 +532,27 @@ internal fun BatterListTab(
     onSelectPlayer: (BatterStats) -> Unit
 ) {
     var preset by rememberSaveable { mutableStateOf(BatterColumnPreset.BASIC) }
+    var customSortMetricId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var customSortDesc by rememberSaveable { mutableStateOf(true) }
     val hScroll = rememberScrollState()
+
+    val displayedBatters = remember(batters, customMetrics, customSortMetricId, customSortDesc) {
+        val activeCustom = customSortMetricId?.let { id -> customMetrics.firstOrNull { it.id == id } }
+        if (activeCustom == null) {
+            batters
+        } else {
+            batters.sortedWith { a, b ->
+                val va = CustomMetricEvaluator.evaluateBatter(activeCustom.formula, a)
+                val vb = CustomMetricEvaluator.evaluateBatter(activeCustom.formula, b)
+                when {
+                    va == null && vb == null -> 0
+                    va == null -> 1
+                    vb == null -> -1
+                    else -> if (customSortDesc) vb.compareTo(va) else va.compareTo(vb)
+                }
+            }
+        }
+    }
 
     val columns = remember(preset, customMetrics, hiddenColumnKeys) {
         val baseCols = when (preset) {
@@ -566,7 +597,7 @@ internal fun BatterListTab(
         }
         val combined = if (preset == BatterColumnPreset.BASIC && customMetrics.isNotEmpty()) {
             baseCols + customMetrics.map { m ->
-                BatterColSpec(m.name.take(8), 68.dp, null) { b ->
+                BatterColSpec(m.name.take(8), 68.dp, null, customMetric = m) { b ->
                     CustomMetricEvaluator.formatValue(CustomMetricEvaluator.evaluateBatter(m.formula, b), m.format)
                 }
             }
@@ -692,15 +723,29 @@ internal fun BatterListTab(
                 )
                 Row(modifier = Modifier.horizontalScroll(hScroll)) {
                     columns.forEach { col ->
-                        val isSorted = col.sortKey != null && col.sortKey == sortKey
+                        val isCustomSorted = col.customMetric != null && col.customMetric.id == customSortMetricId
+                        val isStdSorted = customSortMetricId == null && col.sortKey != null && col.sortKey == sortKey
+                        val isSorted = isCustomSorted || isStdSorted
+                        val currentDesc = if (isCustomSorted) customSortDesc else sortDesc
                         Row(
                             modifier = Modifier
                                 .width(col.width)
                                 .then(
-                                    if (col.sortKey != null) {
-                                        Modifier.clickable { onSortClick(col.sortKey) }
-                                    } else {
-                                        Modifier
+                                    when {
+                                        col.sortKey != null -> Modifier.clickable {
+                                            customSortMetricId = null
+                                            onSortClick(col.sortKey)
+                                        }
+                                        col.customMetric != null -> Modifier.clickable {
+                                            val m = col.customMetric
+                                            if (customSortMetricId == m.id) {
+                                                customSortDesc = !customSortDesc
+                                            } else {
+                                                customSortMetricId = m.id
+                                                customSortDesc = m.higherIsBetter
+                                            }
+                                        }
+                                        else -> Modifier
                                     }
                                 )
                                 .padding(horizontal = 2.dp),
@@ -720,7 +765,7 @@ internal fun BatterListTab(
                             )
                             if (isSorted) {
                                 Icon(
-                                    imageVector = if (sortDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                                    imageVector = if (currentDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(12.dp)
@@ -734,7 +779,7 @@ internal fun BatterListTab(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(batters, key = { it.playerId }) { b ->
+                items(displayedBatters, key = { it.playerId }) { b ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -779,6 +824,7 @@ private data class PitcherColSpec(
     val header: String,
     val width: Dp,
     val sortKey: PitcherSortKey?,
+    val customMetric: CustomStatsMetric? = null,
     val value: (PitcherStats) -> String
 )
 
@@ -801,7 +847,27 @@ internal fun PitcherListTab(
     onSelectPlayer: (PitcherStats) -> Unit
 ) {
     var preset by rememberSaveable { mutableStateOf(PitcherColumnPreset.BASIC) }
+    var customSortMetricId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var customSortDesc by rememberSaveable { mutableStateOf(true) }
     val hScroll = rememberScrollState()
+
+    val displayedPitchers = remember(pitchers, customMetrics, customSortMetricId, customSortDesc) {
+        val activeCustom = customSortMetricId?.let { id -> customMetrics.firstOrNull { it.id == id } }
+        if (activeCustom == null) {
+            pitchers
+        } else {
+            pitchers.sortedWith { a, b ->
+                val va = CustomMetricEvaluator.evaluatePitcher(activeCustom.formula, a)
+                val vb = CustomMetricEvaluator.evaluatePitcher(activeCustom.formula, b)
+                when {
+                    va == null && vb == null -> 0
+                    va == null -> 1
+                    vb == null -> -1
+                    else -> if (customSortDesc) vb.compareTo(va) else va.compareTo(vb)
+                }
+            }
+        }
+    }
 
     val columns = remember(preset, baseInnings, customMetrics, hiddenColumnKeys) {
         val baseCols = when (preset) {
@@ -838,7 +904,7 @@ internal fun PitcherListTab(
         }
         val combined = if (preset == PitcherColumnPreset.BASIC && customMetrics.isNotEmpty()) {
             baseCols + customMetrics.map { m ->
-                PitcherColSpec(m.name.take(8), 68.dp, null) { p ->
+                PitcherColSpec(m.name.take(8), 68.dp, null, customMetric = m) { p ->
                     CustomMetricEvaluator.formatValue(CustomMetricEvaluator.evaluatePitcher(m.formula, p), m.format)
                 }
             }
@@ -965,15 +1031,29 @@ internal fun PitcherListTab(
                 )
                 Row(modifier = Modifier.horizontalScroll(hScroll)) {
                     columns.forEach { col ->
-                        val isSorted = col.sortKey != null && col.sortKey == sortKey
+                        val isCustomSorted = col.customMetric != null && col.customMetric.id == customSortMetricId
+                        val isStdSorted = customSortMetricId == null && col.sortKey != null && col.sortKey == sortKey
+                        val isSorted = isCustomSorted || isStdSorted
+                        val currentDesc = if (isCustomSorted) customSortDesc else sortDesc
                         Row(
                             modifier = Modifier
                                 .width(col.width)
                                 .then(
-                                    if (col.sortKey != null) {
-                                        Modifier.clickable { onSortClick(col.sortKey) }
-                                    } else {
-                                        Modifier
+                                    when {
+                                        col.sortKey != null -> Modifier.clickable {
+                                            customSortMetricId = null
+                                            onSortClick(col.sortKey)
+                                        }
+                                        col.customMetric != null -> Modifier.clickable {
+                                            val m = col.customMetric
+                                            if (customSortMetricId == m.id) {
+                                                customSortDesc = !customSortDesc
+                                            } else {
+                                                customSortMetricId = m.id
+                                                customSortDesc = m.higherIsBetter
+                                            }
+                                        }
+                                        else -> Modifier
                                     }
                                 )
                                 .padding(horizontal = 2.dp),
@@ -993,7 +1073,7 @@ internal fun PitcherListTab(
                             )
                             if (isSorted) {
                                 Icon(
-                                    imageVector = if (sortDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                                    imageVector = if (currentDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(12.dp)
@@ -1007,7 +1087,7 @@ internal fun PitcherListTab(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(pitchers, key = { it.playerId }) { p ->
+                items(displayedPitchers, key = { it.playerId }) { p ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

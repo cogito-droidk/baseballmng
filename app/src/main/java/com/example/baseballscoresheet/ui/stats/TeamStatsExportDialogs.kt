@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import com.example.baseballscoresheet.ui.icons.outlined.Download
 import com.example.baseballscoresheet.ui.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -535,24 +536,52 @@ internal fun StatsImagePreviewDialog(
         subtitle = "${selectedKind.label}（$periodLabel）",
         onDismiss = onDismiss,
         actions = {
-            Button(
-                onClick = {
-                    val bmp = previewBitmap ?: return@Button
-                    if (isSharing) return@Button
+            if (zoomScale > 1.01f) {
+                TextButton(
+                    onClick = {
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    }
+                ) {
+                    Text("ズーム解除")
+                }
+            }
+        },
+        bottomBar = {
+            com.example.baseballscoresheet.ui.share.ShareBottomActionBar(
+                secondaryLabel = "PNG保存",
+                secondaryIcon = Icons.Outlined.Download,
+                secondaryEnabled = !isRendering && !isSharing && previewBitmap != null,
+                onSecondaryClick = {
+                    val bmp = previewBitmap ?: return@ShareBottomActionBar
+                    if (isSharing) return@ShareBottomActionBar
+                    isSharing = true
+                    val ok = com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                        context = context,
+                        bitmap = bmp,
+                        fileName = "stats_${selectedKind.name.lowercase(java.util.Locale.US)}.png"
+                    )
+                    isSharing = false
+                    Toast.makeText(
+                        context,
+                        if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                primaryLabel = if (isSharing) "処理中..." else "画像を共有",
+                primaryIcon = Icons.Outlined.Share,
+                primaryEnabled = !isRendering && !isSharing && previewBitmap != null,
+                onPrimaryClick = {
+                    val bmp = previewBitmap ?: return@ShareBottomActionBar
+                    if (isSharing) return@ShareBottomActionBar
                     isSharing = true
                     val ok = StatsImageExporter.shareBitmap(context, selectedKind, bmp)
                     isSharing = false
                     if (!ok) {
                         Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
                     }
-                },
-                enabled = !isRendering && !isSharing && previewBitmap != null,
-                contentPadding = PaddingValues(horizontal = AppSpacing.md, vertical = AppSpacing.xs)
-            ) {
-                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(AppSpacing.xs))
-                Text(if (isSharing) "共有中..." else "画像を共有")
-            }
+                }
+            )
         }
     ) { innerPadding ->
         Column(

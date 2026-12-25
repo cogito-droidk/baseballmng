@@ -146,11 +146,11 @@ fun PracticeAnalyticsScreen(
         coaches.filter { it.teamId == teamId }.map { it.name.trim() }.filter { it.isNotEmpty() }
     }
 
-    var period by remember { mutableStateOf(PracticeAnalyticsPeriod.LAST_90_DAYS) }
-    var analyticsScope by remember { mutableStateOf(PracticeAnalyticsScope.ALL_EXPANDED) }
-    var excludeCancelled by remember { mutableStateOf(true) }
-    var customStart by remember { mutableStateOf("") }
-    var customEnd by remember { mutableStateOf("") }
+    var period by rememberSaveable { mutableStateOf(PracticeAnalyticsPeriod.LAST_90_DAYS) }
+    var analyticsScope by rememberSaveable { mutableStateOf(PracticeAnalyticsScope.ALL_EXPANDED) }
+    var excludeCancelled by rememberSaveable { mutableStateOf(true) }
+    var customStart by rememberSaveable { mutableStateOf("") }
+    var customEnd by rememberSaveable { mutableStateOf("") }
 
     val snapshot = remember(
         teamPlans,
@@ -231,9 +231,9 @@ private fun PracticeAnalyticsContent(
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var isFilterExpanded by remember { mutableStateOf(false) }
-    var coachViewMode by remember { mutableStateOf(CoachRotationViewMode.BY_MENU) }
-    var sortOrder by remember { mutableStateOf(MenuSortOrder.BY_COUNT) }
+    var isFilterExpanded by rememberSaveable { mutableStateOf(false) }
+    var coachViewMode by rememberSaveable { mutableStateOf(CoachRotationViewMode.BY_MENU) }
+    var sortOrder by rememberSaveable { mutableStateOf(MenuSortOrder.BY_COUNT) }
     var showExclusionDialog by remember { mutableStateOf(false) }
     var showCustomPeriodDialog by remember { mutableStateOf(false) }
 

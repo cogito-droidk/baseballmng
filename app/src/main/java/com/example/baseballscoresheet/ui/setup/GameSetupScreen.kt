@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
+import androidx.activity.compose.BackHandler
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,7 +37,9 @@ import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.components.TournamentNameField
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.icons.outlined.Schedule
+import com.example.baseballscoresheet.ui.score.ScoreStatsUtils
 import com.example.baseballscoresheet.ui.toPositionJapanese
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -63,6 +66,11 @@ fun GameSetupScreen(
     val presets by repository.presets.collectAsState()
     val appSettings by repository.appSettings.collectAsState()
     var selectedPresetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var maxInnings by rememberSaveable { mutableIntStateOf(appSettings.defaultSheetInnings) }
+    var durationMinutes by rememberSaveable { mutableIntStateOf(90) }
+    var changeRule5RunsEnabled by rememberSaveable { mutableStateOf(false) }
+    var pitchLimitWarning by rememberSaveable { mutableIntStateOf(60) }
+    var pitchLimitMax by rememberSaveable { mutableIntStateOf(70) }
 
     // 試合の基本情報
     var gameDate by rememberSaveable { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
@@ -131,8 +139,8 @@ fun GameSetupScreen(
         }
     }
 
-    val visitorPlanId = rememberSaveable { System.currentTimeMillis() }
-    val homePlanId = rememberSaveable { System.currentTimeMillis() + 1 }
+    var visitorPlanId by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var homePlanId by rememberSaveable { mutableLongStateOf(System.currentTimeMillis() + 1) }
 
     val visitorLineup = remember { mutableStateListOf<GameLineup>() }
     val homeLineup = remember { mutableStateListOf<GameLineup>() }
@@ -145,7 +153,7 @@ fun GameSetupScreen(
     var showOcrImportForTop by remember { mutableStateOf<Boolean?>(null) }
 
     // ラインナップ監視
-    LaunchedEffect(dbLineups, visitorTeamId, homeTeamId) {
+    LaunchedEffect(dbLineups, visitorTeamId, homeTeamId, visitorPlanId, homePlanId) {
         val v = dbLineups
             .filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
             .sortedBy { it.battingOrder }
@@ -320,6 +328,19 @@ fun GameSetupScreen(
     }
 
     var isStarting by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasUnsavedInput = visitorLineup.isNotEmpty() ||
+        homeLineup.isNotEmpty() ||
+        tournamentName.isNotBlank() ||
+        location.isNotBlank() ||
+        memo.isNotBlank() ||
+        selectedPresetId != null
+    val handleBack: () -> Unit = {
+        if (hasUnsavedInput) showDiscardDialog = true else onBack()
+    }
+    BackHandler(enabled = hasUnsavedInput) {
+        showDiscardDialog = true
+    }
 
     // 試合開始（スタメン未設定でも仮オーダーを自動生成して即開始できる！）
     fun startGameNow() {
@@ -387,6 +408,13 @@ fun GameSetupScreen(
                     return@launch
                 }
 
+                val trimmedStartTime = startTime.trim()
+                val scheduledEnd = if (trimmedStartTime.isNotBlank()) {
+                    ScoreStatsUtils.calculateEndTime(trimmedStartTime, durationMinutes) ?: ""
+                } else {
+                    ""
+                }
+
                 val newGame = Game(
                     id = gameId,
                     date = gameDate,
@@ -396,7 +424,13 @@ fun GameSetupScreen(
                     memo = memo.trim(),
                     tournamentName = tournamentName.trim(),
                     isFinished = false,
-                    startTime = startTime.trim(),
+                    startTime = trimmedStartTime,
+                    scheduledEndTime = scheduledEnd,
+                    maxInnings = maxInnings,
+                    durationMinutes = durationMinutes,
+                    changeRule5RunsEnabled = changeRule5RunsEnabled,
+                    pitchLimitWarning = pitchLimitWarning,
+                    pitchLimitMax = pitchLimitMax,
                     isTeeBall = isTeeBall,
                     isTossBall = isTossBall,
                     divisionId = selectedDivisionId
@@ -417,7 +451,7 @@ fun GameSetupScreen(
             TopAppBar(
                 title = { Text("新規試合設定") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = handleBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
                     }
                 }
@@ -513,6 +547,11 @@ fun GameSetupScreen(
                                         selected = selectedPresetId == preset.id,
                                         onClick = {
                                             selectedPresetId = preset.id
+                                            maxInnings = preset.maxInnings
+                                            durationMinutes = preset.durationMinutes
+                                            changeRule5RunsEnabled = preset.changeRuleText.contains("5点")
+                                            pitchLimitWarning = preset.pitchLimit1
+                                            pitchLimitMax = preset.pitchLimit2
                                             scope.launch {
                                                 repository.updateDefaultSheetInnings(preset.maxInnings)
                                             }
@@ -521,7 +560,7 @@ fun GameSetupScreen(
                                             }
                                             Toast.makeText(
                                                 context,
-                                                "「${preset.name}」の規定イニング（${preset.maxInnings}回）を反映しました",
+                                                "「${preset.name}」のルール（${preset.maxInnings}回・${preset.durationMinutes}分・上限${preset.pitchLimit2}球）を反映しました",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         },
@@ -685,12 +724,15 @@ fun GameSetupScreen(
                                 val tmpName = visitorTeamName
                                 val tmpAbbr = visitorTeamAbbr
                                 val tmpId = visitorTeamId
+                                val tmpPlanId = visitorPlanId
                                 visitorTeamName = homeTeamName
                                 visitorTeamAbbr = homeTeamAbbr
                                 visitorTeamId = homeTeamId
+                                visitorPlanId = homePlanId
                                 homeTeamName = tmpName
                                 homeTeamAbbr = tmpAbbr
                                 homeTeamId = tmpId
+                                homePlanId = tmpPlanId
                             }
                         ) {
                             Text("先攻/後攻を入れ替え", fontSize = 12.sp)
@@ -1030,6 +1072,18 @@ fun GameSetupScreen(
             initialDate = gameDate,
             onDateSelected = { gameDate = it },
             onDismiss = { showDatePicker = false }
+        )
+    }
+
+    if (showDiscardDialog) {
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDialog = false },
+            title = "試合設定を破棄しますか？",
+            message = "入力中の試合設定・読み込み済みスタメンは破棄されます。"
         )
     }
 }

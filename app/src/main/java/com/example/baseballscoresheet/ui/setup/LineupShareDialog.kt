@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import com.example.baseballscoresheet.ui.icons.outlined.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,10 +73,40 @@ fun LineupShareDialog(
         title = "スタメン画像共有",
         subtitle = "守備配置図と打順表の画像",
         onDismiss = onDismiss,
-        actions = {
-            Button(
-                onClick = {
-                    if (isSharing) return@Button
+        bottomBar = {
+            com.example.baseballscoresheet.ui.share.ShareBottomActionBar(
+                secondaryLabel = "PNG保存",
+                secondaryIcon = Icons.Outlined.Download,
+                secondaryEnabled = !isSharing,
+                onSecondaryClick = {
+                    if (isSharing) return@ShareBottomActionBar
+                    isSharing = true
+                    coroutineScope.launch {
+                        try {
+                            delay(100)
+                            val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
+                            val ok = com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                                context = context,
+                                bitmap = bitmap,
+                                fileName = "${teamName}_${inningLabel}_lineup.png"
+                            )
+                            Toast.makeText(
+                                context,
+                                if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "画像の保存に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                        } finally {
+                            isSharing = false
+                        }
+                    }
+                },
+                primaryLabel = if (isSharing) "生成中..." else "画像を共有",
+                primaryIcon = Icons.Outlined.Share,
+                primaryEnabled = !isSharing,
+                onPrimaryClick = {
+                    if (isSharing) return@ShareBottomActionBar
                     isSharing = true
                     coroutineScope.launch {
                         try {
@@ -90,24 +121,15 @@ fun LineupShareDialog(
                             isSharing = false
                         }
                     }
-                },
-                enabled = !isSharing,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isSharing) "生成中..." else "画像を共有", fontWeight = FontWeight.Bold)
-            }
+                }
+            )
         }
     ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .background(Color(0xFFE2E8F0)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.TopCenter
             ) {
                 // スクロール可能なプレビューエリア
@@ -119,9 +141,9 @@ fun LineupShareDialog(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "💡 下記の内容が1枚の画像として共有されます",
+                        text = "下記の内容が1枚の画像として保存・共有されます",
                         fontSize = 12.sp,
-                        color = Color(0xFF475569),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
@@ -152,42 +174,6 @@ fun LineupShareDialog(
                             useDH = useDH,
                             isTeeBall = isTeeBall,
                             isTossBall = isTossBall
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Button(
-                        onClick = {
-                            if (isSharing) return@Button
-                            isSharing = true
-                            coroutineScope.launch {
-                                try {
-                                    delay(100)
-                                    val imageBitmap = graphicsLayer.toImageBitmap()
-                                    val bitmap = imageBitmap.asAndroidBitmap()
-                                    val title = "${teamName}_${inningLabel}_スタメン"
-                                    shareBitmap(context, bitmap, title)
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "画像の生成に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
-                                } finally {
-                                    isSharing = false
-                                }
-                            }
-                        },
-                        enabled = !isSharing,
-                        modifier = Modifier
-                            .widthIn(max = 440.dp)
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isSharing) "画像を生成しています..." else "このスタメン画像を共有する",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
                         )
                     }
 

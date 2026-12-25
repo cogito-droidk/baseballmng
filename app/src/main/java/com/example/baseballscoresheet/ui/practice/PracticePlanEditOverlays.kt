@@ -403,10 +403,13 @@ internal fun PracticePlanEditOverlays(
                     id = UUID.randomUUID().toString(),
                     type = PracticeItemType.GENERAL,
                     title = selectedDrill.title,
-                    category = selectedDrill.category,
+                    category = com.example.baseballscoresheet.data.PracticeCategories.normalizeDrillCategoryToPractice(selectedDrill.category),
                     durationMinutes = if (selectedDrill.estimatedMinutes > 0) selectedDrill.estimatedMinutes else 15,
                     coachName = participatingCoaches.firstOrNull() ?: "",
-                    notes = (selectedDrill.keyPoints.joinToString("\n・", prefix = "・") + if (selectedDrill.description.isNotBlank()) "\n" + selectedDrill.description else "").trim()
+                    notes = com.example.baseballscoresheet.data.PracticeCategories.formatDrillNotesForPractice(
+                        selectedDrill.keyPoints,
+                        selectedDrill.description
+                    )
                 )
                 onInsertItemForCurrentTab(newItem)
                 dialogState.showSelectDrillDialog = false
