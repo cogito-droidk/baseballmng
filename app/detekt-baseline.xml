@@ -1,0 +1,107 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$bytes.size &gt;= 3 &amp;&amp; bytes[0] == 0xEF.toByte() &amp;&amp; bytes[1] == 0xBB.toByte() &amp;&amp; bytes[2] == 0xBF.toByte()</ID>
+    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$head == '×' || head == '✕' || head == '✖' || t.equals("x", ignoreCase = true) || t.startsWith("欠席") || t.startsWith("不可")</ID>
+    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$head == '○' || head == '◯' || head == '〇' || isTriangleSymbol(t) || t.equals("o", ignoreCase = true)</ID>
+    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$nonEmptyCells == 1 &amp;&amp; firstCell !in HEADER_DATE_TOKENS &amp;&amp; firstCell !in HEADER_MEMBER_TOKENS &amp;&amp; !hasExplicitDateToken(firstCell)</ID>
+    <ID>ComplexCondition:CustomMetricEvaluator.kt:CustomMetricEvaluator$i &lt; normalized.length &amp;&amp; (normalized[i].isDigit() || (normalized[i] == '.' &amp;&amp; !hasDot))</ID>
+    <ID>ComplexCondition:DrillImageHelper.kt:DrillImageLoader$rawWidth &lt;= 0 || rawHeight &lt;= 0 || reqWidth &lt;= 0 || reqHeight &lt;= 0</ID>
+    <ID>ComplexCondition:FlickActionButton.kt:!dx.isFinite() || !dy.isFinite() || !thresholdPx.isFinite() || thresholdPx &lt;= 0f</ID>
+    <ID>ComplexCondition:GameDetailScreen.kt:target != null &amp;&amp; target.eventType != PitchRecord.EVENT_PITCH &amp;&amp; target.eventType != PitchRecord.EVENT_RUNNER &amp;&amp; target.eventType != PitchRecord.EVENT_INNING_CHANGE &amp;&amp; target.eventType != PitchRecord.EVENT_SUBSTITUTION &amp;&amp; target.batterId &gt; 0L</ID>
+    <ID>ComplexCondition:GameStateReducer.kt:GameStateReducer$effectiveRecForTracker.outsRecorded != null || effectiveRecForTracker.runnerMovements.isNotEmpty() || effectiveRecForTracker.playResultType != null || effectiveRecForTracker.playResultDetail != null</ID>
+    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$order == null &amp;&amp; position.isBlank() &amp;&amp; nameRaw.isBlank() &amp;&amp; uniformNum == null</ID>
+    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "守備" || t == "位置" || t == "守備位置" || t == "ポジション" || t == "ポ" || t == "守" || t == "POS"</ID>
+    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "打順" || t == "打" || t == "順" || t.contains("オーダー") || t == "ORDER"</ID>
+    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "氏名" || t == "名前" || t == "選手名" || t == "選手" || t == "メンバー" || t == "NAME"</ID>
+    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "背番号" || t == "背番" || t == "番号" || t == "NO" || t == "NO." || t == "№" || t == "#" || t == "背"</ID>
+    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t.contains("ふりがな") || t.contains("フリガナ") || t.contains("カナ") || t.contains("よみ") || t.contains("投打") || t.contains("投/打") || t.contains("学年") || t.contains("備考") || t.contains("身長") || t.contains("区分")</ID>
+    <ID>ComplexCondition:LineupPlanListScreen.kt:trimmed == "{}" || trimmed == "[]" || trimmed == "null" || trimmed.isBlank()</ID>
+    <ID>ComplexCondition:LineupSimulatorActions.kt:!isTeeBall &amp;&amp; !isTossBall &amp;&amp; useDH &amp;&amp; posName == "ピッチャー"</ID>
+    <ID>ComplexCondition:LineupSimulatorActions.kt:newOrder == 0 &amp;&amp; !(!isTeeBall &amp;&amp; !isTossBall &amp;&amp; useDH &amp;&amp; posName == "ピッチャー")</ID>
+    <ID>ComplexCondition:LineupSimulatorScreen.kt:item.isStarter &amp;&amp; (item.battingOrder &gt; 9 || (item.position !in validPositions &amp;&amp; item.position != "未設定"))</ID>
+    <ID>ComplexCondition:PitchingResponsibilityTracker.kt:PitchingResponsibilityTracker$batterMv != null &amp;&amp; !batterMv.isOut &amp;&amp; batterMv.toBase in 1..3 &amp;&amp; batterMv.playerId &gt; 0L</ID>
+    <ID>ComplexCondition:PitchingResponsibilityTracker.kt:PitchingResponsibilityTracker$mv.fromBase in 1..3 &amp;&amp; !mv.isOut &amp;&amp; mv.toBase &gt; mv.fromBase &amp;&amp; mv.toBase in 1..3 &amp;&amp; mv.playerId &gt; 0L</ID>
+    <ID>ComplexCondition:PlayClassification.kt:PlayClassification$detail in WALK_AND_HBP_DETAILS || detail == "エラー" || detail == "野選" || detail in INTERFERENCE_DETAILS || detail in SACRIFICE_DETAILS || detail in STRIKEOUT_DETAILS</ID>
+    <ID>ComplexCondition:PlayClassification.kt:PlayClassification$record.eventType == PitchRecord.EVENT_INNING_CHANGE || record.eventType == PitchRecord.EVENT_SUBSTITUTION || record.pitchResult in NON_COUNTED_PITCH_RESULTS || record.playResultDetail == "申告敬遠"</ID>
+    <ID>ComplexCondition:PlayClassification.kt:PlayClassification$record.eventType == PitchRecord.EVENT_RUNNER || record.eventType == PitchRecord.EVENT_SUBSTITUTION || record.eventType == PitchRecord.EVENT_INNING_CHANGE || record.pitchResult in NON_AT_BAT_PITCH_RESULTS</ID>
+    <ID>ComplexCondition:PositionEditScreen.kt:orig != null &amp;&amp; upd != null &amp;&amp; orig.playerId == upd.playerId &amp;&amp; orig.position != upd.position</ID>
+    <ID>ComplexCondition:PracticeShareDialog.kt:plan.participatingCoachNames.isNotEmpty() || plan.participatingPlayerIds.isNotEmpty() || plan.guestPlayerNames.isNotEmpty() || plan.notes.isNotBlank()</ID>
+    <ID>ComplexCondition:RunnerEventBottomSheet.kt:(isOutEvent || hasAnyOutSelected || isRundownEvent) &amp;&amp; !isInterferenceEvent</ID>
+    <ID>ComplexCondition:RunnerEventBottomSheet.kt:hasRunScored &amp;&amp; !isErrorEvent &amp;&amp; selectedEvent != "捕逸" &amp;&amp; !isEarnedRun</ID>
+    <ID>ComplexCondition:ScoreEntryScreen.kt:!live.isTop &amp;&amp; live.inning &gt;= maxInnings &amp;&amp; live.homeTotalRuns &gt; live.visitorTotalRuns &amp;&amp; !dialogState.walkoffDismissed &amp;&amp; state.game != null</ID>
+    <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$game != null &amp;&amp; !game.isFinished &amp;&amp; (game.endTime.isNotBlank() || game.endReason.isNotBlank())</ID>
+    <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$isDroppedThirdStrike &amp;&amp; (live.strikes &lt; 2 || (live.outs &lt; 2 &amp;&amp; live.runner1 != null))</ID>
+    <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$live.outs != 0 || live.runner1 != null || live.runner2 != null || live.runner3 != null</ID>
+    <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$pitchResult == "ストライク" &amp;&amp; ( live.strikes &gt;= 2 || (strikeoutDetail != null &amp;&amp; !isDroppedThirdStrike) )</ID>
+    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$a2 &amp;&amp; next2 == null &amp;&amp; detail != "二塁打" &amp;&amp; detail != "エンタイトル二塁打"</ID>
+    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$b1 &amp;&amp; !a1 &amp;&amp; a2 &amp;&amp; base1Key != null</ID>
+    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$b2 &amp;&amp; !a2 &amp;&amp; a3 &amp;&amp; base2Key != null</ID>
+    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$b3 &amp;&amp; !a3 &amp;&amp; record.runsScored &gt; 0 &amp;&amp; base3Key != null</ID>
+    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$isFlyTagUpContext &amp;&amp; !mv.isOut &amp;&amp; mv.toBase &gt; mv.fromBase &amp;&amp; !mv.scoredByError &amp;&amp; (mv.cause.isBlank() || mv.cause == "$order")</ID>
+    <ID>ComplexCondition:ScoreSheetRenderer.kt:ScoreSheetRenderer$i &lt; rawText.length &amp;&amp; rawText[i] != '⌒' &amp;&amp; rawText[i] != '¯' &amp;&amp; rawText[i] != 'ˇ'</ID>
+    <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$rec.subBase == null &amp;&amp; newBatterId != null &amp;&amp; newBatterId &gt; 0L &amp;&amp; active != null &amp;&amp; (rec.playResultDetail == "代打" || (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") &amp;&amp; active.third == rec.batterId))</ID>
+    <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$sub.outPlayerId == playerId &amp;&amp; sub.type == "守備交代" &amp;&amp; sub.newPosition.isNotBlank() &amp;&amp; sub.newPosition != "控え"</ID>
+    <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$subBase == null &amp;&amp; newId != null &amp;&amp; newId &gt; 0L &amp;&amp; (rec.playResultDetail == "代打" || rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))</ID>
+    <ID>ComplexCondition:ShareFormatUtils.kt:ShareFormatUtils$baseWidth &lt;= 0 || baseHeight &lt;= 0 || !scale.isFinite() || scale &lt;= 0f || maxDimension &lt;= 0</ID>
+    <ID>ComplexCondition:ShareFormatUtils.kt:ShareFormatUtils$srcWidth &lt;= 0 || srcHeight &lt;= 0 || maxWidth &lt;= 0 || maxHeight &lt;= 0</ID>
+    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$!isMyAttack &amp;&amp; (isWalk || isHbp) &amp;&amp; rec.inning in 1..maxInning</ID>
+    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$!isMyAttack &amp;&amp; rec.pitcherId &gt; 0 &amp;&amp; myPlayerMap.containsKey(rec.pitcherId) &amp;&amp; PlayClassification.isCountedPitch(rec)</ID>
+    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$!isWalk &amp;&amp; !isHbp &amp;&amp; !isStrikeout &amp;&amp; !isInterference</ID>
+    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$(resultDetail == "本塁打" || resultDetail == "ランニング本塁打") &amp;&amp; rec.runnerMovements.none { it.playerId == rec.batterId &amp;&amp; it.toBase == 4 } &amp;&amp; rec.batterId !in legacyScoredIds &amp;&amp; !(rec.runnerMovements.isEmpty() &amp;&amp; runsInEvent &gt; 0)</ID>
+    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$gamesToAdd == 1 &amp;&amp; (line.pa &gt; 0 || line.ab &gt; 0) &amp;&amp; myPlayerMap.containsKey(line.playerId)</ID>
+    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$isRegisteredBatter &amp;&amp; !isWalk &amp;&amp; !isHbp &amp;&amp; !isInterference &amp;&amp; !isSacHit &amp;&amp; !isSacFly</ID>
+    <ID>ComplexCondition:StatsExporter.kt:StatsExporter$neutralized.contains(",") || neutralized.contains("\"") || neutralized.contains("\n") || neutralized.contains("\r")</ID>
+    <ID>ComplexCondition:StatsImportScreen.kt:mode != CsvImportMode.GAME_RESULTS &amp;&amp; (parseResult == null || !parseResult.hasDateColumn || !parseResult.hasOpponentColumn)</ID>
+    <ID>ComplexCondition:TeamStatsScreen.kt:period == StatsPeriodFilter.CUSTOM &amp;&amp; selected &amp;&amp; (uiState.filter.customStartDate.isNotBlank() || uiState.filter.customEndDate.isNotBlank())</ID>
+    <ID>ComplexCondition:UmpireModeScreen.kt:(forcePlay || !viewModel.isMuted) &amp;&amp; engine != null &amp;&amp; ttsReady</ID>
+    <ID>ForEachOnRange:LineupSimulatorDialogs.kt:1..9</ID>
+    <ID>ForEachOnRange:RotationBasicTimeTab.kt:2..6</ID>
+    <ID>ForEachOnRange:RotationEditDialog.kt:0 until groupCount</ID>
+    <ID>ForEachOnRange:StatsChartsTab.kt:1..9</ID>
+    <ID>LoopWithTooManyJumpStatements:CsvStatsImporter.kt:CsvStatsImporter$for</ID>
+    <ID>LoopWithTooManyJumpStatements:FieldDirectionPicker.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:FlickActionButton.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:GameDetailScreen.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:GameStateReducer.kt:GameStateReducer$for</ID>
+    <ID>LoopWithTooManyJumpStatements:LineupOcrParser.kt:LineupOcrParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PitchRecordEditHelper.kt:PitchRecordEditHelper$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PracticeAnalyticsCalculator.kt:PracticeAnalyticsCalculator$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ScoreStatsUtils.kt:ScoreStatsUtils$for</ID>
+    <ID>LoopWithTooManyJumpStatements:StatsCalculator.kt:StatsCalculator$for</ID>
+    <ID>MatchingDeclarationName:DrillImageHelper.kt:DrillImageLoader</ID>
+    <ID>MatchingDeclarationName:FlickActionButton.kt:FlickDirection</ID>
+    <ID>MatchingDeclarationName:GameDetailStatsSections.kt:GameReviewSummary</ID>
+    <ID>MatchingDeclarationName:HomeScreen.kt:HomeSummary</ID>
+    <ID>MatchingDeclarationName:PlayResultBottomSheetSections.kt:PlayInputStep</ID>
+    <ID>MatchingDeclarationName:PracticePlanEditOverlays.kt:PracticeEditDialogState</ID>
+    <ID>MatchingDeclarationName:ScoreEntryDialogsHost.kt:ScoreEntryDialogHostState</ID>
+    <ID>MatchingDeclarationName:Spacing.kt:AppSpacing</ID>
+    <ID>MatchingDeclarationName:TeamManagerCoachDialogs.kt:CoachFormInput</ID>
+    <ID>MatchingDeclarationName:TeamManagerDialogsHost.kt:TeamManagerDialogState</ID>
+    <ID>MatchingDeclarationName:TeamManagerPlayerDialogs.kt:PlayerFormInput</ID>
+    <ID>MatchingDeclarationName:UmpireModeDialogs.kt:UmpireDialogStates</ID>
+    <ID>MatchingDeclarationName:YearMonthGroup.kt:YearMonthSection&lt;T&gt;</ID>
+    <ID>NestedBlockDepth:GameStateReducer.kt:GameStateReducer$fun reduceGameState: LiveGameState</ID>
+    <ID>NestedBlockDepth:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$fun buildScoreSheetModel: ScoreSheetModel</ID>
+    <ID>NestedBlockDepth:StatsCalculator.kt:StatsCalculator$fun calculate: TeamStatsSnapshot</ID>
+    <ID>NewLineAtEndOfFile:DrillImageHelper.kt:com.example.baseballscoresheet.ui.drill.DrillImageHelper.kt</ID>
+    <ID>NewLineAtEndOfFile:DrillNoteDetailScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteDetailScreen.kt</ID>
+    <ID>NewLineAtEndOfFile:DrillNoteEditScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteEditScreen.kt</ID>
+    <ID>NewLineAtEndOfFile:DrillNoteListScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteListScreen.kt</ID>
+    <ID>NewLineAtEndOfFile:ScoreEntryScreen.kt:com.example.baseballscoresheet.ui.score.ScoreEntryScreen.kt</ID>
+    <ID>StringShouldBeRawString:BackupRestoreSheet.kt:"チーム: ${backup.teams.size}件 / 選手: ${backup.players.size}名 / コーチ: ${backup.coaches.size}名\n" + "出欠: ${backup.attendanceRecords.size}件 / 車両: ${backup.teamVehicles.size}台 / 配車: ${backup.dispatchPlans.size}件\n" + "練習計画: ${backup.practicePlans.size}件 / ドリルノート: ${backup.drillNotes.size}件\n" + "試合記録: ${backup.games.size}件 / スタメン案: ${backup.lineupPlans.size}件"</ID>
+    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"(?&lt;![A-Za-z0-9])[\\s_\\-#]*\\d{1,2}$"</ID>
+    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"^(\\d+)\\s*/\\s*(\\d+)$"</ID>
+    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$"</ID>
+    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"^\\d{8}[\\s_\\-・]*"</ID>
+    <ID>StringShouldBeRawString:StatsExporter.kt:StatsExporter$"\"${neutralized.replace("\"", "\"\"")}\""</ID>
+    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ベンチ内のコーチや監督が、スマホをポケットに入れたり片手で強く握りしめたりしている際に、不意の画面接触により試合スケジュールや現在のイニング、累積球数などが勝手にリセット・変更されてしまうミスを防ぎます。\n\n" + "【動作仕様】\n" + "ロック中であっても、試合中に頻繁に行う「得点変更（＋/ー）」や「各種カウント入力（画面、音量キー）」は操作可能です。スケジュール変更、イニング手動変更、全リセット、投手交代、球数リセットなどのシステム設定項目のみがロックされ、誤操作をブロックします。"</ID>
+    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ポケットの中などで画面を見ずにブラインド操作している際、入力が正しく受け付けられたか、何に入力されたかを指先の振動パターンだけで確実に把握し、入力ミスを防ぎます。\n\n" + "【動作仕様】\n" + "・ストライク：ピッ・ピィー（短い＋少し長い2回振動）\n" + "・ボール：ピピッ（等間隔の短い2回振動）\n" + "・ファウル：ピィー・ピッ（少し長い＋短い2回振動）\n" + "・アウト：長めに2回（ブーブー）\n" + "・出塁 / 次打者：短い＋長い（ピッ、ブー）\n" + "・1球戻す (Undo)：細かく3回（ピピピッ）"</ID>
+    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ランナーコーチの指示やバッター・守備陣の動きから目を離せない緊迫した試合中、スマホの画面を見ずに、手元やポケットの中で片手で正確にカウントを入力するために使用します。戦況から一切目を離さずに済みます。\n\n" + "【動作仕様】\n" + "消音（試合カウントモード）ONの時のみ動作。音量UP短（ストライク）、ダブル（ファウル）、長（アウト） / 音量DOWN短（ボール）、長（次打者）で操作します。"</ID>
+    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "少年野球など投球数制限ルールがある試合で、A投手→B投手→A投手と再登板が発生した際、どの背番号の投手が累計で何球投げているかを正確に管理し、ルール違反（球数制限オーバー）を完全に防ぎます。\n\n" + "【動作仕様】\n" + "投手名（投手1等）をタップすると背番号を入力・保持できます。`[&lt;]` `[&gt;]`（追加は `[+]`）で投手を切り替えると、それぞれの投手の球数が記憶されたまま戻ります。"</ID>
+    <ID>SwallowedException:BackupCoordinator.kt:BackupCodec$e: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

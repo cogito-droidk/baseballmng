@@ -1,0 +1,136 @@
+{
+  "formatVersion": 1,
+  "exportedAt": 1700000000000,
+  "appSettings": {
+    "themeMode": "DARK"
+  },
+  "teams": [
+    {
+      "id": 1,
+      "name": "桜ヶ丘ファイターズ",
+      "abbreviation": "桜丘",
+      "isMyTeam": true
+    },
+    {
+      "id": 2,
+      "name": "青葉イーグルス",
+      "abbreviation": "青葉",
+      "isMyTeam": false
+    }
+  ],
+  "players": [
+    {
+      "id": 10,
+      "teamId": 1,
+      "name": "山田 太郎",
+      "kana": "やまだ たろう",
+      "defaultUniformNumber": 1,
+      "throwBat": "右投右打",
+      "grade": "6年"
+    },
+    {
+      "id": 11,
+      "teamId": 1,
+      "name": "佐藤 次郎",
+      "kana": "さとう じろう",
+      "defaultUniformNumber": 2,
+      "throwBat": "左投左打",
+      "grade": "5年"
+    },
+    {
+      "id": 20,
+      "teamId": 2,
+      "name": "相手 選手A",
+      "kana": "あいて せんしゅえー",
+      "defaultUniformNumber": 10,
+      "throwBat": "右投右打",
+      "grade": "6年"
+    }
+  ],
+  "games": [
+    {
+      "id": 100,
+      "date": "2024-05-03",
+      "homeTeamId": 1,
+      "visitorTeamId": 2,
+      "location": "河川敷グラウンド",
+      "memo": "旧フォーマット試合",
+      "isFinished": true
+    }
+  ],
+  "lineups": [
+    {
+      "gameId": 100,
+      "teamId": 1,
+      "playerId": 10,
+      "battingOrder": 1,
+      "position": "投",
+      "isStarter": true
+    },
+    {
+      "gameId": 100,
+      "teamId": 1,
+      "playerId": 11,
+      "battingOrder": 2,
+      "position": "捕",
+      "isStarter": true
+    },
+    {
+      "gameId": 100,
+      "teamId": 2,
+      "playerId": 20,
+      "battingOrder": 1,
+      "position": "投",
+      "isStarter": true
+    }
+  ],
+  "pitchRecords": [
+    {
+      "id": 1001,
+      "gameId": 100,
+      "inning": 1,
+      "isTop": true,
+      "batterId": 20,
+      "pitcherId": 10,
+      "pitchNumberInAtBat": 1,
+      "pitchResult": "ストライク(空振り)",
+      "playResultType": "アウト",
+      "playResultDetail": "空振り三振",
+      "runnerStatusBefore": "000",
+      "runnerStatusAfter": "000",
+      "runsScored": 0
+    },
+    {
+      "id": 1002,
+      "gameId": 100,
+      "inning": 1,
+      "isTop": false,
+      "batterId": 10,
+      "pitcherId": 20,
+      "pitchNumberInAtBat": 1,
+      "pitchResult": "インプレイ",
+      "playResultType": "安打",
+      "playResultDetail": "二塁打",
+      "fielderInvolved": 8,
+      "runnerStatusBefore": "000",
+      "runnerStatusAfter": "010",
+      "runsScored": 0
+    },
+    {
+      "id": 1003,
+      "gameId": 100,
+      "inning": 1,
+      "isTop": false,
+      "batterId": 11,
+      "pitcherId": 20,
+      "pitchNumberInAtBat": 1,
+      "pitchResult": "インプレイ",
+      "playResultType": "安打",
+      "playResultDetail": "単打",
+      "fielderInvolved": 7,
+      "runnerStatusBefore": "010",
+      "runnerStatusAfter": "100",
+      "runsScored": 1
+    }
+  ]
+}

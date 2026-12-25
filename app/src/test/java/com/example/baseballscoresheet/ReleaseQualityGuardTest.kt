@@ -72,16 +72,22 @@ class ReleaseQualityGuardTest {
 
     @Test
     fun productionCode_hasNoLocaleLessStringFormat() {
-        val bad = Regex("""\bString\.format\(\s*""" + "\"")
+        val formatCallRegex = Regex("""\bString\.format\(\s*([^\s,)]+)""")
         val hits = productionKotlinFiles()
-            .filter { bad.containsMatchIn(it.readText()) }
+            .filter { file ->
+                val src = file.readText()
+                formatCallRegex.findAll(src).any { match ->
+                    val firstArg = match.groupValues[1]
+                    !firstArg.startsWith("Locale.") && !firstArg.startsWith("java.util.Locale.")
+                }
+            }
             .map { it.name }
         assertTrue("Locale-less String.format found: $hits", hits.isEmpty())
     }
 
     @Test
     fun productionCode_usesToastNotSnackbar() {
-        val bad = Regex("""\bSnackbarHost\b|\bshowSnackbar\b""")
+        val bad = Regex("""\bSnackbarHost\b|\bshowSnackbar\b|\bSnackbar\(""")
         val hits = productionKotlinFiles()
             .filter { bad.containsMatchIn(it.readText()) }
             .map { it.name }
@@ -98,9 +104,14 @@ class ReleaseQualityGuardTest {
 
     @Test
     fun productionCode_nonNullAssertionDoesNotGrow() {
+        // 既存箇所をベースライン固定し、新規追加を全面禁止する（削減は歓迎）
+        val baselineByFile = mapOf(
+            "ScoreEntryScreen.kt" to 1,
+            "ScoreSheetModelBuilder.kt" to 15,
+            "LineupOcrParser.kt" to 2
+        )
         val nonNullRegex = Regex("""!!""")
-        var totalCount = 0
-        val breakdown = mutableListOf<String>()
+        val violations = mutableListOf<String>()
         for (file in productionKotlinFiles()) {
             val count = file.readLines()
                 .map { it.trim() }
@@ -114,14 +125,75 @@ class ReleaseQualityGuardTest {
                     val codePart = line.substringBefore("//")
                     nonNullRegex.findAll(codePart).count()
                 }
-            if (count > 0) {
-                totalCount += count
-                breakdown.add("${file.name}:$count")
+            val allowed = baselineByFile[file.name] ?: 0
+            if (count > allowed) {
+                violations.add("${file.name}: $count (baseline: $allowed)")
             }
         }
         assertTrue(
-            "Non-null assertions (!!) exceeded limit 20: total=$totalCount ($breakdown)",
-            totalCount <= 20
+            "New non-null assertions (!!) detected above baseline: $violations",
+            violations.isEmpty()
+        )
+    }
+
+    @Test
+    fun productionCode_hasNoNewRawModalBottomSheet() {
+        // AppFormBottomSheet 実装元と既存の移行前シートをベースライン固定し、新規の素 ModalBottomSheet 使用を禁止する
+        val baselineAllowedFiles = setOf(
+            "DesignComponents.kt",
+            "PracticePlanEditSheets.kt",
+            "PlayResultBottomSheet.kt",
+            "RunnerEventBottomSheet.kt",
+            "ScoreEntryDialogs.kt",
+            "ScoreEntryHistorySheet.kt",
+            "ScoreEntrySubstitutionDialogs.kt",
+            "YouthQuickPlaySheet.kt",
+            "UmpireQuickMemoSheet.kt"
+        )
+        val rawSheetRegex = Regex("""\bModalBottomSheet\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name !in baselineAllowedFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { rawSheetRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "Raw ModalBottomSheet() used outside baseline (use AppFormBottomSheet instead): $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun productionCode_doesNotDuplicatePlayClassificationLists() {
+        // PlayClassification.kt を単一ソースとし、他ファイルでのプレー結果分類セットの重複定義増加を防止する
+        val duplicateSetRegex = Regex(
+            """\b(?:setOf|listOf)\s*\([^)]*(?:"単打"[^)]*"二塁打"|"四球"[^)]*"死球"|"空振り三振"[^)]*"見逃し三振")""",
+            setOf(RegexOption.DOT_MATCHES_ALL)
+        )
+        val baselineAllowedFiles = setOf(
+            "PlayClassification.kt",
+            // UI上の選択肢・CSVヘッダ・既存ボトムシート・既存ヘルパー（新規増加のみ禁止）
+            "CsvStatsImporter.kt",
+            "StatsExporter.kt",
+            "PitchRecordEditHelper.kt",
+            "PlayResultBottomSheet.kt",
+            "PlayResultBottomSheetSections.kt",
+            "ScoreEntryHelpers.kt",
+            "TeamStatsDialogs.kt"
+        )
+        val hits = productionKotlinFiles()
+            .filter { it.name !in baselineAllowedFiles }
+            .filter { file ->
+                val withoutLineComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                duplicateSetRegex.containsMatchIn(withoutLineComments)
+            }
+            .map { it.name }
+        assertTrue(
+            "Duplicated play classification literal list found outside PlayClassification.kt: $hits",
+            hits.isEmpty()
         )
     }
 
