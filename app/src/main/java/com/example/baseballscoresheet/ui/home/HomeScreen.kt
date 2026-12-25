@@ -543,7 +543,7 @@ private fun HomeScreenContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onItemClick(PracticeMatchMessageBuilder()) }
+                            .clickable { onItemClick(com.example.baseballscoresheet.PracticeMatchMessageBuilder()) }
                             .padding(vertical = cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)

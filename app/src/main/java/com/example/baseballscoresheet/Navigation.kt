@@ -305,9 +305,6 @@ fun MainNavigation(repository: DataRepository) {
             onNavigateToVehicleManager = {
               backStack.add(VehicleManager)
             },
-            onNavigateToMessageBuilder = {
-              backStack.add(PracticeMatchMessageBuilder())
-            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
