@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
+import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -24,11 +26,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GamePreset
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.detail.ScoreSheetRenderer
+import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -355,5 +361,178 @@ internal fun ContextualQuickFlickButtonPreview() {
                 .width(156.dp)
                 .height(54.dp)
         )
+    }
+}
+
+/**
+ * 試合時間・ルール・球数制限設定ボトムシート
+ */
+@Composable
+internal fun ScoreEntryLocalSettingsSheet(
+    game: Game,
+    presets: List<GamePreset>,
+    durationMinutes: Int,
+    maxInnings: Int,
+    changeRule5RunsEnabled: Boolean,
+    pitchLimitWarning: Int,
+    pitchLimitMax: Int,
+    onDurationMinutesChange: (Int) -> Unit,
+    onMaxInningsChange: (Int) -> Unit,
+    onChangeRule5RunsEnabledChange: (Boolean) -> Unit,
+    onPitchLimitWarningChange: (Int) -> Unit,
+    onPitchLimitMaxChange: (Int) -> Unit,
+    onUpdateGameTime: (String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var expandedPreset by remember { mutableStateOf(false) }
+
+    AppFormBottomSheet(
+        title = "試合時間・ルール設定",
+        onDismiss = onDismiss,
+        dismissText = "閉じる"
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (presets.isNotEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { expandedPreset = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("プリセットから一括設定")
+                    }
+                    DropdownMenu(expanded = expandedPreset, onDismissRequest = { expandedPreset = false }) {
+                        presets.forEach { preset ->
+                            DropdownMenuItem(
+                                text = { Text("${preset.name} (${preset.durationMinutes}分 / ${preset.maxInnings}回 / ${preset.pitchLimit2}球)") },
+                                onClick = {
+                                    onDurationMinutesChange(preset.durationMinutes)
+                                    onMaxInningsChange(preset.maxInnings)
+                                    onChangeRule5RunsEnabledChange(preset.changeRuleText.contains("5点"))
+                                    onPitchLimitWarningChange(preset.pitchLimit1)
+                                    onPitchLimitMaxChange(preset.pitchLimit2)
+                                    if (game.startTime.isNotBlank()) {
+                                        ScoreStatsUtils.calculateEndTime(game.startTime, preset.durationMinutes)?.let { newEnd ->
+                                            onUpdateGameTime(game.startTime, newEnd)
+                                        }
+                                    }
+                                    expandedPreset = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("開始〜終了予定", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (game.startTime.isNotBlank() && game.endTime.isNotBlank()) {
+                            "${game.startTime} 〜 ${game.endTime}"
+                        } else {
+                            "未設定"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        val cal = Calendar.getInstance()
+                        val startMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                        val startStr = ScoreStatsUtils.formatClockTime(startMin)
+                        val endStr = ScoreStatsUtils.calculateEndTime(startStr, durationMinutes) ?: ""
+                        onUpdateGameTime(startStr, endStr)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text("今すぐ開始", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val cal = Calendar.getInstance()
+                    val parsedStart = ScoreStatsUtils.parseClockTimeToMinutes(game.startTime)
+                    val initHour = parsedStart?.div(60) ?: cal.get(Calendar.HOUR_OF_DAY)
+                    val initMin = parsedStart?.rem(60) ?: cal.get(Calendar.MINUTE)
+                    TimePickerDialog(context, { _, h, m ->
+                        val startStr = ScoreStatsUtils.formatClockTime(h * 60 + m)
+                        val endStr = ScoreStatsUtils.calculateEndTime(startStr, durationMinutes) ?: ""
+                        onUpdateGameTime(startStr, endStr)
+                    }, initHour, initMin, true).show()
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (game.startTime.isNotBlank()) "開始時刻を変更 (${game.startTime})" else "開始時刻を手動選択",
+                    fontSize = 12.sp
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("試合制限時間", modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    if (durationMinutes > 10) {
+                        val next = durationMinutes - 10
+                        onDurationMinutesChange(next)
+                        if (game.startTime.isNotBlank()) {
+                            ScoreStatsUtils.calculateEndTime(game.startTime, next)?.let { newEnd ->
+                                onUpdateGameTime(game.startTime, newEnd)
+                            }
+                        }
+                    }
+                }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text("${durationMinutes}分", fontWeight = FontWeight.Bold)
+                IconButton(onClick = {
+                    val next = durationMinutes + 10
+                    onDurationMinutesChange(next)
+                    if (game.startTime.isNotBlank()) {
+                        ScoreStatsUtils.calculateEndTime(game.startTime, next)?.let { newEnd ->
+                            onUpdateGameTime(game.startTime, newEnd)
+                        }
+                    }
+                }) { Text("+", fontWeight = FontWeight.Bold) }
+            }
+
+            HorizontalDivider()
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("最大イニング数", modifier = Modifier.weight(1f))
+                IconButton(onClick = { if (maxInnings > 1) onMaxInningsChange(maxInnings - 1) }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text("$maxInnings", fontWeight = FontWeight.Bold)
+                IconButton(onClick = { onMaxInningsChange(maxInnings + 1) }) { Text("+", fontWeight = FontWeight.Bold) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("5点交代ルール", modifier = Modifier.weight(1f))
+                Switch(checked = changeRule5RunsEnabled, onCheckedChange = onChangeRule5RunsEnabledChange)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("警告球数", modifier = Modifier.weight(1f))
+                IconButton(onClick = { if (pitchLimitWarning > 10) onPitchLimitWarningChange(pitchLimitWarning - 5) }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text("$pitchLimitWarning", fontWeight = FontWeight.Bold)
+                IconButton(onClick = { onPitchLimitWarningChange(pitchLimitWarning + 5) }) { Text("+", fontWeight = FontWeight.Bold) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("上限球数", modifier = Modifier.weight(1f))
+                IconButton(onClick = { if (pitchLimitMax > 10) onPitchLimitMaxChange(pitchLimitMax - 5) }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text("$pitchLimitMax", fontWeight = FontWeight.Bold)
+                IconButton(onClick = { onPitchLimitMaxChange(pitchLimitMax + 5) }) { Text("+", fontWeight = FontWeight.Bold) }
+            }
+        }
     }
 }
