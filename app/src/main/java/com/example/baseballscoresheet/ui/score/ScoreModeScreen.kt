@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -42,6 +41,8 @@ import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.DivisionTagBadge
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadge
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.components.SeasonFilterBar
@@ -50,6 +51,7 @@ import com.example.baseballscoresheet.ui.components.filterBySeason
 import com.example.baseballscoresheet.ui.components.groupByYearMonthDesc
 import com.example.baseballscoresheet.ui.components.rememberExpandedYearMonths
 import com.example.baseballscoresheet.ui.components.sortedForFilter
+import com.example.baseballscoresheet.theme.AppSpacing
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +69,7 @@ fun ScoreModeScreen(
     val teams by repository.teams.collectAsState()
     val allPlayers by repository.players.collectAsState()
     val allLineups by repository.lineups.collectAsState()
+    val allPitchRecords by repository.pitchRecords.collectAsState()
     val allDivisions by repository.teamDivisions.collectAsState()
     val allSeasons by repository.teamSeasons.collectAsState()
     val myTeamId = remember(teams) { teams.find { it.isMyTeam }?.id }
@@ -111,6 +114,13 @@ fun ScoreModeScreen(
     }
     val groupedGames = remember(scoreGames) {
         scoreGames.groupByYearMonthDesc { it.date }
+    }
+    val scoreSummaries = remember(scoreGames, allPitchRecords, myTeamId) {
+        GameOutcomeBadgeLogic.buildGameScoreSummaries(
+            games = scoreGames,
+            pitchRecords = allPitchRecords,
+            myTeamId = myTeamId
+        )
     }
     val expandedMonths = rememberExpandedYearMonths(groupedGames, selectedSeasonId)
 
@@ -207,6 +217,8 @@ fun ScoreModeScreen(
                             items(section.items, key = { it.id }) { game ->
                         val homeTeam = teams.find { it.id == game.homeTeamId }
                         val visitorTeam = teams.find { it.id == game.visitorTeamId }
+                        val scoreSummary = scoreSummaries[game.id]
+                            ?: GameOutcomeBadgeLogic.resolveForGame(game, emptyList(), myTeamId)
 
                         FlatSectionCard(
                             modifier = Modifier
@@ -216,7 +228,7 @@ fun ScoreModeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(start = AppSpacing.lg, top = AppSpacing.md, end = AppSpacing.xs, bottom = AppSpacing.md),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -237,67 +249,69 @@ fun ScoreModeScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
+                                            modifier = Modifier.weight(1f),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                                         ) {
                                             Text(
                                                 text = game.date,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                             SeasonLogic.resolveDivisionName(game.divisionId, myTeamDivisions, useShortName = true)?.let { divLabel ->
                                                 DivisionTagBadge(label = divLabel)
                                             }
                                         }
-                                        Surface(
-                                            color = if (game.isFinished) {
-                                                com.example.baseballscoresheet.theme.StatusFinished.copy(alpha = 0.2f)
-                                            } else {
-                                                com.example.baseballscoresheet.theme.StatusActive.copy(alpha = 0.2f)
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.padding(start = 8.dp)
-                                        ) {
-                                            Text(
-                                                text = if (game.isFinished) "試合終了" else "記録中",
-                                                color = if (game.isFinished) {
-                                                    com.example.baseballscoresheet.theme.StatusFinished
-                                                } else {
-                                                    com.example.baseballscoresheet.theme.StatusActive
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
+                                        Spacer(modifier = Modifier.width(AppSpacing.sm))
+                                        GameOutcomeBadge(
+                                            badgeType = scoreSummary.badgeType,
+                                            compact = true
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                                     val matchupText = buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
                                             append(visitorTeam?.name ?: "ビジター")
                                         }
                                         withStyle(
                                             SpanStyle(
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontWeight = FontWeight.Normal
                                             )
                                         ) {
-                                            append("  vs  ")
+                                            append(" vs ")
                                         }
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
                                             append(homeTeam?.name ?: "ホーム")
                                         }
                                     }
-                                    Text(
-                                        text = matchupText,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = matchupText,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(AppSpacing.sm))
+                                        Text(
+                                            text = GameOutcomeBadgeLogic.formatScoreText(scoreSummary),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                     if (game.location.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Spacer(modifier = Modifier.height(AppSpacing.xs))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
                                                 Icons.Outlined.Info,
@@ -305,7 +319,7 @@ fun ScoreModeScreen(
                                                 modifier = Modifier.size(14.dp),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(AppSpacing.xs))
                                             Text(
                                                 text = game.location,
                                                 style = MaterialTheme.typography.bodySmall,

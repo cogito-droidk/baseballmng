@@ -44,6 +44,37 @@ val StatusActive       = Color(0xFFE57373)   // 記録中バッジ
 val StatusFinished     = Color(0xFF81C784)   // 試合終了バッジ
 val FavoriteStar       = Color(0xFFFFA000)   // お気に入り星
 
+// --- 試合勝敗カラーバッジ（ライト／ダーク両対応・WCAG AA 4.5:1以上） ---
+val BadgeWinBgLight          = Color(0xFFE6F4EA)
+val BadgeWinFgLight          = Color(0xFF14532D)
+val BadgeWinBorderLight      = Color(0xFF81C784)
+val BadgeWinBgDark           = Color(0xFF143522)
+val BadgeWinFgDark           = Color(0xFF86EFAC)
+val BadgeWinBorderDark       = Color(0xFF2E7D32)
+
+val BadgeLossBgLight         = Color(0xFFFDECEC)
+val BadgeLossFgLight         = Color(0xFF991B1B)
+val BadgeLossBorderLight     = Color(0xFFEF9A9A)
+val BadgeLossBgDark          = Color(0xFF3D161A)
+val BadgeLossFgDark          = Color(0xFFFCA5A5)
+val BadgeLossBorderDark      = Color(0xFFB91C1C)
+
+val BadgeDrawBgLight         = Color(0xFFF1F5F9)
+val BadgeDrawFgLight         = Color(0xFF334155)
+val BadgeDrawBorderLight     = Color(0xFF94A3B8)
+val BadgeDrawBgDark          = Color(0xFF252E38)
+val BadgeDrawFgDark          = Color(0xFFCBD5E1)
+val BadgeDrawBorderDark      = Color(0xFF64748B)
+
+val BadgeInProgressBgLight     = Color(0xFFFEF3C7)
+val BadgeInProgressFgLight     = Color(0xFF92400E)
+val BadgeInProgressBorderLight = Color(0xFFF59E0B)
+val BadgeInProgressDotLight    = Color(0xFFD97706)
+val BadgeInProgressBgDark      = Color(0xFF3B280A)
+val BadgeInProgressFgDark      = Color(0xFFFCD34D)
+val BadgeInProgressBorderDark  = Color(0xFFD97706)
+val BadgeInProgressDotDark     = Color(0xFFFBBF24)
+
 // --- カテゴリ色（練習・ドリル共通） ---
 val CategoryBlue       = Color(0xFFE0F2FE)   // 守備系 背景
 val CategoryBlueFg     = Color(0xFF0369A1)   // 守備系 文字
