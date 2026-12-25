@@ -309,4 +309,57 @@ class AttendanceLogicTest {
         assertEquals(listOf(1L), result.participatingPlayerIds)
         assertEquals(listOf("在籍コーチ"), result.participatingCoachNames)
     }
+
+    @Test
+    fun nextStatus_cyclesUndecidedPresentAbsent() {
+        assertEquals(AttendanceStatus.PRESENT, AttendanceLogic.nextStatus(AttendanceStatus.UNDECIDED))
+        assertEquals(AttendanceStatus.ABSENT, AttendanceLogic.nextStatus(AttendanceStatus.PRESENT))
+        assertEquals(AttendanceStatus.UNDECIDED, AttendanceLogic.nextStatus(AttendanceStatus.ABSENT))
+    }
+
+    @Test
+    fun summarizePlayersAndCoaches_andIsAbsent_coverEligibleAndFallbackPaths() {
+        val p1 = Player(1L, 1L, "太郎", "たろう", 1, "右投右打", grade = "6年")
+        val p2 = Player(2L, 1L, "次郎", "じろう", 2, "右投右打", grade = "5年")
+        val p3 = Player(3L, 1L, "三郎", "さぶろう", 3, "右投右打", grade = "4年")
+        val c1 = Coach(10L, 1L, "監督A", role = "監督")
+        val c2 = Coach(11L, 1L, "コーチB", role = "コーチ")
+
+        val record = AttendanceRecord(
+            id = 1L,
+            teamId = 1L,
+            date = "2026-05-01",
+            playerStatuses = mapOf(1L to AttendanceStatus.PRESENT, 2L to AttendanceStatus.ABSENT),
+            coachStatuses = mapOf(10L to AttendanceStatus.PRESENT)
+        )
+
+        // eligible 指定あり: 未登録メンバーを UNDECIDED として集計
+        val playerWithEligible = AttendanceLogic.summarizePlayers(record, listOf(p1, p2, p3))
+        assertEquals(1, playerWithEligible.presentCount)
+        assertEquals(1, playerWithEligible.absentCount)
+        assertEquals(1, playerWithEligible.undecidedCount)
+        assertEquals(3, playerWithEligible.totalCount)
+
+        // eligible 未指定: 保存済みマップのみ集計
+        val playerFallback = AttendanceLogic.summarizePlayers(record)
+        assertEquals(1, playerFallback.presentCount)
+        assertEquals(1, playerFallback.absentCount)
+        assertEquals(0, playerFallback.undecidedCount)
+        assertEquals(2, playerFallback.totalCount)
+
+        val coachWithEligible = AttendanceLogic.summarizeCoaches(record, listOf(c1, c2))
+        assertEquals(1, coachWithEligible.presentCount)
+        assertEquals(0, coachWithEligible.absentCount)
+        assertEquals(1, coachWithEligible.undecidedCount)
+
+        val coachFallback = AttendanceLogic.summarizeCoaches(record)
+        assertEquals(1, coachFallback.presentCount)
+        assertEquals(0, coachFallback.undecidedCount)
+
+        // isAbsent 判定
+        assertFalse(AttendanceLogic.isAbsent(2L, null))
+        assertTrue(AttendanceLogic.isAbsent(2L, record))
+        assertFalse(AttendanceLogic.isAbsent(1L, record))
+        assertFalse(AttendanceLogic.isAbsent(3L, record))
+    }
 }

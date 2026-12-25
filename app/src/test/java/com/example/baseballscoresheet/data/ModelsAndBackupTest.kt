@@ -317,4 +317,86 @@ class ModelsAndBackupTest {
         assertNotNull(decoded)
         assertEquals(1700000099000L, decoded?.exportedAt)
     }
+
+    @Test
+    fun appBackupData_resolvedCategoriesAndIsPartialBackup() {
+        val fullNull = AppBackupData(includedCategories = null)
+        assertEquals(BackupCategory.entries.toSet(), fullNull.resolvedCategories())
+        assertFalse(fullNull.isPartialBackup)
+
+        val fullExplicit = AppBackupData(includedCategories = BackupCategory.entries.map { it.name })
+        assertEquals(BackupCategory.entries.toSet(), fullExplicit.resolvedCategories())
+        assertFalse(fullExplicit.isPartialBackup)
+
+        val partialWithUnknown = AppBackupData(
+            includedCategories = listOf(BackupCategory.SETTINGS.name, "UNKNOWN_FUTURE_CATEGORY")
+        )
+        assertEquals(setOf(BackupCategory.SETTINGS), partialWithUnknown.resolvedCategories())
+        assertTrue(partialWithUnknown.isPartialBackup)
+    }
+
+    @Test
+    fun appSettings_clampQualificationFactorHandlesEdgeValues() {
+        assertEquals(AppSettings.DEFAULT_QUALIFIED_PA_FACTOR, AppSettings.clampQualificationFactor(Double.NaN), 0.0001)
+        assertEquals(AppSettings.DEFAULT_QUALIFIED_PA_FACTOR, AppSettings.clampQualificationFactor(Double.POSITIVE_INFINITY), 0.0001)
+        assertEquals(AppSettings.DEFAULT_QUALIFIED_PA_FACTOR, AppSettings.clampQualificationFactor(Double.NEGATIVE_INFINITY), 0.0001)
+        assertEquals(AppSettings.MIN_QUALIFIED_FACTOR, AppSettings.clampQualificationFactor(0.0), 0.0001)
+        assertEquals(AppSettings.MIN_QUALIFIED_FACTOR, AppSettings.clampQualificationFactor(-5.0), 0.0001)
+        assertEquals(AppSettings.MAX_QUALIFIED_FACTOR, AppSettings.clampQualificationFactor(9.9), 0.0001)
+        assertEquals(2.5, AppSettings.clampQualificationFactor(2.5), 0.0001)
+    }
+
+    @Test
+    fun rotationStation_getEffectiveCoachNamesPrioritizesListAndSplitsLegacyString() {
+        val withList = RotationStation(
+            id = "s1",
+            title = "トス打撃",
+            coachName = "古いコーチ",
+            coachNames = listOf("佐藤", "鈴木")
+        )
+        assertEquals(listOf("佐藤", "鈴木"), withList.getEffectiveCoachNames())
+
+        val withLegacyDelimiters = RotationStation(
+            id = "s2",
+            title = "ノック",
+            coachName = " 田中・高橋、伊藤 ,  "
+        )
+        assertEquals(listOf("田中", "高橋", "伊藤"), withLegacyDelimiters.getEffectiveCoachNames())
+
+        val empty = RotationStation(id = "s3", title = "休憩")
+        assertEquals(emptyList<String>(), empty.getEffectiveCoachNames())
+    }
+
+    @Test
+    fun teamModels_propertiesAndSortRanksCoverEdgeCases() {
+        assertFalse(Team(1L, "自チーム", "自", isMyTeam = true).isSelectableOpponent)
+        assertFalse(Team(2L, "相手A", "A", isHiddenFromPicker = true).isSelectableOpponent)
+        assertFalse(Team(3L, "CSV取り込み", "CSV").isSelectableOpponent)
+        assertTrue(Team(4L, "相手B", "B").isSelectableOpponent)
+
+        assertEquals("A", TeamDivision(1L, 1L, "Aチーム", shortName = " A ").displayShortName)
+        assertEquals("Aチーム", TeamDivision(2L, 1L, " Aチーム ", shortName = "  ").displayShortName)
+
+        val withNum = Player(1L, 1L, "太郎", "たろう", 7, "右投右打", grade = "一般")
+        assertEquals("#7", withNum.uniformNumberTag)
+        assertEquals("背番号 7", withNum.uniformNumberLabel)
+        assertEquals("太郎 (#7)", withNum.nameWithUniform)
+        assertEquals("7", withNum.uniformBadgeText("?"))
+        assertEquals(7, withNum.gradeSortRank())
+
+        val noNum = Player(2L, 1L, "花子", "はなこ", Player.UNIFORM_NUMBER_NONE, "左投左打", grade = "不明")
+        assertEquals("", noNum.uniformNumberTag)
+        assertEquals("背番号なし", noNum.uniformNumberLabel)
+        assertEquals("花子", noNum.nameWithUniform)
+        assertEquals("?", noNum.uniformBadgeText("?"))
+        assertEquals(8, noNum.gradeSortRank())
+
+        // 助監督 vs 監督、全角学年ラベルのランク確認
+        val assistant = Coach(1L, 1L, "A", role = "助監督", label = "６年父")
+        val manager = Coach(2L, 1L, "B", role = "監督", label = "幼稚園")
+        assertEquals(5, assistant.roleSortRank())
+        assertEquals(1, manager.roleSortRank())
+        assertEquals(0, assistant.labelGradeSortRank())
+        assertEquals(6, manager.labelGradeSortRank())
+    }
 }

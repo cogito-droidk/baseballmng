@@ -113,6 +113,78 @@ class CustomMetricEvaluatorTest {
         // ＳＬＧ−ＡＶＧ (U+2212) = (6/8) - (4/8) = 0.25
         val iso = "ＳＬＧ\u2212ＡＶＧ"
         assertNull(CustomMetricEvaluator.validate(iso, CustomMetricTarget.BATTER))
-        assertEquals(0.25, CustomMetricEvaluator.evaluateBatter(iso, batter)!!, 0.0001)
+        assertEquals(0.25, requireNotNull(CustomMetricEvaluator.evaluateBatter(iso, batter)), 0.0001)
+    }
+
+    @Test
+    fun evaluatePitcher_handlesAllVariablesAndNullRates() {
+        val pitcher = PitcherStats(
+            playerId = 10L,
+            playerName = "エース",
+            uniformNumber = 1,
+            games = 2,
+            outsRecorded = 15, // IP = 5.0
+            pitchCount = 75,
+            hitsAllowed = 4,
+            runsAllowed = 2,
+            earnedRuns = 1,
+            strikeouts = 6,
+            walks = 2,
+            hbp = 1,
+            baseInnings = 7
+        )
+        // PITCHES / IP = 75 / 5.0 = 15.0
+        val pPerIp = requireNotNull(CustomMetricEvaluator.evaluatePitcher("PITCHES / IP", pitcher))
+        assertEquals(15.0, pPerIp, 0.0001)
+        // (SO - BB - HBP) / OUTS = (6 - 2 - 1) / 15 = 0.2
+        val netPerOut = requireNotNull(CustomMetricEvaluator.evaluatePitcher("(SO - BB - HBP) / OUTS", pitcher))
+        assertEquals(0.2, netPerOut, 0.0001)
+        // ERA + WHIP が評価可能
+        assertNotNull(CustomMetricEvaluator.evaluatePitcher("ERA + WHIP", pitcher))
+
+        // outsRecorded = 0 のときは ERA / WHIP が null なので評価結果も null
+        val zeroOutPitcher = PitcherStats(playerId = 11L, playerName = "新人", uniformNumber = 18, outsRecorded = 0)
+        assertNull(CustomMetricEvaluator.evaluatePitcher("ERA + 1", zeroOutPitcher))
+        assertNull(CustomMetricEvaluator.evaluatePitcher("SO / IP", zeroOutPitcher))
+    }
+
+    @Test
+    fun validateAndEvaluate_handlesUnaryOperatorsUnicodeSymbolsAndErrors() {
+        val env = mapOf("H" to 4.0, "BB" to 2.0, "PA" to 10.0)
+        // 単項マイナス・プラスと乗除記号 (×, ÷) および優先順位
+        assertEquals(-4.0, requireNotNull(CustomMetricEvaluator.evaluate("-H", env)), 0.0001)
+        assertEquals(4.0, requireNotNull(CustomMetricEvaluator.evaluate("+H", env)), 0.0001)
+        assertEquals(4.0, requireNotNull(CustomMetricEvaluator.evaluate("--H", env)), 0.0001)
+        assertEquals(24.0, requireNotNull(CustomMetricEvaluator.evaluate("H + BB × PA", env)), 0.0001)
+        assertEquals(0.6, requireNotNull(CustomMetricEvaluator.evaluate("(H + BB) ÷ PA", env)), 0.0001)
+
+        // リテラル 0 除算や構文エラー・空文字・不正文字・不正数値
+        assertNotNull(CustomMetricEvaluator.validate("", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("   ", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("H / 0", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("H / 0.0", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("H $ BB", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate(". + H", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("()", CustomMetricTarget.BATTER))
+        assertNull(CustomMetricEvaluator.evaluate("", env))
+        assertNull(CustomMetricEvaluator.evaluate("   ", env))
+        // オーバーフローによる Infinity は null
+        assertNull(CustomMetricEvaluator.evaluate("1e308 * 10", emptyMap()))
+    }
+
+    @Test
+    fun formatValue_coversAllFormatsAndNonFiniteValues() {
+        assertEquals(".333", CustomMetricEvaluator.formatValue(0.3334, CustomMetricFormat.RATE3))
+        assertEquals("1.25", CustomMetricEvaluator.formatValue(1.254, CustomMetricFormat.DECIMAL2))
+        assertEquals("12.3", CustomMetricEvaluator.formatValue(12.34, CustomMetricFormat.DECIMAL1))
+        assertEquals("25.5%", CustomMetricEvaluator.formatValue(0.255, CustomMetricFormat.PERCENT1))
+        assertEquals("15", CustomMetricEvaluator.formatValue(14.6, CustomMetricFormat.INTEGER))
+
+        for (fmt in CustomMetricFormat.entries) {
+            assertEquals("-", CustomMetricEvaluator.formatValue(null, fmt))
+            assertEquals("-", CustomMetricEvaluator.formatValue(Double.NaN, fmt))
+            assertEquals("-", CustomMetricEvaluator.formatValue(Double.POSITIVE_INFINITY, fmt))
+            assertEquals("-", CustomMetricEvaluator.formatValue(Double.NEGATIVE_INFINITY, fmt))
+        }
     }
 }
