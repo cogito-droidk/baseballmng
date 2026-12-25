@@ -37,6 +37,8 @@ import com.example.baseballscoresheet.data.DrillNote
 import com.example.baseballscoresheet.data.PracticeCategories
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.FavoriteStar
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
@@ -290,28 +292,16 @@ fun DrillNoteListScreen(
     }
 
     noteToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { noteToDelete = null },
-            title = { Text("メモを削除しますか？") },
-            text = { Text("「${target.title}」を削除しますか？\nこの操作は取り消せません。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            repository.deleteDrillNote(target.id)
-                            Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
-                        }
-                        noteToDelete = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forDrillNote(title = target.title),
+            onConfirm = {
+                scope.launch {
+                    repository.deleteDrillNote(target.id)
+                    Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
                 }
+                noteToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { noteToDelete = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { noteToDelete = null }
         )
     }
 }

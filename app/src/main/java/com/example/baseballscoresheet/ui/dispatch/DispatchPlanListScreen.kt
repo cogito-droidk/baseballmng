@@ -129,31 +129,20 @@ fun DispatchPlanListScreen(
     }
 
     planToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { planToDelete = null },
-            title = { Text("配車計画を削除しますか？") },
-            text = {
-                val label = target.title.ifBlank { target.destination.ifBlank { target.date } }
-                Text("「$label」（${target.date}）を削除しますか？\nこの操作は取り消せません。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            repository.deleteDispatchPlan(target.id)
-                            Toast.makeText(context, "配車計画を削除しました", Toast.LENGTH_SHORT).show()
-                        }
-                        planToDelete = null
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
+        DeleteConfirmDialog(
+            content = DeleteConfirmFormatter.forDispatchPlan(
+                date = target.date,
+                title = target.title,
+                destination = target.destination
+            ),
+            onConfirm = {
+                scope.launch {
+                    repository.deleteDispatchPlan(target.id)
+                    Toast.makeText(context, "配車計画を削除しました", Toast.LENGTH_SHORT).show()
                 }
+                planToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { planToDelete = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { planToDelete = null }
         )
     }
 }

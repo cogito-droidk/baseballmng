@@ -38,6 +38,8 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.TeamDivision
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.DivisionTagBadge
 import com.example.baseballscoresheet.ui.components.EmptyStateView
@@ -449,28 +451,20 @@ fun ScoreModeScreen(
         gameToDelete?.let { targetGame ->
             val home = teams.find { it.id == targetGame.homeTeamId }
             val visitor = teams.find { it.id == targetGame.visitorTeamId }
-            AlertDialog(
-                onDismissRequest = { gameToDelete = null },
-                title = { Text("試合履歴の削除") },
-                text = { Text("${targetGame.date} の ${visitor?.name} vs ${home?.name} の試合履歴を削除しますか？\n(削除したデータは復元できません)") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                repository.deleteGame(targetGame.id)
-                                gameToDelete = null
-                                Toast.makeText(context, "試合履歴を削除しました", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    ) {
-                        Text("削除", color = MaterialTheme.colorScheme.error)
+            DeleteConfirmDialog(
+                content = DeleteConfirmFormatter.forGame(
+                    date = targetGame.date,
+                    visitorTeamName = visitor?.name,
+                    homeTeamName = home?.name
+                ),
+                onConfirm = {
+                    scope.launch {
+                        repository.deleteGame(targetGame.id)
+                        gameToDelete = null
+                        Toast.makeText(context, "試合履歴を削除しました", Toast.LENGTH_SHORT).show()
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { gameToDelete = null }) {
-                        Text("キャンセル")
-                    }
-                }
+                onDismiss = { gameToDelete = null }
             )
         }
     }

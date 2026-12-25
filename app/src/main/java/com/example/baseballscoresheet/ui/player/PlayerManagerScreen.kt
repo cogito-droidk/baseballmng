@@ -31,6 +31,8 @@ import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.ui.PositionUtils
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
@@ -401,25 +403,16 @@ fun PlayerManagerScreen(
         }
 
         playerToDelete?.let { player ->
-            AlertDialog(
-                onDismissRequest = { playerToDelete = null },
-                title = { Text("選手の削除") },
-                text = { Text("${player.name} を削除します。\n本当によろしいですか？") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch { repository.deletePlayer(player.id) }
-                            playerToDelete = null
-                        }
-                    ) {
-                        Text("削除", color = MaterialTheme.colorScheme.error)
-                    }
+            DeleteConfirmDialog(
+                content = DeleteConfirmFormatter.forPlayer(
+                    name = player.name,
+                    uniformNumber = player.defaultUniformNumber
+                ),
+                onConfirm = {
+                    scope.launch { repository.deletePlayer(player.id) }
+                    playerToDelete = null
                 },
-                dismissButton = {
-                    TextButton(onClick = { playerToDelete = null }) {
-                        Text("キャンセル")
-                    }
-                }
+                onDismiss = { playerToDelete = null }
             )
         }
 
