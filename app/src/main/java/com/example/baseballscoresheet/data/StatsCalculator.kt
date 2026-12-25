@@ -457,7 +457,8 @@ object StatsCalculator {
         val monthlyAcc = sortedMapOf<String, Triple<Int, Int, Int>>() // YYYY-MM -> (games, runsScored, runsAllowed)
         var hasScoreRecordedGame = false
         val posErrors = Array(10) { IntArray(4) } // [0]=total, [1]=throwing, [2]=fielding, [3]=runImpact
-        val inningSampleGames = IntArray(10)
+        val inningAttackGames = IntArray(10)
+        val inningDefenseGames = IntArray(10)
         val inningSumRf = DoubleArray(10)
         val inningSumRa = DoubleArray(10)
         val inningSumCumPitches = DoubleArray(10)
@@ -496,6 +497,8 @@ object StatsCalculator {
                 val gameInningRa = IntArray(10)
                 val gameInningPitches = IntArray(10)
                 val gameInningBb = IntArray(10)
+                val gameHasMyAttackInning = BooleanArray(10)
+                val gameHasMyDefenseInning = BooleanArray(10)
                 val gameBatterPa = mutableMapOf<Long, Int>()
                 val gameBatterAb = mutableMapOf<Long, Int>()
                 val gameBatterHits = mutableMapOf<Long, Int>()
@@ -531,19 +534,9 @@ object StatsCalculator {
                     if (runsInEvent > 0) {
                         if (isMyAttack) myScore += runsInEvent else oppScore += runsInEvent
                     }
-                    if (rec.inning in 1..maxInning) {
-                        if (runsInEvent > 0) {
-                            if (isMyAttack) gameInningRf[rec.inning] += runsInEvent
-                            else gameInningRa[rec.inning] += runsInEvent
-                        }
-                        if (!isMyAttack) {
-                            if (rec.isPitchCounted && rec.pitchResult in listOf("ボール", "ストライク", "ファウル", "インプレイ")) {
-                                gameInningPitches[rec.inning]++
-                            }
-                            if (rec.playResultType == "四死球" || rec.playResultDetail in listOf("四球", "死球")) {
-                                gameInningBb[rec.inning]++
-                            }
-                        }
+                    if (rec.inning in 1..maxInning && runsInEvent > 0) {
+                        if (isMyAttack) gameInningRf[rec.inning] += runsInEvent
+                        else gameInningRa[rec.inning] += runsInEvent
                     }
 
                     // イニングチェンジは打席カウントをリセットして集計スキップ
@@ -652,6 +645,13 @@ object StatsCalculator {
                     }
 
                     // 投球数・ストライク率（自チーム投手）
+                    if (rec.inning in 1..maxInning) {
+                        if (isMyAttack) gameHasMyAttackInning[rec.inning] = true
+                        else gameHasMyDefenseInning[rec.inning] = true
+                    }
+                    if (!isMyAttack && isPitchCountedInEvent && rec.inning in 1..maxInning) {
+                        gameInningPitches[rec.inning]++
+                    }
                     if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
                         pitchersAppearedInGame.add(rec.pitcherId)
                         val pAcc = getPitcher(rec.pitcherId)
@@ -681,8 +681,8 @@ object StatsCalculator {
                             pAcc.runsAllowed += runsInEvent
                             pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec, tiebreakRunnerIds)
                         }
-                        if (rec.runnerMovements.any { it.cause == "WP" }) pAcc.wildPitches++
-                        if (rec.runnerMovements.any { it.cause == "PB" }) pAcc.passedBalls++
+                        if (PlayClassification.isWildPitchRecord(rec)) pAcc.wildPitches++
+                        if (PlayClassification.isPassedBallRecord(rec)) pAcc.passedBalls++
                         val effTypeForEr = PlayClassification.effectivePlayResultType(effectiveRec)
                         val effDetailForEr = effectiveRec.playResultDetail
                         if (rec.batterId > 0L && (
@@ -708,7 +708,7 @@ object StatsCalculator {
                             if (ef != null && ef in 1..9) add(ef)
                             val sef = rec.secondaryErrorFielder
                             if (sef != null && sef in 1..9) add(sef)
-                            if (ef == null && rec.playResultType == "エラー") {
+                            if (ef == null && PlayClassification.effectivePlayResultType(effectiveRec) == "エラー") {
                                 val fi = rec.fielderInvolved
                                 if (fi != null && fi in 1..9) add(fi)
                             }
@@ -881,6 +881,9 @@ object StatsCalculator {
                             }
                         }
 
+                        if (!isMyAttack && (isWalk || isHbp) && rec.inning in 1..maxInning) {
+                            gameInningBb[rec.inning]++
+                        }
                         if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId)) {
                             val pAcc = getPitcher(rec.pitcherId)
                             if (!bfCountedForCurrentAtBat) {
@@ -918,12 +921,17 @@ object StatsCalculator {
 
                 var cumPitchesInGame = 0
                 for (inn in 1..maxInning) {
-                    cumPitchesInGame += gameInningPitches[inn]
-                    inningSampleGames[inn]++
-                    inningSumRf[inn] += gameInningRf[inn]
-                    inningSumRa[inn] += gameInningRa[inn]
-                    inningSumCumPitches[inn] += cumPitchesInGame
-                    inningSumBb[inn] += gameInningBb[inn]
+                    if (gameHasMyAttackInning[inn]) {
+                        inningAttackGames[inn]++
+                        inningSumRf[inn] += gameInningRf[inn]
+                    }
+                    if (gameHasMyDefenseInning[inn]) {
+                        cumPitchesInGame += gameInningPitches[inn]
+                        inningDefenseGames[inn]++
+                        inningSumRa[inn] += gameInningRa[inn]
+                        inningSumCumPitches[inn] += cumPitchesInGame
+                        inningSumBb[inn] += gameInningBb[inn]
+                    }
                 }
 
                 val gameBatterIds = gameBatterPa.keys + gameBatterAb.keys
@@ -1138,7 +1146,7 @@ object StatsCalculator {
             val inLast7Days = gCal != null && !gCal.before(sevenDaysStart) && !gCal.after(refDay)
             for ((pid, pitches) in perPitcherPitches) {
                 if (pitches <= 0) continue
-                if (!pitcherLastApp.containsKey(pid)) {
+                if (!pitcherLastApp.containsKey(pid) && (gCal == null || !gCal.after(refDay))) {
                     pitcherLastApp[pid] = game.date to pitches
                 }
                 if (inLast7Days) {
@@ -1336,15 +1344,17 @@ object StatsCalculator {
         }
 
         val inningTrends = (1..9).mapNotNull { inn ->
-            val samples = inningSampleGames[inn]
+            val atk = inningAttackGames[inn]
+            val def = inningDefenseGames[inn]
+            val samples = maxOf(atk, def)
             if (samples <= 0) null
             else InningTrendPoint(
                 inning = inn,
                 sampleGames = samples,
-                avgRunsScored = inningSumRf[inn] / samples,
-                avgRunsAllowed = inningSumRa[inn] / samples,
-                avgCumulativePitches = inningSumCumPitches[inn] / samples,
-                avgWalksAllowed = inningSumBb[inn] / samples
+                avgRunsScored = if (atk > 0) inningSumRf[inn] / atk else 0.0,
+                avgRunsAllowed = if (def > 0) inningSumRa[inn] / def else 0.0,
+                avgCumulativePitches = if (def > 0) inningSumCumPitches[inn] / def else 0.0,
+                avgWalksAllowed = if (def > 0) inningSumBb[inn] / def else 0.0
             )
         }
 
