@@ -188,7 +188,7 @@ internal fun RunnerDestRow(
                         border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .height(44.dp)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,

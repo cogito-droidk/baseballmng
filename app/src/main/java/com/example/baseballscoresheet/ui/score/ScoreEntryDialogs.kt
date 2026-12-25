@@ -292,6 +292,7 @@ internal fun LiveScoreSheetPreviewDialog(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .statusBarsPadding()
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -371,11 +372,6 @@ internal fun ContextualQuickFlickButtonPreview() {
             hasRunners = true,
             onOpenRunnerEvent = {},
             onOpenPickoff = {},
-            onOpenLiveSheet = {},
-            onOpenPitcherChange = {},
-            onOpenPinchHitter = {},
-            onUndo = {},
-            onOpenHistory = {},
             modifier = Modifier
                 .width(156.dp)
                 .height(54.dp)

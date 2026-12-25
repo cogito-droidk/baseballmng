@@ -126,7 +126,11 @@ fun PositionEditScreen(
 
     val isTeeBall = game?.isTeeBall ?: false
     val isTossBall = game?.isTossBall ?: false
-    val maxBattingOrder = if (isTeeBall || isTossBall) 10 else 9
+    val defaultMaxBattingOrder = if (isTeeBall || isTossBall) 10 else 9
+    val maxBattingOrder = maxOf(
+        defaultMaxBattingOrder,
+        currentLineups.maxOfOrNull { it.battingOrder } ?: defaultMaxBattingOrder
+    )
 
     BackHandler {
         if (hasChanges) {
@@ -189,8 +193,7 @@ fun PositionEditScreen(
             }
             currentLineups[idx] = lineup.copy(
                 battingOrder = targetOrder ?: 0,
-                position = targetPosition,
-                isStarter = false
+                position = targetPosition
             )
             hasChanges = true
             Toast.makeText(context, "${targetPosition.toPositionShort()}に配置しました", Toast.LENGTH_SHORT).show()
@@ -211,8 +214,7 @@ fun PositionEditScreen(
         val targetPos = selectedEmptyPosition ?: if (targetOrder == 0) "ピッチャー" else findFirstEmptyPosition()
         currentLineups[idx] = lineup.copy(
             battingOrder = targetOrder,
-            position = targetPos,
-            isStarter = false
+            position = targetPos
         )
         hasChanges = true
         val message = if (targetOrder > 0) {
@@ -350,17 +352,15 @@ fun PositionEditScreen(
                         val activePlayer = currentLineups[activeIdx]
                         val sub = currentLineups[subIdx]
 
-                        // 控え選手が出場中選手の打順と守備位置を引き継ぐ
+                        // 控え選手が出場中選手の打順と守備位置を引き継ぐ（再出場時の先発フラグは維持）
                         currentLineups[subIdx] = sub.copy(
                             battingOrder = activePlayer.battingOrder,
-                            position = activePlayer.position,
-                            isStarter = false
+                            position = activePlayer.position
                         )
-                        // 退いた選手は控えになる
+                        // 退いた選手は控えになる（先発フラグ isStarter は維持する）
                         currentLineups[activeIdx] = activePlayer.copy(
                             battingOrder = 0,
-                            position = "控え",
-                            isStarter = false
+                            position = "控え"
                         )
                         hasChanges = true
                         Toast.makeText(context, "選手を交代しました", Toast.LENGTH_SHORT).show()

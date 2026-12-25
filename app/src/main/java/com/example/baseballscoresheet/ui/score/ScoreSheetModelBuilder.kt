@@ -224,7 +224,7 @@ internal object ScoreSheetModelBuilder {
             if (evType == PitchRecord.EVENT_RUNNER) {
                 if (record.playResultDetail == "タイブレーク配置") {
                     colToInning.putIfAbsent(currentCol, currentInning)
-                    if (record.memo.contains("一死満塁")) {
+                    if (record.outsBefore >= 1 || record.memo.contains("一死")) {
                         outsInHalf = maxOf(outsInHalf, 1)
                     }
                     for (mv in record.runnerMovements) {

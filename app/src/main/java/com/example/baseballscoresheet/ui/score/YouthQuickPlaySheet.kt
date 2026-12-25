@@ -52,7 +52,9 @@ fun YouthQuickPlaySheet(
     onOverCountStrikeContinue: () -> Unit = {},
     onOverCountBallContinue: () -> Unit = {}
 ) {
-    val canUncaughtSafe = outs == 2 || runner1 == null
+    val canUncaughtStrike = strikes >= 2
+    val canUncaughtBase = outs == 2 || runner1 == null
+    val canUncaughtSafe = canUncaughtStrike && canUncaughtBase
     val canInfieldFly = outs < 2 && runner1 != null && runner2 != null
     val hasAnyRunner = runner1 != null || runner2 != null || runner3 != null
     var showFoulErrorFielderPicker by remember { mutableStateOf(false) }
@@ -89,10 +91,10 @@ fun YouthQuickPlaySheet(
             QuickPlayRow(
                 icon = Icons.AutoMirrored.Outlined.DirectionsRun,
                 title = "振り逃げ（セーフ）",
-                description = if (canUncaughtSafe) {
-                    "第3ストライク捕逸で打者が一塁へ出塁（三振＋出塁）"
-                } else {
-                    "無死・1死で1塁走者ありのため成立しません"
+                description = when {
+                    !canUncaughtStrike -> "2ストライク時のみ記録できます（現在 ${strikes}S）"
+                    !canUncaughtBase -> "無死・1死で1塁走者ありのため成立しません"
+                    else -> "第3ストライク捕逸で打者が一塁へ出塁（三振＋出塁）"
                 },
                 badge = "三振・出塁",
                 enabled = canUncaughtSafe,
@@ -105,10 +107,10 @@ fun YouthQuickPlaySheet(
             QuickPlayRow(
                 icon = Icons.Outlined.SportsBaseball,
                 title = "振り逃げ（アウト）",
-                description = if (canUncaughtSafe) {
-                    "第3ストライクを逸らしたが一塁送球（2-3）でアウト"
-                } else {
-                    "無死・1死で1塁走者ありのため成立しません"
+                description = when {
+                    !canUncaughtStrike -> "2ストライク時のみ記録できます（現在 ${strikes}S）"
+                    !canUncaughtBase -> "無死・1死で1塁走者ありのため成立しません"
+                    else -> "第3ストライクを逸らしたが一塁送球（2-3）でアウト"
                 },
                 badge = "三振・アウト",
                 enabled = canUncaughtSafe,

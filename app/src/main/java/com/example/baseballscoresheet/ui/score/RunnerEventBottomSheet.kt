@@ -310,7 +310,24 @@ fun RunnerEventBottomSheet(
     val isOutsExceeded = remember(outs, newOutsCount) {
         isOutsExceeded(outs, newOutsCount)
     }
-    val isRunnerStateInvalid = isDuplicated || isOvertaken || isOutsExceeded
+    val isInvalidThirdOutRun = remember(
+        outs, r1Dest, r2Dest, r3Dest,
+        runner1?.id, runner2?.id, runner3?.id, isForceOut, effectiveEventName
+    ) {
+        hasInvalidThirdOutRun(
+            outsBefore = outs,
+            batterDest = null,
+            hasRunner1 = runner1 != null,
+            runner1Dest = r1Dest,
+            hasRunner2 = runner2 != null,
+            runner2Dest = r2Dest,
+            hasRunner3 = runner3 != null,
+            runner3Dest = r3Dest,
+            isForceOut = isForceOut || effectiveEventName == "守備妨害",
+            detail = effectiveEventName
+        )
+    }
+    val isRunnerStateInvalid = isDuplicated || isOvertaken || isOutsExceeded || isInvalidThirdOutRun
 
     val hasAnyOutSelected = (runner1 != null && r1Dest == 0) ||
         (runner2 != null && r2Dest == 0) ||
@@ -494,6 +511,7 @@ fun RunnerEventBottomSheet(
                                 isDuplicated = isDuplicated,
                                 isOvertaken = isOvertaken,
                                 isOutsExceeded = isOutsExceeded,
+                                isInvalidThirdOutRun = isInvalidThirdOutRun,
                                 onR1DestSelected = { r1Dest = it; manuallyEditedDestBases = manuallyEditedDestBases + 1 },
                                 onR2DestSelected = { r2Dest = it; manuallyEditedDestBases = manuallyEditedDestBases + 2 },
                                 onR3DestSelected = { r3Dest = it; manuallyEditedDestBases = manuallyEditedDestBases + 3 }
@@ -685,20 +703,38 @@ fun RunnerEventBottomSheet(
                 )
 
                 if (previousBattingOrder != null && previousBattingOrder != currentBattingOrder) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        FilterChip(
-                            selected = usePreviousBatter,
-                            onClick = { usePreviousBatter = true },
-                            label = { Text("直前の打席（${previousBattingOrder}番）") }
+                        Text(
+                            text = "スコアシートの記録先（どの打席に紐づけるか）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        FilterChip(
-                            selected = !usePreviousBatter,
-                            onClick = { usePreviousBatter = false },
-                            label = { Text("現在の打者（${currentBattingOrder}番）") }
+                        Text(
+                            text = "直前の打席の続きで起きた走塁なら「直前の打席」、次の打者の打席中なら「現在の打者」を選んでください",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                        ) {
+                            FilterChip(
+                                selected = usePreviousBatter,
+                                onClick = { usePreviousBatter = true },
+                                label = { Text("直前の打席（${previousBattingOrder}番）") }
+                            )
+                            FilterChip(
+                                selected = !usePreviousBatter,
+                                onClick = { usePreviousBatter = false },
+                                label = { Text("現在の打者（${currentBattingOrder}番）") }
+                            )
+                        }
                     }
                 }
                 PendingQuickToggle(isPending = isPending, onToggle = { isPending = !isPending })
@@ -1363,6 +1399,7 @@ private fun RunnerEventDestinationSection(
     isDuplicated: Boolean,
     isOvertaken: Boolean,
     isOutsExceeded: Boolean,
+    isInvalidThirdOutRun: Boolean,
     onR1DestSelected: (Int) -> Unit,
     onR2DestSelected: (Int) -> Unit,
     onR3DestSelected: (Int) -> Unit
@@ -1394,6 +1431,14 @@ private fun RunnerEventDestinationSection(
             if (isOutsExceeded) {
                 Text(
                     text = "アウト数が3を超えています（現在 ${outs}アウト ＋ 新規 ${newOutsCount}アウト）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (isInvalidThirdOutRun) {
+                Text(
+                    text = "第3アウトがフォースアウト／守備妨害のため本塁生還は無効です（移動先を確認してください）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.SemiBold

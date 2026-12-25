@@ -516,6 +516,7 @@ object StatsCalculator {
                 var runner2: Long? = null
                 var runner3: Long? = null
                 val tiebreakRunnerIds = mutableSetOf<Long>()
+                var foulDropErrorBatterId: Long? = null
 
                 for (rec in gameRecords) {
                     val isMyAttack = rec.isTop == myAttackIsTop
@@ -527,6 +528,7 @@ object StatsCalculator {
                         runner2 = null
                         runner3 = null
                         tiebreakRunnerIds.clear()
+                        foulDropErrorBatterId = null
                     }
 
                     // スコア加算
@@ -552,6 +554,7 @@ object StatsCalculator {
                         runner2 = null
                         runner3 = null
                         tiebreakRunnerIds.clear()
+                        foulDropErrorBatterId = null
                         continue
                     }
                     // 選手交代は打席カウントを維持したまま集計スキップ（打席途中代打時は打者IDを引き継ぐ）
@@ -677,21 +680,35 @@ object StatsCalculator {
                                 if (isStrikePitch) pAcc.firstPitchStrikes++
                             }
                         }
+                        val effTypeForEr = PlayClassification.effectivePlayResultType(effectiveRec)
+                        val effDetailForEr = effectiveRec.playResultDetail
+                        if (effDetailForEr == "ファウル落球エラー" && rec.batterId > 0L) {
+                            foulDropErrorBatterId = rec.batterId
+                        }
+                        if (rec.batterId > 0L &&
+                            foulDropErrorBatterId == rec.batterId &&
+                            PlayClassification.isPlateAppearance(effectiveRec) &&
+                            effTypeForEr != "アウト"
+                        ) {
+                            tiebreakRunnerIds.add(rec.batterId)
+                        }
                         if (runsInEvent > 0) {
                             pAcc.runsAllowed += runsInEvent
                             pAcc.earnedRuns += PlayClassification.computeEarnedRuns(rec, tiebreakRunnerIds)
                         }
                         if (PlayClassification.isWildPitchRecord(rec)) pAcc.wildPitches++
                         if (PlayClassification.isPassedBallRecord(rec)) pAcc.passedBalls++
-                        val effTypeForEr = PlayClassification.effectivePlayResultType(effectiveRec)
-                        val effDetailForEr = effectiveRec.playResultDetail
                         if (rec.batterId > 0L && (
                             effTypeForEr == "エラー" ||
+                                effDetailForEr == "打撃妨害" ||
                                 effDetailForEr == "振り逃げ(セーフ)" ||
                                 effDetailForEr == "振り逃げ"
                             )
                         ) {
                             tiebreakRunnerIds.add(rec.batterId)
+                        }
+                        if (PlayClassification.isPlateAppearance(effectiveRec) && rec.batterId == foulDropErrorBatterId) {
+                            foulDropErrorBatterId = null
                         }
                         val rawOutsThisPlay = PlayClassification.computeOutsRecorded(effectiveRec)
                         val outsThisPlay = rawOutsThisPlay.coerceAtMost((3 - outsInHalf).coerceAtLeast(0))

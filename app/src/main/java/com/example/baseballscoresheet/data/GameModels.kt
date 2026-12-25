@@ -83,7 +83,7 @@ data class Game(
     val manualStats: ManualGameStats? = null,
     val seasonId: Long? = null, // 紐づく自チーム年度ID
     val divisionId: Long? = null, // 紐づく自チーム部門ID（null = 全体・未設定）
-    val endReason: String = "", // 試合終了種別（""=通常終了, "点差コールド", "降雨コールド", "時間切れ", "引き分け", "抽選勝ち", "抽選負け"）
+    val endReason: String = "", // 試合終了種別（""=通常終了, "サヨナラ", "点差コールド", "降雨コールド", "時間切れ", "引き分け", "抽選勝ち", "抽選負け"）
     val scheduledEndTime: String = "", // タイマー用の終了予定時刻（endTimeは実際の試合終了時刻）
     val maxInnings: Int = 7, // 規定イニング数
     val durationMinutes: Int = 90, // 試合制限時間（分）
@@ -101,6 +101,7 @@ data class Game(
     companion object {
         val END_REASON_OPTIONS: List<Pair<String, String>> = listOf(
             "" to "通常終了",
+            "サヨナラ" to "サヨナラ",
             "点差コールド" to "点差コールド",
             "降雨コールド" to "降雨コールド",
             "時間切れ" to "時間切れ",

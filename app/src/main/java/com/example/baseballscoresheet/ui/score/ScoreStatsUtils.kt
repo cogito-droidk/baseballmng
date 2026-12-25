@@ -90,6 +90,7 @@ object ScoreStatsUtils {
             "三重殺" -> outs == 0 && listOf(hasRunner1, hasRunner2, hasRunner3).count { it } >= 2
             "併殺打", "犠打" -> hasRunners && outs < 2
             "犠飛" -> outs < 2 && (hasRunner2 || hasRunner3)
+            "インフィールドフライ" -> outs < 2 && hasRunner1 && hasRunner2
             "野選" -> hasRunners
             "振り逃げ(セーフ)", "振り逃げ(アウト)" -> outs == 2 || !hasRunner1
             else -> true
@@ -432,7 +433,7 @@ object ScoreStatsUtils {
         val wrapped = ((totalMinutes % 1440) + 1440) % 1440
         val hour = wrapped / 60
         val minute = wrapped % 60
-        return String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
+        return String.format(Locale.US, "%02d:%02d", hour, minute)
     }
 
     /**

@@ -1241,9 +1241,38 @@ fun GameDetailScreen(
                             onDeleteRecord = { recordId ->
                                 coroutineScope.launch {
                                     val target = pitchRecords.find { it.id == recordId }
-                                    repository.deletePitchRecord(recordId)
+                                    val deleteIds = mutableSetOf(recordId)
+                                    if (target != null &&
+                                        target.eventType != PitchRecord.EVENT_PITCH &&
+                                        target.eventType != PitchRecord.EVENT_RUNNER &&
+                                        target.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                                        target.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                                        target.batterId > 0L
+                                    ) {
+                                        // 確定打席の削除時は、同一打席に属する直前の未完了 EVENT_PITCH も一括削除してカウント・球数の孤立を防ぐ
+                                        val precedingInHalf = pitchRecords
+                                            .filter { it.inning == target.inning && it.isTop == target.isTop && it.id < target.id }
+                                            .sortedByDescending { it.id }
+                                        for (prev in precedingInHalf) {
+                                            when (prev.eventType) {
+                                                PitchRecord.EVENT_PITCH -> {
+                                                    if (prev.batterId == target.batterId) {
+                                                        deleteIds.add(prev.id)
+                                                    } else {
+                                                        break
+                                                    }
+                                                }
+                                                PitchRecord.EVENT_RUNNER, PitchRecord.EVENT_SUBSTITUTION -> {
+                                                    // 打席途中の走塁イベントや選手交代はスキップして直前の投球を確認
+                                                    continue
+                                                }
+                                                else -> break
+                                            }
+                                        }
+                                    }
+                                    deleteIds.forEach { id -> repository.deletePitchRecord(id) }
                                     if (target != null) {
-                                        val remaining = pitchRecords.filter { it.id != recordId }
+                                        val remaining = pitchRecords.filter { it.id !in deleteIds }
                                         val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
                                             allRecords = remaining,
                                             inning = target.inning,
@@ -1251,7 +1280,13 @@ fun GameDetailScreen(
                                         )
                                         normalized.forEach { rec -> repository.insertPitchRecord(rec) }
                                     }
-                                    Toast.makeText(context, "プレイ記録を削除し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                                    val deletedPitchCount = (deleteIds.size - 1).coerceAtLeast(0)
+                                    val message = if (deletedPitchCount > 0) {
+                                        "プレイ記録（関連投球${deletedPitchCount}球含む）を削除し、成績を再計算しました"
+                                    } else {
+                                        "プレイ記録を削除し、成績を再計算しました"
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         )

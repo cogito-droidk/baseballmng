@@ -341,6 +341,10 @@ internal fun EditPlayRecordDialog(
         if (parsed.isNotEmpty()) parsed else listOfNotNull(record.fielderInvolved?.takeIf { it in 1..9 })
     }
     val selectedFielders = remember(record.id) { mutableStateListOf<Int>().apply { addAll(initialFielders) } }
+    val isFieldersUnchanged = selectedFielders.toList() == initialFielders
+    val preservedPlaySequence = record.playSequence?.takeIf {
+        isFieldersUnchanged && it.isNotBlank() && it != initialFielders.joinToString("-")
+    }
     var memoText by remember(record.id) { mutableStateOf(record.memo) }
     var isPending by remember(record.id) { mutableStateOf(record.isPending) }
     val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
@@ -477,7 +481,11 @@ internal fun EditPlayRecordDialog(
                     selectedFielders.clear()
                     selectedFielders.addAll(chain)
                 },
-                helperHint = "送球経路・失策野手をタップ／なぞって修正（任意）"
+                helperHint = if (preservedPlaySequence != null) {
+                    "未変更のため元の表記（$preservedPlaySequence）を保持します"
+                } else {
+                    "送球経路・失策野手をタップ／なぞって修正（任意）"
+                }
             )
 
             OutlinedTextField(

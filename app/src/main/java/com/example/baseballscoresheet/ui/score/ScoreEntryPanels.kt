@@ -385,9 +385,7 @@ internal fun MatchupStatusCard(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onPitchLimitClick)
+                    modifier = Modifier.weight(1f)
                 ) {
                     Column(
                         modifier = Modifier
@@ -395,55 +393,87 @@ internal fun MatchupStatusCard(
                             .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
                         verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                     ) {
+                        // ヘッダー行タップ＝ルール・球数制限設定
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onPitchLimitClick)
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数",
+                                text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数・ルール",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1
                             )
+                            Text(
+                                text = "${pStats?.inningsPitchedDisplay ?: "0"}回  四死:${pStats?.walksAllowed ?: 0}  三振:${pStats?.strikeouts ?: 0}",
+                                fontSize = 9.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        // 投手行タップ＝投手編集
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onPitcherClick)
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
+                        ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(onClick = onPitcherClick)
-                                    .padding(horizontal = 2.dp, vertical = 1.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "${pStats?.inningsPitchedDisplay ?: "0"}回  四死:${pStats?.walksAllowed ?: 0}  三振:${pStats?.strikeouts ?: 0}",
-                                    fontSize = 9.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Icon(
-                                    Icons.Outlined.Edit,
-                                    contentDescription = "投手編集",
-                                    modifier = Modifier.size(12.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TeamPitchGaugeRow(
+                                        teamLabel = topPitcherLabel,
+                                        pitchCount = topPitchCount,
+                                        isPitching = isTopPitcherActive,
+                                        pitchLimitWarning = pitchLimitWarning,
+                                        pitchLimitMax = pitchLimitMax
+                                    )
+                                }
+                                if (isTopPitcherActive) {
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = "投手編集",
+                                        modifier = Modifier.size(12.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TeamPitchGaugeRow(
+                                        teamLabel = bottomPitcherLabel,
+                                        pitchCount = bottomPitchCount,
+                                        isPitching = isBottomPitcherActive,
+                                        pitchLimitWarning = pitchLimitWarning,
+                                        pitchLimitMax = pitchLimitMax
+                                    )
+                                }
+                                if (isBottomPitcherActive) {
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = "投手編集",
+                                        modifier = Modifier.size(12.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
-                        TeamPitchGaugeRow(
-                            teamLabel = topPitcherLabel,
-                            pitchCount = topPitchCount,
-                            isPitching = isTopPitcherActive,
-                            pitchLimitWarning = pitchLimitWarning,
-                            pitchLimitMax = pitchLimitMax
-                        )
-                        TeamPitchGaugeRow(
-                            teamLabel = bottomPitcherLabel,
-                            pitchCount = bottomPitchCount,
-                            isPitching = isBottomPitcherActive,
-                            pitchLimitWarning = pitchLimitWarning,
-                            pitchLimitMax = pitchLimitMax
-                        )
                     }
                 }
             }
@@ -1004,71 +1034,48 @@ internal fun LiveFieldDiamondPanel(
 }
 
 /**
- * 中央左下（案2）：走者状況に応じて切り替わるスワイプ（フリック）対応クイック操作ボタン
+ * サブ操作バー左端：走塁イベント用のフリック対応ボタン（走者なし時は無効化してモード豹変・誤Undoを防止）
  */
 @Composable
 internal fun ContextualQuickFlickButton(
     hasRunners: Boolean,
     onOpenRunnerEvent: (initialEvent: String?) -> Unit,
     onOpenPickoff: () -> Unit,
-    onOpenLiveSheet: () -> Unit,
-    onOpenPitcherChange: () -> Unit,
-    onOpenPinchHitter: () -> Unit,
-    onUndo: () -> Unit,
-    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (hasRunners) {
-        FlickActionButton(
-            label = "走塁",
-            subHint = "→盗 ←DS ↑暴 ↓牽",
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            centerPopupLabel = "走塁入力",
-            flickLabels = mapOf(
-                FlickDirection.RIGHT to "盗塁 (S)",
-                FlickDirection.LEFT to "ディレード (DS)",
-                FlickDirection.UP to "暴投 (WP)",
-                FlickDirection.DOWN to "牽制"
-            ),
-            onTap = { onOpenRunnerEvent(null) },
-            onFlick = { dir ->
-                when (dir) {
-                    FlickDirection.RIGHT -> onOpenRunnerEvent("盗塁")
-                    FlickDirection.LEFT -> onOpenRunnerEvent("ディレードスチール")
-                    FlickDirection.UP -> onOpenRunnerEvent("暴投")
-                    FlickDirection.DOWN -> onOpenPickoff()
-                    else -> Unit
-                }
-            },
-            modifier = modifier
-        )
-    } else {
-        FlickActionButton(
-            label = "試合クイック",
-            subHint = "↑投 →打 ←戻 ↓歴",
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            centerPopupLabel = "スコア表",
-            flickLabels = mapOf(
-                FlickDirection.UP to "投手交代",
-                FlickDirection.RIGHT to "代打",
-                FlickDirection.LEFT to "1つ戻す",
-                FlickDirection.DOWN to "全履歴"
-            ),
-            onTap = onOpenLiveSheet,
-            onFlick = { dir ->
-                when (dir) {
-                    FlickDirection.UP -> onOpenPitcherChange()
-                    FlickDirection.RIGHT -> onOpenPinchHitter()
-                    FlickDirection.LEFT -> onUndo()
-                    FlickDirection.DOWN -> onOpenHistory()
-                    else -> Unit
-                }
-            },
-            modifier = modifier
-        )
-    }
+    FlickActionButton(
+        label = "走塁",
+        subHint = if (hasRunners) "→盗 ←DS ↑暴 ↓牽" else "走者なし",
+        containerColor = if (hasRunners) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (hasRunners) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        centerPopupLabel = "走塁入力",
+        flickLabels = mapOf(
+            FlickDirection.RIGHT to "盗塁 (S)",
+            FlickDirection.LEFT to "ディレード (DS)",
+            FlickDirection.UP to "暴投 (WP)",
+            FlickDirection.DOWN to "牽制"
+        ),
+        enabled = hasRunners,
+        onTap = { onOpenRunnerEvent(null) },
+        onFlick = { dir ->
+            when (dir) {
+                FlickDirection.RIGHT -> onOpenRunnerEvent("盗塁")
+                FlickDirection.LEFT -> onOpenRunnerEvent("ディレードスチール")
+                FlickDirection.UP -> onOpenRunnerEvent("暴投")
+                FlickDirection.DOWN -> onOpenPickoff()
+                else -> Unit
+            }
+        },
+        modifier = modifier
+    )
 }
 
 /**
@@ -1121,18 +1128,18 @@ internal fun InningPlayLogCard(
                         .clickable(onClick = onOpenFullHistory)
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = onUndo,
                         enabled = canUndo,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Undo,
                             contentDescription = "1つ戻す",
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = if (canUndo) {
                                 MaterialTheme.colorScheme.error
                             } else {
@@ -1143,12 +1150,12 @@ internal fun InningPlayLogCard(
                     IconButton(
                         onClick = onRedo,
                         enabled = canRedo,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Redo,
                             contentDescription = "1つやり直す",
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = if (canRedo) {
                                 MaterialTheme.colorScheme.primary
                             } else {
