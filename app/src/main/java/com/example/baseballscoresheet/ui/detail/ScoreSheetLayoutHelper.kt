@@ -171,7 +171,11 @@ internal object ScoreSheetLayoutHelper {
         bottomY: Float,
         cellRightX: Float,
         cellBottomY: Float,
-        isInningEnd: Boolean
+        isInningEnd: Boolean,
+        targetCenterX: Float? = null,
+        targetCenterY: Float? = null,
+        targetHalfWidth: Float = 0f,
+        targetHalfHeight: Float = 0f
     ): InfieldHitArchLayout {
         val dx = rightX - midX
         val dy = bottomY - midY
@@ -180,8 +184,39 @@ internal object ScoreSheetLayoutHelper {
         val margin = if (isInningEnd) 4.2f else 1.2f
         val maxCtrlX = 2f * (cellRightX - margin) - archMidX
         val maxCtrlY = 2f * (cellBottomY - margin) - archMidY
-        val ctrlX = (midX + dx * 3.0f).coerceAtMost(maxCtrlX)
-        val ctrlY = (midY + dy * 3.2f).coerceAtMost(maxCtrlY)
+        var ctrlX = (midX + dx * 3.0f).coerceAtMost(maxCtrlX)
+        var ctrlY = (midY + dy * 3.2f).coerceAtMost(maxCtrlY)
+
+        if (targetCenterX != null && targetCenterY != null) {
+            val pad = 1.6f
+            val baseCtrlDx = (ctrlX - archMidX).coerceAtLeast(1f)
+            val baseCtrlDy = (ctrlY - archMidY).coerceAtLeast(1f)
+            val baseU = baseCtrlDx + baseCtrlDy
+            val chordSpan = (dx + dy).coerceAtLeast(1f)
+            val corners = listOf(
+                (targetCenterX + targetHalfWidth + pad) to (targetCenterY + targetHalfHeight + pad),
+                (targetCenterX + targetHalfWidth + pad) to (targetCenterY - targetHalfHeight * 0.5f),
+                (targetCenterX - targetHalfWidth * 0.5f) to (targetCenterY + targetHalfHeight + pad)
+            )
+            var requiredScale = 1f
+            for ((px, py) in corners) {
+                val rx = px - archMidX
+                val ry = py - archMidY
+                val uPoint = rx + ry
+                if (uPoint <= 0f) continue
+                val vNorm = ((rx - ry) / chordSpan).coerceIn(-0.85f, 0.85f)
+                val factor = 0.5f * (1f - vNorm * vNorm)
+                if (factor > 0.05f) {
+                    val neededU = uPoint / factor
+                    requiredScale = maxOf(requiredScale, neededU / baseU)
+                }
+            }
+            if (requiredScale > 1f) {
+                ctrlX = (archMidX + baseCtrlDx * requiredScale).coerceAtMost(maxCtrlX)
+                ctrlY = (archMidY + baseCtrlDy * requiredScale).coerceAtMost(maxCtrlY)
+            }
+        }
+
         val apexX = 0.25f * midX + 0.5f * ctrlX + 0.25f * rightX
         val apexY = 0.25f * bottomY + 0.5f * ctrlY + 0.25f * midY
         val textCenterX = archMidX + (apexX - archMidX) * 0.46f
