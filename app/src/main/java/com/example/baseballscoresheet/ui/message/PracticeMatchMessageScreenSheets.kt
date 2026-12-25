@@ -388,7 +388,18 @@ internal fun TemplateManagerSheet(
                         id = "custom_${System.currentTimeMillis()}",
                         name = "",
                         audience = MessageAudience.OPPONENT,
-                        bodyTemplate = "{{opponent_team}} 関係者様\n\n{{greeting}}\n{{my_team}}です。\n\n・日程：{{date}}\n・会場：{{venue}}\n\nよろしくお願いいたします。\n{{signature}}",
+                        bodyTemplate = """
+                            {{opponent_team}} 関係者様
+
+                            {{greeting}}
+                            {{my_team}}です。
+
+                            ・日程：{{date}}
+                            ・会場：{{venue}}
+
+                            よろしくお願いいたします。
+                            {{signature}}
+                        """.trimIndent(),
                         isBuiltInOverride = false
                     )
                 },
