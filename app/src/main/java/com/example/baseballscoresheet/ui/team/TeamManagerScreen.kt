@@ -1,4 +1,4 @@
-﻿package com.example.baseballscoresheet.ui.team
+package com.example.baseballscoresheet.ui.team
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +20,7 @@ import com.example.baseballscoresheet.PracticeMatchMessageBuilder
 import com.example.baseballscoresheet.data.Coach
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.PositiveConditionState
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.data.TeamSeason
@@ -30,6 +31,7 @@ import com.example.baseballscoresheet.data.withSeason
 import com.example.baseballscoresheet.theme.LocalIsDarkTheme
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.stats.PlayerAbilitySheet
 
 @Composable
 fun TeamManagerScreen(
@@ -49,6 +51,11 @@ fun TeamManagerScreen(
     val allSeasonPlayers by viewModel.seasonPlayers.collectAsState()
     val allSeasonCoaches by viewModel.seasonCoaches.collectAsState()
     val allDivisions by viewModel.teamDivisions.collectAsState()
+    val allGames by viewModel.games.collectAsState()
+    val allPitchRecords by viewModel.pitchRecords.collectAsState()
+    val allLineups by viewModel.lineups.collectAsState()
+    val allSubstitutions by viewModel.substitutions.collectAsState()
+    val allAttendanceRecords by viewModel.attendanceRecords.collectAsState()
 
     val myTeam = remember(teams) { teams.find { it.isMyTeam } ?: teams.firstOrNull() }
     val teamId = myTeam?.id ?: 1L
@@ -168,7 +175,45 @@ fun TeamManagerScreen(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: 選手, 1: 指導者・コーチ, 2: 相手チーム
+    var isGameRosterMode by rememberSaveable { mutableStateOf(false) }
+    var rosterStatsScope by rememberSaveable { mutableStateOf(RosterStatsScope.SELECTED_SEASON) }
+    var selectedAbilityRosterItem by remember { mutableStateOf<GameRosterCardItem?>(null) }
     val dialogState = rememberTeamManagerDialogState()
+
+    val gameRosterItems = remember(
+        isGameRosterMode,
+        activePlayers,
+        allPlayers,
+        teams,
+        allGames,
+        allPitchRecords,
+        allLineups,
+        allSubstitutions,
+        allAttendanceRecords,
+        teamDivisions,
+        selectedSeason,
+        selectedDivisionFilterId,
+        rosterStatsScope
+    ) {
+        if (!isGameRosterMode) {
+            emptyList()
+        } else {
+            GameRosterLogic.buildRosterCards(
+                players = activePlayers,
+                allTeamPlayers = allPlayers,
+                teams = teams,
+                games = allGames,
+                pitchRecords = allPitchRecords,
+                lineups = allLineups,
+                substitutions = allSubstitutions,
+                attendanceRecords = allAttendanceRecords,
+                teamDivisions = teamDivisions,
+                selectedSeason = selectedSeason,
+                selectedDivisionId = selectedDivisionFilterId,
+                scope = rosterStatsScope
+            )
+        }
+    }
 
     // 部門バッジ一括設定（複数選択モード）
     var isDivisionSelectionMode by remember { mutableStateOf(false) }
@@ -294,6 +339,20 @@ fun TeamManagerScreen(
                     isDivisionSelectionMode = isDivisionSelectionMode,
                     bulkSelectedPlayerIds = bulkSelectedPlayerIds,
                     showInactivePlayers = showInactivePlayers,
+                    isGameRosterMode = isGameRosterMode,
+                    onToggleGameRosterMode = { isGameRosterMode = it },
+                    gameRosterContent = {
+                        GameRosterContent(
+                            items = gameRosterItems,
+                            scope = rosterStatsScope,
+                            onScopeSelected = { rosterStatsScope = it },
+                            onCardClick = { item -> selectedAbilityRosterItem = item },
+                            onEditPlayerClick = { player ->
+                                dialogState.editingPlayer = player
+                                dialogState.showPlayerDialog = true
+                            }
+                        )
+                    },
                     onDivisionSelected = { selectedDivisionFilterId = it },
                     onGradeSelected = { gradeKey ->
                         selectedGradeFilter = if (selectedGradeFilter == gradeKey) null else gradeKey
@@ -340,6 +399,25 @@ fun TeamManagerScreen(
                 )
             }
             }
+        }
+
+        selectedAbilityRosterItem?.let { item ->
+            val conditionLabel = if (item.condition != PositiveConditionState.NORMAL) {
+                "${item.condition.emoji} ${item.condition.label}".trim()
+            } else {
+                null
+            }
+            val periodLabel = when (rosterStatsScope) {
+                RosterStatsScope.SELECTED_SEASON -> selectedSeason?.name ?: "選択年度"
+                RosterStatsScope.ALL_TIME -> "通算"
+            }
+            PlayerAbilitySheet(
+                profile = item.profile,
+                conditionLabel = conditionLabel,
+                periodLabel = periodLabel,
+                teamName = myTeam?.name.orEmpty(),
+                onDismiss = { selectedAbilityRosterItem = null }
+            )
         }
 
         TeamManagerMemberDialogsHost(

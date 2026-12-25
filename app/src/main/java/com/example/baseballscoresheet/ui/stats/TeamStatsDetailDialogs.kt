@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,10 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.BatterStats
+import com.example.baseballscoresheet.data.BatterTrendSummary
 import com.example.baseballscoresheet.data.CustomMetricEvaluator
 import com.example.baseballscoresheet.data.CustomStatsMetric
 import com.example.baseballscoresheet.data.OpponentRecordSummary
 import com.example.baseballscoresheet.data.PitcherStats
+import com.example.baseballscoresheet.data.PitcherTrendSummary
+import com.example.baseballscoresheet.data.PlayerAbilityProfile
 import com.example.baseballscoresheet.data.StatsFormatter
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
@@ -101,6 +105,9 @@ internal fun OpponentRecordDetailDialog(
 internal fun BatterDetailDialog(
     batter: BatterStats,
     customMetrics: List<CustomStatsMetric>,
+    trendSummary: BatterTrendSummary? = null,
+    abilityProfile: PlayerAbilityProfile? = null,
+    onOpenAbilityCard: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val badge = if (batter.uniformNumber >= 0) "#${batter.uniformNumber} " else ""
@@ -110,6 +117,24 @@ internal fun BatterDetailDialog(
         dismissText = "閉じる"
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+            if (abilityProfile != null && onOpenAbilityCard != null) {
+                OutlinedButton(
+                    onClick = onOpenAbilityCard,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "能力チャート・特能カードを見る（OVR ${abilityProfile.radar.overallScore} / 特能${abilityProfile.unlockedBadges.size}個）",
+                        maxLines = 1
+                    )
+                }
+            }
+            if (trendSummary != null && trendSummary.allTrends.isNotEmpty()) {
+                TrendComparisonCard(
+                    title = "直近${trendSummary.recentWindowGames}試合のトレンド比較",
+                    trends = trendSummary.allTrends,
+                    recentWindowGames = trendSummary.recentWindowGames
+                )
+            }
             DetailLine("試合 / 打席 / 打数", "${batter.games}試合 / ${batter.pa}打席 / ${batter.ab}打数")
             DetailLine("安打内訳", "計${batter.hits}（単${batter.singles} 二${batter.doubles} 三${batter.triples} 本${batter.homeRuns}）")
             DetailLine("打率 / 出塁率 / 長打率", "${StatsFormatter.rate3(batter.avg)} / ${StatsFormatter.rate3(batter.obp)} / ${StatsFormatter.rate3(batter.slg)}")
@@ -277,6 +302,9 @@ internal fun BatterDetailDialog(
 internal fun PitcherDetailDialog(
     pitcher: PitcherStats,
     customMetrics: List<CustomStatsMetric>,
+    trendSummary: PitcherTrendSummary? = null,
+    abilityProfile: PlayerAbilityProfile? = null,
+    onOpenAbilityCard: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val badge = if (pitcher.uniformNumber >= 0) "#${pitcher.uniformNumber} " else ""
@@ -286,6 +314,24 @@ internal fun PitcherDetailDialog(
         dismissText = "閉じる"
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+            if (abilityProfile != null && onOpenAbilityCard != null) {
+                OutlinedButton(
+                    onClick = onOpenAbilityCard,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "能力チャート・特能カードを見る（OVR ${abilityProfile.radar.overallScore} / 特能${abilityProfile.unlockedBadges.size}個）",
+                        maxLines = 1
+                    )
+                }
+            }
+            if (trendSummary != null && trendSummary.allTrends.isNotEmpty()) {
+                TrendComparisonCard(
+                    title = "直近${trendSummary.recentWindowGames}試合のトレンド比較",
+                    trends = trendSummary.allTrends,
+                    recentWindowGames = trendSummary.recentWindowGames
+                )
+            }
             DetailLine("登板 / 投球回", "${pitcher.games}試合 / ${pitcher.inningsDisplay}回")
             DetailLine(
                 "投球数（合計 / 1試合 / 1回）",

@@ -484,6 +484,9 @@ internal fun PlayersTabContent(
     isDivisionSelectionMode: Boolean,
     bulkSelectedPlayerIds: Set<Long>,
     showInactivePlayers: Boolean,
+    isGameRosterMode: Boolean = false,
+    onToggleGameRosterMode: (Boolean) -> Unit = {},
+    gameRosterContent: (@Composable () -> Unit)? = null,
     onDivisionSelected: (Long?) -> Unit,
     onGradeSelected: (String?) -> Unit,
     onToggleInactivePlayers: () -> Unit,
@@ -496,6 +499,28 @@ internal fun PlayersTabContent(
         selectedDivisionId = selectedDivisionFilterId,
         onDivisionSelected = onDivisionSelected
     )
+    if (!isDivisionSelectionMode && players.isNotEmpty() && gameRosterContent != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.lg, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.FilterChip(
+                selected = !isGameRosterMode,
+                onClick = { onToggleGameRosterMode(false) },
+                label = { Text("リスト表示", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                modifier = Modifier.heightIn(min = 32.dp)
+            )
+            androidx.compose.material3.FilterChip(
+                selected = isGameRosterMode,
+                onClick = { onToggleGameRosterMode(true) },
+                label = { Text("ロスターカード", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                modifier = Modifier.heightIn(min = 32.dp)
+            )
+        }
+    }
     if (isDivisionSelectionMode) {
         Text(
             text = if (bulkSelectedPlayerIds.isEmpty()) {
@@ -519,6 +544,8 @@ internal fun PlayersTabContent(
                 description = "右下の「選手登録」ボタンから追加してください"
             )
         }
+    } else if (isGameRosterMode && !isDivisionSelectionMode && gameRosterContent != null) {
+        gameRosterContent()
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

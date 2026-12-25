@@ -180,6 +180,9 @@ fun TeamStatsScreen(
         onUpdateQualificationFactors = viewModel::updateQualificationFactors,
         onBatterSortClick = viewModel::toggleBatterSort,
         onPitcherSortClick = viewModel::togglePitcherSort,
+        onToggleTrendBadges = viewModel::setShowTrendBadges,
+        onSelectTrendWindow = viewModel::setTrendRecentGames,
+        onSaveCustomQuestTargets = viewModel::updateCustomTeamQuestTargets,
         onDeleteManualGame = viewModel::deleteManualGame,
         onDeleteManualGames = viewModel::deleteManualGames,
         onUpdateManualGamesDivision = viewModel::updateManualGamesDivision,
@@ -213,6 +216,9 @@ private fun TeamStatsScreenContent(
     onUpdateQualificationFactors: (Double, Double) -> Unit = { _, _ -> },
     onBatterSortClick: (BatterSortKey) -> Unit,
     onPitcherSortClick: (PitcherSortKey) -> Unit,
+    onToggleTrendBadges: (Boolean) -> Unit = {},
+    onSelectTrendWindow: (Int) -> Unit = {},
+    onSaveCustomQuestTargets: (Map<String, Int>) -> Unit = {},
     onDeleteManualGame: (Long) -> Unit,
     onDeleteManualGames: (Set<Long>) -> Unit = {},
     onUpdateManualGamesDivision: (Set<Long>, Long?) -> Unit = { _, _ -> },
@@ -250,6 +256,7 @@ private fun TeamStatsScreenContent(
     var pendingCsvContent by remember { mutableStateOf<String?>(null) }
     var selectedBatterDetail by remember { mutableStateOf<BatterStats?>(null) }
     var selectedPitcherDetail by remember { mutableStateOf<PitcherStats?>(null) }
+    var selectedAbilityPlayerId by remember { mutableStateOf<Long?>(null) }
     var selectedOpponentDetail by remember { mutableStateOf<OpponentRecordSummary?>(null) }
     var manualGameToDelete by remember { mutableStateOf<Game?>(null) }
 
@@ -572,6 +579,11 @@ private fun TeamStatsScreenContent(
                     onClick = { selectedTab = 3 },
                     text = { Text("グラフ", maxLines = 1) }
                 )
+                Tab(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    text = { Text("成長", maxLines = 1) }
+                )
             }
 
             if (snapshot.myTeam == null) {
@@ -625,6 +637,11 @@ private fun TeamStatsScreenContent(
                             customMetricsInitialTarget = CustomMetricTarget.BATTER
                             showCustomMetricsDialog = true
                         },
+                        batterTrends = uiState.trendSnapshot.batterTrends,
+                        showTrendBadges = uiState.showTrendBadges,
+                        trendRecentGames = uiState.trendRecentGames,
+                        onToggleTrendBadges = onToggleTrendBadges,
+                        onSelectTrendWindow = onSelectTrendWindow,
                         onSelectPlayer = { selectedBatterDetail = it }
                     )
                     2 -> PitcherListTab(
@@ -645,6 +662,11 @@ private fun TeamStatsScreenContent(
                             customMetricsInitialTarget = CustomMetricTarget.PITCHER
                             showCustomMetricsDialog = true
                         },
+                        pitcherTrends = uiState.trendSnapshot.pitcherTrends,
+                        showTrendBadges = uiState.showTrendBadges,
+                        trendRecentGames = uiState.trendRecentGames,
+                        onToggleTrendBadges = onToggleTrendBadges,
+                        onSelectTrendWindow = onSelectTrendWindow,
                         onSelectPlayer = { selectedPitcherDetail = it }
                     )
                     3 -> StatsChartsTab(
@@ -659,6 +681,10 @@ private fun TeamStatsScreenContent(
                             snapshot.filteredGameCount,
                             uiState.qualifiedInningsFactor
                         )
+                    )
+                    4 -> TeamGrowthQuestTab(
+                        summary = uiState.teamGrowthSummary,
+                        onSaveCustomQuestTargets = onSaveCustomQuestTargets
                     )
                 }
             }
@@ -888,19 +914,63 @@ private fun TeamStatsScreenContent(
     }
 
     selectedBatterDetail?.let { batter ->
+        val profile = uiState.playerAbilityProfiles[batter.playerId]
         BatterDetailDialog(
             batter = batter,
             customMetrics = uiState.customMetrics.filter { it.target == CustomMetricTarget.BATTER },
+            trendSummary = uiState.trendSnapshot.batterTrends[batter.playerId],
+            abilityProfile = profile,
+            onOpenAbilityCard = if (profile != null) {
+                {
+                    selectedBatterDetail = null
+                    selectedAbilityPlayerId = batter.playerId
+                }
+            } else {
+                null
+            },
             onDismiss = { selectedBatterDetail = null }
         )
     }
 
     selectedPitcherDetail?.let { pitcher ->
+        val profile = uiState.playerAbilityProfiles[pitcher.playerId]
         PitcherDetailDialog(
             pitcher = pitcher,
             customMetrics = uiState.customMetrics.filter { it.target == CustomMetricTarget.PITCHER },
+            trendSummary = uiState.trendSnapshot.pitcherTrends[pitcher.playerId],
+            abilityProfile = profile,
+            onOpenAbilityCard = if (profile != null) {
+                {
+                    selectedPitcherDetail = null
+                    selectedAbilityPlayerId = pitcher.playerId
+                }
+            } else {
+                null
+            },
             onDismiss = { selectedPitcherDetail = null }
         )
+    }
+
+    selectedAbilityPlayerId?.let { playerId ->
+        val profile = uiState.playerAbilityProfiles[playerId]
+        if (profile != null) {
+            val condition = com.example.baseballscoresheet.data.StatsTrendCalculator.resolvePositiveCondition(
+                batterTrend = uiState.trendSnapshot.batterTrends[playerId],
+                pitcherTrend = uiState.trendSnapshot.pitcherTrends[playerId]
+            )
+            val conditionLabel = if (condition != com.example.baseballscoresheet.data.PositiveConditionState.NORMAL) {
+                "${condition.emoji} ${condition.label}".trim()
+            } else {
+                null
+            }
+            PlayerAbilitySheet(
+                profile = profile,
+                conditionLabel = conditionLabel,
+                periodLabel = activeExportConditionLabel,
+                teamName = snapshot.myTeam?.name.orEmpty(),
+                onDismiss = { selectedAbilityPlayerId = null }
+            )
+        }
     }
 
     manualGameToDelete?.let { target ->
