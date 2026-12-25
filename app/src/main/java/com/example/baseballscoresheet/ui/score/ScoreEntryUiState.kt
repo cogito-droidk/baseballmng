@@ -45,8 +45,8 @@ data class ScoreEntryUiState(
     val visitorCurrentPitcher: Player?
         get() {
             val teamId = game?.visitorTeamId ?: return null
-            val pid = (visitorOrder.find { it.position == "ピッチャー" }
-                ?: lineups.find { it.teamId == teamId && it.position == "ピッチャー" && it.battingOrder > 0 })
+            val pid = (lineups.find { it.teamId == teamId && it.position == "ピッチャー" }
+                ?: visitorOrder.find { it.position == "ピッチャー" })
                 ?.playerId ?: return null
             return allPlayers.find { it.id == pid }
         }
@@ -54,8 +54,8 @@ data class ScoreEntryUiState(
     val homeCurrentPitcher: Player?
         get() {
             val teamId = game?.homeTeamId ?: return null
-            val pid = (homeOrder.find { it.position == "ピッチャー" }
-                ?: lineups.find { it.teamId == teamId && it.position == "ピッチャー" && it.battingOrder > 0 })
+            val pid = (lineups.find { it.teamId == teamId && it.position == "ピッチャー" }
+                ?: homeOrder.find { it.position == "ピッチャー" })
                 ?.playerId ?: return null
             return allPlayers.find { it.id == pid }
         }
@@ -101,7 +101,7 @@ data class ScoreEntryUiState(
     fun benchCandidatesForTeam(teamId: Long, includeReentry: Boolean = true): List<Pair<Player, String>> {
         val teamLineups = lineups.filter { it.teamId == teamId }
         val activeIds = teamLineups
-            .filter { it.battingOrder > 0 && it.position != "控え" }
+            .filter { (it.battingOrder > 0 || it.position == "ピッチャー") && it.position != "控え" }
             .map { it.playerId }
             .toSet()
         val subbedOutIds = substitutions
@@ -120,7 +120,7 @@ data class ScoreEntryUiState(
     fun pitcherCandidatesForTeam(teamId: Long, includeReentry: Boolean = true): List<Pair<Player, String>> {
         val teamLineups = lineups.filter { it.teamId == teamId }
         val activeIds = teamLineups
-            .filter { it.battingOrder > 0 && it.position != "控え" }
+            .filter { (it.battingOrder > 0 || it.position == "ピッチャー") && it.position != "控え" }
             .map { it.playerId }
             .toSet()
         val subbedOutIds = substitutions
@@ -135,6 +135,7 @@ data class ScoreEntryUiState(
                 val l = teamLineups.find { it.playerId == p.id }
                 val label = when {
                     l != null && l.battingOrder > 0 && l.position != "控え" -> "${l.battingOrder}番・${l.position.toPositionShort()}"
+                    l != null && l.position == "ピッチャー" -> l.position.toPositionShort()
                     p.id in subbedOutIds -> "交代済"
                     else -> "控え"
                 }

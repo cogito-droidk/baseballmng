@@ -93,7 +93,7 @@ fun resolveFlickDirection(
  * フリック入力対応アクションボタン
  * - タップで通常アクション（onTap）
  * - 押し込み＆スライドでボタン直上に十字ガイドを表示し、離した方向で onFlick を発火
- * - 指を中央に戻して離せばキャンセル（onTap扱い）できる安全設計
+ * - 指を中央に戻して離せば無操作キャンセルできる安全設計（一度もフリック領域に入らずに離した場合のみ onTap）
  */
 @Composable
 fun FlickActionButton(
@@ -136,6 +136,7 @@ fun FlickActionButton(
 
     var isPressed by remember { mutableStateOf(false) }
     var activeDirection by remember { mutableStateOf(FlickDirection.CENTER) }
+    var hasLeftCenter by remember { mutableStateOf(false) }
 
     // 最新のコールバックを pointerInput 内で安全に参照するため rememberUpdatedState を使用
     val currentOnTap by rememberUpdatedState(onTap)
@@ -164,8 +165,10 @@ fun FlickActionButton(
 
                         isPressed = true
                         activeDirection = FlickDirection.CENTER
+                        hasLeftCenter = false
                         var totalDelta = Offset.Zero
                         var lastDir = FlickDirection.CENTER
+                        var enteredFlick = false
                         var completedNormally = false
 
                         try {
@@ -187,6 +190,10 @@ fun FlickActionButton(
                                         allowedDirections = currentAllowed
                                     )
                                     if (newDir != lastDir) {
+                                        if (newDir != FlickDirection.CENTER) {
+                                            enteredFlick = true
+                                            hasLeftCenter = true
+                                        }
                                         lastDir = newDir
                                         activeDirection = newDir
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -196,14 +203,21 @@ fun FlickActionButton(
                         } finally {
                             isPressed = false
                             activeDirection = FlickDirection.CENTER
+                            hasLeftCenter = false
                         }
 
                         if (completedNormally) {
-                            if (lastDir == FlickDirection.CENTER) {
-                                currentOnTap()
-                            } else {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentOnFlick(lastDir)
+                            when {
+                                lastDir == FlickDirection.CENTER && !enteredFlick -> {
+                                    currentOnTap()
+                                }
+                                lastDir == FlickDirection.CENTER && enteredFlick -> {
+                                    // 一度フリック方向へ移動した後に中央へ戻して離した場合は無操作キャンセル
+                                }
+                                else -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    currentOnFlick(lastDir)
+                                }
                             }
                         }
                     }
@@ -243,7 +257,7 @@ fun FlickActionButton(
                 properties = PopupProperties(focusable = false, clippingEnabled = false)
             ) {
                 FlickCrossGuidePopup(
-                    centerLabel = centerPopupLabel,
+                    centerLabel = if (hasLeftCenter) "キャンセル" else centerPopupLabel,
                     flickLabels = flickLabels,
                     activeDirection = activeDirection,
                     accentColor = containerColor
@@ -381,16 +395,25 @@ fun FlickOperationGuideDialog(
 
             // 1. ストライク
             GuideCard(
-                title = "1. ストライク（上下フリック）",
+                title = "1. ストライク（上・下・右フリック）",
                 accentColor = com.example.baseballscoresheet.theme.ButtonStrike,
                 center = "ストライク",
                 up = "見逃し (○) ※2S時は即「見逃し三振」",
-                down = "空振り (×) ※2S時は即「空振り三振」"
+                down = "空振り (×) ※2S時は即「空振り三振」",
+                right = "バント空振 (◎) ※2S時は即「バント空振り三振」"
             )
 
-            // 2. ヒット
+            // 2. ファウル
             GuideCard(
-                title = "2. ヒット（ベース配置の4方向）",
+                title = "2. ファウル（上フリック）",
+                accentColor = com.example.baseballscoresheet.theme.ButtonFoul,
+                center = "ファウル (△)",
+                up = "バントファウル (◬) ※2S時は即「スリーバント失敗」"
+            )
+
+            // 3. ヒット
+            GuideCard(
+                title = "3. ヒット（ベース配置の4方向）",
                 accentColor = com.example.baseballscoresheet.theme.ButtonBatting,
                 center = "ヒット",
                 up = "二塁打",
@@ -399,9 +422,9 @@ fun FlickOperationGuideDialog(
                 right = "単打"
             )
 
-            // 3. アウト
+            // 4. アウト
             GuideCard(
-                title = "3. アウト（打球軌道の4方向）",
+                title = "4. アウト（打球軌道の4方向）",
                 accentColor = com.example.baseballscoresheet.theme.OutRed,
                 center = "アウト",
                 up = "フライ",
@@ -410,9 +433,9 @@ fun FlickOperationGuideDialog(
                 right = "ライナー"
             )
 
-            // 4. 四死球・他
+            // 5. 四死球・他
             GuideCard(
-                title = "4. 四死球・他（四球/死球は即確定！）",
+                title = "5. 四死球・他（四球/死球は即確定！）",
                 accentColor = MaterialTheme.colorScheme.primary,
                 center = "四死球・他",
                 up = "エラー",
@@ -421,7 +444,18 @@ fun FlickOperationGuideDialog(
                 right = "四球(即記録)"
             )
 
-            // 5. グラウンド一筆書き
+            // 6. 走塁（走者あり時）
+            GuideCard(
+                title = "6. 走塁（走者あり時・4方向フリック）",
+                accentColor = MaterialTheme.colorScheme.primary,
+                center = "走塁入力",
+                up = "暴投 (WP)",
+                down = "牽制",
+                left = "ディレードスチール (DS)",
+                right = "盗塁 (S)"
+            )
+
+            // 7. グラウンド一筆書き
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -429,7 +463,7 @@ fun FlickOperationGuideDialog(
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "5. グラウンド図「一筆書き送球つなぎ」",
+                        text = "7. グラウンド図「一筆書き送球つなぎ」",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary

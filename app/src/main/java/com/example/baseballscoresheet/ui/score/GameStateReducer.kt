@@ -161,6 +161,7 @@ object GameStateReducer {
         var currentInningBatterCount = 1
         var overCountPitchesInAtBat = 0
         val tiebreakRunnerIds = mutableSetOf<Long>()
+        var foulDropErrorBatterId: Long? = null
 
         // 集計用マップ
         val batterStats = mutableMapOf<Long, MutableBatterStats>()
@@ -187,6 +188,7 @@ object GameStateReducer {
             currentInningBatterCount = 1
             overCountPitchesInAtBat = 0
             tiebreakRunnerIds.clear()
+            foulDropErrorBatterId = null
             if (battingIsTop) {
                 isTop = false
             } else {
@@ -219,6 +221,7 @@ object GameStateReducer {
                 currentInningBatterCount = 1
                 overCountPitchesInAtBat = 0
                 tiebreakRunnerIds.clear()
+                foulDropErrorBatterId = null
                 inning = record.inning
                 isTop = record.isTop
                 continue
@@ -236,6 +239,7 @@ object GameStateReducer {
                 currentInningBatterCount = 1
                 overCountPitchesInAtBat = 0
                 tiebreakRunnerIds.clear()
+                foulDropErrorBatterId = null
             }
             inning = record.inning
             isTop = record.isTop
@@ -292,6 +296,18 @@ object GameStateReducer {
                 }
             }
 
+            // ファウル落球エラーがあった打者を追跡（出塁・生還時は非自責扱い）
+            if (detail == "ファウル落球エラー" && record.batterId > 0L) {
+                foulDropErrorBatterId = record.batterId
+            }
+            if (record.batterId > 0L &&
+                foulDropErrorBatterId == record.batterId &&
+                PlayClassification.isPlateAppearance(record) &&
+                effType != "アウト"
+            ) {
+                tiebreakRunnerIds.add(record.batterId)
+            }
+
             // 得点加算（チーム・投手）
             if (record.runsScored > 0) {
                 attackTeamStats.runs += record.runsScored
@@ -301,14 +317,18 @@ object GameStateReducer {
                 }
             }
 
-            // エラー・振り逃げ（セーフ）による出塁走者を非自責追跡へ追加
+            // エラー・打撃妨害・振り逃げ（セーフ）による出塁走者を非自責追跡へ追加
             if (record.batterId > 0L && (
                 effType == "エラー" ||
+                    detail == "打撃妨害" ||
                     detail == "振り逃げ(セーフ)" ||
                     detail == "振り逃げ"
                 )
             ) {
                 tiebreakRunnerIds.add(record.batterId)
+            }
+            if (PlayClassification.isPlateAppearance(record) && record.batterId == foulDropErrorBatterId) {
+                foulDropErrorBatterId = null
             }
 
             // 走者ごとの得点加算（runnerMovements がある場合）
@@ -539,7 +559,7 @@ object GameStateReducer {
                         record.runnerMovements.forEach { mv ->
                             if (mv.playerId > 0L) tiebreakRunnerIds.add(mv.playerId)
                         }
-                        if (record.memo.contains("一死満塁")) {
+                        if (record.outsBefore >= 1 || record.memo.contains("一死")) {
                             outs = maxOf(outs, 1)
                         }
                     } else if (record.runnerMovements.isNotEmpty()) {

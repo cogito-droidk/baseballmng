@@ -49,7 +49,19 @@ class ScoreEntryViewModel(
     private var lastRecordTimestamp = 0L
     private val _undoStack = MutableStateFlow<List<UndoEntry>>(emptyList())
     private val _redoStack = MutableStateFlow<List<UndoEntry>>(emptyList())
-    private val _undoRemaining = MutableStateFlow(0)
+    private var hasUserActionOccurred = false
+    private val _undoRemaining = MutableStateFlow(
+        repository.pitchRecords.value.count { it.gameId == gameId }.coerceAtMost(MAX_UNDO_STEPS)
+    )
+
+    init {
+        viewModelScope.launch {
+            val game = repository.games.value.find { it.id == gameId }
+            if (game != null && !game.isFinished && (game.endTime.isNotBlank() || game.endReason.isNotBlank())) {
+                repository.insertGame(game.copy(endTime = "", endReason = ""))
+            }
+        }
+    }
 
     private fun clearRedoStack() {
         if (_redoStack.value.isNotEmpty()) {
@@ -82,6 +94,7 @@ class ScoreEntryViewModel(
         lineupsAfter: List<GameLineup>? = null,
         addedSubstitutions: List<GameSubstitution> = emptyList()
     ) {
+        hasUserActionOccurred = true
         clearRedoStack()
         val entry = UndoEntry(
             record = record,
@@ -128,6 +141,7 @@ class ScoreEntryViewModel(
         val normalizedBefore = normalizedAfter.mapNotNull { changed ->
             currentGameRecords.find { it.id == changed.id }
         }
+        hasUserActionOccurred = true
         clearRedoStack()
         val entry = UndoEntry(
             record = finalAfter,
@@ -148,43 +162,33 @@ class ScoreEntryViewModel(
         return lastRecordTimestamp
     }
 
-    val uiState: StateFlow<ScoreEntryUiState> = combine(
-        repository.games,
-        repository.teams,
-        repository.players,
-        repository.lineups,
-        repository.substitutions,
-        repository.pitchRecords,
-        repository.presets,
-        _redoStack,
-        _undoRemaining
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val games = values[0] as List<Game>
-        @Suppress("UNCHECKED_CAST")
-        val teams = values[1] as List<Team>
-        @Suppress("UNCHECKED_CAST")
-        val allPlayers = values[2] as List<Player>
-        @Suppress("UNCHECKED_CAST")
-        val allLineups = values[3] as List<GameLineup>
-        @Suppress("UNCHECKED_CAST")
-        val allSubstitutions = values[4] as List<GameSubstitution>
-        @Suppress("UNCHECKED_CAST")
-        val allPitchRecords = values[5] as List<PitchRecord>
-        @Suppress("UNCHECKED_CAST")
-        val presets = values[6] as List<GamePreset>
-        @Suppress("UNCHECKED_CAST")
-        val redoStack = values[7] as List<UndoEntry>
-        val undoRemaining = values[8] as Int
-
+    private fun buildUiStateSnapshot(
+        games: List<Game>,
+        teams: List<Team>,
+        allPlayers: List<Player>,
+        allLineups: List<GameLineup>,
+        allSubstitutions: List<GameSubstitution>,
+        allPitchRecords: List<PitchRecord>,
+        presets: List<GamePreset>,
+        undoStack: List<UndoEntry>,
+        redoStack: List<UndoEntry>,
+        undoRemaining: Int
+    ): ScoreEntryUiState {
         val game = games.find { it.id == gameId }
-        if (game == null) {
-            return@combine ScoreEntryUiState(isLoading = false, game = null, presets = presets)
-        }
+            ?: return ScoreEntryUiState(isLoading = false, game = null, presets = presets)
 
         val gameLineups = allLineups.filter { it.gameId == gameId }
         val gameSubstitutions = allSubstitutions.filter { it.gameId == gameId }
         val gameRecords = allPitchRecords.filter { it.gameId == gameId }.sortedBy { it.id }
+
+        val effectiveUndoRemaining = if (!hasUserActionOccurred && undoRemaining == 0 && gameRecords.isNotEmpty()) {
+            val seeded = gameRecords.size.coerceAtMost(MAX_UNDO_STEPS)
+            _undoRemaining.value = seeded
+            seeded
+        } else {
+            undoRemaining
+        }
+
         val live = GameStateReducer.reduceGameState(game, gameLineups, gameRecords)
 
         val visitorOrder = GameStateReducer.getTeamOrder(gameLineups, game.visitorTeamId)
@@ -199,12 +203,21 @@ class ScoreEntryViewModel(
         val nextBatterLineup = activeOrder.getOrNull(nextIndex)
         val nextBatter = allPlayers.find { it.id == nextBatterLineup?.playerId }
 
+        val defenseTeamId = if (live.isTop) game.homeTeamId else game.visitorTeamId
         val defenseOrder = if (live.isTop) homeOrder else visitorOrder
-        val currentPitcherLineup = defenseOrder.find { it.position == "ピッチャー" }
+        val currentPitcherLineup = gameLineups.find { it.teamId == defenseTeamId && it.position == "ピッチャー" }
+            ?: defenseOrder.find { it.position == "ピッチャー" }
             ?: defenseOrder.firstOrNull()
         val currentPitcher = allPlayers.find { it.id == currentPitcherLineup?.playerId }
 
-        ScoreEntryUiState(
+        val canFallbackUndo = undoStack.isEmpty() &&
+            gameRecords.lastOrNull()?.let { last ->
+                last.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                    last.pitchResult != "選手交代" &&
+                    redoStack.none { it.previousRecord == null && it.record.id == last.id }
+            } == true
+
+        return ScoreEntryUiState(
             isLoading = false,
             game = game,
             visitorTeam = teams.find { it.id == game.visitorTeamId },
@@ -225,8 +238,71 @@ class ScoreEntryViewModel(
             runner1Player = allPlayers.find { it.id == live.runner1 },
             runner2Player = allPlayers.find { it.id == live.runner2 },
             runner3Player = allPlayers.find { it.id == live.runner3 },
-            canUndo = gameRecords.isNotEmpty() && undoRemaining > 0,
+            canUndo = gameRecords.isNotEmpty() && effectiveUndoRemaining > 0 && (undoStack.isNotEmpty() || canFallbackUndo),
             canRedo = redoStack.isNotEmpty()
+        )
+    }
+
+    /**
+     * recordMutex.withLock 内で常に最新の repository 状態から同期的に計算するスナップショット。
+     * ボタン連打時に uiState.value の反映遅れによるレースコンディションを防止する。
+     */
+    private fun currentSnapshot(): ScoreEntryUiState = buildUiStateSnapshot(
+        games = repository.games.value,
+        teams = repository.teams.value,
+        allPlayers = repository.players.value,
+        allLineups = repository.lineups.value,
+        allSubstitutions = repository.substitutions.value,
+        allPitchRecords = repository.pitchRecords.value,
+        presets = repository.presets.value,
+        undoStack = _undoStack.value,
+        redoStack = _redoStack.value,
+        undoRemaining = _undoRemaining.value
+    )
+
+    val uiState: StateFlow<ScoreEntryUiState> = combine(
+        repository.games,
+        repository.teams,
+        repository.players,
+        repository.lineups,
+        repository.substitutions,
+        repository.pitchRecords,
+        repository.presets,
+        _undoStack,
+        _redoStack,
+        _undoRemaining
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val games = values[0] as List<Game>
+        @Suppress("UNCHECKED_CAST")
+        val teams = values[1] as List<Team>
+        @Suppress("UNCHECKED_CAST")
+        val allPlayers = values[2] as List<Player>
+        @Suppress("UNCHECKED_CAST")
+        val allLineups = values[3] as List<GameLineup>
+        @Suppress("UNCHECKED_CAST")
+        val allSubstitutions = values[4] as List<GameSubstitution>
+        @Suppress("UNCHECKED_CAST")
+        val allPitchRecords = values[5] as List<PitchRecord>
+        @Suppress("UNCHECKED_CAST")
+        val presets = values[6] as List<GamePreset>
+        @Suppress("UNCHECKED_CAST")
+        val undoStack = values[7] as List<UndoEntry>
+        @Suppress("UNCHECKED_CAST")
+        val redoStack = values[8] as List<UndoEntry>
+        val undoRemaining = values[9] as Int
+
+        buildUiStateSnapshot(
+            games = games,
+            teams = teams,
+            allPlayers = allPlayers,
+            allLineups = allLineups,
+            allSubstitutions = allSubstitutions,
+            allPitchRecords = allPitchRecords,
+            presets = presets,
+            undoStack = undoStack,
+            redoStack = redoStack,
+            undoRemaining = undoRemaining
         )
     }.stateIn(
         scope = viewModelScope,
@@ -242,8 +318,24 @@ class ScoreEntryViewModel(
         pitchSubType: String? = null,
         strikeoutDetail: String? = null
     ) {
-        val state = uiState.value
+        viewModelScope.launch {
+            recordMutex.withLock {
+                recordPitchUnlocked(pitchResult, pitchSubType, strikeoutDetail)
+            }
+        }
+    }
+
+    private suspend fun recordPitchUnlocked(
+        pitchResult: String,
+        pitchSubType: String? = null,
+        strikeoutDetail: String? = null
+    ) {
+        val state = currentSnapshot()
         val live = state.liveState
+        val isDroppedThirdStrike = strikeoutDetail in setOf("振り逃げ(セーフ)", "振り逃げ(アウト)")
+        if (isDroppedThirdStrike && (live.strikes < 2 || (live.outs < 2 && live.runner1 != null))) {
+            return
+        }
         val batterId = state.currentBatter?.id ?: -1L
         val pitcherId = state.currentPitcher?.id ?: -1L
         val orderNum = state.currentBattingOrderNumber
@@ -285,7 +377,7 @@ class ScoreEntryViewModel(
             a3 = movements.any { !it.isOut && it.toBase == 3 }
         } else if (pitchResult == "ストライク" && (
                 live.strikes >= 2 ||
-                    (strikeoutDetail != null && strikeoutDetail !in setOf("振り逃げ(セーフ)", "振り逃げ(アウト)"))
+                    (strikeoutDetail != null && !isDroppedThirdStrike)
                 )
         ) {
             val detail = strikeoutDetail ?: "空振り三振"
@@ -293,7 +385,14 @@ class ScoreEntryViewModel(
             val isSafe = detail == "振り逃げ(セーフ)"
             playResultType = if (isSafe) "その他" else "アウト"
             if (isSafe) {
-                movements.add(RunnerMovement(batterId, fromBase = 0, toBase = 1, cause = "K振"))
+                movements.add(
+                    RunnerMovement(
+                        batterId,
+                        fromBase = 0,
+                        toBase = 1,
+                        cause = ScorebookConfig.symbols.droppedThirdStrike
+                    )
+                )
                 if (live.runner1 != null) {
                     movements.add(RunnerMovement(live.runner1, fromBase = 1, toBase = 2, cause = "$orderNum"))
                     if (live.runner2 != null) {
@@ -350,56 +449,56 @@ class ScoreEntryViewModel(
             isEarnedRun = playResultDetail != "振り逃げ(セーフ)"
         )
 
-        viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
-        }
+        insertPitchRecordAndClearRedoUnlocked(record)
     }
 
     /**
      * 審判のカウント間違いにより 3ストライク（4S目以降）または 4ボール（5B目以降）でも打席が続行された1球を記録する。
      */
     fun recordOverCountContinuePitch(pitchResult: String, pitchSubType: String? = null) {
-        val state = uiState.value
-        val live = state.liveState
-        val isAllowed = when (pitchResult) {
-            "ボール" -> live.balls >= 3
-            "ストライク" -> live.strikes >= 2
-            else -> false
-        }
-        if (!isAllowed) return
-
-        val batterId = state.currentBatter?.id ?: -1L
-        val pitcherId = state.currentPitcher?.id ?: -1L
-        val orderNum = state.currentBattingOrderNumber
-        val status = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-
-        val record = PitchRecord(
-            id = nextUniqueId(),
-            gameId = gameId,
-            inning = live.inning,
-            isTop = live.isTop,
-            batterId = batterId,
-            pitcherId = pitcherId,
-            pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
-            pitchResult = pitchResult,
-            playResultType = null,
-            playResultDetail = null,
-            outsBefore = live.outs,
-            rbi = 0,
-            runsScored = 0,
-            runnerStatusBefore = status,
-            runnerStatusAfter = status,
-            eventType = PitchRecord.EVENT_PITCH,
-            battingOrder = orderNum,
-            pitchSubType = pitchSubType,
-            runnerMovements = emptyList(),
-            isPitchCounted = true,
-            memo = "審判カウント誤り（続行）",
-            isOverCountContinue = true
-        )
-
         viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val live = state.liveState
+                val isAllowed = when (pitchResult) {
+                    "ボール" -> live.balls >= 3
+                    "ストライク" -> live.strikes >= 2
+                    else -> false
+                }
+                if (!isAllowed) return@withLock
+
+                val batterId = state.currentBatter?.id ?: -1L
+                val pitcherId = state.currentPitcher?.id ?: -1L
+                val orderNum = state.currentBattingOrderNumber
+                val status = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+
+                val record = PitchRecord(
+                    id = nextUniqueId(),
+                    gameId = gameId,
+                    inning = live.inning,
+                    isTop = live.isTop,
+                    batterId = batterId,
+                    pitcherId = pitcherId,
+                    pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
+                    pitchResult = pitchResult,
+                    playResultType = null,
+                    playResultDetail = null,
+                    outsBefore = live.outs,
+                    rbi = 0,
+                    runsScored = 0,
+                    runnerStatusBefore = status,
+                    runnerStatusAfter = status,
+                    eventType = PitchRecord.EVENT_PITCH,
+                    battingOrder = orderNum,
+                    pitchSubType = pitchSubType,
+                    runnerMovements = emptyList(),
+                    isPitchCounted = true,
+                    memo = "審判カウント誤り（続行）",
+                    isOverCountContinue = true
+                )
+
+                insertPitchRecordAndClearRedoUnlocked(record)
+            }
         }
     }
 
@@ -407,26 +506,29 @@ class ScoreEntryViewModel(
      * フリック即確定用：四球または死球をフォース押し出し自動計算で即記録する
      */
     fun recordQuickWalkOrHbp(detail: String) {
-        val state = uiState.value
-        val live = state.liveState
-        val hasR1 = live.runner1 != null
-        val hasR2 = live.runner2 != null
-        val hasR3 = live.runner3 != null
-        val forcedRun = hasR1 && hasR2 && hasR3
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val live = currentSnapshot().liveState
+                val hasR1 = live.runner1 != null
+                val hasR2 = live.runner2 != null
+                val hasR3 = live.runner3 != null
+                val forcedRun = hasR1 && hasR2 && hasR3
 
-        recordPlayResult(
-            PlayResultInput(
-                category = PlayCategory.WALK_OTHER,
-                detail = detail,
-                selectedFielders = emptyList(),
-                batterDest = 1,
-                runner1Dest = if (hasR1) 2 else null,
-                runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
-                runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
-                rbi = if (forcedRun) 1 else 0,
-                countAsPitch = detail != "申告敬遠"
-            )
-        )
+                recordPlayResultUnlocked(
+                    PlayResultInput(
+                        category = PlayCategory.WALK_OTHER,
+                        detail = detail,
+                        selectedFielders = emptyList(),
+                        batterDest = 1,
+                        runner1Dest = if (hasR1) 2 else null,
+                        runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
+                        runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
+                        rbi = if (forcedRun) 1 else 0,
+                        countAsPitch = detail != "申告敬遠"
+                    )
+                )
+            }
+        }
     }
 
     /**
@@ -438,122 +540,151 @@ class ScoreEntryViewModel(
      * 少年野球クイック記録：エンタイトル二塁打（打者2塁＋全走者2ベース自動進塁）
      */
     fun recordQuickGroundRuleDouble() {
-        val live = uiState.value.liveState
-        val hasR1 = live.runner1 != null
-        val hasR2 = live.runner2 != null
-        val hasR3 = live.runner3 != null
-        val rbiCount = (if (hasR2) 1 else 0) + (if (hasR3) 1 else 0)
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val live = currentSnapshot().liveState
+                val hasR1 = live.runner1 != null
+                val hasR2 = live.runner2 != null
+                val hasR3 = live.runner3 != null
+                val rbiCount = (if (hasR2) 1 else 0) + (if (hasR3) 1 else 0)
 
-        recordPlayResult(
-            PlayResultInput(
-                category = PlayCategory.HIT,
-                detail = "エンタイトル二塁打",
-                selectedFielders = emptyList(),
-                batterDest = 2,
-                runner1Dest = if (hasR1) 3 else null,
-                runner2Dest = if (hasR2) 4 else null,
-                runner3Dest = if (hasR3) 4 else null,
-                rbi = rbiCount,
-                countAsPitch = true
-            )
-        )
+                recordPlayResultUnlocked(
+                    PlayResultInput(
+                        category = PlayCategory.HIT,
+                        detail = "エンタイトル二塁打",
+                        selectedFielders = emptyList(),
+                        batterDest = 2,
+                        runner1Dest = if (hasR1) 3 else null,
+                        runner2Dest = if (hasR2) 4 else null,
+                        runner3Dest = if (hasR3) 4 else null,
+                        rbi = rbiCount,
+                        countAsPitch = true
+                    )
+                )
+            }
+        }
     }
 
     /**
      * 少年野球クイック記録：インフィールドフライ（打者アウト・走者保持）
      */
     fun recordQuickInfieldFly() {
-        val live = uiState.value.liveState
-        recordPlayResult(
-            PlayResultInput(
-                category = PlayCategory.OUT,
-                detail = "インフィールドフライ",
-                selectedFielders = emptyList(),
-                batterDest = 0,
-                runner1Dest = if (live.runner1 != null) 1 else null,
-                runner2Dest = if (live.runner2 != null) 2 else null,
-                runner3Dest = if (live.runner3 != null) 3 else null,
-                rbi = 0,
-                countAsPitch = true
-            )
-        )
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val live = currentSnapshot().liveState
+                recordPlayResultUnlocked(
+                    PlayResultInput(
+                        category = PlayCategory.OUT,
+                        detail = "インフィールドフライ",
+                        selectedFielders = emptyList(),
+                        batterDest = 0,
+                        runner1Dest = if (live.runner1 != null) 1 else null,
+                        runner2Dest = if (live.runner2 != null) 2 else null,
+                        runner3Dest = if (live.runner3 != null) 3 else null,
+                        rbi = 0,
+                        countAsPitch = true
+                    )
+                )
+            }
+        }
     }
 
     /**
      * 少年野球クイック記録：打撃妨害（捕手ミット接触等・打者1塁・フォース進塁）
      */
     fun recordQuickCatcherInterference() {
-        val live = uiState.value.liveState
-        val hasR1 = live.runner1 != null
-        val hasR2 = live.runner2 != null
-        val hasR3 = live.runner3 != null
-        val forcedRun = hasR1 && hasR2 && hasR3
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val live = currentSnapshot().liveState
+                val hasR1 = live.runner1 != null
+                val hasR2 = live.runner2 != null
+                val hasR3 = live.runner3 != null
+                val forcedRun = hasR1 && hasR2 && hasR3
 
-        recordPlayResult(
-            PlayResultInput(
-                category = PlayCategory.WALK_OTHER,
-                detail = "打撃妨害",
-                selectedFielders = listOf(2),
-                batterDest = 1,
-                runner1Dest = if (hasR1) 2 else null,
-                runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
-                runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
-                rbi = if (forcedRun) 1 else 0,
-                countAsPitch = true
-            )
-        )
+                recordPlayResultUnlocked(
+                    PlayResultInput(
+                        category = PlayCategory.WALK_OTHER,
+                        detail = "打撃妨害",
+                        selectedFielders = listOf(2),
+                        batterDest = 1,
+                        runner1Dest = if (hasR1) 2 else null,
+                        runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
+                        runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
+                        rbi = if (forcedRun) 1 else 0,
+                        countAsPitch = true
+                    )
+                )
+            }
+        }
     }
 
     /**
      * 少年野球クイック記録：振り逃げ（セーフ / アウト）
      */
     fun recordQuickDroppedThirdStrike(isSafe: Boolean) {
-        if (uiState.value.liveState.strikes < 2) return
-        val detail = if (isSafe) "振り逃げ(セーフ)" else "振り逃げ(アウト)"
-        recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING, strikeoutDetail = detail)
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val live = currentSnapshot().liveState
+                if (live.strikes < 2 || (live.outs < 2 && live.runner1 != null)) return@withLock
+                val detail = if (isSafe) "振り逃げ(セーフ)" else "振り逃げ(アウト)"
+                recordPitchUnlocked("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING, strikeoutDetail = detail)
+            }
+        }
     }
 
     /**
      * 少年野球クイック記録：離塁・アピールアウト（指定塁の走者をアウト記録）
      */
     fun recordQuickAppealOut(base: Int) {
-        val live = uiState.value.liveState
-        val targetPlayerId = when (base) {
-            1 -> live.runner1
-            2 -> live.runner2
-            3 -> live.runner3
-            else -> null
-        } ?: return
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val live = currentSnapshot().liveState
+                val targetPlayerId = when (base) {
+                    1 -> live.runner1
+                    2 -> live.runner2
+                    3 -> live.runner3
+                    else -> null
+                } ?: return@withLock
 
-        recordRunnerEvent(
-            RunnerEventInput(
-                eventName = "離塁アウト",
-                targetPlayerId = targetPlayerId,
-                runner1Dest = when {
-                    live.runner1 == null -> null
-                    base == 1 -> 0
-                    else -> 1
-                },
-                runner2Dest = when {
-                    live.runner2 == null -> null
-                    base == 2 -> 0
-                    else -> 2
-                },
-                runner3Dest = when {
-                    live.runner3 == null -> null
-                    base == 3 -> 0
-                    else -> 3
-                },
-                addPitchCount = false
-            )
-        )
+                recordRunnerEventUnlocked(
+                    RunnerEventInput(
+                        eventName = "離塁アウト",
+                        targetPlayerId = targetPlayerId,
+                        runner1Dest = when {
+                            live.runner1 == null -> null
+                            base == 1 -> 0
+                            else -> 1
+                        },
+                        runner2Dest = when {
+                            live.runner2 == null -> null
+                            base == 2 -> 0
+                            else -> 2
+                        },
+                        runner3Dest = when {
+                            live.runner3 == null -> null
+                            base == 3 -> 0
+                            else -> 3
+                        },
+                        addPitchCount = false
+                    )
+                )
+            }
+        }
     }
 
     /**
      * 打撃結果の確定記録（ボトムシートからの構造化入力）
      */
     fun recordPlayResult(input: PlayResultInput) {
-        val state = uiState.value
+        viewModelScope.launch {
+            recordMutex.withLock {
+                recordPlayResultUnlocked(input)
+            }
+        }
+    }
+
+    private suspend fun recordPlayResultUnlocked(input: PlayResultInput) {
+        val state = currentSnapshot()
         val live = state.liveState
         val batterId = state.currentBatter?.id ?: -1L
         val pitcherId = state.currentPitcher?.id ?: -1L
@@ -575,7 +706,7 @@ class ScoreEntryViewModel(
                     input.runnerOutIsInterference -> {
                         val interferenceFielder = extractFielderNumbers(input.runnerOutSequence).firstOrNull()
                             ?: input.selectedFielders.firstOrNull()
-                        if (interferenceFielder != null) "${symbols.illegalPlay}$interferenceFielder" else symbols.illegalPlay
+                        if (interferenceFielder != null) "${symbols.illegalPlay}-$interferenceFielder" else symbols.illegalPlay
                     }
                     !input.runnerOutSequence.isNullOrBlank() ->
                         formatRunnerOutCause(input.runnerOutSequence, input.isForceOut, symbols)
@@ -713,9 +844,7 @@ class ScoreEntryViewModel(
             memo = input.memo.trim()
         )
 
-        viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
-        }
+        insertPitchRecordAndClearRedoUnlocked(record)
     }
 
     /**
@@ -746,7 +875,15 @@ class ScoreEntryViewModel(
      * 走塁・盗塁・暴投・牽制死等の記録
      */
     fun recordRunnerEvent(input: RunnerEventInput) {
-        val state = uiState.value
+        viewModelScope.launch {
+            recordMutex.withLock {
+                recordRunnerEventUnlocked(input)
+            }
+        }
+    }
+
+    private suspend fun recordRunnerEventUnlocked(input: RunnerEventInput) {
+        val state = currentSnapshot()
         val live = state.liveState
         val pitcherId = state.currentPitcher?.id ?: -1L
         val statusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
@@ -903,56 +1040,56 @@ class ScoreEntryViewModel(
             }
         )
 
-        viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record = record, companionRecord = pitchRec)
-        }
+        insertPitchRecordAndClearRedoUnlocked(record = record, companionRecord = pitchRec)
     }
 
     /**
      * 牽制球（セーフ・走者移動なし・投球数非カウント）を記録する
      */
     fun recordPickoffAttempt(base: Int) {
-        val state = uiState.value
-        val live = state.liveState
-        val targetRunnerId = when (base) {
-            1 -> live.runner1
-            2 -> live.runner2
-            3 -> live.runner3
-            else -> null
-        } ?: return
-
-        val pitcherId = state.currentPitcher?.id ?: -1L
-        val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-        val movements = buildList {
-            live.runner3?.let { add(RunnerMovement(it, fromBase = 3, toBase = 3, isOut = false, cause = if (base == 3) "ケ" else "")) }
-            live.runner2?.let { add(RunnerMovement(it, fromBase = 2, toBase = 2, isOut = false, cause = if (base == 2) "ケ" else "")) }
-            live.runner1?.let { add(RunnerMovement(it, fromBase = 1, toBase = 1, isOut = false, cause = if (base == 1) "ケ" else "")) }
-        }
-
-        val record = PitchRecord(
-            id = nextUniqueId(),
-            gameId = gameId,
-            inning = live.inning,
-            isTop = live.isTop,
-            batterId = targetRunnerId,
-            pitcherId = pitcherId,
-            pitchNumberInAtBat = 0,
-            pitchResult = "牽制",
-            playResultType = "その他",
-            playResultDetail = "${base}塁牽制",
-            outsBefore = live.outs,
-            rbi = 0,
-            runsScored = 0,
-            runnerStatusBefore = statusBits,
-            runnerStatusAfter = statusBits,
-            eventType = PitchRecord.EVENT_RUNNER,
-            battingOrder = state.currentBattingOrderNumber,
-            runnerMovements = movements,
-            isPitchCounted = false
-        )
-
         viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val live = state.liveState
+                val targetRunnerId = when (base) {
+                    1 -> live.runner1
+                    2 -> live.runner2
+                    3 -> live.runner3
+                    else -> null
+                } ?: return@withLock
+
+                val pitcherId = state.currentPitcher?.id ?: -1L
+                val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+                val movements = buildList {
+                    live.runner3?.let { add(RunnerMovement(it, fromBase = 3, toBase = 3, isOut = false, cause = if (base == 3) "ケ" else "")) }
+                    live.runner2?.let { add(RunnerMovement(it, fromBase = 2, toBase = 2, isOut = false, cause = if (base == 2) "ケ" else "")) }
+                    live.runner1?.let { add(RunnerMovement(it, fromBase = 1, toBase = 1, isOut = false, cause = if (base == 1) "ケ" else "")) }
+                }
+
+                val record = PitchRecord(
+                    id = nextUniqueId(),
+                    gameId = gameId,
+                    inning = live.inning,
+                    isTop = live.isTop,
+                    batterId = targetRunnerId,
+                    pitcherId = pitcherId,
+                    pitchNumberInAtBat = 0,
+                    pitchResult = "牽制",
+                    playResultType = "その他",
+                    playResultDetail = "${base}塁牽制",
+                    outsBefore = live.outs,
+                    rbi = 0,
+                    runsScored = 0,
+                    runnerStatusBefore = statusBits,
+                    runnerStatusAfter = statusBits,
+                    eventType = PitchRecord.EVENT_RUNNER,
+                    battingOrder = state.currentBattingOrderNumber,
+                    runnerMovements = movements,
+                    isPitchCounted = false
+                )
+
+                insertPitchRecordAndClearRedoUnlocked(record)
+            }
         }
     }
 
@@ -960,32 +1097,34 @@ class ScoreEntryViewModel(
      * 手動攻守交代（5点チェンジ・特別ルール）
      */
     fun recordManualChange() {
-        val state = uiState.value
-        val live = state.liveState
-        val nextIsTop = !live.isTop
-        val nextInning = if (live.isTop) live.inning else live.inning + 1
-
-        val record = PitchRecord(
-            id = nextUniqueId(),
-            gameId = gameId,
-            inning = nextInning,
-            isTop = nextIsTop,
-            batterId = state.currentBatter?.id ?: -1L,
-            pitcherId = state.currentPitcher?.id ?: -1L,
-            pitchNumberInAtBat = 0,
-            pitchResult = "チェンジ",
-            playResultType = "その他",
-            playResultDetail = "攻守交代",
-            runnerStatusBefore = "000",
-            runnerStatusAfter = "000",
-            runsScored = 0,
-            outsBefore = live.outs,
-            eventType = PitchRecord.EVENT_INNING_CHANGE,
-            isPitchCounted = false
-        )
-
         viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val live = state.liveState
+                val nextIsTop = !live.isTop
+                val nextInning = if (live.isTop) live.inning else live.inning + 1
+
+                val record = PitchRecord(
+                    id = nextUniqueId(),
+                    gameId = gameId,
+                    inning = nextInning,
+                    isTop = nextIsTop,
+                    batterId = state.currentBatter?.id ?: -1L,
+                    pitcherId = state.currentPitcher?.id ?: -1L,
+                    pitchNumberInAtBat = 0,
+                    pitchResult = "チェンジ",
+                    playResultType = "その他",
+                    playResultDetail = "攻守交代",
+                    runnerStatusBefore = "000",
+                    runnerStatusAfter = "000",
+                    runsScored = 0,
+                    outsBefore = live.outs,
+                    eventType = PitchRecord.EVENT_INNING_CHANGE,
+                    isPitchCounted = false
+                )
+
+                insertPitchRecordAndClearRedoUnlocked(record)
+            }
         }
     }
 
@@ -993,68 +1132,74 @@ class ScoreEntryViewModel(
      * タイブレーク開始（継続打順で直前の打者を塁上に配置し、必要に応じ1アウトを設定）
      */
     fun startTieBreaker(mode: TieBreakerMode) {
-        val state = uiState.value
-        val game = state.game ?: return
-        val live = state.liveState
-        val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
-        val activeOrder = GameStateReducer.getTeamOrder(state.lineups, attackTeamId)
-        if (activeOrder.isEmpty()) return
-
-        val orderSize = activeOrder.size
-        val curIdx = (if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex)
-            .coerceIn(0, activeOrder.lastIndex)
-        fun prevPlayerId(offset: Int): Long {
-            val idx = ((curIdx - offset) % orderSize + orderSize) % orderSize
-            return activeOrder[idx].playerId
-        }
-
-        val movements = when (mode) {
-            TieBreakerMode.NO_OUT_FIRST_SECOND -> buildList {
-                if (orderSize >= 2) {
-                    add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
-                }
-                add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
-            }
-            TieBreakerMode.ONE_OUT_BASES_LOADED -> buildList {
-                if (orderSize >= 3) {
-                    add(RunnerMovement(playerId = prevPlayerId(3), fromBase = 0, toBase = 3, isOut = false, cause = "TB"))
-                }
-                if (orderSize >= 2) {
-                    add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
-                }
-                add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
-            }
-        }
-        val a1 = movements.any { it.toBase == 1 }
-        val a2 = movements.any { it.toBase == 2 }
-        val a3 = movements.any { it.toBase == 3 }
-        val record = PitchRecord(
-            id = nextUniqueId(),
-            gameId = gameId,
-            inning = live.inning,
-            isTop = live.isTop,
-            batterId = state.currentBatter?.id ?: -1L,
-            pitcherId = state.currentPitcher?.id ?: -1L,
-            pitchNumberInAtBat = 0,
-            pitchResult = "走塁イベント",
-            playResultType = "その他",
-            playResultDetail = "タイブレーク配置",
-            outsBefore = live.outs,
-            outsRecorded = 0,
-            rbi = 0,
-            runsScored = 0,
-            runnerStatusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null),
-            runnerStatusAfter = runnerBits(a1, a2, a3),
-            eventType = PitchRecord.EVENT_RUNNER,
-            battingOrder = state.currentBattingOrderNumber,
-            runnerMovements = movements,
-            isPitchCounted = false,
-            isEarnedRun = false,
-            memo = mode.memoLabel
-        )
-
         viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val game = state.game ?: return@withLock
+                val live = state.liveState
+                // イニング先頭（0死・走者なし）以外での既存走者・アウト上書きを防止
+                if (live.outs != 0 || live.runner1 != null || live.runner2 != null || live.runner3 != null) {
+                    return@withLock
+                }
+                val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
+                val activeOrder = GameStateReducer.getTeamOrder(state.lineups, attackTeamId)
+                if (activeOrder.isEmpty()) return@withLock
+
+                val orderSize = activeOrder.size
+                val curIdx = (if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex)
+                    .coerceIn(0, activeOrder.lastIndex)
+                fun prevPlayerId(offset: Int): Long {
+                    val idx = ((curIdx - offset) % orderSize + orderSize) % orderSize
+                    return activeOrder[idx].playerId
+                }
+
+                val movements = when (mode) {
+                    TieBreakerMode.NO_OUT_FIRST_SECOND -> buildList {
+                        if (orderSize >= 2) {
+                            add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
+                        }
+                        add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
+                    }
+                    TieBreakerMode.ONE_OUT_BASES_LOADED -> buildList {
+                        if (orderSize >= 3) {
+                            add(RunnerMovement(playerId = prevPlayerId(3), fromBase = 0, toBase = 3, isOut = false, cause = "TB"))
+                        }
+                        if (orderSize >= 2) {
+                            add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
+                        }
+                        add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
+                    }
+                }
+                val a1 = movements.any { it.toBase == 1 }
+                val a2 = movements.any { it.toBase == 2 }
+                val a3 = movements.any { it.toBase == 3 }
+                val record = PitchRecord(
+                    id = nextUniqueId(),
+                    gameId = gameId,
+                    inning = live.inning,
+                    isTop = live.isTop,
+                    batterId = state.currentBatter?.id ?: -1L,
+                    pitcherId = state.currentPitcher?.id ?: -1L,
+                    pitchNumberInAtBat = 0,
+                    pitchResult = "走塁イベント",
+                    playResultType = "その他",
+                    playResultDetail = "タイブレーク配置",
+                    outsBefore = live.outs,
+                    outsRecorded = 0,
+                    rbi = 0,
+                    runsScored = 0,
+                    runnerStatusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null),
+                    runnerStatusAfter = runnerBits(a1, a2, a3),
+                    eventType = PitchRecord.EVENT_RUNNER,
+                    battingOrder = state.currentBattingOrderNumber,
+                    runnerMovements = movements,
+                    isPitchCounted = false,
+                    isEarnedRun = false,
+                    memo = mode.memoLabel
+                )
+
+                insertPitchRecordAndClearRedoUnlocked(record)
+            }
         }
     }
 
@@ -1079,6 +1224,7 @@ class ScoreEntryViewModel(
                     }
                     val editEntry = poppedEdit ?: return@withLock
                     val beforeRecord = editEntry.previousRecord ?: return@withLock
+                    hasUserActionOccurred = true
                     _undoRemaining.update { (it - 1).coerceAtLeast(0) }
                     _redoStack.update { (it + editEntry).takeLast(MAX_UNDO_STEPS) }
                     repository.insertPitchRecord(beforeRecord)
@@ -1097,7 +1243,9 @@ class ScoreEntryViewModel(
                     }
                 }
                 val entry = poppedEntry ?: run {
-                    val last = uiState.value.lastRecord ?: return@withLock
+                    val last = repository.pitchRecords.value
+                        .filter { it.gameId == gameId }
+                        .maxByOrNull { it.id } ?: return@withLock
                     if (last.eventType == PitchRecord.EVENT_SUBSTITUTION || last.pitchResult == "選手交代") {
                         return@withLock
                     }
@@ -1107,6 +1255,7 @@ class ScoreEntryViewModel(
                     if (alreadyUndone) return@withLock
                     UndoEntry(record = last)
                 }
+                hasUserActionOccurred = true
                 _undoRemaining.update { (it - 1).coerceAtLeast(0) }
                 _redoStack.update { (it + entry).takeLast(MAX_UNDO_STEPS) }
                 repository.deletePitchRecord(entry.record.id)
@@ -1139,6 +1288,7 @@ class ScoreEntryViewModel(
                     }
                 }
                 val restored = entryToRestore ?: return@withLock
+                hasUserActionOccurred = true
                 _undoStack.update { (it + restored).takeLast(MAX_UNDO_STEPS) }
                 _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
                 if (restored.previousRecord != null) {
@@ -1166,7 +1316,7 @@ class ScoreEntryViewModel(
     fun substitutePitcher(candidatePlayerId: Long) {
         viewModelScope.launch {
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 val defenseTeamId = if (state.liveState.isTop) game.homeTeamId else game.visitorTeamId
                 val lineups = state.lineups
@@ -1189,9 +1339,9 @@ class ScoreEntryViewModel(
                     val mapped = lineups.map { l ->
                         when {
                             l.playerId == currentPitcherLineup?.playerId && l.teamId == defenseTeamId ->
-                                l.copy(battingOrder = 0, position = "控え", isStarter = false)
+                                l.copy(battingOrder = 0, position = "控え")
                             l.playerId == candidatePlayerId && l.teamId == defenseTeamId ->
-                                l.copy(battingOrder = newOrder, position = "ピッチャー", isStarter = false)
+                                l.copy(battingOrder = newOrder, position = "ピッチャー")
                             else -> l
                         }
                     }
@@ -1249,7 +1399,7 @@ class ScoreEntryViewModel(
     fun substituteBatter(benchPlayerId: Long) {
         viewModelScope.launch {
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 val attackTeamId = if (state.liveState.isTop) game.visitorTeamId else game.homeTeamId
                 val currentBatterLineup = state.currentBatterLineup ?: return@withLock
@@ -1260,9 +1410,9 @@ class ScoreEntryViewModel(
                 val mapped = lineups.map { l ->
                     when {
                         l.playerId == currentBatterLineup.playerId && l.teamId == attackTeamId ->
-                            l.copy(battingOrder = 0, position = "控え", isStarter = false)
+                            l.copy(battingOrder = 0, position = "控え")
                         l.playerId == benchPlayerId && l.teamId == attackTeamId ->
-                            l.copy(battingOrder = currentBatterLineup.battingOrder, position = currentBatterLineup.position, isStarter = false)
+                            l.copy(battingOrder = currentBatterLineup.battingOrder, position = currentBatterLineup.position)
                         else -> l
                     }
                 }
@@ -1320,7 +1470,7 @@ class ScoreEntryViewModel(
     fun substituteRunner(baseNumber: Int, benchPlayerId: Long) {
         viewModelScope.launch {
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 val live = state.liveState
                 val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
@@ -1339,12 +1489,11 @@ class ScoreEntryViewModel(
                 val mapped = lineups.map { l ->
                     when {
                         l.playerId == currentRunnerId && l.teamId == attackTeamId ->
-                            l.copy(battingOrder = 0, position = "控え", isStarter = false)
+                            l.copy(battingOrder = 0, position = "控え")
                         l.playerId == benchPlayerId && l.teamId == attackTeamId ->
                             l.copy(
                                 battingOrder = originalLineup?.battingOrder ?: 0,
-                                position = originalLineup?.position ?: "控え",
-                                isStarter = false
+                                position = originalLineup?.position ?: "控え"
                             )
                         else -> l
                     }
@@ -1415,34 +1564,43 @@ class ScoreEntryViewModel(
         newUniformNumber: Int,
         newPosition: String? = null
     ) {
-        val state = uiState.value
         val trimmedName = newName.trim().ifBlank { player.name }
         val updatedPlayer = player.copy(
             name = trimmedName,
             defaultUniformNumber = newUniformNumber
         )
         viewModelScope.launch {
-            repository.insertPlayer(updatedPlayer)
-            if (newPosition != null) {
-                val targetLineup = state.lineups.find { it.playerId == player.id }
-                val oldPosition = targetLineup?.position
-                if (targetLineup != null && oldPosition != newPosition) {
-                    val existingHolder = state.lineups.find {
-                        it.teamId == targetLineup.teamId &&
-                            it.playerId != player.id &&
-                            it.battingOrder > 0 &&
-                            it.position == newPosition
-                    }
-                    val updatedLineups = state.lineups.map { l ->
-                        when {
-                            l.playerId == player.id && l.teamId == targetLineup.teamId ->
-                                l.copy(position = newPosition)
-                            existingHolder != null && l.playerId == existingHolder.playerId && l.teamId == targetLineup.teamId && oldPosition != null ->
-                                l.copy(position = oldPosition)
-                            else -> l
+            recordMutex.withLock {
+                repository.insertPlayer(updatedPlayer)
+                val currentLineups = repository.lineups.value.filter { it.gameId == gameId }
+                val targetLineup = currentLineups.find { it.playerId == player.id }
+                if (targetLineup != null) {
+                    val oldPosition = targetLineup.position
+                    val positionChanged = newPosition != null && oldPosition != newPosition
+                    val uniformChanged = targetLineup.uniformNumber != newUniformNumber
+                    if (positionChanged || uniformChanged) {
+                        val existingHolder = if (positionChanged) {
+                            currentLineups.find {
+                                it.teamId == targetLineup.teamId &&
+                                    it.playerId != player.id &&
+                                    it.battingOrder > 0 &&
+                                    it.position == newPosition
+                            }
+                        } else null
+                        val updatedLineups = currentLineups.map { l ->
+                            when {
+                                l.playerId == player.id && l.teamId == targetLineup.teamId ->
+                                    l.copy(
+                                        position = if (positionChanged) newPosition ?: l.position else l.position,
+                                        uniformNumber = newUniformNumber
+                                    )
+                                existingHolder != null && l.playerId == existingHolder.playerId && l.teamId == targetLineup.teamId ->
+                                    l.copy(position = oldPosition)
+                                else -> l
+                            }
                         }
+                        repository.insertLineups(updatedLineups)
                     }
-                    repository.insertLineups(updatedLineups)
                 }
             }
         }
@@ -1454,12 +1612,21 @@ class ScoreEntryViewModel(
     fun updateTeamPlayer(player: Player, newName: String, newUniformNumber: Int) {
         val trimmed = newName.trim().ifBlank { player.name }
         viewModelScope.launch {
-            repository.insertPlayer(
-                player.copy(
-                    name = trimmed,
-                    defaultUniformNumber = newUniformNumber
+            recordMutex.withLock {
+                repository.insertPlayer(
+                    player.copy(
+                        name = trimmed,
+                        defaultUniformNumber = newUniformNumber
+                    )
                 )
-            )
+                val currentLineups = repository.lineups.value.filter { it.gameId == gameId }
+                if (currentLineups.any { it.playerId == player.id && it.uniformNumber != newUniformNumber }) {
+                    val updatedLineups = currentLineups.map { l ->
+                        if (l.playerId == player.id) l.copy(uniformNumber = newUniformNumber) else l
+                    }
+                    repository.insertLineups(updatedLineups)
+                }
+            }
         }
     }
 
@@ -1504,7 +1671,7 @@ class ScoreEntryViewModel(
 
         viewModelScope.launch {
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 repository.insertPlayer(newPlayer)
                 val baseLineups = state.lineups + GameLineup(
                     gameId = gameId,
@@ -1512,7 +1679,8 @@ class ScoreEntryViewModel(
                     teamId = teamId,
                     battingOrder = 0,
                     position = "控え",
-                    isStarter = false
+                    isStarter = false,
+                    uniformNumber = uniformNumber
                 )
                 repository.insertLineups(baseLineups)
 
@@ -1526,9 +1694,9 @@ class ScoreEntryViewModel(
                         val updated = baseLineups.map { l ->
                             when {
                                 l.playerId == curPitcher?.playerId && l.teamId == teamId ->
-                                    l.copy(battingOrder = 0, position = "控え", isStarter = false)
+                                    l.copy(battingOrder = 0, position = "控え")
                                 l.playerId == newPlayerId && l.teamId == teamId ->
-                                    l.copy(battingOrder = newOrder, position = "ピッチャー", isStarter = false)
+                                    l.copy(battingOrder = newOrder, position = "ピッチャー")
                                 else -> l
                             }
                         }
@@ -1578,9 +1746,9 @@ class ScoreEntryViewModel(
                             val updated = baseLineups.map { l ->
                                 when {
                                     l.playerId == curBatter.playerId && l.teamId == teamId ->
-                                        l.copy(battingOrder = 0, position = "控え", isStarter = false)
+                                        l.copy(battingOrder = 0, position = "控え")
                                     l.playerId == newPlayerId && l.teamId == teamId ->
-                                        l.copy(battingOrder = curBatter.battingOrder, position = curBatter.position, isStarter = false)
+                                        l.copy(battingOrder = curBatter.battingOrder, position = curBatter.position)
                                     else -> l
                                 }
                             }
@@ -1638,12 +1806,11 @@ class ScoreEntryViewModel(
                             val updated = baseLineups.map { l ->
                                 when {
                                     l.playerId == curRunnerId && l.teamId == teamId ->
-                                        l.copy(battingOrder = 0, position = "控え", isStarter = false)
+                                        l.copy(battingOrder = 0, position = "控え")
                                     l.playerId == newPlayerId && l.teamId == teamId ->
                                         l.copy(
                                             battingOrder = origLineup?.battingOrder ?: 0,
-                                            position = origLineup?.position ?: "控え",
-                                            isStarter = false
+                                            position = origLineup?.position ?: "控え"
                                         )
                                     else -> l
                                 }
@@ -1735,48 +1902,50 @@ class ScoreEntryViewModel(
      * 打席途中のファウルフライ落球エラーを記録する（打席・走者は継続し、守備側チーム失策数 E に +1 加算）。
      */
     fun recordFoulFlyDropError(errorFielder: Int, memo: String = "") {
-        val state = uiState.value
-        val live = state.liveState
-        val pitcherId = state.currentPitcher?.id ?: -1L
-        val batterId = state.currentBatter?.id ?: -1L
-        val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-        val validFielder = errorFielder.takeIf { it in 1..9 } ?: 2
-        val record = PitchRecord(
-            id = nextUniqueId(),
-            gameId = gameId,
-            inning = live.inning,
-            isTop = live.isTop,
-            batterId = batterId,
-            pitcherId = pitcherId,
-            pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
-            pitchResult = "ファウル",
-            playResultType = "エラー",
-            playResultDetail = "ファウル落球エラー",
-            fielderInvolved = validFielder,
-            outsBefore = live.outs,
-            rbi = 0,
-            runsScored = 0,
-            runnerStatusBefore = statusBits,
-            runnerStatusAfter = statusBits,
-            eventType = PitchRecord.EVENT_RUNNER,
-            battingOrder = state.currentBattingOrderNumber,
-            runnerMovements = emptyList(),
-            isPitchCounted = true,
-            errorFielder = validFielder,
-            isEarnedRun = false,
-            memo = memo.trim()
-        )
         viewModelScope.launch {
-            insertPitchRecordAndClearRedo(record)
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val live = state.liveState
+                val pitcherId = state.currentPitcher?.id ?: -1L
+                val batterId = state.currentBatter?.id ?: -1L
+                val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+                val validFielder = errorFielder.takeIf { it in 1..9 } ?: 2
+                val record = PitchRecord(
+                    id = nextUniqueId(),
+                    gameId = gameId,
+                    inning = live.inning,
+                    isTop = live.isTop,
+                    batterId = batterId,
+                    pitcherId = pitcherId,
+                    pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
+                    pitchResult = "ファウル",
+                    playResultType = "エラー",
+                    playResultDetail = "ファウル落球エラー",
+                    fielderInvolved = validFielder,
+                    outsBefore = live.outs,
+                    rbi = 0,
+                    runsScored = 0,
+                    runnerStatusBefore = statusBits,
+                    runnerStatusAfter = statusBits,
+                    eventType = PitchRecord.EVENT_RUNNER,
+                    battingOrder = state.currentBattingOrderNumber,
+                    runnerMovements = emptyList(),
+                    isPitchCounted = true,
+                    errorFielder = validFielder,
+                    isEarnedRun = false,
+                    memo = memo.trim()
+                )
+                insertPitchRecordAndClearRedoUnlocked(record)
+            }
         }
     }
 
     /**
-     * 試合終了を確定する（実際の終了時刻が未設定なら現在時刻を自動記録）
+     * 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）
      */
     fun finishGame(endReason: String = "", onFinished: () -> Unit) {
-        val game = uiState.value.game ?: return
-        val resolvedEndTime = if (game.endTime.isNotBlank()) {
+        val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return
+        val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
             game.endTime
         } else {
             val cal = java.util.Calendar.getInstance()

@@ -61,6 +61,7 @@ import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.ScoreInputMode
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
@@ -102,44 +103,8 @@ fun ScoreEntryScreen(
     val appSettings by repository.appSettings.collectAsState()
     val scope = rememberCoroutineScope()
 
-    // ローカルUI状態（ダイアログ・シート表示フラグ）
-    var activePlaySheetRequest by remember { mutableStateOf<Pair<PlayCategory, String?>?>(null) }
-    var activePlaySheetStartOnRunner by remember { mutableStateOf(false) }
-    var activePlaySheetStartOnField by remember { mutableStateOf(false) }
-    fun openPlaySheet(category: PlayCategory, detail: String?, startOnRunnerStep: Boolean = false, startOnFieldStep: Boolean = false) {
-        activePlaySheetStartOnRunner = startOnRunnerStep
-        activePlaySheetStartOnField = startOnFieldStep
-        activePlaySheetRequest = category to detail
-    }
-    var showStrikeoutDialog by rememberSaveable { mutableStateOf(false) }
-    var showYouthQuickPlaySheet by rememberSaveable { mutableStateOf(false) }
-    var showRunnerEventSheet by rememberSaveable { mutableStateOf(false) }
-    var pendingRunnerSheetRecordCount by remember { mutableStateOf<Int?>(null) }
-    var runnerEventInitialBase by rememberSaveable { mutableStateOf<Int?>(null) }
-    var runnerEventContext by rememberSaveable { mutableStateOf(RunnerEventContext.GENERAL) }
-    var runnerEventInitialName by rememberSaveable { mutableStateOf<String?>(null) }
-    var showPickoffDialog by rememberSaveable { mutableStateOf(false) }
-    var showHistorySheet by rememberSaveable { mutableStateOf(false) }
-    var historyFilterMode by rememberSaveable { mutableIntStateOf(0) } // 0: 結果のみ, 1: 全投球, 2: 要確認のみ
-    var historyViewMode by rememberSaveable { mutableIntStateOf(0) } // 0: マトリクス, 1: リスト
-    var historyMatrixIsTop by rememberSaveable { mutableStateOf(true) }
-    var matrixCellRecordsToPick by remember { mutableStateOf<List<PitchRecord>>(emptyList()) }
-    var editingPlayRecord by remember { mutableStateOf<PitchRecord?>(null) }
-    var showLiveSheetDialog by rememberSaveable { mutableStateOf(false) }
-    var showFlickGuideDialog by rememberSaveable { mutableStateOf(false) }
-    var showOverflowMenu by rememberSaveable { mutableStateOf(false) }
-    var showLocalSettingsDialog by rememberSaveable { mutableStateOf(false) }
-    var showFinishGameConfirm by rememberSaveable { mutableStateOf(false) }
-    var showChangeConfirm by rememberSaveable { mutableStateOf(false) }
-    var showTieBreakerDialog by rememberSaveable { mutableStateOf(false) }
-    var showRosterEditDialog by rememberSaveable { mutableStateOf(false) }
-
-    // 選手編集・交代用ダイアログ状態
-    var editingPlayerTarget by remember { mutableStateOf<Pair<Player, String>?>(null) }
-    var showSubstitutionMenuSheet by rememberSaveable { mutableStateOf(false) }
-    var showQuickPitcherSelect by rememberSaveable { mutableStateOf(false) }
-    var showQuickBatterSelect by rememberSaveable { mutableStateOf(false) }
-    var quickRunnerSelectBase by rememberSaveable { mutableStateOf<Int?>(null) }
+    // ローカルUI状態（ダイアログ・シート表示フラグを状態ホルダーへ集約）
+    val dialogState = remember { ScoreEntryDialogHostState() }
 
     // 試合ローカルルール・時間制限設定（Gameへ永続化・再開時も保持）
     val maxInnings = state.game?.maxInnings ?: 7
@@ -150,8 +115,6 @@ fun ScoreEntryScreen(
     var lastAnnouncedPitchWarningPlayerId by rememberSaveable { mutableLongStateOf(-1L) }
     var lastAnnouncedPitchLimitPlayerId by rememberSaveable { mutableLongStateOf(-1L) }
     var remainingMinutes by remember { mutableStateOf<Int?>(null) }
-    var showWalkoffDialog by rememberSaveable { mutableStateOf(false) }
-    var walkoffDismissed by rememberSaveable { mutableStateOf(false) }
 
     // 投球数警告・上限アラート
     val currentPitcherId = state.currentPitcher?.id ?: -1L
@@ -180,8 +143,8 @@ fun ScoreEntryScreen(
     // サヨナラ勝ち検知
     val live = state.liveState
     LaunchedEffect(live.homeTotalRuns, live.visitorTotalRuns, live.inning, live.isTop, maxInnings) {
-        if (!live.isTop && live.inning >= maxInnings && live.homeTotalRuns > live.visitorTotalRuns && !walkoffDismissed && state.game != null) {
-            showWalkoffDialog = true
+        if (!live.isTop && live.inning >= maxInnings && live.homeTotalRuns > live.visitorTotalRuns && !dialogState.walkoffDismissed && state.game != null) {
+            dialogState.showWalkoffDialog = true
         }
     }
 
@@ -297,9 +260,9 @@ fun ScoreEntryScreen(
                     if (state.pendingRecords.isNotEmpty()) {
                         FilledTonalButton(
                             onClick = {
-                                historyViewMode = 1
-                                historyFilterMode = 2
-                                showHistorySheet = true
+                                dialogState.historyViewMode = 1
+                                dialogState.historyFilterMode = 2
+                                dialogState.showHistorySheet = true
                             },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -318,24 +281,8 @@ fun ScoreEntryScreen(
                             )
                         }
                     }
-                    ScoreInputModeChipDropdown(
-                        currentMode = appSettings.scoreInputMode,
-                        onSelectMode = { mode ->
-                            scope.launch {
-                                repository.updateScoreInputMode(mode)
-                                Toast.makeText(context, "${mode.label}モードに切替", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.padding(end = 4.dp).height(34.dp)
-                    )
-                    IconButton(onClick = { showFlickGuideDialog = true }) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.HelpOutline,
-                            contentDescription = "フリック・操作ガイド"
-                        )
-                    }
                     FilledTonalButton(
-                        onClick = { showLiveSheetDialog = true },
+                        onClick = { dialogState.showLiveSheetDialog = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(34.dp)
@@ -343,39 +290,69 @@ fun ScoreEntryScreen(
                         Text("シート", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                     Box {
-                        IconButton(onClick = { showOverflowMenu = true }) {
+                        IconButton(onClick = { dialogState.showOverflowMenu = true }) {
                             Icon(Icons.Outlined.MoreVert, contentDescription = "メニュー")
                         }
                         DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false }
+                            expanded = dialogState.showOverflowMenu,
+                            onDismissRequest = { dialogState.showOverflowMenu = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("フリック・操作ガイド") },
+                                onClick = {
+                                    dialogState.showOverflowMenu = false
+                                    dialogState.showFlickGuideDialog = true
+                                }
+                            )
+                            HorizontalDivider()
+                            ScoreInputMode.entries.forEach { mode ->
+                                val isSelected = mode == appSettings.scoreInputMode
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (isSelected) "入力モード: ${mode.label} ✓" else "入力モード: ${mode.label}",
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = {
+                                        dialogState.showOverflowMenu = false
+                                        if (!isSelected) {
+                                            scope.launch {
+                                                repository.updateScoreInputMode(mode)
+                                                Toast.makeText(context, "${mode.label}モードに切替", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("守備配置・選手交代（守備側）") },
                                 onClick = {
-                                    showOverflowMenu = false
+                                    dialogState.showOverflowMenu = false
                                     onNavigateToPositionEdit(live.isTop)
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("登録選手の編集（先攻／後攻）") },
                                 onClick = {
-                                    showOverflowMenu = false
-                                    showRosterEditDialog = true
+                                    dialogState.showOverflowMenu = false
+                                    dialogState.showRosterEditDialog = true
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("ルール・球数制限設定") },
                                 onClick = {
-                                    showOverflowMenu = false
-                                    showLocalSettingsDialog = true
+                                    dialogState.showOverflowMenu = false
+                                    dialogState.showLocalSettingsDialog = true
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("タイブレーク開始（走者配置）") },
                                 onClick = {
-                                    showOverflowMenu = false
-                                    showTieBreakerDialog = true
+                                    dialogState.showOverflowMenu = false
+                                    dialogState.showTieBreakerDialog = true
                                 }
                             )
                             HorizontalDivider()
@@ -388,8 +365,8 @@ fun ScoreEntryScreen(
                                     )
                                 },
                                 onClick = {
-                                    showOverflowMenu = false
-                                    showFinishGameConfirm = true
+                                    dialogState.showOverflowMenu = false
+                                    dialogState.showFinishGameConfirm = true
                                 }
                             )
                         }
@@ -407,7 +384,7 @@ fun ScoreEntryScreen(
                     endTime = game.endTime,
                     remainingMinutes = remainingMinutes,
                     durationMinutes = durationMinutes,
-                    onClick = { showLocalSettingsDialog = true }
+                    onClick = { dialogState.showLocalSettingsDialog = true }
                 )
 
                 // 2. コンパクト電光掲示板 (R / H / E 付き・正確な 0 / - / X タイミング)
@@ -452,13 +429,13 @@ fun ScoreEntryScreen(
                     isCompact = isCompact,
                     onPitcherClick = {
                         val p = state.currentPitcher
-                        if (p != null) editingPlayerTarget = p to "現在の投手" else showQuickPitcherSelect = true
+                        if (p != null) dialogState.editingPlayerTarget = p to "現在の投手" else dialogState.showQuickPitcherSelect = true
                     },
-                    onPitchLimitClick = { showLocalSettingsDialog = true },
+                    onPitchLimitClick = { dialogState.showLocalSettingsDialog = true },
                     onBatterClick = {
-                        state.currentBatter?.let { editingPlayerTarget = it to "${state.currentBattingOrderNumber}番打者" }
+                        state.currentBatter?.let { dialogState.editingPlayerTarget = it to "${state.currentBattingOrderNumber}番打者" }
                     },
-                    onPinchHitClick = { showQuickBatterSelect = true }
+                    onPinchHitClick = { dialogState.showQuickBatterSelect = true }
                 )
             }
         }
@@ -479,10 +456,10 @@ fun ScoreEntryScreen(
                         runner3Player = state.runner3Player,
                         onBaseClick = { base ->
                             if (state.hasRunners) {
-                                runnerEventInitialBase = base
-                                runnerEventContext = RunnerEventContext.GENERAL
-                                runnerEventInitialName = null
-                                showRunnerEventSheet = true
+                                dialogState.runnerEventInitialBase = base
+                                dialogState.runnerEventContext = RunnerEventContext.GENERAL
+                                dialogState.runnerEventInitialName = null
+                                dialogState.showRunnerEventSheet = true
                             }
                         },
                         modifier = Modifier
@@ -499,8 +476,8 @@ fun ScoreEntryScreen(
                         canUndo = state.canUndo,
                         canRedo = state.canRedo,
                         onOpenFullHistory = {
-                            historyFilterMode = 0
-                            showHistorySheet = true
+                            dialogState.historyFilterMode = 0
+                            dialogState.showHistorySheet = true
                         },
                         onUndo = {
                             vm.undoLastRecord()
@@ -539,15 +516,15 @@ fun ScoreEntryScreen(
                             val chipBorder = if (isDark) Color(0xFF4ADE80).copy(alpha = 0.7f) else Color(0xFF16A34A)
                             val chipFg = if (isDark) Color(0xFF86EFAC) else Color(0xFF166534)
                             Surface(
-                                onClick = { showPickoffDialog = true },
+                                onClick = { dialogState.showPickoffDialog = true },
                                 shape = RoundedCornerShape(999.dp),
                                 color = chipBg,
                                 border = BorderStroke(1.dp, chipBorder),
-                                modifier = Modifier.height(26.dp)
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = "牽制 ▸",
@@ -599,7 +576,7 @@ fun ScoreEntryScreen(
                                 FlickDirection.RIGHT to if (isTwoStrikes) "バント空三振" else "バント空振 (◎)"
                             ),
                             onTap = {
-                                if (isTwoStrikes) showStrikeoutDialog = true
+                                if (isTwoStrikes) dialogState.showStrikeoutDialog = true
                                 else vm.recordPitch("ストライク")
                             },
                             onFlick = { dir ->
@@ -662,7 +639,7 @@ fun ScoreEntryScreen(
                 // ── カテゴリ②：打撃結果（4方向フリック対応） ──
                 ActionCategorySection(
                     title = "打撃結果",
-                    hint = "4方向フリック対応（?で説明）",
+                    hint = "4方向フリック対応（右上メニューで説明）",
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
                     isCompact = isCompact
                 ) {
@@ -681,7 +658,7 @@ fun ScoreEntryScreen(
                                 FlickDirection.LEFT to "三塁打",
                                 FlickDirection.DOWN to "本塁打"
                             ),
-                            onTap = { openPlaySheet(PlayCategory.HIT, "単打") },
+                            onTap = { dialogState.openPlaySheet(PlayCategory.HIT, "単打") },
                             onFlick = { dir ->
                                 val detail = when (dir) {
                                     FlickDirection.RIGHT -> "単打"
@@ -690,7 +667,7 @@ fun ScoreEntryScreen(
                                     FlickDirection.DOWN -> "本塁打"
                                     else -> "単打"
                                 }
-                                openPlaySheet(PlayCategory.HIT, detail, startOnFieldStep = true)
+                                dialogState.openPlaySheet(PlayCategory.HIT, detail, startOnFieldStep = true)
                             },
                             modifier = Modifier.weight(1f).height(mainBtnH)
                         )
@@ -707,7 +684,7 @@ fun ScoreEntryScreen(
                                 put(FlickDirection.RIGHT, "ライナー")
                                 if (canDoublePlay) put(FlickDirection.LEFT, "併殺打")
                             },
-                            onTap = { openPlaySheet(PlayCategory.OUT, "ゴロ") },
+                            onTap = { dialogState.openPlaySheet(PlayCategory.OUT, "ゴロ") },
                             onFlick = { dir ->
                                 val detail = when (dir) {
                                     FlickDirection.DOWN -> "ゴロ"
@@ -716,7 +693,7 @@ fun ScoreEntryScreen(
                                     FlickDirection.LEFT -> if (canDoublePlay) "併殺打" else "ゴロ"
                                     else -> "ゴロ"
                                 }
-                                openPlaySheet(PlayCategory.OUT, detail, startOnFieldStep = true)
+                                dialogState.openPlaySheet(PlayCategory.OUT, detail, startOnFieldStep = true)
                             },
                             modifier = Modifier.weight(1f).height(mainBtnH)
                         )
@@ -733,7 +710,7 @@ fun ScoreEntryScreen(
                                 put(FlickDirection.UP, "エラー")
                                 if (canFieldersChoice) put(FlickDirection.DOWN, "野選")
                             },
-                            onTap = { openPlaySheet(PlayCategory.WALK_OTHER, "四球") },
+                            onTap = { dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "四球") },
                             onFlick = { dir ->
                                 when (dir) {
                                     FlickDirection.RIGHT -> {
@@ -744,11 +721,11 @@ fun ScoreEntryScreen(
                                         vm.recordQuickWalkOrHbp("死球")
                                         Toast.makeText(context, "死球を記録しました", Toast.LENGTH_SHORT).show()
                                     }
-                                    FlickDirection.UP -> openPlaySheet(PlayCategory.WALK_OTHER, "エラー", startOnFieldStep = false)
+                                    FlickDirection.UP -> dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "エラー", startOnFieldStep = false)
                                     FlickDirection.DOWN -> if (canFieldersChoice) {
-                                        openPlaySheet(PlayCategory.WALK_OTHER, "野選", startOnFieldStep = true)
+                                        dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "野選", startOnFieldStep = true)
                                     }
-                                    else -> openPlaySheet(PlayCategory.WALK_OTHER, "四球")
+                                    else -> dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "四球")
                                 }
                             },
                             modifier = Modifier.weight(1f).height(mainBtnH)
@@ -756,7 +733,7 @@ fun ScoreEntryScreen(
                     }
                 }
 
-                // ── サブ操作バー：走塁・試合クイック / 特殊・少年 / 交代 / 攻守交代 ──
+                // ── サブ操作バー：走塁 / 特殊・少年 / 交代 / 攻守交代 ──
                 val subBarHeight = if (isCompact) 42.dp else 46.dp
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -766,23 +743,12 @@ fun ScoreEntryScreen(
                     ContextualQuickFlickButton(
                         hasRunners = state.hasRunners,
                         onOpenRunnerEvent = { initialEvent ->
-                            runnerEventInitialBase = null
-                            runnerEventContext = RunnerEventContext.GENERAL
-                            runnerEventInitialName = initialEvent
-                            showRunnerEventSheet = true
+                            dialogState.runnerEventInitialBase = null
+                            dialogState.runnerEventContext = RunnerEventContext.GENERAL
+                            dialogState.runnerEventInitialName = initialEvent
+                            dialogState.showRunnerEventSheet = true
                         },
-                        onOpenPickoff = { showPickoffDialog = true },
-                        onOpenLiveSheet = { showLiveSheetDialog = true },
-                        onOpenPitcherChange = { showQuickPitcherSelect = true },
-                        onOpenPinchHitter = { showQuickBatterSelect = true },
-                        onUndo = {
-                            vm.undoLastRecord()
-                            Toast.makeText(context, "直前の記録を1つ戻しました", Toast.LENGTH_SHORT).show()
-                        },
-                        onOpenHistory = {
-                            historyFilterMode = 0
-                            showHistorySheet = true
-                        },
+                        onOpenPickoff = { dialogState.showPickoffDialog = true },
                         modifier = Modifier
                             .weight(1.3f)
                             .height(subBarHeight)
@@ -794,7 +760,7 @@ fun ScoreEntryScreen(
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
                     Button(
-                        onClick = { showYouthQuickPlaySheet = true },
+                        onClick = { dialogState.showYouthQuickPlaySheet = true },
                         colors = neutralSubButtonColors,
                         border = neutralSubButtonBorder,
                         shape = RoundedCornerShape(12.dp),
@@ -807,7 +773,7 @@ fun ScoreEntryScreen(
                     }
 
                     Button(
-                        onClick = { showSubstitutionMenuSheet = true },
+                        onClick = { dialogState.showSubstitutionMenuSheet = true },
                         colors = neutralSubButtonColors,
                         border = neutralSubButtonBorder,
                         shape = RoundedCornerShape(12.dp),
@@ -820,7 +786,7 @@ fun ScoreEntryScreen(
                     }
 
                     Button(
-                        onClick = { showChangeConfirm = true },
+                        onClick = { dialogState.showChangeConfirm = true },
                         colors = if (is5RunsReached) {
                             ButtonDefaults.buttonColors(
                                 containerColor = com.example.baseballscoresheet.theme.PitchWarningOrange,
@@ -937,997 +903,22 @@ fun ScoreEntryScreen(
         }
     }
 
-    // ── ボトムシート：打撃結果＆送球つなぎ ──
-    activePlaySheetRequest?.let { (cat, initialDetail) ->
-        PlayResultBottomSheet(
-            initialCategory = cat,
-            initialDetail = initialDetail,
-            startOnRunnerStep = activePlaySheetStartOnRunner,
-            startOnFieldStep = activePlaySheetStartOnField,
-            scoreInputMode = appSettings.scoreInputMode,
-            outs = live.outs,
-            batterName = state.currentBatter?.name ?: "${state.currentBattingOrderNumber}番打者",
-            runner1 = state.runner1Player,
-            runner2 = state.runner2Player,
-            runner3 = state.runner3Player,
-            onDismiss = { activePlaySheetRequest = null },
-            onConfirm = { input ->
-                vm.recordPlayResult(input)
-                activePlaySheetRequest = null
-            },
-            onConfirmAndContinueRunner = { input ->
-                pendingRunnerSheetRecordCount = state.pitchRecords.size
-                vm.recordPlayResult(input)
-                activePlaySheetRequest = null
-                runnerEventInitialBase = null
-                runnerEventContext = resolveRunnerEventContextForPlay(input.detail)
-                runnerEventInitialName = null
-            }
-        )
-    }
-
-    LaunchedEffect(pendingRunnerSheetRecordCount, state.pitchRecords.size, state.hasRunners) {
-        val pendingCount = pendingRunnerSheetRecordCount ?: return@LaunchedEffect
-        if (state.pitchRecords.size > pendingCount) {
-            pendingRunnerSheetRecordCount = null
-            if (state.hasRunners) {
-                showRunnerEventSheet = true
-            }
-        }
-    }
-
-    // ── ダイアログ：フリック・一筆書き操作ガイド ──
-    if (showFlickGuideDialog) {
-        FlickOperationGuideDialog(
-            onDismiss = { showFlickGuideDialog = false }
-        )
-    }
-
-    // ── ダイアログ：牽制記録 ──
-    if (showPickoffDialog) {
-        val runnersList = listOfNotNull(
-            state.runner1Player?.let { 1 to it },
-            state.runner2Player?.let { 2 to it },
-            state.runner3Player?.let { 3 to it }
-        )
-        AppFormBottomSheet(
-            title = "牽制を記録",
-            onDismiss = { showPickoffDialog = false },
-            dismissText = "閉じる"
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "牽制先の塁を選択してください（セーフ時は球数に含まれず、スコアシートに「ケ」が記録されます）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                runnersList.forEach { (base, runner) ->
-                    Button(
-                        onClick = {
-                            vm.recordPickoffAttempt(base)
-                            showPickoffDialog = false
-                            Toast.makeText(context, "${base}塁へ牽制（セーフ）を記録しました", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("${base}塁へ牽制（${runner.name}・セーフ）")
-                    }
-                }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                OutlinedButton(
-                    onClick = {
-                        showPickoffDialog = false
-                        runnerEventInitialBase = runnersList.firstOrNull()?.first
-                        runnerEventContext = RunnerEventContext.PICKOFF
-                        runnerEventInitialName = "牽制死"
-                        showRunnerEventSheet = true
-                    },
-                    enabled = runnersList.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("牽制死を記録")
-                }
-                OutlinedButton(
-                    onClick = {
-                        showPickoffDialog = false
-                        runnerEventInitialBase = runnersList.firstOrNull()?.first
-                        runnerEventContext = RunnerEventContext.PICKOFF
-                        runnerEventInitialName = "けん制悪送球"
-                        showRunnerEventSheet = true
-                    },
-                    enabled = runnersList.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("けん制悪送球・捕球ミス（E1 / E3等）")
-                }
-            }
-        }
-    }
-
-    // ── ボトムシート：走塁・盗塁イベント ──
-    if (showRunnerEventSheet) {
-        RunnerEventBottomSheet(
-            outs = live.outs,
-            runner1 = state.runner1Player,
-            runner2 = state.runner2Player,
-            runner3 = state.runner3Player,
-            initialSelectedBase = runnerEventInitialBase,
-            context = runnerEventContext,
-            initialEventName = runnerEventInitialName,
-            currentBalls = live.balls,
-            currentStrikes = live.strikes,
-            onDismiss = { showRunnerEventSheet = false },
-            onConfirm = { input ->
-                vm.recordRunnerEvent(input)
-                showRunnerEventSheet = false
-            },
-            onConfirmAndContinue = { input ->
-                vm.recordRunnerEvent(input)
-                runnerEventInitialBase = null
-                runnerEventContext = RunnerEventContext.AFTER_BATTED_PLAY
-                runnerEventInitialName = null
-            },
-            onRequestPinchRunner = { base ->
-                quickRunnerSelectBase = base
-            },
-            previousBattingOrder = ScoreInputAssist.previousAtBatOrder(
-                records = state.pitchRecords,
-                inning = live.inning,
-                isTop = live.isTop,
-                currentAtBatPitchCount = live.currentAtBatPitchCount
-            ),
-            currentBattingOrder = state.currentBattingOrderNumber
-        )
-    }
-
-    // ── ボトムシート：スコア履歴・修正（マトリクス＆リスト切替） ──
-    if (showHistorySheet) {
-        LaunchedEffect(showHistorySheet) {
-            historyMatrixIsTop = live.isTop
-        }
-        val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showHistorySheet = false },
-            sheetState = historySheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ) {
-            val pendingCount = state.pendingRecords.size
-            val resultOnlyRecords = remember(state.pitchRecords) {
-                state.pitchRecords.filter { rec ->
-                    val evType = GameStateReducer.resolveEventType(rec)
-                    when (evType) {
-                        PitchRecord.EVENT_AT_BAT, PitchRecord.EVENT_RUNNER -> true
-                        PitchRecord.EVENT_SUBSTITUTION -> rec.playResultDetail != "投手交代"
-                        PitchRecord.EVENT_PITCH -> !rec.playResultDetail.isNullOrBlank()
-                        else -> false
-                    }
-                }
-            }
-            val displayedRecords = remember(state.pitchRecords, resultOnlyRecords, historyFilterMode) {
-                val base = when (historyFilterMode) {
-                    0 -> resultOnlyRecords
-                    2 -> state.pendingRecords
-                    else -> state.pitchRecords
-                }
-                base.sortedByDescending { it.id }.take(80)
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = "スコア内容修正（${live.inning}回${if (live.isTop) "表" else "裏"}・全${state.pitchRecords.size}件）",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "マトリクスのセル、または履歴行をタップすると打撃結果・送球経路を修正できます",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = historyViewMode == 0,
-                        onClick = { historyViewMode = 0 },
-                        label = { Text("マトリクス") }
-                    )
-                    FilterChip(
-                        selected = historyViewMode == 1,
-                        onClick = { historyViewMode = 1 },
-                        label = {
-                            Text(if (pendingCount > 0) "試合記録履歴 (要確認$pendingCount)" else "試合記録履歴")
-                        }
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-
-                if (historyViewMode == 0) {
-                    ScoreEditMatrixSection(
-                        state = state,
-                        isTop = historyMatrixIsTop,
-                        onIsTopChanged = { historyMatrixIsTop = it },
-                        onSelectCellRecords = { records ->
-                            if (records.size == 1) {
-                                editingPlayRecord = records.first()
-                            } else if (records.size > 1) {
-                                matrixCellRecordsToPick = records
-                            }
-                        }
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = historyFilterMode == 0,
-                            onClick = { historyFilterMode = 0 },
-                            label = { Text("結果のみ (${resultOnlyRecords.size})") }
-                        )
-                        FilterChip(
-                            selected = historyFilterMode == 1,
-                            onClick = { historyFilterMode = 1 },
-                            label = { Text("全投球 (${state.pitchRecords.size})") }
-                        )
-                        FilterChip(
-                            selected = historyFilterMode == 2,
-                            onClick = { historyFilterMode = 2 },
-                            label = { Text("要確認 ($pendingCount)") }
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (displayedRecords.isEmpty()) {
-                        Text(
-                            text = if (historyFilterMode == 2) "要確認（保留中）のプレイはありません" else "まだ記録がありません",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 16.dp)
-                        )
-                    } else {
-                        // 表ヘッダー（回・結果｜打者｜球｜内容）
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "回/結果",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(74.dp)
-                                )
-                                Text(
-                                    text = "打者",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "球",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.width(30.dp)
-                                )
-                                Text(
-                                    text = "内容",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1.3f)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                displayedRecords.forEachIndexed { idx, record ->
-                                    val evType = GameStateReducer.resolveEventType(record)
-                                    val badge = ScoreStatsUtils.formatPlayLogBadge(record)
-                                    val inningLabel = "${record.inning}${if (record.isTop) "表" else "裏"}"
-                                    val batterName = state.allPlayers.find { it.id == record.batterId }?.name ?: "-"
-                                    val orderPrefix = record.battingOrder?.takeIf { it > 0 }?.let { "${it}番 " } ?: ""
-                                    val pitchText = if (record.pitchNumberInAtBat > 0) "${record.pitchNumberInAtBat}" else "-"
-                                    val isEditable = evType != PitchRecord.EVENT_INNING_CHANGE && evType != PitchRecord.EVENT_SUBSTITUTION
-                                    val contentText = when (evType) {
-                                        PitchRecord.EVENT_INNING_CHANGE -> "攻守交代"
-                                        PitchRecord.EVENT_SUBSTITUTION -> formatSubstitutionSummary(record, state.allPlayers)
-                                        PitchRecord.EVENT_RUNNER -> {
-                                            val runs = if (record.runsScored > 0) " +${record.runsScored}点" else ""
-                                            "${record.playResultDetail ?: "走塁"}$runs"
-                                        }
-                                        PitchRecord.EVENT_AT_BAT -> {
-                                            val seq = record.playSequence?.let { " ($it)" } ?: ""
-                                            val runs = if (record.runsScored > 0) " +${record.runsScored}点" else ""
-                                            "${record.playResultDetail ?: "打撃"}$seq$runs"
-                                        }
-                                        else -> {
-                                            val sub = when (record.pitchSubType) {
-                                                PitchRecord.PITCH_SUB_SWING -> "(空振)"
-                                                PitchRecord.PITCH_SUB_CALLED -> "(見逃)"
-                                                else -> ""
-                                            }
-                                            val detail = record.playResultDetail?.let { "→$it" } ?: ""
-                                            "${record.pitchResult}$sub$detail"
-                                        }
-                                    }
-
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                if (record.isPending) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
-                                                else Color.Transparent
-                                            )
-                                            .then(if (isEditable) Modifier.clickable { editingPlayRecord = record } else Modifier)
-                                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                                    ) {
-                                        if (evType == PitchRecord.EVENT_SUBSTITUTION || evType == PitchRecord.EVENT_INNING_CHANGE) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = inningLabel,
-                                                    fontSize = 10.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.width(26.dp)
-                                                )
-                                                if (badge != null) {
-                                                    val (bgColor, fgColor) = resolvePowerProBadgeColors(badge.category)
-                                                    Surface(shape = RoundedCornerShape(4.dp), color = bgColor) {
-                                                        Text(
-                                                            text = badge.label,
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = fgColor,
-                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    text = contentText,
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                        } else {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.width(74.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    Text(
-                                                        text = inningLabel,
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.width(24.dp)
-                                                    )
-                                                    if (badge != null) {
-                                                        val (bgColor, fgColor) = resolvePowerProBadgeColors(badge.category)
-                                                        Surface(shape = RoundedCornerShape(4.dp), color = bgColor) {
-                                                            Text(
-                                                                text = badge.label,
-                                                                fontSize = 9.sp,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = fgColor,
-                                                                maxLines = 1,
-                                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                            )
-                                                        }
-                                                    } else {
-                                                        Text(
-                                                            text = record.pitchResult.take(2),
-                                                            fontSize = 10.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    text = "$orderPrefix$batterName",
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Text(
-                                                    text = pitchText,
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.width(30.dp)
-                                                )
-                                                Row(
-                                                    modifier = Modifier.weight(1.3f),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Text(
-                                                        text = contentText,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = if (record.isPending) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    if (record.isPending) {
-                                                        Surface(
-                                                            color = MaterialTheme.colorScheme.tertiary,
-                                                            shape = RoundedCornerShape(4.dp),
-                                                            modifier = Modifier.padding(start = 4.dp)
-                                                        ) {
-                                                            Text(
-                                                                text = "要",
-                                                                fontSize = 9.sp,
-                                                                color = MaterialTheme.colorScheme.onTertiary,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (record.memo.isNotBlank() && evType != PitchRecord.EVENT_SUBSTITUTION) {
-                                            Text(
-                                                text = "メモ: ${record.memo}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(top = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    if (idx < displayedRecords.lastIndex) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
-
-    if (matrixCellRecordsToPick.isNotEmpty()) {
-        AppFormBottomSheet(
-            title = "修正する記録を選択",
-            onDismiss = { matrixCellRecordsToPick = emptyList() },
-            dismissText = "閉じる"
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                matrixCellRecordsToPick.forEach { rec ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                editingPlayRecord = rec
-                                matrixCellRecordsToPick = emptyList()
-                            }
-                    ) {
-                        Text(
-                            text = formatRecordSummary(rec, state.allPlayers, includeInning = true),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // ── ダイアログ：記録済みプレイの打撃結果・送球経路・メモ・保留状態を後から修正 ──
-    editingPlayRecord?.let { targetRecord ->
-        EditPlayRecordDialog(
-            record = targetRecord,
-            summaryText = formatRecordSummary(targetRecord, state.allPlayers, includeInning = true),
-            onDismiss = { editingPlayRecord = null },
-            onSave = { fielders, newMemo, stillPending, newRunnerDetail, newPlayDetail ->
-                vm.updatePitchRecordDetails(
-                    record = targetRecord,
-                    selectedFielders = fielders,
-                    memo = newMemo,
-                    isPending = stillPending,
-                    newRunnerEventDetail = newRunnerDetail,
-                    newPlayResultDetail = newPlayDetail
-                )
-                editingPlayRecord = null
-                Toast.makeText(
-                    context,
-                    if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
-    }
-
-    // ── ダイアログ：試合中リアルタイム早稲田式スコアシート確認 ──
-    if (showLiveSheetDialog) {
-        LiveScoreSheetPreviewDialog(
-            state = state,
-            onDismiss = { showLiveSheetDialog = false }
-        )
-    }
-
-    // ── ダイアログ：3つ目のストライク（三振種別） ──
-    if (showYouthQuickPlaySheet) {
-        YouthQuickPlaySheet(
-            outs = live.outs,
-            balls = live.balls,
-            strikes = live.strikes,
-            runner1 = state.runner1Player,
-            runner2 = state.runner2Player,
-            runner3 = state.runner3Player,
-            onDismiss = { showYouthQuickPlaySheet = false },
-            onDroppedThirdStrikeSafe = {
-                vm.recordQuickDroppedThirdStrike(isSafe = true)
-                Toast.makeText(context, "振り逃げ（セーフ）を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onDroppedThirdStrikeOut = {
-                vm.recordQuickDroppedThirdStrike(isSafe = false)
-                Toast.makeText(context, "振り逃げ（アウト）を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onIntentionalWalk = {
-                vm.recordQuickIntentionalWalk()
-                Toast.makeText(context, "申告敬遠（0球）を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onGroundRuleDouble = {
-                vm.recordQuickGroundRuleDouble()
-                Toast.makeText(context, "エンタイトル二塁打を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onInfieldFly = {
-                vm.recordQuickInfieldFly()
-                Toast.makeText(context, "インフィールドフライを記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onFoulFlyDropError = { fielder ->
-                vm.recordFoulFlyDropError(fielder)
-                Toast.makeText(context, "ファウルフライ落球エラー(E$fielder)を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onCatcherInterference = {
-                vm.recordQuickCatcherInterference()
-                Toast.makeText(context, "打撃妨害を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onAppealOut = { base ->
-                vm.recordQuickAppealOut(base)
-                Toast.makeText(context, "${base}塁走者の離塁アウトを記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onOverCountStrikeContinue = {
-                vm.recordOverCountContinuePitch("ストライク")
-                Toast.makeText(context, "ストライク（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onOverCountBallContinue = {
-                vm.recordOverCountContinuePitch("ボール")
-                Toast.makeText(context, "ボール（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
-    if (showStrikeoutDialog) {
-        val canUncaught = live.outs == 2 || live.runner1 == null
-        StrikeoutDecisionBottomSheet(
-            canUncaught = canUncaught,
-            hasRunners = state.hasRunners,
-            onSelectStrikeout = { detail, subType ->
-                val isUncaught = detail == "振り逃げ(セーフ)" || detail == "振り逃げ(アウト)"
-                if (isUncaught && state.hasRunners) {
-                    showStrikeoutDialog = false
-                    val cat = if (detail == "振り逃げ(セーフ)") PlayCategory.WALK_OTHER else PlayCategory.OUT
-                    openPlaySheet(cat, detail, startOnRunnerStep = true)
-                } else {
-                    vm.recordPitch("ストライク", pitchSubType = subType, strikeoutDetail = detail)
-                    showStrikeoutDialog = false
-                }
-            },
-            onOpenDetailSheet = {
-                showStrikeoutDialog = false
-                openPlaySheet(PlayCategory.OUT, "空振り三振")
-            },
-            onContinueOverCount = {
-                vm.recordOverCountContinuePitch("ストライク")
-                Toast.makeText(context, "ストライク（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showStrikeoutDialog = false }
-        )
-    }
-
-    // ── ダイアログ：オンザフライ選手編集（名前・背番号のみ） ──
-    editingPlayerTarget?.let { (player, roleTitle) ->
-        QuickPlayerEditDialog(
-            player = player,
-            roleTitle = roleTitle,
-            onDismiss = { editingPlayerTarget = null },
-            onSave = { newName, newNum ->
-                vm.quickEditPlayer(player, newName, newNum, null)
-                editingPlayerTarget = null
-                Toast.makeText(context, "選手情報を更新しました", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
-    // ── ボトムシート：統合選手交代メニュー（下部「守備・交代」から開く） ──
-    if (showSubstitutionMenuSheet) {
-        val attackTeamName = (if (live.isTop) state.visitorTeam else state.homeTeam)?.name ?: "攻撃側"
-        val defenseTeamName = (if (live.isTop) state.homeTeam else state.visitorTeam)?.name ?: "守備側"
-        SubstitutionMenuBottomSheet(
-            inning = live.inning,
-            isTop = live.isTop,
-            attackTeamName = attackTeamName,
-            defenseTeamName = defenseTeamName,
-            currentBattingOrder = state.currentBattingOrderNumber,
-            currentBatter = state.currentBatter,
-            runner1 = state.runner1Player,
-            runner2 = state.runner2Player,
-            runner3 = state.runner3Player,
-            currentPitcher = state.currentPitcher,
-            onSelectPinchHitter = { showQuickBatterSelect = true },
-            onSelectPinchRunner = { base -> quickRunnerSelectBase = base },
-            onSelectPitcherChange = { showQuickPitcherSelect = true },
-            onOpenDefensePositionEdit = { onNavigateToPositionEdit(live.isTop) },
-            onDismiss = { showSubstitutionMenuSheet = false }
-        )
-    }
-
-    // ── ダイアログ：試合中の登録選手一覧編集（先攻・後攻／相手チーム対応） ──
-    if (showRosterEditDialog) {
-        GameRosterEditDialog(
-            visitorTeam = state.visitorTeam,
-            homeTeam = state.homeTeam,
-            visitorPlayers = state.gameRosterForTeam(game.visitorTeamId),
-            homePlayers = state.gameRosterForTeam(game.homeTeamId),
-            lineups = state.lineups,
-            initialSelectVisitor = !live.isTop,
-            onUpdatePlayer = { p, newName, newNum ->
-                vm.updateTeamPlayer(p, newName, newNum)
-                Toast.makeText(context, "選手情報を更新しました", Toast.LENGTH_SHORT).show()
-            },
-            onAddBenchPlayer = { teamId, name, num, isTemp ->
-                vm.addBenchPlayerForTeam(teamId, name, num, isTemp)
-                Toast.makeText(context, "控え選手を追加しました", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showRosterEditDialog = false }
-        )
-    }
-
-    // ── ダイアログ：投手交代（相手チームの控え選手追加にも対応！） ──
-    if (showQuickPitcherSelect) {
-        val defenseTeamId = if (live.isTop) game.homeTeamId else game.visitorTeamId
-        val defenseTeam = if (live.isTop) state.homeTeam else state.visitorTeam
-        val (baseCandidates, reentryCandidates) = state.pitcherCandidatesForTeam(defenseTeamId)
-            .partition { it.second != "交代済" }
-
-        SubstituteWithQuickAddDialog(
-            title = "ピッチャー交代（${defenseTeam?.name ?: "守備側"}）",
-            subtitle = state.currentPitcher?.let { "現在の投手：${it.name}" },
-            candidates = baseCandidates,
-            reentryCandidates = reentryCandidates,
-            emptyMessage = "交代候補がいません。下から新しい控え選手を追加してそのまま登板できます。",
-            addActionLabel = "新しい投手を追加して交代",
-            onSelectCandidate = { p ->
-                vm.substitutePitcher(p.id)
-                showQuickPitcherSelect = false
-                Toast.makeText(context, "${p.name}に投手交代しました", Toast.LENGTH_SHORT).show()
-            },
-            onAddAndSubstitute = { name, num ->
-                vm.addPlayerAndSubstitute(
-                    teamId = defenseTeamId,
-                    name = name,
-                    uniformNumber = num,
-                    substituteRole = "PITCHER",
-                    isTemporaryTeam = defenseTeam?.isMyTeam != true
-                )
-                showQuickPitcherSelect = false
-                Toast.makeText(context, "新しい投手を追加して交代しました", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showQuickPitcherSelect = false }
-        )
-    }
-
-    // ── ダイアログ：代打起用（相手チームの控え選手追加にも対応！） ──
-    if (showQuickBatterSelect) {
-        val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
-        val attackTeam = if (live.isTop) state.visitorTeam else state.homeTeam
-        val (baseCandidates, reentryCandidates) = state.benchCandidatesForTeam(attackTeamId)
-            .partition { it.second != "交代済" }
-
-        SubstituteWithQuickAddDialog(
-            title = "代打の起用（${state.currentBattingOrderNumber}番）",
-            subtitle = "交代対象：${state.currentBattingOrderNumber}番 ${state.currentBatter?.name ?: "打者"}",
-            candidates = baseCandidates,
-            reentryCandidates = reentryCandidates,
-            emptyMessage = "控え選手が未登録です。下から新しい選手を追加してそのまま代打起用できます。",
-            addActionLabel = "新しい選手を追加して代打起用",
-            onSelectCandidate = { p ->
-                vm.substituteBatter(p.id)
-                showQuickBatterSelect = false
-                Toast.makeText(context, "代打：${p.name}を起用しました", Toast.LENGTH_SHORT).show()
-            },
-            onAddAndSubstitute = { name, num ->
-                vm.addPlayerAndSubstitute(
-                    teamId = attackTeamId,
-                    name = name,
-                    uniformNumber = num,
-                    substituteRole = "BATTER",
-                    isTemporaryTeam = attackTeam?.isMyTeam != true
-                )
-                showQuickBatterSelect = false
-                Toast.makeText(context, "新しい選手を代打に起用しました", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showQuickBatterSelect = false }
-        )
-    }
-
-    // ── ダイアログ：代走起用（相手チームの控え選手追加にも対応！） ──
-    quickRunnerSelectBase?.let { base ->
-        val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
-        val attackTeam = if (live.isTop) state.visitorTeam else state.homeTeam
-        val (baseCandidates, reentryCandidates) = state.benchCandidatesForTeam(attackTeamId)
-            .partition { it.second != "交代済" }
-        val targetRunner = when (base) {
-            1 -> state.runner1Player
-            2 -> state.runner2Player
-            3 -> state.runner3Player
-            else -> null
-        }
-
-        SubstituteWithQuickAddDialog(
-            title = "${base}塁走者の代走起用",
-            subtitle = targetRunner?.let { "交代対象：${base}塁 ${it.name}" },
-            candidates = baseCandidates,
-            reentryCandidates = reentryCandidates,
-            emptyMessage = "控え選手が未登録です。下から新しい選手を追加してそのまま代走起用できます。",
-            addActionLabel = "新しい選手を追加して代走起用",
-            onSelectCandidate = { p ->
-                vm.substituteRunner(base, p.id)
-                quickRunnerSelectBase = null
-                Toast.makeText(context, "代走：${p.name}を起用しました", Toast.LENGTH_SHORT).show()
-            },
-            onAddAndSubstitute = { name, num ->
-                vm.addPlayerAndSubstitute(
-                    teamId = attackTeamId,
-                    name = name,
-                    uniformNumber = num,
-                    substituteRole = "RUNNER_$base",
-                    isTemporaryTeam = attackTeam?.isMyTeam != true
-                )
-                quickRunnerSelectBase = null
-                Toast.makeText(context, "新しい選手を代走に起用しました", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { quickRunnerSelectBase = null }
-        )
-    }
-
-    // ── 確認ダイアログ：攻守交代 ──
-    if (showChangeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showChangeConfirm = false },
-            title = { Text(if (is5RunsReached) "5点チェンジを行いますか？" else "攻守交代を行いますか？") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("現在の攻撃（${live.inning}回${if (live.isTop) "表" else "裏"}）を終了し、次の攻撃へ移ります。")
-                    OutlinedButton(
-                        onClick = {
-                            showChangeConfirm = false
-                            showTieBreakerDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("タイブレーク走者を配置する")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.recordManualChange()
-                    showChangeConfirm = false
-                }) {
-                    Text("攻守交代")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showChangeConfirm = false }) { Text("キャンセル") }
-            }
-        )
-    }
-
-    // ── ダイアログ：タイブレーク開始（走者配置） ──
-    if (showTieBreakerDialog) {
-        AlertDialog(
-            onDismissRequest = { showTieBreakerDialog = false },
-            title = { Text("タイブレーク開始（走者配置）") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "${live.inning}回${if (live.isTop) "表" else "裏"}のタイブレーク配置を選択してください。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TieBreakerMode.entries.forEach { mode ->
-                        OutlinedButton(
-                            onClick = {
-                                vm.startTieBreaker(mode)
-                                showTieBreakerDialog = false
-                                Toast.makeText(context, "タイブレーク（${mode.memoLabel}）を配置しました", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = mode.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showTieBreakerDialog = false }) { Text("キャンセル") }
-            }
-        )
-    }
-
-    // ── 確認ダイアログ：試合終了 ──
-    if (showFinishGameConfirm) {
-        var selectedEndReason by remember(game?.endReason) { mutableStateOf(game?.endReason.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { showFinishGameConfirm = false },
-            title = { Text("試合を終了しますか？") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("現在のスコア（$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr）で試合を確定し、スコアシート詳細画面へ移動します。")
-                    Text(
-                        text = "終了種別（任意）",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Game.END_REASON_OPTIONS.forEach { (value, label) ->
-                            FilterChip(
-                                selected = selectedEndReason == value,
-                                onClick = { selectedEndReason = value },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showFinishGameConfirm = false
-                        vm.finishGame(endReason = selectedEndReason) { onGameFinished(gameId) }
-                    }
-                ) {
-                    Text("試合終了", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFinishGameConfirm = false }) { Text("キャンセル") }
-            }
-        )
-    }
-
-    // ── サヨナラ勝ち検知ダイアログ ──
-    if (showWalkoffDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showWalkoffDialog = false
-                walkoffDismissed = true
-            },
-            title = { Text("サヨナラゲームセット") },
-            text = {
-                Text("${live.inning}回裏、後攻チームが勝ち越しました（$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr）。試合を終了しますか？")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showWalkoffDialog = false
-                    vm.finishGame { onGameFinished(gameId) }
-                }) {
-                    Text("試合終了にする")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showWalkoffDialog = false
-                    walkoffDismissed = true
-                }) {
-                    Text("記録を続ける")
-                }
-            }
-        )
-    }
-
-    // ── ルール・球数制限・試合時間設定ダイアログ ──
-    if (showLocalSettingsDialog) {
-        ScoreEntryLocalSettingsSheet(
-            game = game,
-            presets = state.presets,
-            durationMinutes = durationMinutes,
-            maxInnings = maxInnings,
-            changeRule5RunsEnabled = changeRule5RunsEnabled,
-            pitchLimitWarning = pitchLimitWarning,
-            pitchLimitMax = pitchLimitMax,
-            onDurationMinutesChange = { vm.updateLocalRules(durationMinutes = it) },
-            onMaxInningsChange = { vm.updateLocalRules(maxInnings = it) },
-            onChangeRule5RunsEnabledChange = { vm.updateLocalRules(changeRule5RunsEnabled = it) },
-            onPitchLimitWarningChange = { vm.updateLocalRules(pitchLimitWarning = it) },
-            onPitchLimitMaxChange = { vm.updateLocalRules(pitchLimitMax = it) },
-            onApplyPreset = { preset ->
-                val newScheduledEnd = if (game.startTime.isNotBlank()) {
-                    ScoreStatsUtils.calculateEndTime(game.startTime, preset.durationMinutes)
-                } else {
-                    null
-                }
-                vm.updateLocalRules(
-                    maxInnings = preset.maxInnings,
-                    durationMinutes = preset.durationMinutes,
-                    changeRule5RunsEnabled = preset.changeRuleText.contains("5点"),
-                    pitchLimitWarning = preset.pitchLimit1,
-                    pitchLimitMax = preset.pitchLimit2,
-                    scheduledEndTime = newScheduledEnd
-                )
-            },
-            onUpdateGameTime = { start, scheduledEnd -> vm.updateGameTime(start, scheduledEnd) },
-            onDismiss = { showLocalSettingsDialog = false }
-        )
-    }
+    ScoreEntryDialogsHost(
+        gameId = gameId,
+        game = game,
+        state = state,
+        appSettings = appSettings,
+        vm = vm,
+        dialogState = dialogState,
+        visitorAbbr = visitorAbbr,
+        homeAbbr = homeAbbr,
+        is5RunsReached = is5RunsReached,
+        durationMinutes = durationMinutes,
+        maxInnings = maxInnings,
+        changeRule5RunsEnabled = changeRule5RunsEnabled,
+        pitchLimitWarning = pitchLimitWarning,
+        pitchLimitMax = pitchLimitMax,
+        onNavigateToPositionEdit = onNavigateToPositionEdit,
+        onGameFinished = onGameFinished
+    )
 }

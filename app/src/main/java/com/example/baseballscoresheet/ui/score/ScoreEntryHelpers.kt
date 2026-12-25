@@ -243,7 +243,14 @@ internal fun applyPlayRecordEdit(
     newPlayResultDetail: String? = null
 ): PitchRecord {
     val cleanedFielders = selectedFielders.filter { it in 1..9 }
-    val newSequence = cleanedFielders.takeIf { it.isNotEmpty() }?.joinToString("-")
+    val newSequence = if (
+        !record.playSequence.isNullOrBlank() &&
+        cleanedFielders == extractFielderNumbers(record.playSequence)
+    ) {
+        record.playSequence
+    } else {
+        cleanedFielders.takeIf { it.isNotEmpty() }?.joinToString("-")
+    }
     val newFielder = cleanedFielders.firstOrNull() ?: record.fielderInvolved
     val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
     val isAtBatEditable = !isRunnerEvent &&
@@ -268,27 +275,63 @@ internal fun applyPlayRecordEdit(
             if (record.battedBallType == "捕球") cleanedFielders.lastOrNull() ?: newFielder ?: record.errorFielder
             else cleanedFielders.firstOrNull() ?: newFielder ?: record.errorFielder
         }
+        updatedDetail == "打撃妨害" -> cleanedFielders.firstOrNull() ?: record.errorFielder ?: 2
         isAtBatEditable && record.playResultType == "安打" && record.errorFielder != null && updatedPlayResultType == "安打" -> record.errorFielder
         isAtBatEditable && !newPlayResultDetail.isNullOrBlank() && updatedPlayResultType != "エラー" -> null
         isRunnerEvent && isRunnerErrorEvent -> cleanedFielders.firstOrNull() ?: record.errorFielder
         isRunnerEvent && !isRunnerErrorEvent -> null
         else -> record.errorFielder
     }
+    val newSecondaryErrorFielder = when {
+        !isRunnerEvent && (updatedPlayResultType == "エラー" || (record.playResultType == "安打" && updatedPlayResultType == "安打")) ->
+            record.secondaryErrorFielder
+        isRunnerEvent && isRunnerErrorEvent ->
+            record.secondaryErrorFielder
+        else -> null
+    }
+    val isUnearnedAtBatDetail = updatedPlayResultType == "エラー" ||
+        updatedDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
+    val wasUnearnedAtBatDetail = record.playResultType == "エラー" ||
+        record.playResultDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
+    val isUnearnedRunnerDetail = isRunnerErrorEvent || updatedDetail == "捕逸"
+    val wasUnearnedRunnerDetail = record.playResultDetail in setOf(
+        "けん制悪送球", "盗塁+送球エラー", "送球エラー進塁", "挟殺エラー", "捕逸"
+    )
     val updatedIsEarnedRun = when {
-        isAtBatEditable && updatedPlayResultType == "エラー" -> false
-        isAtBatEditable && !newPlayResultDetail.isNullOrBlank() && record.playResultType == "エラー" && updatedPlayResultType != "エラー" -> true
+        isAtBatEditable && isUnearnedAtBatDetail -> false
+        isAtBatEditable && !newPlayResultDetail.isNullOrBlank() && wasUnearnedAtBatDetail && !isUnearnedAtBatDetail -> true
+        isRunnerEvent && !newRunnerEventDetail.isNullOrBlank() && isUnearnedRunnerDetail -> false
+        isRunnerEvent && !newRunnerEventDetail.isNullOrBlank() && wasUnearnedRunnerDetail && !isUnearnedRunnerDetail -> true
         else -> record.isEarnedRun
     }
-    val (updatedMovements, updatedRunnerStatusAfter) = when {
+    val (rawMovements, rawRunnerStatusAfter) = when {
         isRunnerEvent && !updatedDetail.isNullOrBlank() -> {
-            val advanceCause = resolveRunnerEventCauseCode(updatedDetail, newErrorFielder, newSequence, isOut = false)
-            val outCause = resolveRunnerEventCauseCode(updatedDetail, newErrorFielder, newSequence, isOut = true)
+            val advanceCause = resolveRunnerEventCauseCode(
+                eventName = updatedDetail,
+                errorFielder = newErrorFielder,
+                playSequence = newSequence,
+                isOut = false,
+                secondaryErrorFielder = newSecondaryErrorFielder
+            )
+            val outCause = resolveRunnerEventCauseCode(
+                eventName = updatedDetail,
+                errorFielder = newErrorFielder,
+                playSequence = newSequence,
+                isOut = true,
+                secondaryErrorFielder = newSecondaryErrorFielder
+            )
             val movements = record.runnerMovements.map { m ->
-                when {
+                var updated = when {
                     m.isOut -> m.copy(cause = outCause)
                     m.toBase > m.fromBase -> m.copy(cause = advanceCause)
+                    updatedDetail == "挟殺エラー" && m.playerId == record.batterId && m.toBase >= m.fromBase ->
+                        m.copy(cause = advanceCause)
                     else -> m
                 }
+                if (updatedIsEarnedRun != record.isEarnedRun && !updated.isOut && updated.toBase == 4) {
+                    updated = updated.copy(scoredByError = !updatedIsEarnedRun)
+                }
+                updated
             }
             movements to record.runnerStatusAfter
         }
@@ -302,6 +345,19 @@ internal fun applyPlayRecordEdit(
             )
         }
         else -> record.runnerMovements to record.runnerStatusAfter
+    }
+    val updatedMovements = if (isAtBatEditable && !newPlayResultDetail.isNullOrBlank()) {
+        PitchRecordEditHelper.applyMultiOutRunnerSync(rawMovements, record.outsBefore, newPlayResultDetail)
+    } else {
+        rawMovements
+    }
+    val updatedRunnerStatusAfter = if (isAtBatEditable && !newPlayResultDetail.isNullOrBlank() && updatedMovements.isNotEmpty()) {
+        val has1 = updatedMovements.any { !it.isOut && it.toBase == 1 }
+        val has2 = updatedMovements.any { !it.isOut && it.toBase == 2 }
+        val has3 = updatedMovements.any { !it.isOut && it.toBase == 3 }
+        "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
+    } else {
+        rawRunnerStatusAfter
     }
     val (updatedEventType, updatedPitchResult, updatedPitchSubType) = if (isAtBatEditable && !newPlayResultDetail.isNullOrBlank()) {
         PitchRecordEditHelper.resolvePitchMetaForDetail(record, newPlayResultDetail)
@@ -343,6 +399,7 @@ internal fun applyPlayRecordEdit(
         playSequence = newSequence,
         fielderInvolved = newFielder,
         errorFielder = newErrorFielder,
+        secondaryErrorFielder = newSecondaryErrorFielder,
         isEarnedRun = updatedIsEarnedRun,
         runnerMovements = updatedMovements,
         runnerStatusAfter = updatedRunnerStatusAfter,
