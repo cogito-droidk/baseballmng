@@ -111,7 +111,7 @@ fun GameRosterContent(
 
         if (items.isEmpty()) {
             EmptyStateView(
-                icon = Groups,
+                icon = Icons.Outlined.Groups,
                 title = "表示する選手がいません",
                 description = "フィルタ条件を変更するか、選手を登録してください。"
             )
