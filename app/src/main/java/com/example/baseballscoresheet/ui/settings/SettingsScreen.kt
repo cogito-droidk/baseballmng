@@ -68,6 +68,7 @@ import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.data.ThemeMode
+import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.theme.themeColorSwatch
@@ -170,6 +171,7 @@ fun SettingsScreen(
         scorebookSymbols = appSettings.scorebookSymbols,
         savedLocations = appSettings.savedLocations,
         savedTournaments = appSettings.savedTournaments,
+        tournamentRules = appSettings.tournamentRules,
         summary = summary,
         appVersionInfo = appVersionInfo,
         autoCheckAppUpdate = appSettings.autoCheckAppUpdate,
@@ -361,33 +363,30 @@ fun SettingsScreen(
     }
 
     editingMasterType?.let { type ->
-        val items = when (type) {
-            MasterListType.LOCATION -> appSettings.savedLocations
-            MasterListType.TOURNAMENT -> appSettings.savedTournaments
-        }
-        MasterListManageDialog(
-            type = type,
-            items = items,
-            onDismiss = { editingMasterType = null },
-            onAdd = { name ->
-                when (type) {
-                    MasterListType.LOCATION -> viewModel.addSavedLocation(name)
-                    MasterListType.TOURNAMENT -> viewModel.addSavedTournament(name)
-                }
-            },
-            onRename = { oldName, newName ->
-                when (type) {
-                    MasterListType.LOCATION -> viewModel.renameSavedLocation(oldName, newName)
-                    MasterListType.TOURNAMENT -> viewModel.renameSavedTournament(oldName, newName)
-                }
-            },
-            onRemove = { name ->
-                when (type) {
-                    MasterListType.LOCATION -> viewModel.removeSavedLocation(name)
-                    MasterListType.TOURNAMENT -> viewModel.removeSavedTournament(name)
-                }
+        when (type) {
+            MasterListType.LOCATION -> {
+                MasterListManageDialog(
+                    type = type,
+                    items = appSettings.savedLocations,
+                    onDismiss = { editingMasterType = null },
+                    onAdd = { name -> viewModel.addSavedLocation(name) },
+                    onRename = { oldName, newName -> viewModel.renameSavedLocation(oldName, newName) },
+                    onRemove = { name -> viewModel.removeSavedLocation(name) }
+                )
             }
-        )
+            MasterListType.TOURNAMENT -> {
+                TournamentMasterManageSheet(
+                    tournaments = appSettings.savedTournaments,
+                    rules = appSettings.tournamentRules,
+                    onDismiss = { editingMasterType = null },
+                    onAddTournamentName = { name -> viewModel.addSavedTournament(name) },
+                    onRenameTournament = { oldName, newName -> viewModel.renameSavedTournament(oldName, newName) },
+                    onRemoveTournament = { name -> viewModel.removeSavedTournament(name) },
+                    onSaveTournamentRule = { rule, oldName -> viewModel.saveTournamentRule(rule, oldName) },
+                    onClearTournamentRule = { name -> viewModel.clearTournamentRule(name) }
+                )
+            }
+        }
     }
 
     if (showResetSymbolsDialog) {
@@ -487,6 +486,7 @@ private fun SettingsScreenContent(
     scorebookSymbols: ScorebookSymbols,
     savedLocations: List<String>,
     savedTournaments: List<String>,
+    tournamentRules: List<TournamentRuleConfig> = emptyList(),
     summary: BackupDataSummary,
     appVersionInfo: AppVersionInfo,
     autoCheckAppUpdate: Boolean = true,
@@ -775,6 +775,7 @@ private fun SettingsScreenContent(
             SavedMasterListCard(
                 savedLocations = savedLocations,
                 savedTournaments = savedTournaments,
+                tournamentRules = tournamentRules,
                 onManageLocations = { onManageMasterList(MasterListType.LOCATION) },
                 onManageTournaments = { onManageMasterList(MasterListType.TOURNAMENT) }
             )
@@ -1203,6 +1204,7 @@ private fun SymbolEditDialog(
 private fun SavedMasterListCard(
     savedLocations: List<String>,
     savedTournaments: List<String>,
+    tournamentRules: List<TournamentRuleConfig> = emptyList(),
     onManageLocations: () -> Unit,
     onManageTournaments: () -> Unit
 ) {
@@ -1210,6 +1212,11 @@ private fun SavedMasterListCard(
         if (items.isEmpty()) return emptyText
         val preview = items.take(3).joinToString(" / ")
         return if (items.size > 3) "$preview ほか${items.size - 3}件" else preview
+    }
+
+    val configuredRuleCount = remember(savedTournaments, tournamentRules) {
+        val savedSet = savedTournaments.map { it.trim() }.toSet()
+        tournamentRules.count { it.tournamentName.trim() in savedSet }
     }
 
     FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
@@ -1227,13 +1234,13 @@ private fun SavedMasterListCard(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "球場・大会名の登録",
+                    text = "球場・大会マスタの登録",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
             }
             Text(
-                text = "よく使う球場や大会名を登録しておくと、試合作成や戦績入力時にワンタップで選択できます。",
+                text = "よく使う球場や大会ごとのルール一式を登録しておくと、試合作成時にワンタップで自動反映できます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1245,8 +1252,8 @@ private fun SavedMasterListCard(
                     onClick = onManageLocations
                 )
                 SymbolCategoryRow(
-                    title = "大会名 (${savedTournaments.size}件)",
-                    summary = buildSummary(savedTournaments, "未登録（タップして追加・管理）"),
+                    title = "大会マスタ (${savedTournaments.size}件・ルール${configuredRuleCount}件)",
+                    summary = buildSummary(savedTournaments, "未登録（タップして大会名・ルールを管理）"),
                     onClick = onManageTournaments
                 )
             }

@@ -16,6 +16,11 @@ import com.example.baseballscoresheet.data.ScoreInputMode
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.TeamVehicle
 import com.example.baseballscoresheet.data.ThemeMode
+import com.example.baseballscoresheet.data.TournamentBallFormat
+import com.example.baseballscoresheet.data.TournamentBattingOrderRule
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
+import com.example.baseballscoresheet.data.TournamentTieBreakerDefault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -169,6 +174,53 @@ class SettingsViewModelTest {
             vm.removeSavedTournament("秋季大会")
             vm.appSettings.first { it.savedTournaments.isEmpty() }
             assertTrue(vm.appSettings.value.savedTournaments.isEmpty())
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun tournamentRules_saveRenameClearAndRemoveStaySynchronizedWithMasterList() = runBlocking {
+        val repo = createRepo("settings_tournament_rules")
+        val vm = SettingsViewModel(repo)
+        val collector = launch(testDispatcher) { vm.appSettings.collect {} }
+        try {
+            val rule = TournamentRuleConfig(
+                tournamentName = "全日本学童予選",
+                maxInnings = 6,
+                durationMinutes = 90,
+                noNewInningMinutes = 80,
+                pitchLimitWarning = 60,
+                pitchLimitMax = 70,
+                changeRule5RunsEnabled = false,
+                battingOrderRule = TournamentBattingOrderRule.STANDARD,
+                ballFormat = TournamentBallFormat.STANDARD,
+                tieBreakerDefault = TournamentTieBreakerDefault.NO_OUT_FIRST_SECOND
+            )
+            vm.saveTournamentRule(rule)
+            val saved = vm.appSettings.first { it.tournamentRules.size == 1 }
+            assertEquals(listOf("全日本学童予選"), saved.savedTournaments)
+            assertEquals(6, saved.tournamentRules.first().maxInnings)
+            assertEquals(80, saved.tournamentRules.first().noNewInningMinutes)
+
+            // 大会名変更時に紐づくルールも追従する
+            vm.renameSavedTournament("全日本学童予選", "春季学童大会")
+            val renamed = vm.appSettings.first { it.savedTournaments == listOf("春季学童大会") }
+            val renamedRule = TournamentRuleLogic.findRuleForTournament(renamed.tournamentRules, "春季学童大会")
+            assertNotNull(renamedRule)
+            assertEquals(70, renamedRule?.pitchLimitMax)
+
+            // ルール設定のみ解除すると大会名は残る
+            vm.clearTournamentRule("春季学童大会")
+            val cleared = vm.appSettings.first { it.tournamentRules.isEmpty() }
+            assertEquals(listOf("春季学童大会"), cleared.savedTournaments)
+
+            // 再度ルール登録してから大会を削除するとルールも連動削除される
+            vm.saveTournamentRule(rule.copy(tournamentName = "春季学童大会"))
+            vm.appSettings.first { it.tournamentRules.size == 1 }
+            vm.removeSavedTournament("春季学童大会")
+            val removed = vm.appSettings.first { it.savedTournaments.isEmpty() }
+            assertTrue(removed.tournamentRules.isEmpty())
         } finally {
             collector.cancel()
         }
