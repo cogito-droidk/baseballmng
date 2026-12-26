@@ -138,7 +138,12 @@ data class AppSettings(
     val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD,
     val scoreVibrationEnabled: Boolean = true,
     val scoreVolumeKeyEnabled: Boolean = false,
-    val customTeamQuestTargets: Map<String, Int> = emptyMap()
+    val customTeamQuestTargets: Map<String, Int> = emptyMap(),
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupTreeUri: String = "",
+    val autoBackupFolderLabel: String = "",
+    val autoBackupLastSyncedAt: Long = 0L,
+    val autoBackupLastError: String = ""
 ) {
     companion object {
         const val DEFAULT_SHEET_INNINGS = 7

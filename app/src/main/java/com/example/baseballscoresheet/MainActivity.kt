@@ -90,4 +90,11 @@ class MainActivity : ComponentActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (::repository.isInitialized) {
+            repository.autoBackupManager.triggerOnBackgroundIfEnabled(applicationContext)
+        }
+    }
 }

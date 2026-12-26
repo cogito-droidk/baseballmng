@@ -33,6 +33,29 @@ internal class SettingsDataStore(
         it.copy(autoCheckAppUpdate = enabled)
     }
 
+    suspend fun updateAutoBackupSettings(
+        enabled: Boolean,
+        treeUri: String,
+        folderLabel: String
+    ) = updateAndSave {
+        it.copy(
+            autoBackupEnabled = enabled,
+            autoBackupTreeUri = treeUri.trim(),
+            autoBackupFolderLabel = folderLabel.trim(),
+            autoBackupLastError = if (!enabled) "" else it.autoBackupLastError
+        )
+    }
+
+    suspend fun recordAutoBackupResult(
+        lastSyncedAt: Long? = null,
+        lastError: String = ""
+    ) = updateAndSave {
+        it.copy(
+            autoBackupLastSyncedAt = lastSyncedAt ?: it.autoBackupLastSyncedAt,
+            autoBackupLastError = lastError
+        )
+    }
+
     suspend fun updateUmpireVoiceSettings(
         voiceName: String,
         style: UmpireVoiceStyle
