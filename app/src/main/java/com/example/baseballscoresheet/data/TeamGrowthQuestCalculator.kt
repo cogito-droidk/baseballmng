@@ -5,7 +5,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 栄冠ナイン風「チーム成長年表＆協力クエスト」の算出ロジック。
+ * 野球ゲーム風「チーム成長年表＆協力クエスト」の算出ロジック。
  * プレー結果の分類は必ず PlayClassification を単一ソースとして参照する。
  */
 object TeamGrowthQuestCalculator {

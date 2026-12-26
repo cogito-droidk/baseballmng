@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.data
 import kotlin.math.roundToInt
 
 /**
- * 栄冠ナイン風の5角形チーム戦力パラメータ（各軸 0..99）。
+ * 野球ゲーム風の5角形チーム戦力パラメータ（各軸 0..99）。
  */
 data class TeamPowerRadar(
     val batting: Int,
