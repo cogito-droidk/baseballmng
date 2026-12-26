@@ -207,6 +207,7 @@ interface DataRepository {
         lastSyncedAt: Long? = null,
         lastError: String = ""
     ) {}
+    suspend fun dismissAutoBackupPrompt() {}
 
     suspend fun exportAllData(): String
     suspend fun exportSelectedData(categories: Set<BackupCategory>): String = exportAllData()
@@ -783,6 +784,9 @@ class DefaultDataRepository(
         folderLabel: String
     ) = afterInit {
         settingsStore.updateAutoBackupSettings(enabled, treeUri, folderLabel)
+    }
+    override suspend fun dismissAutoBackupPrompt() = afterInit {
+        settingsStore.dismissAutoBackupPrompt()
     }
     override suspend fun recordAutoBackupResult(
         lastSyncedAt: Long?,

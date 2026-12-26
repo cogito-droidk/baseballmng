@@ -30,6 +30,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -243,6 +245,7 @@ fun HomeScreen(
     }
 
     val context = LocalContext.current
+    val homeScope = rememberCoroutineScope()
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     LaunchedEffect(appSettings.autoCheckAppUpdate) {
@@ -267,6 +270,8 @@ fun HomeScreen(
     HomeScreenContent(
         summary = summary,
         onItemClick = onItemClick,
+        showAutoBackupPrompt = AutoBackupLogic.shouldShowSetupPrompt(appSettings),
+        onDismissAutoBackupPrompt = { homeScope.launch { repository.dismissAutoBackupPrompt() } },
         availableUpdate = availableUpdate,
         onOpenUpdate = { info ->
             runCatching {
@@ -289,6 +294,8 @@ fun HomeScreen(
 private fun HomeScreenContent(
     summary: HomeSummary,
     onItemClick: (NavKey) -> Unit,
+    showAutoBackupPrompt: Boolean = false,
+    onDismissAutoBackupPrompt: () -> Unit = {},
     availableUpdate: AppUpdateInfo? = null,
     onOpenUpdate: (AppUpdateInfo) -> Unit = {},
     onDismissUpdate: (AppUpdateInfo) -> Unit = {},
@@ -345,6 +352,7 @@ private fun HomeScreenContent(
             val verticalGap = if (isCompactHeight) AppSpacing.sm else AppSpacing.md
             val cardPadding = if (isCompactHeight) AppSpacing.md else AppSpacing.lg
             var isSetupGuideDismissed by rememberSaveable { mutableStateOf(false) }
+            var isAutoBackupPromptLater by rememberSaveable { mutableStateOf(false) }
 
             val gameSection: @Composable () -> Unit = {
                 // ── 試合セクション（最重要アクションを一番大きく） ──
@@ -557,6 +565,14 @@ private fun HomeScreenContent(
                             onRegisterTeamClick = { onItemClick(TeamManager) },
                             onRestoreBackupClick = { onItemClick(Settings) },
                             onDismiss = { isSetupGuideDismissed = true }
+                        )
+                    }
+
+                    if (showAutoBackupPrompt && !summary.shouldShowInitialSetupGuide && !isAutoBackupPromptLater) {
+                        AutoBackupPromptCard(
+                            onSetupClick = { onItemClick(Settings) },
+                            onLaterClick = { isAutoBackupPromptLater = true },
+                            onNeverClick = onDismissAutoBackupPrompt
                         )
                     }
 

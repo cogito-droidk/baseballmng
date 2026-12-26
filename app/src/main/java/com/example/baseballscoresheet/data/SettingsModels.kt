@@ -143,7 +143,8 @@ data class AppSettings(
     val autoBackupTreeUri: String = "",
     val autoBackupFolderLabel: String = "",
     val autoBackupLastSyncedAt: Long = 0L,
-    val autoBackupLastError: String = ""
+    val autoBackupLastError: String = "",
+    val autoBackupPromptDismissed: Boolean = false
 ) {
     companion object {
         const val DEFAULT_SHEET_INNINGS = 7

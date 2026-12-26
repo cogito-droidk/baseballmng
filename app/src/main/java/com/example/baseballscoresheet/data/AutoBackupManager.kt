@@ -33,6 +33,12 @@ object AutoBackupLogic {
     fun shouldRunAutoBackup(settings: AppSettings): Boolean =
         settings.autoBackupEnabled && settings.autoBackupTreeUri.isNotBlank()
 
+    /** ホーム画面の初回案内を出すか（未設定かつ未非表示のとき）。 */
+    fun shouldShowSetupPrompt(settings: AppSettings): Boolean =
+        !settings.autoBackupPromptDismissed &&
+            !settings.autoBackupEnabled &&
+            settings.autoBackupTreeUri.isBlank()
+
     fun formatLastSyncedLabel(lastSyncedAt: Long): String {
         if (lastSyncedAt <= 0L) return "未実行"
         val formatter = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)

@@ -120,7 +120,7 @@ fun SettingsScreen(
             try {
                 val jsonText = viewModel.exportSelectedData(selectedExportCategories)
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                         out.write(jsonText.toByteArray(Charsets.UTF_8))
                     } ?: error("保存先を開けませんでした")
                 }
@@ -887,16 +887,16 @@ private fun SettingsScreenContent(
                         Text("バックアップから復元（インポート）")
                     }
 
+                    // 自動バックアップ（フォルダ自動書き出し）セクション
+                    autoBackupSection()
+
                     Text(
-                        text = "※ 個人情報保護のため、Android 標準の自動バックアップは無効にしています。機種変更や故障に備え、定期的に「バックアップを保存」または「共有」からご自身の Google Drive などのクラウドストレージへ退避してください。",
+                        text = "※ 個人情報保護のため、Android 標準の自動バックアップは無効にしています。機種変更や故障に備え、上の「自動バックアップ」でフォルダへ自動書き出しするか、定期的に「バックアップを保存」または「共有」から Google Drive などへ退避してください。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            // 自動バックアップ同期（SAF）カード
-            autoBackupSection()
 
             // アップデート設定カード
             FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
