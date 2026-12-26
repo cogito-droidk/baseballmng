@@ -50,6 +50,7 @@ UIデザインの詳細原則は `DESIGN.md` に従うほか、実装時は以�
   - 確認ダイアログ: `AlertDialog`
   - 入力フォーム／選択シート: `AppFormBottomSheet`（素の `ModalBottomSheet` を新規使用しない）
   - プレビュー／共有: 全幅 `Dialog`
+- **日付・年月・時刻入力**: 必ず共通コンポーネント（`DateInputField` / `YearMonthInputField` / `TimeInputField` / `DateRangeSelector`）を使用する。`android.app.DatePickerDialog` / `android.app.TimePickerDialog` および Material 3 生ピッカー（`DatePickerDialog` / `TimePicker` / `TimeInput`）の画面直呼びを禁止する（ボタン起動のみの正当箇所は `ClockTimePickerDialog` の許可リスト管理）。
 - **通知**: `Toast` に統一する（`Snackbar` 不使用）。
 - **状態保持**: 画面回転で保持すべきタブ・フィルタ状態は `rememberSaveable` を使用する。
 - **数値フォーマット**: `String.format` を使う場合は必ず `Locale.US` を明示する。成績の率表記（打率・出塁率など）は `StatsFormatter` を使用する。
@@ -79,6 +80,6 @@ UIデザインの詳細原則は `DESIGN.md` に従うほか、実装時は以�
   - 独立した調査や別ファイルの編集は並列委譲可。ただし、**同一ファイルを複数のサブエージェントに同時編集させない**。
 - **2段階チェック（必須）**:
   1. **下位モデル側**: 完了報告前に `:app:compileDebugKotlin` や対象ユニットテストを実行し、グリーンを確認する。
-  2. **メインモデル側**: 変更差分を確認し、仕様漏れ・意図しない挙動変更・規約違反（`!!` 混入、`Locale.US` 漏れ、`PlayClassification` 重複定義など）がないか必ず最終チェックする。
+  2. **メインモデル側**: 変更差分を確認し、仕様漏れ・意図しない挙動変更・規約違反（`!!` 混入、`Locale.US` 漏れ、`PlayClassification` 重複定義、日付・年月・時刻の独自ピッカー混入など）がないか必ず最終チェックする。
 - **エスカレーション基準**:
   - 下位モデルでコンパイル／テスト失敗が **2回以上連続** した場合、または想定外の設計変更・副作用が判明した場合は粘らずメインモデルへ引き上げる。

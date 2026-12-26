@@ -103,6 +103,62 @@ class ReleaseQualityGuardTest {
     }
 
     @Test
+    fun productionCode_usesClockTimePickerDialog() {
+        val hits = productionKotlinFiles()
+            .filter { it.readText().contains("android.app.TimePickerDialog") }
+            .map { it.name }
+        assertTrue("android.app.TimePickerDialog found (use ClockTimePickerDialog instead): $hits", hits.isEmpty())
+    }
+
+    @Test
+    fun productionCode_hasNoRawMaterial3DateOrTimePickers() {
+        val allowedFiles = setOf(
+            "CalendarDatePickerDialog.kt",
+            "ClockTimePickerDialog.kt"
+        )
+        val rawPickerRegex = Regex("""\b(?:DatePickerDialog|TimePicker|TimeInput)\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name !in allowedFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { rawPickerRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "Raw Material 3 DatePickerDialog/TimePicker/TimeInput used outside shared picker components: $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun productionCode_usesSharedDateTimeInputFields() {
+        val baselineAllowedFiles = setOf(
+            "DateTimeInputFields.kt",
+            "CalendarDatePickerDialog.kt",
+            "YearMonthPickerDialog.kt",
+            "ClockTimePickerDialog.kt",
+            // 正当なボタン起動のダイアログ呼び出し箇所のみ明示許可
+            "ScoreEntryDialogs.kt",
+            "UmpireModePanels.kt",
+            "PracticePlanEditDialogs.kt"
+        )
+        val pickerCallRegex = Regex("""\b(?:CalendarDatePickerDialog|YearMonthPickerDialog|ClockTimePickerDialog)\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name !in baselineAllowedFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { pickerCallRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "Direct picker dialog call found outside allowed files (use DateInputField/YearMonthInputField/TimeInputField/DateRangeSelector): $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
     fun productionCode_nonNullAssertionDoesNotGrow() {
         // 既存箇所をベースライン固定し、新規追加を全面禁止する（削減は歓迎）
         val baselineByFile = mapOf(

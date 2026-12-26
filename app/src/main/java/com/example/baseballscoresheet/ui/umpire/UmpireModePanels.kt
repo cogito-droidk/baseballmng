@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.umpire
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +64,7 @@ import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.PitchWarningOrange
+import com.example.baseballscoresheet.ui.components.ClockTimePickerDialog
 import java.util.Calendar
 import java.util.Locale
 
@@ -530,20 +530,10 @@ internal fun UmpireScheduleCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 開始時刻
+                var showStartTimePicker by remember { mutableStateOf(false) }
                 OutlinedButton(
                     enabled = !viewModel.isLocked,
-                    onClick = {
-                        val cal = Calendar.getInstance()
-                        val h = viewModel.startTimeHour ?: cal.get(Calendar.HOUR_OF_DAY)
-                        val m = viewModel.startTimeMinute ?: cal.get(Calendar.MINUTE)
-                        TimePickerDialog(context, { _, selectedHour, selectedMinute ->
-                            viewModel.startTimeHour = selectedHour
-                            viewModel.startTimeMinute = selectedMinute
-                            viewModel.announced10Min = false
-                            viewModel.announced5Min = false
-                            viewModel.announcedEnd = false
-                        }, h, m, true).show()
-                    },
+                    onClick = { showStartTimePicker = true },
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -554,6 +544,34 @@ internal fun UmpireScheduleCard(
                     modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     Text(timeStr, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+
+                if (showStartTimePicker) {
+                    val cal = remember { Calendar.getInstance() }
+                    val initialTimeStr = if (viewModel.startTimeHour != null && viewModel.startTimeMinute != null) {
+                        String.format(Locale.US, "%02d:%02d", viewModel.startTimeHour, viewModel.startTimeMinute)
+                    } else {
+                        ""
+                    }
+                    ClockTimePickerDialog(
+                        initialTime = initialTimeStr,
+                        defaultHour = cal.get(Calendar.HOUR_OF_DAY),
+                        defaultMinute = cal.get(Calendar.MINUTE),
+                        title = "開始時刻を選択",
+                        onTimeSelected = { selected ->
+                            val parts = selected.split(":")
+                            val selectedHour = parts.getOrNull(0)?.toIntOrNull()
+                            val selectedMinute = parts.getOrNull(1)?.toIntOrNull()
+                            if (selectedHour != null && selectedMinute != null) {
+                                viewModel.startTimeHour = selectedHour
+                                viewModel.startTimeMinute = selectedMinute
+                                viewModel.announced10Min = false
+                                viewModel.announced5Min = false
+                                viewModel.announcedEnd = false
+                            }
+                        },
+                        onDismiss = { showStartTimePicker = false }
+                    )
                 }
 
                 // 試合時間

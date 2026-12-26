@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.practice
 
-import android.app.TimePickerDialog
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -52,9 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.*
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateInputField
 import com.example.baseballscoresheet.ui.components.DivisionMultiSelectRow
 import com.example.baseballscoresheet.ui.components.DivisionTagBadge
+import com.example.baseballscoresheet.ui.components.TimeInputField
 import java.util.Locale
 
 @Composable
@@ -433,28 +433,18 @@ private fun PracticeBasicExpandedForm(
         }
     }
 
-    var showDatePicker by remember { mutableStateOf(false) }
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedCard(
-            onClick = { showDatePicker = true },
-            modifier = Modifier.weight(1.2f),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text("日付 (タップ選択)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.DateRange, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(date, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
-            }
-        }
+        DateInputField(
+            value = date,
+            onValueChange = onDateChange,
+            label = "日付",
+            compact = true,
+            modifier = Modifier.weight(1.2f)
+        )
 
         OutlinedTextField(
             value = title,
@@ -462,14 +452,6 @@ private fun PracticeBasicExpandedForm(
             label = { Text("練習タイトル") },
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1.8f)
-        )
-    }
-
-    if (showDatePicker) {
-        CalendarDatePickerDialog(
-            initialDate = date,
-            onDateSelected = onDateChange,
-            onDismiss = { showDatePicker = false }
         )
     }
 
@@ -512,42 +494,26 @@ private fun PracticeBasicExpandedForm(
         )
     }
 
-    // 時間設定（Android標準TimePickerDialog呼び出し）
+    // 時刻設定
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        OutlinedCard(
-            onClick = { showPracticeTimePicker(context, startTime, onStartTimeChange) },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text("開始時刻 (タップ設定)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(startTime, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            }
-        }
+        TimeInputField(
+            value = startTime,
+            onValueChange = onStartTimeChange,
+            label = "開始時刻",
+            compact = true,
+            modifier = Modifier.weight(1f)
+        )
 
-        OutlinedCard(
-            onClick = { showPracticeTimePicker(context, endTime, onEndTimeChange) },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text("終了時刻 (タップ設定)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(endTime, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            }
-        }
+        TimeInputField(
+            value = endTime,
+            onValueChange = onEndTimeChange,
+            label = "終了時刻",
+            compact = true,
+            modifier = Modifier.weight(1f)
+        )
     }
 
     // グラウンド名（履歴サジェスト付き）
@@ -917,17 +883,4 @@ private fun PracticePlayerParticipationSection(
             }
         }
     }
-}
-
-private fun showPracticeTimePicker(
-    context: Context,
-    initialTime: String,
-    onTimeSelected: (String) -> Unit
-) {
-    val parts = initialTime.split(":")
-    val h = parts.getOrNull(0)?.toIntOrNull() ?: 9
-    val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-    TimePickerDialog(context, { _, hourOfDay, minute ->
-        onTimeSelected(String.format(Locale.JAPAN, "%02d:%02d", hourOfDay, minute))
-    }, h, m, true).show()
 }

@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.score
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -34,6 +33,7 @@ import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.ClockTimePickerDialog
 import com.example.baseballscoresheet.ui.detail.ScoreSheetRenderer
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
@@ -487,24 +487,31 @@ internal fun ScoreEntryLocalSettingsSheet(
                 }
             }
 
+            var showStartTimePicker by remember { mutableStateOf(false) }
+
             OutlinedButton(
-                onClick = {
-                    val cal = Calendar.getInstance()
-                    val parsedStart = ScoreStatsUtils.parseClockTimeToMinutes(game.startTime)
-                    val initHour = parsedStart?.div(60) ?: cal.get(Calendar.HOUR_OF_DAY)
-                    val initMin = parsedStart?.rem(60) ?: cal.get(Calendar.MINUTE)
-                    TimePickerDialog(context, { _, h, m ->
-                        val startStr = ScoreStatsUtils.formatClockTime(h * 60 + m)
-                        val endStr = ScoreStatsUtils.calculateEndTime(startStr, durationMinutes) ?: ""
-                        onUpdateGameTime(startStr, endStr)
-                    }, initHour, initMin, true).show()
-                },
+                onClick = { showStartTimePicker = true },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = if (game.startTime.isNotBlank()) "開始時刻を変更 (${game.startTime})" else "開始時刻を手動選択",
                     fontSize = 12.sp
+                )
+            }
+
+            if (showStartTimePicker) {
+                val cal = remember { Calendar.getInstance() }
+                ClockTimePickerDialog(
+                    initialTime = game.startTime,
+                    defaultHour = cal.get(Calendar.HOUR_OF_DAY),
+                    defaultMinute = cal.get(Calendar.MINUTE),
+                    title = "開始時刻を選択",
+                    onTimeSelected = { startStr ->
+                        val endStr = ScoreStatsUtils.calculateEndTime(startStr, durationMinutes) ?: ""
+                        onUpdateGameTime(startStr, endStr)
+                    },
+                    onDismiss = { showStartTimePicker = false }
                 )
             }
 

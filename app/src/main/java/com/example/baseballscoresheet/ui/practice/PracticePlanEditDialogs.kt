@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.practice
 
-import android.app.TimePickerDialog
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -38,6 +37,7 @@ import com.example.baseballscoresheet.data.*
 import com.example.baseballscoresheet.theme.LocalIsDarkTheme
 import com.example.baseballscoresheet.ui.attendance.AttendancePickerDialog
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.ClockTimePickerDialog
 import com.example.baseballscoresheet.ui.components.DivisionMultiSelectRow
 import com.example.baseballscoresheet.ui.components.DivisionTagBadge
 import kotlinx.coroutines.flow.StateFlow
@@ -59,15 +59,7 @@ fun AttendanceEditDialog(
     onRemoveFromParticipation: () -> Unit
 ) {
     var note by remember { mutableStateOf(initialNote) }
-    val context = LocalContext.current
-
-    fun pickTime(prefix: String, suffix: String) {
-        val cal = Calendar.getInstance()
-        TimePickerDialog(context, { _, hourOfDay, minute ->
-            val timeStr = String.format(Locale.JAPAN, "%02d:%02d", hourOfDay, minute)
-            note = "$prefix$timeStr$suffix"
-        }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
-    }
+    var pickingTimeTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     AppFormBottomSheet(
         title = "$targetName の参加時間設定",
@@ -120,7 +112,7 @@ fun AttendanceEditDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
-                    onClick = { pickTime("", "〜") },
+                    onClick = { pickingTimeTarget = "" to "〜" },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) {
@@ -129,7 +121,7 @@ fun AttendanceEditDialog(
                     Text("開始時刻〜", style = MaterialTheme.typography.labelSmall)
                 }
                 OutlinedButton(
-                    onClick = { pickTime("〜", "早退") },
+                    onClick = { pickingTimeTarget = "〜" to "早退" },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) {
@@ -160,6 +152,20 @@ fun AttendanceEditDialog(
                 }
             }
         }
+    }
+
+    pickingTimeTarget?.let { (prefix, suffix) ->
+        val cal = remember { Calendar.getInstance() }
+        ClockTimePickerDialog(
+            initialTime = "",
+            defaultHour = cal.get(Calendar.HOUR_OF_DAY),
+            defaultMinute = cal.get(Calendar.MINUTE),
+            title = if (prefix.isEmpty()) "開始時刻を選択" else "終了時刻を選択",
+            onTimeSelected = { timeStr ->
+                note = "$prefix$timeStr$suffix"
+            },
+            onDismiss = { pickingTimeTarget = null }
+        )
     }
 }
 

@@ -60,8 +60,8 @@ import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.components.ResponsiveWindowPolicy
+import com.example.baseballscoresheet.ui.components.TimeInputField
 import com.example.baseballscoresheet.ui.components.TournamentNameField
-import com.example.baseballscoresheet.ui.icons.outlined.Schedule
 import com.example.baseballscoresheet.ui.score.BatterGameStats
 import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.TeamBoxStats
@@ -1276,68 +1276,20 @@ fun GameDetailScreen(
                     label = "大会名・回戦"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    TimeInputField(
                         value = startTime,
                         onValueChange = { startTime = it },
-                        label = { Text("開始時刻") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    val parts = startTime.trim().split(":")
-                                    val cal = Calendar.getInstance()
-                                    val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
-                                    val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
-                                    android.app.TimePickerDialog(
-                                        context,
-                                        { _, hourOfDay, minute ->
-                                            startTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
-                                        },
-                                        initH,
-                                        initM,
-                                        true
-                                    ).show()
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Schedule,
-                                    contentDescription = "開始時刻を選択"
-                                )
-                            }
-                        },
+                        label = "開始時刻",
+                        onClear = { startTime = "" },
+                        compact = true,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    TimeInputField(
                         value = endTime,
                         onValueChange = { endTime = it },
-                        label = { Text("終了時刻") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    val parts = endTime.trim().split(":")
-                                    val cal = Calendar.getInstance()
-                                    val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
-                                    val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
-                                    android.app.TimePickerDialog(
-                                        context,
-                                        { _, hourOfDay, minute ->
-                                            endTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
-                                        },
-                                        initH,
-                                        initM,
-                                        true
-                                    ).show()
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Schedule,
-                                    contentDescription = "終了時刻を選択"
-                                )
-                            }
-                        },
+                        label = "終了時刻",
+                        onClear = { endTime = "" },
+                        compact = true,
                         modifier = Modifier.weight(1f)
                     )
                 }

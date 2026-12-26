@@ -67,7 +67,7 @@ import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateInputField
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
@@ -302,7 +302,6 @@ private fun StatsImportContent(
     var fallbackDateError by remember { mutableStateOf<String?>(null) }
     var fallbackOpponent by remember { mutableStateOf("") }
     var fallbackTournament by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
     val hasUnsavedImport = rawText.isNotBlank()
@@ -561,29 +560,15 @@ private fun StatsImportContent(
                         modifier = Modifier.padding(AppSpacing.lg),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                     ) {
-                        OutlinedTextField(
+                        DateInputField(
                             value = fallbackDate,
                             onValueChange = {
                                 fallbackDate = it
-                                fallbackDateError = if (it.isNotBlank() && SeasonLogic.normalizeDateOrNull(it) == null) {
-                                    "YYYY-MM-DD 形式で正しい日付を入力してください"
-                                } else {
-                                    null
-                                }
+                                fallbackDateError = null
                             },
-                            label = { Text("試合日 (YYYY-MM-DD)") },
+                            label = "試合日",
                             isError = fallbackDateError != null,
-                            supportingText = fallbackDateError?.let { err -> { Text(err) } },
-                            singleLine = true,
-                            trailingIcon = {
-                                IconButton(onClick = { showDatePicker = true }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CalendarToday,
-                                        contentDescription = "カレンダーから選択"
-                                    )
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
+                            errorMessage = fallbackDateError,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OpponentTeamField(
@@ -841,16 +826,6 @@ private fun StatsImportContent(
         }
     }
 
-    if (showDatePicker) {
-        CalendarDatePickerDialog(
-            initialDate = fallbackDate,
-            onDateSelected = {
-                fallbackDate = it
-                fallbackDateError = null
-            },
-            onDismiss = { showDatePicker = false }
-        )
-    }
 
     if (showDiscardDialog) {
         UnsavedChangesDialog(

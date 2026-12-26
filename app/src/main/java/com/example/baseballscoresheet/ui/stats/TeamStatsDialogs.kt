@@ -46,7 +46,8 @@ import com.example.baseballscoresheet.data.StatsGameTypeFilter
 import com.example.baseballscoresheet.data.StatsPeriodFilter
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateRangeSelector
+import com.example.baseballscoresheet.ui.components.validateDateRangeOrder
 
 
 @Composable
@@ -58,82 +59,25 @@ internal fun CustomPeriodDialog(
 ) {
     var start by remember { mutableStateOf(initialStart) }
     var end by remember { mutableStateOf(initialEnd) }
-    var pickingTarget by remember { mutableStateOf<String?>(null) }
+    val rangeError = validateDateRangeOrder(start, end)
 
     AppFormBottomSheet(
         title = "期間を指定",
         subtitle = "開始日・終了日をカレンダーから選択してください（片方のみの指定もできます）",
         onDismiss = onDismiss,
         confirmText = "適用",
+        confirmEnabled = rangeError == null,
         onConfirm = { onApply(start, end) }
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-            DateSelectorRow(
-                label = "開始日",
-                value = start,
-                onPick = { pickingTarget = "start" },
-                onClear = { start = "" }
-            )
-            DateSelectorRow(
-                label = "終了日",
-                value = end,
-                onPick = { pickingTarget = "end" },
-                onClear = { end = "" }
-            )
-        }
-    }
-
-    when (pickingTarget) {
-        "start" -> CalendarDatePickerDialog(
-            initialDate = start,
-            onDateSelected = { start = it },
-            onDismiss = { pickingTarget = null }
+        DateRangeSelector(
+            startDate = start,
+            endDate = end,
+            onStartDateChange = { start = it },
+            onEndDateChange = { end = it },
+            onClearStart = { start = "" },
+            onClearEnd = { end = "" },
+            externalError = rangeError
         )
-        "end" -> CalendarDatePickerDialog(
-            initialDate = end,
-            onDateSelected = { end = it },
-            onDismiss = { pickingTarget = null }
-        )
-    }
-}
-
-@Composable
-internal fun DateSelectorRow(
-    label: String,
-    value: String,
-    onPick: () -> Unit,
-    onClear: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-    ) {
-        OutlinedButton(
-            onClick = onPick,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.CalendarToday,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(AppSpacing.sm))
-            Text(
-                text = if (value.isNotBlank()) "$label: $value" else "$label を選択",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (value.isNotBlank()) {
-            IconButton(onClick = onClear) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "${label}をクリア"
-                )
-            }
-        }
     }
 }
 

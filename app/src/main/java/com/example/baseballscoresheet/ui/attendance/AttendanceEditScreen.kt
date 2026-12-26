@@ -213,16 +213,6 @@ fun AttendanceEditScreen(
         )
     }
 
-    var showDatePicker by rememberSaveable { mutableStateOf(false) }
-
-    if (showDatePicker) {
-        CalendarDatePickerDialog(
-            initialDate = date,
-            onDateSelected = { date = it },
-            onDismiss = { showDatePicker = false }
-        )
-    }
-
     var isSaving by remember { mutableStateOf(false) }
 
     fun saveAndExit() {
@@ -263,7 +253,7 @@ fun AttendanceEditScreen(
     AttendanceEditContent(
         isNewOrCopy = recordId == 0L || isCopy,
         date = date,
-        onPickDate = { showDatePicker = true },
+        onDateChange = { date = it },
         title = title,
         onTitleChange = { title = it },
         seasons = teamSeasons,
@@ -386,7 +376,7 @@ private data class NoteEditTarget(
 private fun AttendanceEditContent(
     isNewOrCopy: Boolean,
     date: String,
-    onPickDate: () -> Unit,
+    onDateChange: (String) -> Unit,
     title: String,
     onTitleChange: (String) -> Unit,
     seasons: List<TeamSeason>,
@@ -554,43 +544,13 @@ private fun AttendanceEditContent(
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                onClick = onPickDate,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(
-                                        horizontal = AppSpacing.md,
-                                        vertical = AppSpacing.sm
-                                    ),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                                ) {
-                                    Text(
-                                        text = "日付",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DateRange,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = date,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
+                            DateInputField(
+                                value = date,
+                                onValueChange = onDateChange,
+                                label = "日付",
+                                compact = true,
+                                modifier = Modifier.weight(1f)
+                            )
 
                             OutlinedTextField(
                                 value = title,
@@ -1098,7 +1058,7 @@ private fun AttendanceEditContentPreview() {
         AttendanceEditContent(
             isNewOrCopy = true,
             date = "2026-05-10",
-            onPickDate = {},
+            onDateChange = {},
             title = "午前練習",
             onTitleChange = {},
             seasons = listOf(TeamSeason(1L, 1L, "2026年度", 2026, isCurrent = true)),
