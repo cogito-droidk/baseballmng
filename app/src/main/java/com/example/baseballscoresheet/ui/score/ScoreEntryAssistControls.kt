@@ -25,7 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.MainActivity
@@ -50,7 +50,7 @@ internal fun ScoreEntryVolumeKeyEffect(
     onBall: () -> Unit,
     onFoul: () -> Unit
 ) {
-    val mainActivity = LocalContext.current as? MainActivity
+    val mainActivity = LocalActivity.current as? MainActivity
     val handler = remember { Handler(Looper.getMainLooper()) }
     var upDownTime by remember { mutableLongStateOf(0L) }
     var downDownTime by remember { mutableLongStateOf(0L) }
