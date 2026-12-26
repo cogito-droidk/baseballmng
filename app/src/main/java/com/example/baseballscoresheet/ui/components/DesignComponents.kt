@@ -212,13 +212,24 @@ fun AppFormBottomSheet(
     confirmEnabled: Boolean = true,
     dismissText: String = "キャンセル",
     scrollable: Boolean = true,
+    dismissOnSwipe: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { next ->
+            dismissOnSwipe || next != androidx.compose.material3.SheetValue.Hidden
+        }
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        dragHandle = if (dismissOnSwipe) {
+            { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
+        } else {
+            null
+        },
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface

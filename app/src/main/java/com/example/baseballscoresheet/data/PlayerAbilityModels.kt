@@ -147,6 +147,8 @@ data class SpecialBadgeDefinition(
     val targetValue: Double,
     val unit: String,
     val lowerIsBetter: Boolean = false,
+    val isNegative: Boolean = false,
+    val improvementAdvice: String = "",
     val minSampleEvaluator: ((PlayerAbilityInput) -> Boolean)? = null,
     val evaluator: (PlayerAbilityInput) -> Double
 )
@@ -163,12 +165,14 @@ data class EvaluatedSpecialBadge(
 )
 
 /**
- * 選手の能力プロフィール（レーダー値・全評価バッジ・獲得済み・次目標ヒント）。
+ * 選手の能力プロフィール（レーダー値・全評価バッジ・獲得済み・次目標ヒント・任意表示の課題能力）。
  */
 data class PlayerAbilityProfile(
     val player: Player,
     val radar: PlayerRadarParams,
     val badges: List<EvaluatedSpecialBadge>,
     val unlockedBadges: List<EvaluatedSpecialBadge>,
-    val nextGoalHints: List<EvaluatedSpecialBadge>
+    val nextGoalHints: List<EvaluatedSpecialBadge>,
+    val negativeBadges: List<EvaluatedSpecialBadge> = emptyList(),
+    val unlockedNegativeBadges: List<EvaluatedSpecialBadge> = emptyList()
 )

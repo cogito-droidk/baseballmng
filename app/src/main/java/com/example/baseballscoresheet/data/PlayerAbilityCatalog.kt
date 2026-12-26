@@ -212,11 +212,62 @@ object PlayerAbilityCatalog {
         return list
     }
 
+    private fun negativeBadge(
+        id: String,
+        name: String,
+        category: SpecialBadgeCategory,
+        description: String,
+        conditionSummary: String,
+        improvementAdvice: String,
+        targetValue: Double,
+        unit: String,
+        lowerIsBetter: Boolean = false,
+        minSample: ((PlayerAbilityInput) -> Boolean)? = null,
+        evaluator: (PlayerAbilityInput) -> Double
+    ): SpecialBadgeDefinition = SpecialBadgeDefinition(
+        id = id,
+        name = name,
+        category = category,
+        tier = BadgeTier.BRONZE,
+        description = description,
+        conditionSummary = conditionSummary,
+        targetValue = targetValue,
+        unit = unit,
+        lowerIsBetter = lowerIsBetter,
+        isNegative = true,
+        improvementAdvice = improvementAdvice,
+        minSampleEvaluator = minSample,
+        evaluator = evaluator
+    )
+
+    private fun buildNegativeBadges(): List<SpecialBadgeDefinition> {
+        val list = ArrayList<SpecialBadgeDefinition>(10)
+        list.add(negativeBadge("neg_strikeout_prone", "三振が多め", B, "三振の割合が高めになっています。", "三振率 30% 以上（10打席以上）", "2ストライク後はコンパクトに当てていく意識を持ってみよう。", 0.30, "%", minSample = { (it.batterStats?.pa ?: 0) >= 10 }) { it.batterStats?.kRate ?: 0.0 })
+        list.add(negativeBadge("neg_called_k", "見逃し三振多め", B, "手が出ずに見逃し三振になる場面が多めです。", "見逃し三振 3回以上かつ三振の50%以上", "際どいコースはファウルで粘る気持ちで積極的に振ってみよう。", 3.0, "回", minSample = {
+            val b = it.batterStats
+            val hasEnough = b != null && b.strikeouts > 0
+            hasEnough && b.calledStrikeouts * 2 >= b.strikeouts
+        }) { (it.batterStats?.calledStrikeouts ?: 0).toDouble() })
+        list.add(negativeBadge("neg_low_walk", "早打ち傾向", B, "四死球が少なくボール球に手が出やすい傾向です。", "15打席以上で四死球 1個以下かつ出塁率 .250 未満", "ストライクゾーンをしっかり見極めて、甘い球を待ってみよう。", 1.0, "個", lowerIsBetter = true, minSample = { val b = it.batterStats; b != null && b.pa >= 15 && (b.obp ?: 1.0) < 0.250 }) { (it.batterStats?.bbAndHbp ?: 99).toDouble() })
+        list.add(negativeBadge("neg_risp_cold", "得点圏で力み気味", B, "チャンスの場面で本来の打撃が出しきれていません。", "得点圏打率 .150 以下（6打数以上）", "チャンスほど深呼吸して、センター返しのシンプルなスイングを心がけよう。", 0.150, "", lowerIsBetter = true, minSample = { (it.batterStats?.rispAb ?: 0) >= 6 }) { it.batterStats?.rispAvg ?: 1.0 })
+        list.add(negativeBadge("neg_walks_prone", "四球が多め", P, "与四球が多くランナーを溜めやすい傾向です。", "規定換算与四球率 5.0 以上（3回以上）", "ストライクゾーンへテンポよく投げ込むリズムを意識してみよう。", 5.0, "", minSample = { (it.pitcherStats?.outsRecorded ?: 0) >= 9 }) { it.pitcherStats?.bbPerBase ?: 0.0 })
+        list.add(negativeBadge("neg_wild_pitch", "暴投が多め", P, "ワイルドピッチで進塁を許す場面が多めです。", "暴投 3個以上", "力みすぎず、リリースポイントを一定にするキャッチボールを意識しよう。", 3.0, "回") { (it.pitcherStats?.wildPitches ?: 0).toDouble() })
+        list.add(negativeBadge("neg_first_ball", "初球ボール多め", P, "初球からボール先行になりやすい傾向です。", "初球ストライク率 40% 未満（打者12人以上）", "1球目から思い切ってストライクを取りにいくと投球が楽になるよ。", 0.399, "%", lowerIsBetter = true, minSample = { (it.pitcherStats?.trackedBattersFaced ?: 0) >= 12 }) { it.pitcherStats?.firstPitchStrikeRate ?: 1.0 })
+        list.add(negativeBadge("neg_high_pitch_per_inning", "球数がかさみ気味", P, "1イニングあたりの投球数が多めになっています。", "1回平均 23球以上（5回以上）", "コーナーを狙いすぎず、打たせて取るテンポも混ぜてみよう。", 23.0, "球", minSample = { val p = it.pitcherStats; p != null && p.outsRecorded >= 15 && p.pitchCount > 0 }) { it.pitcherStats?.pitchesPerInning ?: 0.0 })
+        list.add(negativeBadge("neg_errors_prone", "失策が多め", D, "守備でのエラーが少し目立っています。", "5試合以上出場で失策 4個以上", "正面に入って低い姿勢で捕球し、落ち着いてステップして送球しよう。", 4.0, "失策", minSample = { it.gamesPlayed >= 5 }) { it.defensiveErrors.toDouble() })
+        list.add(negativeBadge("neg_passed_ball", "捕逸が多め", D, "パスボールで後ろへ逸らす場面が多めです。", "捕逸 3個以上", "ワンバウンドを体で正面に止めるブロッキング練習を重ねよう。", 3.0, "回") { (it.pitcherStats?.passedBalls ?: 0).toDouble() })
+        return list
+    }
+
     val allBadges: List<SpecialBadgeDefinition> by lazy {
         buildBattingBadges() +
             buildRunningSmallBallBadges() +
             buildPitchingBadges() +
             buildDefenseBatteryBadges() +
             buildEffortMilestoneBadges()
+    }
+
+    val negativeBadges: List<SpecialBadgeDefinition> by lazy {
+        buildNegativeBadges()
     }
 }

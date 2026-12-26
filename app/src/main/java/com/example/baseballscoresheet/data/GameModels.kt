@@ -88,12 +88,17 @@ data class Game(
     val maxInnings: Int = 7, // 規定イニング数
     val durationMinutes: Int = 90, // 試合制限時間（分）
     val noNewInningMinutes: Int? = null, // 新イニング突入不可ライン（開始からの経過分・任意）
-    val changeRule5RunsEnabled: Boolean = false, // 5点交代ルール有効フラグ
+    val changeRule5RunsEnabled: Boolean = false, // 5点交代ルール有効フラグ（後方互換用）
+    val changeRuleRunsLimit: Int? = null, // 任意得点交代ルール（null/0=なし, 1..20）
+    val batterAroundChangeEnabled: Boolean = false, // 打者一巡で攻守交代ルール有効フラグ
     val pitchLimitWarning: Int = 60, // 投手警告球数
     val pitchLimitMax: Int = 70, // 投手上限球数
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD, // 打順ルール（通常 / DH制 / 全員打ち）
     val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE // タイブレーク既定方式
 ) {
+    val effectiveChangeRuleRunsLimit: Int?
+        get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null
+
     /**
      * スコアシート（1球記録）として管理する試合かどうか。
      * CSV取り込みや簡易試合登録など、成績集計用の manualStats レコードは false。

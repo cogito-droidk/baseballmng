@@ -281,4 +281,69 @@ class TournamentRuleLogicTest {
         val roundTripped = json.decodeFromString<AppSettings>(encoded)
         assertEquals(roundTripSource, roundTripped)
     }
+
+    @Test
+    fun changeRuleRunsLimit_and_batterAroundChange_workWithBackwardCompatibility() {
+        // 旧データ互換: changeRule5RunsEnabled=true かつ changeRuleRunsLimit=null -> 5点交代扱い
+        val legacy5Runs = TournamentRuleConfig(
+            tournamentName = "旧低学年杯",
+            changeRule5RunsEnabled = true,
+            changeRuleRunsLimit = null
+        )
+        assertEquals(5, legacy5Runs.effectiveChangeRuleRunsLimit)
+        val sanitizedLegacy = TournamentRuleLogic.sanitize(legacy5Runs)
+        assertEquals(5, sanitizedLegacy.changeRuleRunsLimit)
+        assertTrue(sanitizedLegacy.changeRule5RunsEnabled)
+        assertEquals("5点交代", TournamentRuleLogic.formatChangeRuleText(sanitizedLegacy))
+
+        // 任意点数（3点交代）＋打者一巡交代
+        val customRule = TournamentRuleConfig(
+            tournamentName = "独自ルール杯",
+            changeRuleRunsLimit = 3,
+            batterAroundChangeEnabled = true
+        )
+        val sanitizedCustom = TournamentRuleLogic.sanitize(customRule)
+        assertEquals(3, sanitizedCustom.changeRuleRunsLimit)
+        assertFalse(sanitizedCustom.changeRule5RunsEnabled)
+        assertTrue(sanitizedCustom.batterAroundChangeEnabled)
+        assertEquals("3点交代・打者一巡交代", TournamentRuleLogic.formatChangeRuleText(sanitizedCustom))
+        val summary = TournamentRuleLogic.formatRuleSummary(sanitizedCustom)
+        assertTrue(summary.contains("3点交代"))
+        assertTrue(summary.contains("打者一巡交代"))
+
+        // GameSetupRuleState への反映
+        val applied = TournamentRuleLogic.applyTournamentRule(sanitizedCustom)
+        assertEquals(3, applied.changeRuleRunsLimit)
+        assertEquals(3, applied.effectiveChangeRuleRunsLimit)
+        assertTrue(applied.batterAroundChangeEnabled)
+
+        // 打者一巡のみ
+        val batterAroundOnly = TournamentRuleConfig(
+            tournamentName = "一巡杯",
+            batterAroundChangeEnabled = true
+        )
+        assertEquals("打者一巡交代", TournamentRuleLogic.formatChangeRuleText(batterAroundOnly))
+
+        // 上限クランプ（20点超 -> 20点）
+        val overLimit = TournamentRuleLogic.sanitize(
+            TournamentRuleConfig(tournamentName = "上限テスト", changeRuleRunsLimit = 50)
+        )
+        assertEquals(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS, overLimit.changeRuleRunsLimit)
+
+        // 旧 Game JSON の後方互換（changeRule5RunsEnabled=true, changeRuleRunsLimitなし）
+        val legacyGame5RunsJson = """
+            {
+              "id": 101,
+              "date": "2026-04-02",
+              "homeTeamId": 1,
+              "visitorTeamId": 2,
+              "location": "市民球場",
+              "memo": "",
+              "changeRule5RunsEnabled": true
+            }
+        """.trimIndent()
+        val decodedLegacyGame = json.decodeFromString<Game>(legacyGame5RunsJson)
+        assertEquals(5, decodedLegacyGame.effectiveChangeRuleRunsLimit)
+        assertFalse(decodedLegacyGame.batterAroundChangeEnabled)
+    }
 }

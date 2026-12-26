@@ -406,22 +406,6 @@ internal fun TeamHeaderCard(
                             softWrap = false
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onMessageBuilderClick)
-                            .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "試合連絡",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
                 }
             }
         }

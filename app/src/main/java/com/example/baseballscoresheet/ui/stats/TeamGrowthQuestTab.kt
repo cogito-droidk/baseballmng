@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
+import com.example.baseballscoresheet.ui.icons.outlined.ExpandLess
+import com.example.baseballscoresheet.ui.icons.outlined.ExpandMore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -87,6 +90,7 @@ fun TeamGrowthQuestTab(
     modifier: Modifier = Modifier
 ) {
     var showQuestEditSheet by rememberSaveable { mutableStateOf(false) }
+    var isTimelineExpanded by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -121,21 +125,71 @@ fun TeamGrowthQuestTab(
             CoopQuestListCard(quests = summary.quests)
         }
 
-        item(key = "milestones_header") {
-            SectionLabel(title = "チーム成長年表（${summary.milestones.size}件）")
-            if (summary.milestones.isEmpty()) {
-                FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "初勝利や連勝記録、選手の初ヒットなどの記念記録がここに自動で刻まれます。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(AppSpacing.lg)
-                    )
+        item(key = "milestones_accordion") {
+            val latestMilestone = summary.milestones.firstOrNull()
+            val collapsedSubtitle = if (latestMilestone != null) {
+                "最新: ${latestMilestone.date} ${latestMilestone.title}"
+            } else {
+                "タップしてこれまでの記録を表示"
+            }
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { isTimelineExpanded = !isTimelineExpanded }
+                            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "チーム成長年表（${summary.milestones.size}件）",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isTimelineExpanded) "タップして折りたたむ" else collapsedSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            Text(
+                                text = if (isTimelineExpanded) "閉じる" else "開く",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = if (isTimelineExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (isTimelineExpanded) "チーム成長年表を閉じる" else "チーム成長年表を開く",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    if (isTimelineExpanded && summary.milestones.isEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = "初勝利や連勝記録、選手の初ヒットなどの記念記録がここに自動で刻まれます。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(AppSpacing.lg)
+                        )
+                    }
                 }
             }
         }
 
-        if (summary.milestones.isNotEmpty()) {
+        if (isTimelineExpanded && summary.milestones.isNotEmpty()) {
             itemsIndexed(summary.milestones, key = { _, item -> item.id }) { index, milestone ->
                 TimelineMilestoneRow(
                     milestone = milestone,

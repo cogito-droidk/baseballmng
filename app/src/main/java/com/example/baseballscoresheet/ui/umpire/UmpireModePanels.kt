@@ -61,7 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.baseballscoresheet.data.GamePreset
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.PitchWarningOrange
 import java.util.Calendar
@@ -375,15 +376,15 @@ private fun RowScope.UmpireModeToggleOption(
 
 @Composable
 internal fun UmpireRulePresetCard(
-    presets: List<GamePreset>,
-    selectedPresetId: Long?,
+    tournamentRules: List<TournamentRuleConfig>,
+    selectedTournamentRuleName: String?,
     changeRuleText: String,
     isLocked: Boolean,
-    onSelectPreset: (GamePreset) -> Unit
+    onSelectTournamentRule: (TournamentRuleConfig) -> Unit
 ) {
-    var headerPresetDropdownExpanded by remember { mutableStateOf(false) }
+    var headerRuleDropdownExpanded by remember { mutableStateOf(false) }
 
-    // ルールプリセット表示別枠（1行コンパクト表示）
+    // 大会ルール表示別枠（1行コンパクト表示）
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -399,13 +400,13 @@ internal fun UmpireRulePresetCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val activePreset = presets.find { it.id == selectedPresetId }
-            val presetName = activePreset?.name ?: "カスタム"
+            val activeRule = tournamentRules.find { it.tournamentName == selectedTournamentRuleName }
+            val ruleName = activeRule?.tournamentName ?: "大会ルール"
 
             // ルール (左側)
             Box(modifier = Modifier.weight(1f, fill = false)) {
                 Text(
-                    text = presetName,
+                    text = ruleName,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -413,21 +414,40 @@ internal fun UmpireRulePresetCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(6.dp))
-                        .clickable(enabled = !isLocked) { headerPresetDropdownExpanded = true }
+                        .clickable(enabled = !isLocked) { headerRuleDropdownExpanded = true }
                         .padding(horizontal = AppSpacing.sm, vertical = 3.dp)
                 )
                 DropdownMenu(
-                    expanded = headerPresetDropdownExpanded,
-                    onDismissRequest = { headerPresetDropdownExpanded = false }
+                    expanded = headerRuleDropdownExpanded,
+                    onDismissRequest = { headerRuleDropdownExpanded = false }
                 ) {
-                    presets.forEach { preset ->
+                    if (tournamentRules.isEmpty()) {
                         DropdownMenuItem(
-                            text = { Text(preset.name) },
-                            onClick = {
-                                onSelectPreset(preset)
-                                headerPresetDropdownExpanded = false
-                            }
+                            text = { Text("大会マスタ未登録（設定から追加）") },
+                            enabled = false,
+                            onClick = { headerRuleDropdownExpanded = false }
                         )
+                    } else {
+                        tournamentRules.forEach { rule ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(rule.tournamentName, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = TournamentRuleLogic.formatRuleSummary(rule),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    onSelectTournamentRule(rule)
+                                    headerRuleDropdownExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -543,7 +563,12 @@ internal fun UmpireScheduleCard(
                 ) {
                     IconButton(
                         enabled = !viewModel.isLocked,
-                        onClick = { if (viewModel.durationMinutes > 10) viewModel.durationMinutes -= 10 },
+                        onClick = {
+                            if (viewModel.durationMinutes > TournamentRuleConfig.MIN_DURATION_MINUTES) {
+                                viewModel.durationMinutes = (viewModel.durationMinutes - 5)
+                                    .coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
+                            }
+                        },
                         modifier = Modifier.size(30.dp)
                     ) {
                         Text("-", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -557,7 +582,10 @@ internal fun UmpireScheduleCard(
                     )
                     IconButton(
                         enabled = !viewModel.isLocked,
-                        onClick = { viewModel.durationMinutes += 10 },
+                        onClick = {
+                            viewModel.durationMinutes = (viewModel.durationMinutes + 5)
+                                .coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
+                        },
                         modifier = Modifier.size(30.dp)
                     ) {
                         Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)

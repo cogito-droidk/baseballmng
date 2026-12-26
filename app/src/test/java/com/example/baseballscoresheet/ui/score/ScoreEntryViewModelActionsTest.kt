@@ -328,6 +328,34 @@ class ScoreEntryViewModelActionsTest {
         job.cancel()
     }
 
+    @Test
+    fun updateLocalRules_updatesDurationAndScheduledEndTimeAtomically_andPersistsChangeRules() = runTest(testDispatcher) {
+        val (repo, vm) = createSeededVm()
+        val job = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+
+        vm.updateGameTime("09:00", "10:30")
+        vm.updateLocalRules(durationMinutes = 75)
+        val afterDuration = repo.games.value.first { it.id == 5001L }
+        assertEquals(75, afterDuration.durationMinutes)
+        assertEquals("10:15", afterDuration.scheduledEndTime)
+
+        vm.updateLocalRules(changeRuleRunsLimit = 4, batterAroundChangeEnabled = true)
+        val afterRules = repo.games.value.first { it.id == 5001L }
+        assertEquals(4, afterRules.changeRuleRunsLimit)
+        assertEquals(4, afterRules.effectiveChangeRuleRunsLimit)
+        assertFalse(afterRules.changeRule5RunsEnabled)
+        assertTrue(afterRules.batterAroundChangeEnabled)
+
+        vm.updateLocalRules(clearChangeRuleRunsLimit = true, batterAroundChangeEnabled = false)
+        val afterClear = repo.games.value.first { it.id == 5001L }
+        assertEquals(null, afterClear.changeRuleRunsLimit)
+        assertEquals(null, afterClear.effectiveChangeRuleRunsLimit)
+        assertFalse(afterClear.changeRule5RunsEnabled)
+        assertFalse(afterClear.batterAroundChangeEnabled)
+
+        job.cancel()
+    }
+
     private class FakeActionsRepository(
         initialTeams: List<Team> = emptyList(),
         initialPlayers: List<Player> = emptyList(),

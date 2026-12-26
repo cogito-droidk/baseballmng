@@ -13,6 +13,7 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
 import com.example.baseballscoresheet.ui.toPositionShort
@@ -1866,35 +1867,56 @@ class ScoreEntryViewModel(
      * 試合開始・終了予定時刻を更新する
      */
     fun updateGameTime(startTime: String, scheduledEndTime: String) {
-        val game = uiState.value.game ?: return
         viewModelScope.launch {
-            repository.insertGame(game.copy(startTime = startTime, scheduledEndTime = scheduledEndTime))
+            recordMutex.withLock {
+                val latestGame = repository.games.value.find { it.id == gameId }
+                    ?: uiState.value.game
+                    ?: return@withLock
+                repository.insertGame(
+                    latestGame.copy(
+                        startTime = startTime,
+                        scheduledEndTime = scheduledEndTime
+                    )
+                )
+            }
         }
     }
 
     /**
-     * 試合ローカルルール（規定イニング・制限時間・5点交代・球数制限）を永続化する
+     * 試合ローカルルール（規定イニング・制限時間・得点交代・打者一巡・球数制限）を永続化する。
+     * durationMinutes が変更され startTime が設定済みの場合は scheduledEndTime も同一更新で再計算する。
      */
     fun updateLocalRules(
         maxInnings: Int? = null,
         durationMinutes: Int? = null,
         changeRule5RunsEnabled: Boolean? = null,
+        changeRuleRunsLimit: Int? = null,
+        clearChangeRuleRunsLimit: Boolean = false,
+        batterAroundChangeEnabled: Boolean? = null,
         pitchLimitWarning: Int? = null,
         pitchLimitMax: Int? = null,
         scheduledEndTime: String? = null
     ) {
-        val game = uiState.value.game ?: return
         viewModelScope.launch {
-            repository.insertGame(
-                game.copy(
-                    maxInnings = maxInnings ?: game.maxInnings,
-                    durationMinutes = durationMinutes ?: game.durationMinutes,
-                    changeRule5RunsEnabled = changeRule5RunsEnabled ?: game.changeRule5RunsEnabled,
-                    pitchLimitWarning = pitchLimitWarning ?: game.pitchLimitWarning,
-                    pitchLimitMax = pitchLimitMax ?: game.pitchLimitMax,
-                    scheduledEndTime = scheduledEndTime ?: game.scheduledEndTime
+            recordMutex.withLock {
+                val latestGame = repository.games.value.find { it.id == gameId }
+                    ?: uiState.value.game
+                    ?: return@withLock
+                repository.insertGame(
+                    applyLocalRulesToGame(
+                        latestGame = latestGame,
+                        maxInnings = maxInnings,
+                        durationMinutes = durationMinutes,
+                        changeRule5RunsEnabled = changeRule5RunsEnabled,
+                        changeRuleRunsLimit = changeRuleRunsLimit,
+                        clearChangeRuleRunsLimit = clearChangeRuleRunsLimit,
+                        batterAroundChangeEnabled = batterAroundChangeEnabled,
+                        pitchLimitWarning = pitchLimitWarning,
+                        pitchLimitMax = pitchLimitMax,
+                        scheduledEndTime = scheduledEndTime
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -1966,35 +1988,5 @@ class ScoreEntryViewModel(
 
     private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String {
         return "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
-    }
-}
-
-enum class TieBreakerMode(
-    val label: String,
-    val memoLabel: String,
-    val description: String
-) {
-    NO_OUT_FIRST_SECOND(
-        label = "無死一・二塁（標準）",
-        memoLabel = "無死一・二塁",
-        description = "高校・中学・学童の標準タイブレーク。継続打順で直前の2打者を二塁・一塁に配置します。"
-    ),
-    ONE_OUT_BASES_LOADED(
-        label = "一死満塁",
-        memoLabel = "一死満塁",
-        description = "学童・ローカルルール向け。継続打順で直前の3打者を三塁・二塁・一塁に配置し、1アウトにします。"
-    )
-}
-
-class ScoreEntryViewModelFactory(
-    private val repository: DataRepository,
-    private val gameId: Long
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(ScoreEntryViewModel::class.java)) {
-            return ScoreEntryViewModel(repository, gameId) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

@@ -366,15 +366,6 @@ private fun HomeScreenContent(
                     onClick = { onItemClick(ScoreMode) }
                 )
 
-                summary.latestActiveGameId?.let { activeId ->
-                    FilledTonalButton(
-                        onClick = { onItemClick(com.example.baseballscoresheet.ScoreEntry(activeId)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("記録中の試合をすぐ再開", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
                 SecondaryActionCard(
                     title = "試合カウント・審判",
                     subtitle = summary.umpireInProgressLabel ?: "BSOカウント・投球数・試合時間",
@@ -528,41 +519,6 @@ private fun HomeScreenContent(
                             )
                             Text(
                                 text = "選手 ${summary.playerCount}名 ・ 指導者 ${summary.coachCount}名",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onItemClick(com.example.baseballscoresheet.PracticeMatchMessageBuilder()) }
-                            .padding(vertical = cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.EditNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "練習試合メッセージ作成",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "相手チーム調整・保護者案内を定型作成",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

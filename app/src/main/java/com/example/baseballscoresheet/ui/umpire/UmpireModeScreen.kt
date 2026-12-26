@@ -46,7 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.MainActivity
 import com.example.baseballscoresheet.data.DataRepository
-import com.example.baseballscoresheet.data.GamePreset
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.data.UmpireSavedState
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.ResponsiveWindowPolicy
@@ -83,7 +84,6 @@ fun UmpireModeScreen(
     viewModel: UmpireViewModel = viewModel(LocalActivity.current as ComponentActivity)
 ) {
     val context = LocalContext.current
-    val presets by repository.presets.collectAsState()
     val teams by repository.teams.collectAsState()
     val umpireHistories by repository.umpireHistories.collectAsState()
     val appSettings by repository.appSettings.collectAsState()
@@ -96,7 +96,7 @@ fun UmpireModeScreen(
         }
     }
 
-    var selectedPresetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedTournamentRuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val dialogStates = remember { UmpireDialogStates() }
 
     LaunchedEffect(Unit) {
@@ -263,13 +263,14 @@ fun UmpireModeScreen(
         haptics.vibrateFoul()
     }
 
-    fun applyPreset(preset: GamePreset) {
-        selectedPresetId = preset.id
-        viewModel.durationMinutes = preset.durationMinutes
-        viewModel.pitchLimit1 = preset.pitchLimit1
-        viewModel.pitchLimit2 = preset.pitchLimit2
-        viewModel.maxInnings = preset.maxInnings
-        viewModel.changeRuleText = preset.changeRuleText
+    fun applyTournamentRule(rule: TournamentRuleConfig) {
+        val safe = TournamentRuleLogic.sanitize(rule)
+        selectedTournamentRuleName = safe.tournamentName
+        viewModel.durationMinutes = safe.durationMinutes
+        viewModel.pitchLimit1 = safe.pitchLimitWarning
+        viewModel.pitchLimit2 = safe.pitchLimitMax
+        viewModel.maxInnings = safe.maxInnings
+        viewModel.changeRuleText = TournamentRuleLogic.formatChangeRuleText(safe)
     }
 
     // 物理音量キーイベントリスナー
@@ -371,11 +372,11 @@ fun UmpireModeScreen(
             }
             val rulePresetCard: @Composable () -> Unit = {
                 UmpireRulePresetCard(
-                    presets = presets,
-                    selectedPresetId = selectedPresetId,
+                    tournamentRules = appSettings.tournamentRules,
+                    selectedTournamentRuleName = selectedTournamentRuleName,
                     changeRuleText = viewModel.changeRuleText,
                     isLocked = viewModel.isLocked,
-                    onSelectPreset = ::applyPreset
+                    onSelectTournamentRule = ::applyTournamentRule
                 )
             }
             val scoreboardCard: @Composable (Boolean, Modifier) -> Unit = { fillSpace, cardModifier ->
@@ -552,10 +553,9 @@ fun UmpireModeScreen(
         dialogStates = dialogStates,
         repository = repository,
         viewModel = viewModel,
-        presets = presets,
-        selectedPresetId = selectedPresetId,
-        onSelectedPresetIdChange = { selectedPresetId = it },
-        onApplyPreset = ::applyPreset,
+        tournamentRules = appSettings.tournamentRules,
+        selectedTournamentRuleName = selectedTournamentRuleName,
+        onApplyTournamentRule = ::applyTournamentRule,
         teams = teams,
         myTeam = myTeam,
         umpireHistories = umpireHistories,

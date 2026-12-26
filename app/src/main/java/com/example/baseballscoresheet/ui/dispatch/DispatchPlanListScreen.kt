@@ -195,12 +195,6 @@ private fun DispatchPlanListContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNavigateToMessageBuilder) {
-                        Icon(
-                            imageVector = Icons.Outlined.EditNote,
-                            contentDescription = "練習試合メッセージ作成"
-                        )
-                    }
                     TextButton(onClick = onNavigateToVehicleManager) {
                         Icon(
                             imageVector = Icons.Outlined.DirectionsCar,

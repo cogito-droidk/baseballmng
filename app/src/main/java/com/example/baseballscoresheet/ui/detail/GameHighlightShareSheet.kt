@@ -78,7 +78,7 @@ internal fun GameHighlightShareSheet(
 ) {
     val context = LocalContext.current
     var privacyModeName by rememberSaveable { mutableStateOf(PlayerNamePrivacyMode.FULL_NAME.name) }
-    var teamScopeName by rememberSaveable { mutableStateOf(HighlightTeamScope.ALL_TEAMS.name) }
+    var teamScopeName by rememberSaveable { mutableStateOf(HighlightTeamScope.MY_TEAM_ONLY.name) }
     var includeScoreboard by rememberSaveable { mutableStateOf(true) }
     var includeKeyMoments by rememberSaveable { mutableStateOf(true) }
     var includePlayerHighlights by rememberSaveable { mutableStateOf(true) }
@@ -90,7 +90,7 @@ internal fun GameHighlightShareSheet(
     }
     val teamScope = remember(teamScopeName) {
         HighlightTeamScope.entries.find { it.name == teamScopeName }
-            ?: HighlightTeamScope.ALL_TEAMS
+            ?: HighlightTeamScope.MY_TEAM_ONLY
     }
     val hasMyTeam = visitorTeam?.isMyTeam == true || homeTeam?.isMyTeam == true
 

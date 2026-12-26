@@ -9,9 +9,7 @@ import com.example.baseballscoresheet.ui.score.PitcherGameStats
  * 試合ハイライト・LINE速報テキストにおける選手名のプライバシー表記モード。
  */
 enum class PlayerNamePrivacyMode(val label: String) {
-    FULL_NAME("フルネーム"),
-    SURNAME_ONLY("姓のみ"),
-    INITIAL("イニシャル"),
+    FULL_NAME("登録名"),
     UNIFORM_NUMBER_ONLY("背番号のみ")
 }
 
@@ -19,8 +17,8 @@ enum class PlayerNamePrivacyMode(val label: String) {
  * ハイライトの対象チーム範囲。
  */
 enum class HighlightTeamScope(val label: String) {
-    ALL_TEAMS("両チーム"),
-    MY_TEAM_ONLY("自チームのみ")
+    MY_TEAM_ONLY("自チームのみ"),
+    ALL_TEAMS("両チーム")
 }
 
 /**
@@ -28,7 +26,7 @@ enum class HighlightTeamScope(val label: String) {
  */
 data class GameHighlightOptions(
     val privacyMode: PlayerNamePrivacyMode = PlayerNamePrivacyMode.FULL_NAME,
-    val teamScope: HighlightTeamScope = HighlightTeamScope.ALL_TEAMS,
+    val teamScope: HighlightTeamScope = HighlightTeamScope.MY_TEAM_ONLY,
     val includeScoreboard: Boolean = true,
     val includeKeyMoments: Boolean = true,
     val includePlayerHighlights: Boolean = true,
@@ -67,7 +65,6 @@ data class GameHighlightResult(
  */
 object GameHighlightGenerator {
 
-    private val SPACE_SPLIT_REGEX = Regex("""[\s\u3000]+""")
     private val TIME_HHMM_REGEX = Regex("""^(\d{1,2}):(\d{2})$""")
 
     /**
@@ -84,80 +81,9 @@ object GameHighlightGenerator {
             PlayerNamePrivacyMode.FULL_NAME -> {
                 trimmedName.ifEmpty { fallbackLabel }
             }
-            PlayerNamePrivacyMode.SURNAME_ONLY -> {
-                if (trimmedName.isEmpty()) {
-                    fallbackLabel
-                } else {
-                    val parts = trimmedName.split(SPACE_SPLIT_REGEX).filter { it.isNotEmpty() }
-                    when {
-                        parts.size >= 2 -> parts.first()
-                        trimmedName.length >= 4 -> trimmedName.take(2)
-                        else -> trimmedName
-                    }
-                }
-            }
-            PlayerNamePrivacyMode.INITIAL -> {
-                formatAsInitial(player, fallbackLabel)
-            }
             PlayerNamePrivacyMode.UNIFORM_NUMBER_ONLY -> {
                 if (player.hasUniformNumber) "#${player.defaultUniformNumber}" else fallbackLabel
             }
-        }
-    }
-
-    private fun formatAsInitial(player: Player, fallbackLabel: String): String {
-        val kanaParts = player.kana.trim().split(SPACE_SPLIT_REGEX).filter { it.isNotEmpty() }
-        if (kanaParts.isNotEmpty()) {
-            val initials = kanaParts.mapNotNull { part -> kanaCharToRomanInitial(part.first()) }
-            if (initials.isNotEmpty()) {
-                return initials.joinToString(".") + "."
-            }
-        }
-        val nameParts = player.name.trim().split(SPACE_SPLIT_REGEX).filter { it.isNotEmpty() }
-        if (nameParts.isEmpty()) return fallbackLabel
-
-        // かな未設定でも英字名なら英字イニシャルを返す
-        val asciiInitials = nameParts.mapNotNull { part ->
-            val first = part.first()
-            if (first in 'A'..'Z' || first in 'a'..'z') first.uppercaseChar().toString() else null
-        }
-        if (asciiInitials.size == nameParts.size) {
-            return asciiInitials.joinToString(".") + "."
-        }
-
-        // 日本語名でかな未設定の場合：各パートの先頭文字（または1文字＋伏字）で匿名化
-        return if (nameParts.size >= 2) {
-            nameParts.joinToString("・") { it.take(1) }
-        } else {
-            "${nameParts.first().take(1)}."
-        }
-    }
-
-    private fun kanaCharToRomanInitial(ch: Char): String? {
-        // カタカナをひらがなへ正規化
-        val hira = if (ch in '\u30A1'..'\u30F6') (ch.code - 0x60).toChar() else ch
-        return when (hira) {
-            'あ', 'ぁ' -> "A"
-            'い', 'ぃ' -> "I"
-            'う', 'ぅ', 'ゔ' -> "U"
-            'え', 'ぇ' -> "E"
-            'お', 'ぉ' -> "O"
-            'か', 'き', 'く', 'け', 'こ' -> "K"
-            'が', 'ぎ', 'ぐ', 'げ', 'ご' -> "G"
-            'さ', 'し', 'す', 'せ', 'そ' -> "S"
-            'ざ', 'じ', 'ず', 'ぜ', 'ぞ' -> "Z"
-            'た', 'ち', 'つ', 'て', 'と', 'っ' -> "T"
-            'だ', 'ぢ', 'づ', 'で', 'ど' -> "D"
-            'な', 'に', 'ぬ', 'ね', 'の', 'ん' -> "N"
-            'は', 'ひ', 'へ', 'ほ' -> "H"
-            'ふ' -> "F"
-            'ば', 'び', 'ぶ', 'べ', 'ぼ' -> "B"
-            'ぱ', 'ぴ', 'ぷ', 'ぺ', 'ぽ' -> "P"
-            'ま', 'み', 'む', 'め', 'も' -> "M"
-            'や', 'ゆ', 'よ', 'ゃ', 'ゅ', 'ょ' -> "Y"
-            'ら', 'り', 'る', 'れ', 'ろ' -> "R"
-            'わ', 'を', 'ゎ' -> "W"
-            else -> if (ch in 'A'..'Z' || ch in 'a'..'z') ch.uppercaseChar().toString() else null
         }
     }
 

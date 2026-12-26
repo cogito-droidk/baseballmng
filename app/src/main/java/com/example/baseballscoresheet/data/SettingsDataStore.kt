@@ -100,10 +100,6 @@ internal class SettingsDataStore(
         it.copy(savedTournaments = normalized)
     }
 
-    suspend fun updatePracticeMatchContactSettings(settings: PracticeMatchContactSettings) = updateAndSave {
-        it.copy(practiceMatchContactSettings = settings.normalized())
-    }
-
     suspend fun updateCustomTeamQuestTargets(targets: Map<String, Int>) = updateAndSave {
         val sanitized = targets
             .mapKeys { (k, _) -> k.trim() }

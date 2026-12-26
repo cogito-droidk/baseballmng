@@ -35,9 +35,3 @@ import kotlinx.serialization.Serializable
 @Serializable data class ManualGameEntry(val editGameId: Long = 0L) : NavKey
 @Serializable data object StatsImport : NavKey
 @Serializable data object RuleGuide : NavKey
-@Serializable data class PracticeMatchMessageBuilder(
-    val initialOpponentName: String = "",
-    val initialDate: String = "",
-    val initialDispatchPlanId: Long? = null,
-    val initialAttendanceRecordId: Long? = null
-) : NavKey

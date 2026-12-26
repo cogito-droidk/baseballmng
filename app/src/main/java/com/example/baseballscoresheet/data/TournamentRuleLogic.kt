@@ -10,28 +10,40 @@ data class GameSetupRuleState(
     val pitchLimitWarning: Int = TournamentRuleConfig.DEFAULT_PITCH_LIMIT_WARNING,
     val pitchLimitMax: Int = TournamentRuleConfig.DEFAULT_PITCH_LIMIT_MAX,
     val changeRule5RunsEnabled: Boolean = false,
+    val changeRuleRunsLimit: Int? = null,
+    val batterAroundChangeEnabled: Boolean = false,
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD,
     val ballFormat: TournamentBallFormat = TournamentBallFormat.STANDARD,
     val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE
 ) {
-    fun toRuleConfig(tournamentName: String = ""): TournamentRuleConfig = TournamentRuleConfig(
-        tournamentName = tournamentName.trim(),
-        maxInnings = maxInnings,
-        durationMinutes = durationMinutes,
-        noNewInningMinutes = noNewInningMinutes,
-        pitchLimitWarning = pitchLimitWarning,
-        pitchLimitMax = pitchLimitMax,
-        changeRule5RunsEnabled = changeRule5RunsEnabled,
-        battingOrderRule = battingOrderRule,
-        ballFormat = ballFormat,
-        tieBreakerDefault = tieBreakerDefault
-    )
+    val effectiveChangeRuleRunsLimit: Int?
+        get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null
+
+    fun toRuleConfig(tournamentName: String = ""): TournamentRuleConfig {
+        val runsLimit = effectiveChangeRuleRunsLimit
+        return TournamentRuleConfig(
+            tournamentName = tournamentName.trim(),
+            maxInnings = maxInnings,
+            durationMinutes = durationMinutes,
+            noNewInningMinutes = noNewInningMinutes,
+            pitchLimitWarning = pitchLimitWarning,
+            pitchLimitMax = pitchLimitMax,
+            changeRule5RunsEnabled = runsLimit == 5,
+            changeRuleRunsLimit = runsLimit,
+            batterAroundChangeEnabled = batterAroundChangeEnabled,
+            battingOrderRule = battingOrderRule,
+            ballFormat = ballFormat,
+            tieBreakerDefault = tieBreakerDefault
+        )
+    }
 }
 
 /**
  * 大会マスタのルール正規化・プリセット生成・GameSetup 自動反映・一覧同期を行う純粋ロジック。
  */
 object TournamentRuleLogic {
+
+    private val RUNS_LIMIT_REGEX = Regex("(\\d+)点")
 
     /**
      * ルール設定の境界値を安全に正規化する。
@@ -52,6 +64,8 @@ object TournamentRuleLogic {
         val maxPitch = config.pitchLimitMax.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
         val rawWarning = config.pitchLimitWarning.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
         val warningPitch = if (maxPitch > 0 && rawWarning > maxPitch) maxPitch else rawWarning
+        val runsLimit = config.effectiveChangeRuleRunsLimit
+            ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
 
         return config.copy(
             tournamentName = trimmedName,
@@ -59,7 +73,9 @@ object TournamentRuleLogic {
             durationMinutes = duration,
             noNewInningMinutes = noNewInning,
             pitchLimitWarning = warningPitch,
-            pitchLimitMax = maxPitch
+            pitchLimitMax = maxPitch,
+            changeRuleRunsLimit = runsLimit,
+            changeRule5RunsEnabled = runsLimit == 5
         )
     }
 
@@ -99,6 +115,8 @@ object TournamentRuleLogic {
             pitchLimitWarning = safe.pitchLimitWarning,
             pitchLimitMax = safe.pitchLimitMax,
             changeRule5RunsEnabled = safe.changeRule5RunsEnabled,
+            changeRuleRunsLimit = safe.effectiveChangeRuleRunsLimit,
+            batterAroundChangeEnabled = safe.batterAroundChangeEnabled,
             battingOrderRule = safe.battingOrderRule,
             ballFormat = safe.ballFormat,
             tieBreakerDefault = safe.tieBreakerDefault
@@ -113,13 +131,22 @@ object TournamentRuleLogic {
         current: GameSetupRuleState,
         preset: GamePreset
     ): GameSetupRuleState {
+        val parsedRunsLimit = RUNS_LIMIT_REGEX.find(preset.changeRuleText)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+            ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+        val batterAround = preset.changeRuleText.contains("打者一巡")
         val safe = sanitize(
             current.toRuleConfig().copy(
                 maxInnings = preset.maxInnings,
                 durationMinutes = preset.durationMinutes,
                 pitchLimitWarning = preset.pitchLimit1,
                 pitchLimitMax = preset.pitchLimit2,
-                changeRule5RunsEnabled = preset.changeRuleText.contains("5点")
+                changeRuleRunsLimit = parsedRunsLimit,
+                changeRule5RunsEnabled = parsedRunsLimit == 5,
+                batterAroundChangeEnabled = batterAround
             )
         )
         return applyTournamentRule(safe)
@@ -249,8 +276,11 @@ object TournamentRuleLogic {
         } else if (safe.ballFormat == TournamentBallFormat.STANDARD) {
             parts.add("球数制限なし")
         }
-        if (safe.changeRule5RunsEnabled) {
-            parts.add("5点交代")
+        safe.effectiveChangeRuleRunsLimit?.let { limit ->
+            parts.add("${limit}点交代")
+        }
+        if (safe.batterAroundChangeEnabled) {
+            parts.add("打者一巡交代")
         }
         if (safe.battingOrderRule != TournamentBattingOrderRule.STANDARD) {
             parts.add(safe.battingOrderRule.shortLabel)
@@ -259,6 +289,21 @@ object TournamentRuleLogic {
             parts.add("TB:${safe.tieBreakerDefault.shortLabel}")
         }
         return parts.joinToString(" ・ ")
+    }
+
+    /**
+     * 審判モード等で使用する攻守交代ルールの簡潔な表示テキストを生成する。
+     */
+    fun formatChangeRuleText(rule: TournamentRuleConfig): String {
+        val safe = sanitize(rule)
+        val parts = mutableListOf<String>()
+        safe.effectiveChangeRuleRunsLimit?.let { limit ->
+            parts.add("${limit}点交代")
+        }
+        if (safe.batterAroundChangeEnabled) {
+            parts.add("打者一巡交代")
+        }
+        return parts.joinToString("・")
     }
 
     /**
