@@ -46,6 +46,10 @@ internal class SettingsDataStore(
         )
     }
 
+    suspend fun dismissAutoBackupPrompt() = updateAndSave {
+        it.copy(autoBackupPromptDismissed = true)
+    }
+
     suspend fun recordAutoBackupResult(
         lastSyncedAt: Long? = null,
         lastError: String = ""

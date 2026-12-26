@@ -68,4 +68,12 @@ class AutoBackupLogicTest {
         assertFalse(AutoBackupLogic.isValidBackupPayload("not json"))
         assertFalse(AutoBackupLogic.isValidBackupPayload("""{"teams": []}"""))
     }
+
+    @Test
+    fun shouldShowSetupPrompt_onlyWhenUnconfiguredAndNotDismissed() {
+        assertTrue(AutoBackupLogic.shouldShowSetupPrompt(AppSettings()))
+        assertFalse(AutoBackupLogic.shouldShowSetupPrompt(AppSettings(autoBackupPromptDismissed = true)))
+        assertFalse(AutoBackupLogic.shouldShowSetupPrompt(AppSettings(autoBackupEnabled = true, autoBackupTreeUri = "content://x")))
+        assertFalse(AutoBackupLogic.shouldShowSetupPrompt(AppSettings(autoBackupTreeUri = "content://x")))
+    }
 }

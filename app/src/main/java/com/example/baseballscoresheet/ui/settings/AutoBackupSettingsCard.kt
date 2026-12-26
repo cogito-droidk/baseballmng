@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,13 +42,11 @@ import com.example.baseballscoresheet.data.AutoBackupSyncResult
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.DefaultDataRepository
 import com.example.baseballscoresheet.theme.AppSpacing
-import com.example.baseballscoresheet.ui.components.FlatSectionCard
-import com.example.baseballscoresheet.ui.icons.outlined.CloudUpload
 import com.example.baseballscoresheet.ui.icons.outlined.Save
 import kotlinx.coroutines.launch
 
 /**
- * SAF（Storage Access Framework）によるローカルフォルダ自動書き出し（片方向オート同期）設定カード。
+ * SAF（Storage Access Framework）によるローカルフォルダ自動書き出し（片方向オート同期）設定セクション（バックアップ・復元カード内に埋め込む）。
  * Issue #49 対応。特殊な全ファイルアクセス権限を使用せず、永続 URI 権限のみを利用する。
  */
 @Composable
@@ -109,11 +108,12 @@ internal fun AutoBackupSettingsCard(
     }
     val lastSyncedLabel = AutoBackupLogic.formatLastSyncedLabel(appSettings.autoBackupLastSyncedAt)
 
-    FlatSectionCard(modifier = modifier.fillMaxWidth()) {
+    run {
         Column(
-            modifier = Modifier.padding(AppSpacing.lg),
+            modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
+            HorizontalDivider()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -124,14 +124,9 @@ internal fun AutoBackupSettingsCard(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Outlined.CloudUpload,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
                     Text(
-                        text = "自動バックアップ同期（SAF）",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "自動バックアップ（フォルダへ自動書き出し）",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -156,7 +151,7 @@ internal fun AutoBackupSettingsCard(
             }
 
             Text(
-                text = "指定した端末内フォルダへ最新JSONを片方向で自動書き出しします（直前世代を .bak.json として保護）。SDカードや外部同期アプリ用フォルダを指定できます。",
+                text = "アプリを閉じたときに、指定フォルダへ全データのJSONを自動で書き出します（直前の世代は .bak.json で保護）。復元は下の「バックアップから復元」で読み込めます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -269,6 +264,7 @@ internal fun AutoBackupSettingsCard(
                                 treeUri = "",
                                 folderLabel = ""
                             )
+                            repository.dismissAutoBackupPrompt()
                             Toast.makeText(context, "自動バックアップ設定を解除しました", Toast.LENGTH_SHORT).show()
                         }
                     }
