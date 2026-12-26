@@ -175,6 +175,12 @@ fun SettingsScreen(
         summary = summary,
         appVersionInfo = appVersionInfo,
         autoCheckAppUpdate = appSettings.autoCheckAppUpdate,
+        autoBackupSection = {
+            AutoBackupSettingsCard(
+                repository = repository,
+                appSettings = appSettings
+            )
+        },
         isCheckingUpdate = isCheckingUpdate,
         isProcessing = isProcessing,
         onBack = onBack,
@@ -506,6 +512,7 @@ private fun SettingsScreenContent(
     onShareBackupClick: () -> Unit,
     onImportClick: () -> Unit,
     onCopyVersionInfo: () -> Unit = {},
+    autoBackupSection: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -887,6 +894,9 @@ private fun SettingsScreenContent(
                     )
                 }
             }
+
+            // 自動バックアップ同期（SAF）カード
+            autoBackupSection()
 
             // アップデート設定カード
             FlatSectionCard(modifier = Modifier.fillMaxWidth()) {

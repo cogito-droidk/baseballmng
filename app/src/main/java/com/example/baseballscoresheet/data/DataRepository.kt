@@ -198,6 +198,16 @@ interface DataRepository {
         updateTournamentRules(rules)
     }
 
+    suspend fun updateAutoBackupSettings(
+        enabled: Boolean,
+        treeUri: String,
+        folderLabel: String
+    ) {}
+    suspend fun recordAutoBackupResult(
+        lastSyncedAt: Long? = null,
+        lastError: String = ""
+    ) {}
+
     suspend fun exportAllData(): String
     suspend fun exportSelectedData(categories: Set<BackupCategory>): String = exportAllData()
     fun parseBackupData(jsonString: String): AppBackupData?
@@ -266,6 +276,11 @@ class DefaultDataRepository(
         dispatchStore = dispatchStore,
         umpireStore = umpireStore,
         settingsStore = settingsStore,
+        ioDispatcher = ioDispatcher
+    )
+    val autoBackupManager = AutoBackupManager(
+        settingsStore = settingsStore,
+        exportBackupJson = { exportAllData() },
         ioDispatcher = ioDispatcher
     )
 
@@ -762,6 +777,19 @@ class DefaultDataRepository(
     override suspend fun resetScorebookSymbols() = afterInit { settingsStore.resetScorebookSymbols() }
 
     // --- バックアップ・リストア ---
+    override suspend fun updateAutoBackupSettings(
+        enabled: Boolean,
+        treeUri: String,
+        folderLabel: String
+    ) = afterInit {
+        settingsStore.updateAutoBackupSettings(enabled, treeUri, folderLabel)
+    }
+    override suspend fun recordAutoBackupResult(
+        lastSyncedAt: Long?,
+        lastError: String
+    ) = afterInit {
+        settingsStore.recordAutoBackupResult(lastSyncedAt, lastError)
+    }
     override suspend fun exportAllData(): String = exportSelectedData(BackupCategory.entries.toSet())
     override suspend fun exportSelectedData(categories: Set<BackupCategory>): String = afterInit {
         backupCoordinator.exportSelectedData(categories)
