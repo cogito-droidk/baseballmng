@@ -47,7 +47,7 @@ import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.TeamDivision
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateInputField
 import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.DivisionTagBadge
@@ -137,7 +137,6 @@ fun LineupPlanListScreen(
 
     // 新規・コピー作成ダイアログの状態
     var showCreateDialog by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
     var copySourcePlan by remember { mutableStateOf<LineupPlan?>(null) }
     var newDate by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.JAPAN).format(Date())) }
     var newTitle by remember { mutableStateOf("") }
@@ -458,26 +457,12 @@ fun LineupPlanListScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // 日付入力
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showDatePicker = true }
-                    ) {
-                        OutlinedTextField(
-                            value = newDate,
-                            onValueChange = {},
-                            readOnly = true,
-                            enabled = false,
-                            label = { Text("日付 (YYYY-MM-DD)") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    DateInputField(
+                        value = newDate,
+                        onValueChange = { newDate = it },
+                        label = "日付",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     // タイトル・メモ
                     OutlinedTextField(
                         value = newTitle,
@@ -594,12 +579,5 @@ fun LineupPlanListScreen(
             )
         }
 
-        if (showDatePicker) {
-            CalendarDatePickerDialog(
-                initialDate = newDate,
-                onDateSelected = { newDate = it },
-                onDismiss = { showDatePicker = false }
-            )
-        }
     }
 }

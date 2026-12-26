@@ -71,7 +71,13 @@
   1. **確認ダイアログ**（削除・試合終了・リセット・破棄確認など短文＋Yes/No）：標準 `AlertDialog`。アクションボタンは原則すべて `TextButton`（塗りつぶし `Button` 禁止、破壊的確定は `color = MaterialTheme.colorScheme.error`）。
   2. **入力・選択・設定・交代**（フォーム・一覧選択・複数設定）：`ModalBottomSheet(skipPartiallyExpanded = true)` を標準とし、共通ラッパー `AppFormBottomSheet` を使用（`onConfirm` を渡さない選択専用シートは `dismissText = "閉じる"`）。生 `ModalBottomSheet` を使う場合も `skipPartiallyExpanded = true`・`containerColor = MaterialTheme.colorScheme.surface`・`contentColor = MaterialTheme.colorScheme.onSurface`・内部ルート `Column` の `.navigationBarsPadding()` を必須とする。
   3. **プレビュー・共有・図表**：共有プレビュー系全幅ダイアログは `ShareFullScreenDialogScaffold`（`ui/share/ShareDialogScaffold.kt`）を使用する。
-  4. **日付選択**：共通の `CalendarDatePickerDialog`（`ui/components/CalendarDatePickerDialog.kt`）を必須とし、`android.app.DatePickerDialog` の直接使用は禁止する。
+  4. **日付・年月・時刻入力**（`ui/components/DateTimeInputFields.kt`）:
+     - 画面側の入力欄はタップ専用（読み取り専用）に統一し、`DateInputField` / `YearMonthInputField` / `TimeInputField` / `DateRangeSelector` を使用する（手入力は各ピッカーダイアログ内のキーボード切替から行う）。
+     - 共通ピッカー: 日付＝`CalendarDatePickerDialog`（Material 3 `DatePickerDialog`）、年月＝`YearMonthPickerDialog`（`SeasonLogic.normalizeYearMonthOrNull` 単一ソース）、時刻＝`ClockTimePickerDialog`（Material 3 24時間制 `TimePicker` / `TimeInput` 切替、`HH:mm` 出力）。
+     - `android.app.DatePickerDialog` / `android.app.TimePickerDialog` および画面側での生ピッカー直接呼び出しは禁止（ボタン起動のみの正当箇所のみ許可リストで管理）。
+     - アイコン統一: 日付・年月＝`Icons.Outlined.CalendarToday`、時刻＝`Icons.Outlined.Schedule`、クリア＝`Icons.Outlined.Clear`。
+     - ラベル統一: 「日付」「試合日」「開始日」「終了日」「開始年月」「終了年月」「開始時刻」「終了時刻」「集合時刻」（「〜時間」「(タップ選択)」「(YYYY-MM-DD)」等の表記揺れを使わない）。
+     - `360dp` / `412dp` 幅の2列配置では `compact = true` を使い、`YYYY-MM-DD` が省略されないパディング・フォントにする。`DateRangeSelector` は「開始日 > 終了日」の逆転エラーチェックを内蔵する。
 - **ナビゲーション・確認ダイアログ**:
   - 戻るアイコンは `Icons.AutoMirrored.Outlined.ArrowBack`（既存画面移行中は `AutoMirrored` 版を維持）
   - データ未取得・ローディング時でも `Scaffold` と `TopAppBar`（戻るボタン）を維持

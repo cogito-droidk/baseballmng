@@ -69,6 +69,13 @@ potential-bugs:
 
 style:
   active: true
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - value: 'android.app.DatePickerDialog'
+        reason: 'Use shared CalendarDatePickerDialog / DateInputField instead.'
+      - value: 'android.app.TimePickerDialog'
+        reason: 'Use shared ClockTimePickerDialog / TimeInputField instead.'
   MagicNumber:
     active: false
   MaxLineLength:

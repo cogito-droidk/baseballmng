@@ -29,16 +29,16 @@ import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.*
 import com.example.baseballscoresheet.ui.PositionUtils
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateInputField
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.components.TimeInputField
 import com.example.baseballscoresheet.ui.components.TournamentNameField
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
-import com.example.baseballscoresheet.ui.icons.outlined.Schedule
 import com.example.baseballscoresheet.ui.score.ScoreStatsUtils
 import com.example.baseballscoresheet.ui.toPositionJapanese
 import kotlinx.coroutines.launch
@@ -212,7 +212,6 @@ fun GameSetupScreen(
     val visitorLineup = remember { mutableStateListOf<GameLineup>() }
     val homeLineup = remember { mutableStateListOf<GameLineup>() }
 
-    var showDatePicker by remember { mutableStateOf(false) }
 
     // 読込モーダル用（true=先攻向け, false=後攻向け）
     var showPastGamePickerForTop by remember { mutableStateOf<Boolean?>(null) }
@@ -626,56 +625,19 @@ fun GameSetupScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { showDatePicker = true }
-                        ) {
-                            OutlinedTextField(
-                                value = gameDate,
-                                onValueChange = {},
-                                readOnly = true,
-                                enabled = false,
-                                label = { Text("試合日") },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        OutlinedTextField(
+                        DateInputField(
+                            value = gameDate,
+                            onValueChange = { gameDate = it },
+                            label = "試合日",
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TimeInputField(
                             value = startTime,
                             onValueChange = { startTime = it },
-                            label = { Text("開始時間") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        val parts = startTime.trim().split(":")
-                                        val cal = Calendar.getInstance()
-                                        val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
-                                        val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
-                                        android.app.TimePickerDialog(
-                                            context,
-                                            { _, hourOfDay, minute ->
-                                                startTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
-                                            },
-                                            initH,
-                                            initM,
-                                            true
-                                        ).show()
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Schedule,
-                                        contentDescription = "開始時刻を選択"
-                                    )
-                                }
-                            },
+                            label = "開始時刻",
+                            onClear = { startTime = "" },
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1110,13 +1072,6 @@ fun GameSetupScreen(
         }
     }
 
-    if (showDatePicker) {
-        CalendarDatePickerDialog(
-            initialDate = gameDate,
-            onDateSelected = { gameDate = it },
-            onDismiss = { showDatePicker = false }
-        )
-    }
 
     if (showDiscardDialog) {
         UnsavedChangesDialog(

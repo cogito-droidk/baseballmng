@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.dispatch
 
-import android.app.TimePickerDialog
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -204,7 +203,6 @@ fun DispatchPlanEditScreen(
         (base + placed).distinct()
     }
 
-    var showDatePicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showAttendancePicker by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
@@ -212,27 +210,6 @@ fun DispatchPlanEditScreen(
     var showAddTempVehicleDialog by remember { mutableStateOf(false) }
     var showParticipantsDialog by remember { mutableStateOf(false) }
     var isBasicExpanded by remember(planId, isCopy) { mutableStateOf(planId == 0L || isCopy) }
-
-    if (showDatePicker) {
-        CalendarDatePickerDialog(
-            initialDate = date,
-            onDateSelected = { viewModel.updateDate(it) },
-            onDismiss = { showDatePicker = false }
-        )
-    }
-
-    fun openTimePicker() {
-        val parts = meetingTime.split(":")
-        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 7
-        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 30
-        TimePickerDialog(
-            context,
-            { _, h, m -> viewModel.updateMeetingTime(String.format(Locale.US, "%02d:%02d", h, m)) },
-            hour,
-            minute,
-            true
-        ).show()
-    }
 
     val hasUnsavedChanges = remember(uiState) { viewModel.hasUnsavedChanges(uiState) }
     val handleBack: () -> Unit = {
@@ -427,27 +404,13 @@ fun DispatchPlanEditScreen(
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                onClick = { showDatePicker = true },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                                ) {
-                                    Text("日付", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                                    ) {
-                                        Icon(Icons.Outlined.DateRange, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                                        Text(date, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    }
-                                }
-                            }
+                            DateInputField(
+                                value = date,
+                                onValueChange = viewModel::updateDate,
+                                label = "日付",
+                                compact = true,
+                                modifier = Modifier.weight(1f)
+                            )
 
                             OutlinedTextField(
                                 value = title,
@@ -473,31 +436,16 @@ fun DispatchPlanEditScreen(
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                onClick = ::openTimePicker,
-                                modifier = Modifier.weight(0.9f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                                ) {
-                                    Text("集合時間", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                                    ) {
-                                        Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                                        Text(
-                                            text = meetingTime.ifBlank { "未設定" },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
+                            TimeInputField(
+                                value = meetingTime,
+                                onValueChange = viewModel::updateMeetingTime,
+                                label = "集合時刻",
+                                onClear = { viewModel.updateMeetingTime("") },
+                                compact = true,
+                                defaultHour = 7,
+                                defaultMinute = 30,
+                                modifier = Modifier.weight(1f)
+                            )
 
                             OutlinedTextField(
                                 value = meetingPlace,

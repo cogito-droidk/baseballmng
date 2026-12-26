@@ -66,7 +66,7 @@ import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateInputField
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.LocationNameField
@@ -267,7 +267,6 @@ private fun ManualGameEntryContent(
     var tournamentName by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var memo by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
 
     val batterDrafts = remember { mutableStateListOf<BatterDraft>() }
     val pitcherDrafts = remember { mutableStateListOf<PitcherDraft>() }
@@ -557,25 +556,15 @@ private fun ManualGameEntryContent(
                     modifier = Modifier.padding(AppSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
                 ) {
-                    OutlinedTextField(
+                    DateInputField(
                         value = date,
                         onValueChange = {
                             date = it
                             if (dateError != null) dateError = null
                         },
-                        label = { Text("試合日 (YYYY-MM-DD)") },
+                        label = "試合日",
                         isError = dateError != null,
-                        supportingText = dateError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            IconButton(onClick = { showDatePicker = true }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CalendarToday,
-                                    contentDescription = "カレンダーから日付を選択"
-                                )
-                            }
-                        },
+                        errorMessage = dateError,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -1095,16 +1084,6 @@ private fun ManualGameEntryContent(
         )
     }
 
-    if (showDatePicker) {
-        CalendarDatePickerDialog(
-            initialDate = date,
-            onDateSelected = {
-                date = it
-                dateError = null
-            },
-            onDismiss = { showDatePicker = false }
-        )
-    }
 
     if (showDiscardDialog) {
         AlertDialog(

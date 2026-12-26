@@ -83,7 +83,8 @@ import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
-import com.example.baseballscoresheet.ui.components.CalendarDatePickerDialog
+import com.example.baseballscoresheet.ui.components.DateRangeSelector
+import com.example.baseballscoresheet.ui.components.validateDateRangeOrder
 import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
@@ -860,52 +861,24 @@ private fun PracticeCustomPeriodDialog(
 ) {
     var start by remember { mutableStateOf(initialStart) }
     var end by remember { mutableStateOf(initialEnd) }
-    var picking by remember { mutableStateOf<String?>(null) }
+    val rangeError = validateDateRangeOrder(start, end)
 
     AppFormBottomSheet(
         title = "期間を指定",
         onDismiss = onDismiss,
         confirmText = "適用",
+        confirmEnabled = rangeError == null,
         onConfirm = { onApply(start, end) }
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-            PracticeDatePickerRow("開始日", start, { picking = "start" }, { start = "" })
-            PracticeDatePickerRow("終了日", end, { picking = "end" }, { end = "" })
-        }
-    }
-
-    when (picking) {
-        "start" -> CalendarDatePickerDialog(start, { start = it }, { picking = null })
-        "end" -> CalendarDatePickerDialog(end, { end = it }, { picking = null })
-    }
-}
-
-@Composable
-private fun PracticeDatePickerRow(
-    label: String,
-    value: String,
-    onPick: () -> Unit,
-    onClear: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-    ) {
-        OutlinedButton(
-            onClick = onPick,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(AppSpacing.sm))
-            Text(if (value.isNotBlank()) "$label: $value" else "$label を選択")
-        }
-        if (value.isNotBlank()) {
-            IconButton(onClick = onClear) {
-                Icon(Icons.Outlined.Close, contentDescription = "${label}をクリア")
-            }
-        }
+        DateRangeSelector(
+            startDate = start,
+            endDate = end,
+            onStartDateChange = { start = it },
+            onEndDateChange = { end = it },
+            onClearStart = { start = "" },
+            onClearEnd = { end = "" },
+            externalError = rangeError
+        )
     }
 }
 

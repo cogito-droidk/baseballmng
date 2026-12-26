@@ -52,6 +52,7 @@ import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.DivisionMultiSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.YearMonthInputField
 
 internal data class CreateSeasonInput(
     val name: String,
@@ -280,42 +281,24 @@ private fun SeasonPeriodFields(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
-            OutlinedTextField(
+            YearMonthInputField(
                 value = startYearMonth,
-                onValueChange = { input ->
-                    onStartChange(input.filter { it.isDigit() || it == '-' || it == '/' }.take(7))
-                },
-                label = { Text("開始年月") },
-                placeholder = { Text("2026-04") },
-                singleLine = true,
-                trailingIcon = if (startYearMonth.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onStartChange("") }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = "開始年月をクリア")
-                        }
-                    }
-                } else null,
+                onValueChange = onStartChange,
+                label = "開始年月",
+                placeholder = "2026-04",
+                onClear = { onStartChange("") },
                 isError = periodError != null && startYearMonth.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
+                compact = true,
                 modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
+            YearMonthInputField(
                 value = endYearMonth,
-                onValueChange = { input ->
-                    onEndChange(input.filter { it.isDigit() || it == '-' || it == '/' }.take(7))
-                },
-                label = { Text("終了年月") },
-                placeholder = { Text("2027-03") },
-                singleLine = true,
-                trailingIcon = if (endYearMonth.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onEndChange("") }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = "終了年月をクリア")
-                        }
-                    }
-                } else null,
+                onValueChange = onEndChange,
+                label = "終了年月",
+                placeholder = "2027-03",
+                onClear = { onEndChange("") },
                 isError = periodError != null && endYearMonth.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
+                compact = true,
                 modifier = Modifier.weight(1f)
             )
         }
