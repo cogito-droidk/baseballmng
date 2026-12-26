@@ -1250,6 +1250,7 @@ internal fun GameTimeBannerCard(
     modifier: Modifier = Modifier
 ) {
     val hasTimeRange = startTime.isNotBlank() && endTime.isNotBlank()
+    val hasStartOnly = startTime.isNotBlank() && endTime.isBlank()
     val timeColor = when {
         !hasTimeRange || remainingMinutes == null -> MaterialTheme.colorScheme.primary
         remainingMinutes <= 10 -> MaterialTheme.colorScheme.error
@@ -1295,10 +1296,14 @@ internal fun GameTimeBannerCard(
                         softWrap = false
                     )
                     Text(
-                        text = if (hasTimeRange) "$startTime 〜 $endTime" else "未設定（タップで設定）",
+                        text = when {
+                            hasTimeRange -> "$startTime 〜 $endTime"
+                            hasStartOnly -> "$startTime〜（制限なし）"
+                            else -> "未設定（タップで設定）"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (hasTimeRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (hasTimeRange || hasStartOnly) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1306,6 +1311,7 @@ internal fun GameTimeBannerCard(
                 Spacer(modifier = Modifier.width(AppSpacing.sm))
                 Text(
                     text = when {
+                        hasStartOnly -> "制限なし"
                         !hasTimeRange -> "設定"
                         remainingMinutes == null -> "計測中"
                         remainingMinutes > 0 -> "残 ${remainingMinutes}分"

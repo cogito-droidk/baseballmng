@@ -136,6 +136,8 @@ data class AppSettings(
     val statsQualifiedInningsFactor: Double = DEFAULT_QUALIFIED_INNINGS_FACTOR,
     val autoCheckAppUpdate: Boolean = true,
     val scoreInputMode: ScoreInputMode = ScoreInputMode.STANDARD,
+    val scoreVibrationEnabled: Boolean = true,
+    val scoreVolumeKeyEnabled: Boolean = false,
     val customTeamQuestTargets: Map<String, Int> = emptyMap()
 ) {
     companion object {

@@ -63,9 +63,7 @@ fun GameSetupScreen(
     val games by repository.games.collectAsState()
     val dbLineups by repository.lineups.collectAsState()
     val lineupPlans by repository.lineupPlans.collectAsState()
-    val presets by repository.presets.collectAsState()
     val appSettings by repository.appSettings.collectAsState()
-    var selectedPresetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var maxInnings by rememberSaveable { mutableIntStateOf(appSettings.defaultSheetInnings) }
     var durationMinutes by rememberSaveable { mutableIntStateOf(90) }
     var noNewInningMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -161,7 +159,6 @@ fun GameSetupScreen(
         val matchedRule = TournamentRuleLogic.findRuleForTournament(appSettings.tournamentRules, newName)
         if (matchedRule != null) {
             if (appliedTournamentRuleName != matchedRule.tournamentName) {
-                selectedPresetId = null
                 appliedTournamentRuleName = matchedRule.tournamentName
                 val applied = TournamentRuleLogic.applyTournamentRule(matchedRule)
                 applyRuleState(applied)
@@ -403,8 +400,7 @@ fun GameSetupScreen(
         homeLineup.isNotEmpty() ||
         tournamentName.isNotBlank() ||
         location.isNotBlank() ||
-        memo.isNotBlank() ||
-        selectedPresetId != null
+        memo.isNotBlank()
     val handleBack: () -> Unit = {
         if (hasUnsavedInput) showDiscardDialog = true else onBack()
     }
@@ -625,47 +621,6 @@ fun GameSetupScreen(
                             }
                         }
                     )
-
-                    // プリセット連携（規定イニング数・大会ルールをワンタップ適用）
-                    if (presets.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "大会プリセット（現在シート枠: ${appSettings.defaultSheetInnings}回）",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                presets.forEach { preset ->
-                                    FilterChip(
-                                        selected = selectedPresetId == preset.id,
-                                        onClick = {
-                                            selectedPresetId = preset.id
-                                            appliedTournamentRuleName = null
-                                            val updated = TournamentRuleLogic.applyLegacyPreset(currentRuleState, preset)
-                                            applyRuleState(updated)
-                                            scope.launch {
-                                                repository.updateDefaultSheetInnings(updated.maxInnings)
-                                            }
-                                            if (tournamentName.isBlank()) {
-                                                tournamentName = preset.name
-                                            }
-                                            Toast.makeText(
-                                                context,
-                                                "「${preset.name}」のルール（${preset.maxInnings}回・${preset.durationMinutes}分・上限${preset.pitchLimit2}球）を反映しました",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        label = { Text("${preset.name} (${preset.maxInnings}回)", fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                        }
-                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

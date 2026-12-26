@@ -4,11 +4,11 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.WindowManager
+import com.example.baseballscoresheet.ui.components.PitchHaptics
+import com.example.baseballscoresheet.ui.components.rememberPitchHaptics
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -128,10 +128,7 @@ fun UmpireModeScreen(
         }
     }
 
-    val haptics = remember(context) {
-        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        UmpireHaptics(vibrator = vibrator, isEnabled = { viewModel.isVibrationEnabled })
-    }
+    val haptics = rememberPitchHaptics(isEnabled = { viewModel.isVibrationEnabled })
 
     // TTS（画面遷移アニメーションのカクつきを防ぐため、遷移完了後に非同期で初期化・ボイス取得）
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -617,7 +614,7 @@ private fun UmpireTimerAndInningMonitor(
     viewModel: UmpireViewModel,
     onRemainingMinutesChanged: (Int?) -> Unit,
     onSpeak: (String) -> Unit,
-    haptics: UmpireHaptics
+    haptics: PitchHaptics
 ) {
     val currentOnSpeak by rememberUpdatedState(onSpeak)
     val currentOnRemainingChanged by rememberUpdatedState(onRemainingMinutesChanged)
@@ -687,7 +684,7 @@ private fun UmpireTimerAndInningMonitor(
 private fun UmpireVolumeKeyEffect(
     mainActivity: MainActivity?,
     viewModel: UmpireViewModel,
-    haptics: UmpireHaptics,
+    haptics: PitchHaptics,
     onStrike: () -> Unit,
     onBall: () -> Unit,
     onFoul: () -> Unit
@@ -783,57 +780,5 @@ private fun UmpireVolumeKeyEffect(
             handler.removeCallbacksAndMessages(null)
             mainActivity?.volumeKeyListener = null
         }
-    }
-}
-
-private class UmpireHaptics(
-    private val vibrator: Vibrator?,
-    private val isEnabled: () -> Boolean
-) {
-    // ハプティクス（触覚フィードバック）関数群 (強度指定を明示化し、確実に強力な振動を発生させる)
-    fun vibratePattern(timings: LongArray, amplitudes: IntArray) {
-        if (!isEnabled()) return
-        val vib = vibrator ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vib.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vib.vibrate(timings, -1)
-        }
-    }
-
-    fun vibrateStrike() {
-        // ストライク：非対称の2回振動（ピッ・ピィー：70ms振動 -> 80ms休止 -> 180ms振動）
-        vibratePattern(longArrayOf(0, 70, 80, 180), intArrayOf(0, 255, 0, 255))
-    }
-
-    fun vibrateBall() {
-        // ボール：等間隔の2回振動（ピピッ：100ms振動 -> 100ms休止 -> 100ms振動。元の動作パターン）
-        vibratePattern(longArrayOf(0, 100, 100, 100), intArrayOf(0, 255, 0, 255))
-    }
-
-    fun vibrateFoul() {
-        // ファウル：非対称の2回振動（ピィー・ピッ：220ms振動 -> 80ms休止 -> 70ms振動）
-        vibratePattern(longArrayOf(0, 220, 80, 70), intArrayOf(0, 255, 0, 255))
-    }
-
-    fun vibrateOut() {
-        // アウト：ブーブー（300ms振動、150ms休止、300ms振動。強度最大）
-        vibratePattern(longArrayOf(0, 300, 150, 300), intArrayOf(0, 255, 0, 255))
-    }
-
-    fun vibrateNextBatter() {
-        // 次打者：ピッ、ブー（100ms振動、100ms休止、300ms振動。強度最大）
-        vibratePattern(longArrayOf(0, 100, 100, 300), intArrayOf(0, 255, 0, 255))
-    }
-
-    fun vibrateUndo() {
-        // Undo：ピピピッ（80ms振動、80ms休止、80ms振動、80ms休止、80ms振動。強度最大）
-        vibratePattern(longArrayOf(0, 80, 80, 80, 80, 80), intArrayOf(0, 255, 0, 255, 0, 255))
-    }
-
-    fun vibrateLimitWarning() {
-        // 制限警告：ブーー、ブーー、ブーー（500ms振動、250ms休止、500ms振動、250ms休止、500ms振動。強度最大）
-        vibratePattern(longArrayOf(0, 500, 250, 500, 250, 500), intArrayOf(0, 255, 0, 255, 0, 255))
     }
 }

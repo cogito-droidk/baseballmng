@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import com.example.baseballscoresheet.ui.components.rememberPitchHaptics
+import com.example.baseballscoresheet.ui.icons.outlined.Vibration
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,6 +107,7 @@ fun ScoreEntryScreen(
 
     // ローカルUI状態（ダイアログ・シート表示フラグを状態ホルダーへ集約）
     val dialogState = remember { ScoreEntryDialogHostState() }
+    val haptics = rememberPitchHaptics(isEnabled = { appSettings.scoreVibrationEnabled })
 
     // 試合ローカルルール・時間制限設定（Gameへ永続化・再開時も保持）
     val maxInnings = state.game?.maxInnings ?: 7
@@ -123,6 +126,7 @@ fun ScoreEntryScreen(
     LaunchedEffect(currentPitchCount, currentPitcherId, pitchLimitWarning, pitchLimitMax) {
         if (currentPitcherId > 0L) {
             if (currentPitchCount >= pitchLimitMax && lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
+                haptics.vibrateLimitWarning()
                 Toast.makeText(
                     context,
                     "${state.currentPitcher?.name ?: "投手"}の球数が上限（$pitchLimitMax 球）に達しました",
@@ -131,6 +135,7 @@ fun ScoreEntryScreen(
                 lastAnnouncedPitchLimitPlayerId = currentPitcherId
                 lastAnnouncedPitchWarningPlayerId = currentPitcherId
             } else if (currentPitchCount >= pitchLimitWarning && lastAnnouncedPitchWarningPlayerId != currentPitcherId) {
+                haptics.vibrateLimitWarning()
                 Toast.makeText(
                     context,
                     "${state.currentPitcher?.name ?: "投手"}の球数が警告ライン（$pitchLimitWarning 球）に達しました",
@@ -167,6 +172,62 @@ fun ScoreEntryScreen(
     }
 
     var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+    // 音量ボタンによる投球カウントショートカット（ダイアログ表示中・試合終了時は自動無効）
+    val canUseVolumeKey = appSettings.scoreVolumeKeyEnabled &&
+        !state.isLoading &&
+        state.game != null &&
+        state.game?.isFinished != true &&
+        !dialogState.hasAnyModalOpen &&
+        !showExitConfirmDialog
+    ScoreEntryVolumeKeyEffect(
+        enabled = canUseVolumeKey,
+        onStrike = {
+            if (live.strikes >= 2) {
+                haptics.vibrateOut()
+            } else {
+                haptics.vibrateStrike()
+            }
+            vm.recordPitch("ストライク")
+        },
+        onBall = {
+            haptics.vibrateBall()
+            vm.recordPitch("ボール")
+        },
+        onFoul = {
+            haptics.vibrateFoul()
+            vm.recordPitch("ファウル")
+        }
+    )
+
+    if (dialogState.showAssistSettingsSheet) {
+        ScoreEntryAssistSettingsSheet(
+            vibrationEnabled = appSettings.scoreVibrationEnabled,
+            volumeKeyEnabled = appSettings.scoreVolumeKeyEnabled,
+            onVibrationChange = { enabled ->
+                scope.launch {
+                    repository.updateScoreAssistSettings(
+                        vibrationEnabled = enabled,
+                        volumeKeyEnabled = appSettings.scoreVolumeKeyEnabled
+                    )
+                }
+            },
+            onVolumeKeyChange = { enabled ->
+                scope.launch {
+                    repository.updateScoreAssistSettings(
+                        vibrationEnabled = appSettings.scoreVibrationEnabled,
+                        volumeKeyEnabled = enabled
+                    )
+                }
+                Toast.makeText(
+                    context,
+                    if (enabled) "音量ボタン操作をONにしました" else "音量ボタン操作をOFFにしました",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { dialogState.showAssistSettingsSheet = false }
+        )
+    }
 
     BackHandler(enabled = !state.isLoading && state.game != null) {
         showExitConfirmDialog = true
@@ -290,6 +351,17 @@ fun ScoreEntryScreen(
                     ) {
                         Text("シート", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
+                    IconButton(onClick = { dialogState.showAssistSettingsSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Vibration,
+                            contentDescription = "バイブ・音量ボタン操作設定",
+                            tint = if (appSettings.scoreVolumeKeyEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                     Box {
                         IconButton(onClick = { dialogState.showOverflowMenu = true }) {
                             Icon(Icons.Outlined.MoreVert, contentDescription = "メニュー")
@@ -298,6 +370,21 @@ fun ScoreEntryScreen(
                             expanded = dialogState.showOverflowMenu,
                             onDismissRequest = { dialogState.showOverflowMenu = false }
                         ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (appSettings.scoreVolumeKeyEnabled) {
+                                            "バイブ・音量ボタン操作（音量ON）"
+                                        } else {
+                                            "バイブ・音量ボタン操作設定"
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    dialogState.showOverflowMenu = false
+                                    dialogState.showAssistSettingsSheet = true
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text("フリック・操作ガイド") },
                                 onClick = {
@@ -382,7 +469,7 @@ fun ScoreEntryScreen(
                 // 1. 試合時間バー（開始〜終了時刻＋残り時間＋経過ゲージ）
                 GameTimeBannerCard(
                     startTime = game.startTime,
-                    endTime = game.endTime,
+                    endTime = scheduledEndTimeValue,
                     remainingMinutes = remainingMinutes,
                     durationMinutes = durationMinutes,
                     onClick = { dialogState.showLocalSettingsDialog = true }
@@ -481,6 +568,7 @@ fun ScoreEntryScreen(
                             dialogState.showHistorySheet = true
                         },
                         onUndo = {
+                            haptics.vibrateUndo()
                             vm.undoLastRecord()
                             Toast.makeText(context, "直前の記録を1つ戻しました", Toast.LENGTH_SHORT).show()
                         },
@@ -547,7 +635,10 @@ fun ScoreEntryScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
-                            onClick = { vm.recordPitch("ボール") },
+                            onClick = {
+                                haptics.vibrateBall()
+                                vm.recordPitch("ボール")
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = com.example.baseballscoresheet.theme.ButtonBall,
                                 contentColor = Color.White
@@ -577,32 +668,42 @@ fun ScoreEntryScreen(
                                 FlickDirection.RIGHT to if (isTwoStrikes) "バント空三振" else "バント空振 (◎)"
                             ),
                             onTap = {
-                                if (isTwoStrikes) dialogState.showStrikeoutDialog = true
-                                else vm.recordPitch("ストライク")
+                                if (isTwoStrikes) {
+                                    dialogState.showStrikeoutDialog = true
+                                } else {
+                                    haptics.vibrateStrike()
+                                    vm.recordPitch("ストライク")
+                                }
                             },
                             onFlick = { dir ->
                                 when (dir) {
                                     FlickDirection.UP -> {
                                         if (isTwoStrikes) {
+                                            haptics.vibrateOut()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_CALLED, strikeoutDetail = "見逃し三振")
                                             Toast.makeText(context, "見逃し三振を記録しました", Toast.LENGTH_SHORT).show()
                                         } else {
+                                            haptics.vibrateStrike()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_CALLED)
                                         }
                                     }
                                     FlickDirection.DOWN -> {
                                         if (isTwoStrikes) {
+                                            haptics.vibrateOut()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING, strikeoutDetail = "空振り三振")
                                             Toast.makeText(context, "空振り三振を記録しました", Toast.LENGTH_SHORT).show()
                                         } else {
+                                            haptics.vibrateStrike()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING)
                                         }
                                     }
                                     FlickDirection.RIGHT -> {
                                         if (isTwoStrikes) {
+                                            haptics.vibrateOut()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_BUNT_SWING, strikeoutDetail = "空振り三振")
                                             Toast.makeText(context, "バント空振り三振を記録しました", Toast.LENGTH_SHORT).show()
                                         } else {
+                                            haptics.vibrateStrike()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_BUNT_SWING)
                                         }
                                     }
@@ -621,13 +722,18 @@ fun ScoreEntryScreen(
                             flickLabels = mapOf(
                                 FlickDirection.UP to if (isTwoStrikes) "スリーバント失敗" else "バントファウル (◬)"
                             ),
-                            onTap = { vm.recordPitch("ファウル") },
+                            onTap = {
+                                haptics.vibrateFoul()
+                                vm.recordPitch("ファウル")
+                            },
                             onFlick = { dir ->
                                 if (dir == FlickDirection.UP) {
                                     if (isTwoStrikes) {
+                                        haptics.vibrateOut()
                                         vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_BUNT_FOUL, strikeoutDetail = "スリーバント失敗")
                                         Toast.makeText(context, "スリーバント失敗を記録しました", Toast.LENGTH_SHORT).show()
                                     } else {
+                                        haptics.vibrateFoul()
                                         vm.recordPitch("ファウル", pitchSubType = PitchRecord.PITCH_SUB_BUNT_FOUL)
                                     }
                                 }

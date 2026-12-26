@@ -65,6 +65,32 @@ internal class ScoreEntryDialogHostState {
     var quickRunnerSelectBase by mutableStateOf<Int?>(null)
     var showWalkoffDialog by mutableStateOf(false)
     var walkoffDismissed by mutableStateOf(false)
+    var showAssistSettingsSheet by mutableStateOf(false)
+
+    val hasAnyModalOpen: Boolean
+        get() = listOf(
+            activePlaySheetRequest != null,
+            showStrikeoutDialog,
+            showYouthQuickPlaySheet,
+            showRunnerEventSheet,
+            showPickoffDialog,
+            showHistorySheet,
+            showLiveSheetDialog,
+            showFlickGuideDialog,
+            showOverflowMenu,
+            showLocalSettingsDialog,
+            showFinishGameConfirm,
+            showChangeConfirm,
+            showTieBreakerDialog,
+            showRosterEditDialog,
+            editingPlayerTarget != null,
+            showSubstitutionMenuSheet,
+            showQuickPitcherSelect,
+            showQuickBatterSelect,
+            quickRunnerSelectBase != null,
+            showWalkoffDialog,
+            showAssistSettingsSheet
+        ).any { it }
 
     fun openPlaySheet(
         category: PlayCategory,

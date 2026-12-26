@@ -6,11 +6,11 @@ import kotlin.math.roundToInt
  * 野球ゲーム風の能力ランク（S〜E）。
  */
 enum class AbilityGrade(val label: String, val minScore: Int) {
-    S("S", 85),
-    A("A", 75),
-    B("B", 65),
-    C("C", 50),
-    D("D", 35),
+    S("S", 90),
+    A("A", 78),
+    B("B", 66),
+    C("C", 52),
+    D("D", 38),
     E("E", 0);
 
     companion object {
