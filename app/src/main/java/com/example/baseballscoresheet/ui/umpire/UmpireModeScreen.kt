@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.WindowManager
