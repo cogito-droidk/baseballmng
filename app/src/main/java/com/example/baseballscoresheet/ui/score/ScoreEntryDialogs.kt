@@ -27,9 +27,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.baseballscoresheet.data.Game
-import com.example.baseballscoresheet.data.GamePreset
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
@@ -385,23 +386,25 @@ internal fun ContextualQuickFlickButtonPreview() {
 @Composable
 internal fun ScoreEntryLocalSettingsSheet(
     game: Game,
-    presets: List<GamePreset>,
+    tournamentRules: List<TournamentRuleConfig>,
     durationMinutes: Int,
     maxInnings: Int,
-    changeRule5RunsEnabled: Boolean,
+    changeRuleRunsLimit: Int?,
+    batterAroundChangeEnabled: Boolean,
     pitchLimitWarning: Int,
     pitchLimitMax: Int,
     onDurationMinutesChange: (Int) -> Unit,
     onMaxInningsChange: (Int) -> Unit,
-    onChangeRule5RunsEnabledChange: (Boolean) -> Unit,
+    onChangeRuleRunsLimitChange: (Int?) -> Unit,
+    onBatterAroundChangeEnabledChange: (Boolean) -> Unit,
     onPitchLimitWarningChange: (Int) -> Unit,
     onPitchLimitMaxChange: (Int) -> Unit,
-    onApplyPreset: (GamePreset) -> Unit,
+    onApplyTournamentRule: (TournamentRuleConfig) -> Unit,
     onUpdateGameTime: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var expandedPreset by remember { mutableStateOf(false) }
+    var expandedRuleMenu by remember { mutableStateOf(false) }
 
     AppFormBottomSheet(
         title = "試合時間・ルール設定",
@@ -412,22 +415,33 @@ internal fun ScoreEntryLocalSettingsSheet(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (presets.isNotEmpty()) {
+            if (tournamentRules.isNotEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
-                        onClick = { expandedPreset = true },
+                        onClick = { expandedRuleMenu = true },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("プリセットから一括設定")
+                        Text("大会マスタから一括設定")
                     }
-                    DropdownMenu(expanded = expandedPreset, onDismissRequest = { expandedPreset = false }) {
-                        presets.forEach { preset ->
+                    DropdownMenu(expanded = expandedRuleMenu, onDismissRequest = { expandedRuleMenu = false }) {
+                        tournamentRules.forEach { rule ->
                             DropdownMenuItem(
-                                text = { Text("${preset.name} (${preset.durationMinutes}分 / ${preset.maxInnings}回 / ${preset.pitchLimit2}球)") },
+                                text = {
+                                    Column {
+                                        Text(rule.tournamentName, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = TournamentRuleLogic.formatRuleSummary(rule),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
                                 onClick = {
-                                    onApplyPreset(preset)
-                                    expandedPreset = false
+                                    onApplyTournamentRule(rule)
+                                    expandedRuleMenu = false
                                 }
                             )
                         }
@@ -497,25 +511,17 @@ internal fun ScoreEntryLocalSettingsSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("試合制限時間", modifier = Modifier.weight(1f))
                 IconButton(onClick = {
-                    if (durationMinutes > 10) {
-                        val next = durationMinutes - 10
+                    if (durationMinutes > TournamentRuleConfig.MIN_DURATION_MINUTES) {
+                        val next = (durationMinutes - 5)
+                            .coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
                         onDurationMinutesChange(next)
-                        if (game.startTime.isNotBlank()) {
-                            ScoreStatsUtils.calculateEndTime(game.startTime, next)?.let { newEnd ->
-                                onUpdateGameTime(game.startTime, newEnd)
-                            }
-                        }
                     }
                 }) { Text("-", fontWeight = FontWeight.Bold) }
                 Text("${durationMinutes}分", fontWeight = FontWeight.Bold)
                 IconButton(onClick = {
-                    val next = durationMinutes + 10
+                    val next = (durationMinutes + 5)
+                        .coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
                     onDurationMinutesChange(next)
-                    if (game.startTime.isNotBlank()) {
-                        ScoreStatsUtils.calculateEndTime(game.startTime, next)?.let { newEnd ->
-                            onUpdateGameTime(game.startTime, newEnd)
-                        }
-                    }
                 }) { Text("+", fontWeight = FontWeight.Bold) }
             }
 
@@ -527,21 +533,40 @@ internal fun ScoreEntryLocalSettingsSheet(
                 Text("$maxInnings", fontWeight = FontWeight.Bold)
                 IconButton(onClick = { onMaxInningsChange(maxInnings + 1) }) { Text("+", fontWeight = FontWeight.Bold) }
             }
+            val currentRunsLimit = changeRuleRunsLimit ?: 0
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("5点交代ルール", modifier = Modifier.weight(1f))
-                Switch(checked = changeRule5RunsEnabled, onCheckedChange = onChangeRule5RunsEnabledChange)
+                Text("得点交代ルール（0でなし）", modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    val next = (currentRunsLimit - 1).coerceAtLeast(0)
+                    onChangeRuleRunsLimitChange(next.takeIf { it > 0 })
+                }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text(
+                    text = if (currentRunsLimit > 0) "${currentRunsLimit}点" else "なし",
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = {
+                    val next = (currentRunsLimit + 1).coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+                    onChangeRuleRunsLimitChange(next)
+                }) { Text("+", fontWeight = FontWeight.Bold) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("打者一巡で攻守交代", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = batterAroundChangeEnabled,
+                    onCheckedChange = onBatterAroundChangeEnabledChange
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("警告球数", modifier = Modifier.weight(1f))
-                IconButton(onClick = { if (pitchLimitWarning > 10) onPitchLimitWarningChange(pitchLimitWarning - 5) }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text("$pitchLimitWarning", fontWeight = FontWeight.Bold)
-                IconButton(onClick = { onPitchLimitWarningChange(pitchLimitWarning + 5) }) { Text("+", fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { if (pitchLimitWarning > 0) onPitchLimitWarningChange((pitchLimitWarning - 5).coerceAtLeast(0)) }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text(if (pitchLimitWarning > 0) "$pitchLimitWarning" else "なし", fontWeight = FontWeight.Bold)
+                IconButton(onClick = { onPitchLimitWarningChange((pitchLimitWarning + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)) }) { Text("+", fontWeight = FontWeight.Bold) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("上限球数", modifier = Modifier.weight(1f))
-                IconButton(onClick = { if (pitchLimitMax > 10) onPitchLimitMaxChange(pitchLimitMax - 5) }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text("$pitchLimitMax", fontWeight = FontWeight.Bold)
-                IconButton(onClick = { onPitchLimitMaxChange(pitchLimitMax + 5) }) { Text("+", fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { if (pitchLimitMax > 0) onPitchLimitMaxChange((pitchLimitMax - 5).coerceAtLeast(0)) }) { Text("-", fontWeight = FontWeight.Bold) }
+                Text(if (pitchLimitMax > 0) "$pitchLimitMax" else "なし", fontWeight = FontWeight.Bold)
+                IconButton(onClick = { onPitchLimitMaxChange((pitchLimitMax + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)) }) { Text("+", fontWeight = FontWeight.Bold) }
             }
         }
     }

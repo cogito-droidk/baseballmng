@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -98,6 +99,7 @@ fun PlayerAbilitySheet(
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedCategoryKey by rememberSaveable { mutableStateOf("ALL") }
+    var showNegativeAbilities by rememberSaveable { mutableStateOf(false) }
     var inspectedBadge by remember { mutableStateOf<EvaluatedSpecialBadge?>(null) }
     var showShareDialog by remember { mutableStateOf(false) }
 
@@ -138,8 +140,28 @@ fun PlayerAbilitySheet(
                     NeutralTag(text = player.grade)
                 }
                 NeutralTag(
-                    text = "特能 ${profile.unlockedBadges.size}/${profile.badges.size}",
+                    text = "特能 ${profile.unlockedBadges.size}個",
                     accent = profile.unlockedBadges.isNotEmpty()
+                )
+            }
+
+            // 課題（マイナス能力）の表示切替（デフォルト非表示・必要時のみON）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = showNegativeAbilities,
+                    onClick = { showNegativeAbilities = !showNegativeAbilities },
+                    label = {
+                        Text(
+                            text = if (showNegativeAbilities) "課題（マイナス能力）表示中" else "課題（マイナス能力）を表示",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 )
             }
 
@@ -161,7 +183,7 @@ fun PlayerAbilitySheet(
                     onClick = { selectedTab = 1 },
                     text = {
                         Text(
-                            text = "特能図鑑(${profile.unlockedBadges.size}/${profile.badges.size})",
+                            text = "特能図鑑",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -172,12 +194,13 @@ fun PlayerAbilitySheet(
             if (selectedTab == 0) {
                 AbilityOverviewSection(
                     profile = profile,
+                    showNegativeAbilities = showNegativeAbilities,
                     onBadgeClick = { inspectedBadge = it },
                     onShareCardClick = { showShareDialog = true }
                 )
             } else {
                 BadgeEncyclopediaSection(
-                    badges = profile.badges,
+                    badges = if (showNegativeAbilities) profile.badges + profile.negativeBadges else profile.badges,
                     selectedCategoryKey = selectedCategoryKey,
                     onSelectCategoryKey = { selectedCategoryKey = it },
                     onBadgeClick = { inspectedBadge = it }
@@ -208,6 +231,7 @@ fun PlayerAbilitySheet(
 @Composable
 private fun AbilityOverviewSection(
     profile: PlayerAbilityProfile,
+    showNegativeAbilities: Boolean,
     onBadgeClick: (EvaluatedSpecialBadge) -> Unit,
     onShareCardClick: () -> Unit
 ) {
@@ -246,6 +270,36 @@ private fun AbilityOverviewSection(
                         badge = badge,
                         onClick = { onBadgeClick(badge) }
                     )
+                }
+            }
+        }
+
+        // 改善したい課題（オプトイン表示：デフォルト非表示）
+        if (showNegativeAbilities) {
+            SectionLabel(
+                title = "改善したい課題（${profile.unlockedNegativeBadges.size}個）"
+            )
+            if (profile.unlockedNegativeBadges.isEmpty()) {
+                FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "現在、該当する課題（マイナス能力）はありません。このまま良い調子を維持しよう！",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(AppSpacing.lg)
+                    )
+                }
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    profile.unlockedNegativeBadges.forEach { badge ->
+                        SpecialBadgeChip(
+                            badge = badge,
+                            onClick = { onBadgeClick(badge) }
+                        )
+                    }
                 }
             }
         }
@@ -294,7 +348,7 @@ private fun AbilityOverviewSection(
                                         .clip(RoundedCornerShape(3.dp))
                                 )
                             }
-                            TierTag(tier = goal.definition.tier)
+                            TierColorDot(tier = goal.definition.tier)
                         }
                     }
                 }
@@ -351,15 +405,15 @@ private fun BadgeEncyclopediaSection(
             FilterChip(
                 selected = selectedCategoryKey == "ALL",
                 onClick = { onSelectCategoryKey("ALL") },
-                label = { Text("すべて (${badges.size})") }
+                label = { Text("すべて") }
             )
             SpecialBadgeCategory.entries.forEach { cat ->
-                val count = badges.count { it.definition.category == cat }
                 val unlockedCount = badges.count { it.definition.category == cat && it.isUnlocked }
+                val chipLabel = if (unlockedCount > 0) "${cat.label} ($unlockedCount)" else cat.label
                 FilterChip(
                     selected = selectedCategoryKey == cat.name,
                     onClick = { onSelectCategoryKey(cat.name) },
-                    label = { Text("${cat.label} $unlockedCount/$count") }
+                    label = { Text(chipLabel) }
                 )
             }
         }
@@ -410,7 +464,7 @@ private fun EncyclopediaBadgeRow(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    TierTag(tier = def.tier)
+                    TierColorDot(tier = def.tier)
                     Text(
                         text = def.name,
                         style = MaterialTheme.typography.titleSmall,
@@ -478,51 +532,42 @@ private fun SpecialBadgeChip(
     badge: EvaluatedSpecialBadge,
     onClick: () -> Unit
 ) {
-    val (bg, fg, border) = tierColors(badge.definition.tier)
+    val (bg, fg, border) = badgeColors(badge.definition)
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
         color = bg,
         border = BorderStroke(1.dp, border)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-        ) {
-            Text(
-                text = badge.definition.tier.label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = fg
-            )
-            Text(
-                text = badge.definition.name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = fg
-            )
-        }
+        Text(
+            text = badge.definition.name,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs)
+        )
     }
 }
 
 @Composable
-private fun TierTag(tier: BadgeTier) {
-    val (bg, fg, border) = tierColors(tier)
+private fun TierColorDot(
+    tier: BadgeTier,
+    isNegative: Boolean = false
+) {
+    val (bg, _, border) = if (isNegative) negativeBadgeColors() else tierColors(tier)
     Surface(
-        shape = RoundedCornerShape(4.dp),
+        modifier = Modifier.size(10.dp),
+        shape = CircleShape,
         color = bg,
-        border = BorderStroke(1.dp, border)
-    ) {
-        Text(
-            text = tier.label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = fg,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-        )
-    }
+        border = BorderStroke(1.5.dp, border)
+    ) {}
 }
+
+private fun badgeColors(def: com.example.baseballscoresheet.data.SpecialBadgeDefinition): Triple<Color, Color, Color> =
+    if (def.isNegative) negativeBadgeColors() else tierColors(def.tier)
+
+private fun negativeBadgeColors(): Triple<Color, Color, Color> =
+    Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), Color(0xFFEF4444))
 
 private fun tierColors(tier: BadgeTier): Triple<Color, Color, Color> = when (tier) {
     BadgeTier.GOLD -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B))
@@ -543,7 +588,7 @@ private fun BadgeDetailDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
-                TierTag(tier = def.tier)
+                TierColorDot(tier = def.tier, isNegative = def.isNegative)
                 Text(text = def.name)
             }
         },
@@ -553,6 +598,21 @@ private fun BadgeDetailDialog(
                     text = def.description,
                     style = MaterialTheme.typography.bodyMedium
                 )
+                if (def.isNegative && def.improvementAdvice.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFFEF2F2),
+                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                    ) {
+                        Text(
+                            text = "改善のヒント: ${def.improvementAdvice}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF991B1B),
+                            modifier = Modifier.padding(AppSpacing.sm)
+                        )
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(
                     text = "カテゴリ: ${def.category.label}",
@@ -560,16 +620,16 @@ private fun BadgeDetailDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "獲得条件: ${def.conditionSummary}",
+                    text = if (def.isNegative) "該当条件: ${def.conditionSummary}" else "獲得条件: ${def.conditionSummary}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (badge.isUnlocked) {
                     Text(
-                        text = "ステータス: 獲得済み",
+                        text = if (def.isNegative) "ステータス: 改善ポイント（該当中）" else "ステータス: 獲得済み",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (def.isNegative) Color(0xFFB91C1C) else MaterialTheme.colorScheme.primary
                     )
                 } else {
                     badge.nextHint?.let { hint ->

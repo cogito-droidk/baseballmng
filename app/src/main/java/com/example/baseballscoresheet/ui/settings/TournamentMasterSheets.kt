@@ -57,6 +57,7 @@ import com.example.baseballscoresheet.data.TournamentTieBreakerDefault
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.NeutralTag
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 
 private data class TournamentRuleEditTarget(
     val originalName: String?,
@@ -388,6 +389,7 @@ private fun TournamentRuleEditSheet(
     onSave: (TournamentRuleConfig) -> Unit,
     onClearRule: (() -> Unit)? = null
 ) {
+    val initialSanitized = remember(target) { TournamentRuleLogic.sanitize(target.initialRule) }
     var tournamentName by remember(target) { mutableStateOf(target.initialRule.tournamentName) }
     var maxInnings by remember(target) { mutableIntStateOf(target.initialRule.maxInnings) }
     var durationMinutes by remember(target) { mutableIntStateOf(target.initialRule.durationMinutes) }
@@ -400,10 +402,16 @@ private fun TournamentRuleEditSheet(
     }
     var pitchLimitWarning by remember(target) { mutableIntStateOf(target.initialRule.pitchLimitWarning) }
     var pitchLimitMax by remember(target) { mutableIntStateOf(target.initialRule.pitchLimitMax) }
-    var changeRule5RunsEnabled by remember(target) { mutableStateOf(target.initialRule.changeRule5RunsEnabled) }
+    var changeRuleRunsLimit by remember(target) {
+        mutableIntStateOf(target.initialRule.effectiveChangeRuleRunsLimit ?: 0)
+    }
+    var batterAroundChangeEnabled by remember(target) {
+        mutableStateOf(target.initialRule.batterAroundChangeEnabled)
+    }
     var battingOrderRule by remember(target) { mutableStateOf(target.initialRule.battingOrderRule) }
     var ballFormat by remember(target) { mutableStateOf(target.initialRule.ballFormat) }
     var tieBreakerDefault by remember(target) { mutableStateOf(target.initialRule.tieBreakerDefault) }
+    var showDiscardConfirm by remember(target) { mutableStateOf(false) }
 
     fun applyPreset(preset: TournamentRulePreset) {
         val rule = preset.rule
@@ -417,12 +425,14 @@ private fun TournamentRuleEditSheet(
             ?: (rule.durationMinutes - 10).coerceAtLeast(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES)
         pitchLimitWarning = rule.pitchLimitWarning
         pitchLimitMax = rule.pitchLimitMax
-        changeRule5RunsEnabled = rule.changeRule5RunsEnabled
+        changeRuleRunsLimit = rule.effectiveChangeRuleRunsLimit ?: 0
+        batterAroundChangeEnabled = rule.batterAroundChangeEnabled
         battingOrderRule = rule.battingOrderRule
         ballFormat = rule.ballFormat
         tieBreakerDefault = rule.tieBreakerDefault
     }
 
+    val normalizedRunsLimit = changeRuleRunsLimit.takeIf { it > 0 }
     val draftConfig = TournamentRuleLogic.sanitize(
         TournamentRuleConfig(
             tournamentName = tournamentName,
@@ -431,20 +441,31 @@ private fun TournamentRuleEditSheet(
             noNewInningMinutes = if (noNewInningEnabled) noNewInningMinutes else null,
             pitchLimitWarning = pitchLimitWarning,
             pitchLimitMax = pitchLimitMax,
-            changeRule5RunsEnabled = changeRule5RunsEnabled,
+            changeRule5RunsEnabled = normalizedRunsLimit == 5,
+            changeRuleRunsLimit = normalizedRunsLimit,
+            batterAroundChangeEnabled = batterAroundChangeEnabled,
             battingOrderRule = battingOrderRule,
             ballFormat = ballFormat,
             tieBreakerDefault = tieBreakerDefault
         )
     )
+    val hasUnsavedChanges = draftConfig != initialSanitized
+    val requestDismiss: () -> Unit = {
+        if (hasUnsavedChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     AppFormBottomSheet(
         title = if (target.originalName == null) "大会ルールの新規作成" else "大会ルール設定",
         subtitle = TournamentRuleLogic.formatRuleSummary(draftConfig),
-        onDismiss = onDismiss,
+        onDismiss = requestDismiss,
         confirmText = "保存",
         confirmEnabled = tournamentName.isNotBlank(),
-        onConfirm = { onSave(draftConfig) }
+        onConfirm = { onSave(draftConfig) },
+        dismissOnSwipe = false
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -542,33 +563,19 @@ private fun TournamentRuleEditSheet(
                     if (maxInnings < TournamentRuleConfig.MAX_INNINGS) maxInnings += 1
                 }
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-            ) {
-                listOf(5, 6, 7, 9).forEach { innings ->
-                    FilterChip(
-                        selected = maxInnings == innings,
-                        onClick = { maxInnings = innings },
-                        label = { Text("${innings}回", maxLines = 1, softWrap = false) }
-                    )
-                }
-            }
 
             // 試合制限時間
             RuleStepperRow(
                 label = "試合制限時間",
                 valueText = "${durationMinutes}分",
                 onDecrement = {
-                    durationMinutes = (durationMinutes - 10).coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
+                    durationMinutes = (durationMinutes - 5).coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
                     if (noNewInningMinutes > durationMinutes) {
                         noNewInningMinutes = durationMinutes
                     }
                 },
                 onIncrement = {
-                    durationMinutes = (durationMinutes + 10).coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
+                    durationMinutes = (durationMinutes + 5).coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
                 }
             )
 
@@ -644,7 +651,18 @@ private fun TournamentRuleEditSheet(
                 }
             )
 
-            // 5点交代ルール
+            // 得点交代ルール（0でなし）
+            RuleStepperRow(
+                label = "得点交代ルール（0でなし）",
+                valueText = if (changeRuleRunsLimit > 0) "${changeRuleRunsLimit}点交代" else "なし",
+                onDecrement = { changeRuleRunsLimit = (changeRuleRunsLimit - 1).coerceAtLeast(0) },
+                onIncrement = {
+                    changeRuleRunsLimit = (changeRuleRunsLimit + 1)
+                        .coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+                }
+            )
+
+            // 打者一巡で攻守交代
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -652,19 +670,19 @@ private fun TournamentRuleEditSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "5点交代ルール",
+                        text = "打者一巡で攻守交代",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "1イニング5得点で自動攻守交代を促す",
+                        text = "1イニング打者一巡で攻守交代する",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Switch(
-                    checked = changeRule5RunsEnabled,
-                    onCheckedChange = { changeRule5RunsEnabled = it }
+                    checked = batterAroundChangeEnabled,
+                    onCheckedChange = { batterAroundChangeEnabled = it }
                 )
             }
 
@@ -705,6 +723,16 @@ private fun TournamentRuleEditSheet(
                 }
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false }
+        )
     }
 }
 

@@ -67,10 +67,15 @@ data class TournamentRuleConfig(
     val pitchLimitWarning: Int = DEFAULT_PITCH_LIMIT_WARNING,
     val pitchLimitMax: Int = DEFAULT_PITCH_LIMIT_MAX,
     val changeRule5RunsEnabled: Boolean = false,
+    val changeRuleRunsLimit: Int? = null,
+    val batterAroundChangeEnabled: Boolean = false,
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD,
     val ballFormat: TournamentBallFormat = TournamentBallFormat.STANDARD,
     val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE
 ) {
+    val effectiveChangeRuleRunsLimit: Int?
+        get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null
+
     companion object {
         const val DEFAULT_MAX_INNINGS = 7
         const val DEFAULT_DURATION_MINUTES = 90
@@ -82,6 +87,7 @@ data class TournamentRuleConfig(
         const val MAX_DURATION_MINUTES = 300
         const val MIN_NO_NEW_INNING_MINUTES = 5
         const val MAX_PITCH_LIMIT = 200
+        const val MAX_CHANGE_RULE_RUNS = 20
     }
 }
 
@@ -114,6 +120,7 @@ object TournamentRulePresets {
                 pitchLimitWarning = 60,
                 pitchLimitMax = 70,
                 changeRule5RunsEnabled = false,
+                changeRuleRunsLimit = null,
                 battingOrderRule = TournamentBattingOrderRule.STANDARD,
                 ballFormat = TournamentBallFormat.STANDARD,
                 tieBreakerDefault = TournamentTieBreakerDefault.NO_OUT_FIRST_SECOND
@@ -132,6 +139,7 @@ object TournamentRulePresets {
                 pitchLimitWarning = 40,
                 pitchLimitMax = 50,
                 changeRule5RunsEnabled = true,
+                changeRuleRunsLimit = 5,
                 battingOrderRule = TournamentBattingOrderRule.ALL_BAT,
                 ballFormat = TournamentBallFormat.STANDARD,
                 tieBreakerDefault = TournamentTieBreakerDefault.ONE_OUT_BASES_LOADED
@@ -150,6 +158,7 @@ object TournamentRulePresets {
                 pitchLimitWarning = 70,
                 pitchLimitMax = 80,
                 changeRule5RunsEnabled = false,
+                changeRuleRunsLimit = null,
                 battingOrderRule = TournamentBattingOrderRule.STANDARD,
                 ballFormat = TournamentBallFormat.STANDARD,
                 tieBreakerDefault = TournamentTieBreakerDefault.NO_OUT_FIRST_SECOND
@@ -168,6 +177,7 @@ object TournamentRulePresets {
                 pitchLimitWarning = 0,
                 pitchLimitMax = 0,
                 changeRule5RunsEnabled = true,
+                changeRuleRunsLimit = 5,
                 battingOrderRule = TournamentBattingOrderRule.ALL_BAT,
                 ballFormat = TournamentBallFormat.TEE_BALL,
                 tieBreakerDefault = TournamentTieBreakerDefault.NONE
@@ -186,6 +196,7 @@ object TournamentRulePresets {
                 pitchLimitWarning = 0,
                 pitchLimitMax = 0,
                 changeRule5RunsEnabled = true,
+                changeRuleRunsLimit = 5,
                 battingOrderRule = TournamentBattingOrderRule.ALL_BAT,
                 ballFormat = TournamentBallFormat.TOSS_BALL,
                 tieBreakerDefault = TournamentTieBreakerDefault.NONE

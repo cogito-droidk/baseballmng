@@ -121,7 +121,7 @@ internal fun GameSetupRulesSection(
                     label = "試合制限時間",
                     valueText = "${ruleState.durationMinutes}分",
                     onDecrement = {
-                        val nextDuration = (ruleState.durationMinutes - 10)
+                        val nextDuration = (ruleState.durationMinutes - 5)
                             .coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
                         val adjustedNoNew = ruleState.noNewInningMinutes?.coerceAtMost(nextDuration)
                         onRuleStateChange(
@@ -132,7 +132,7 @@ internal fun GameSetupRulesSection(
                         )
                     },
                     onIncrement = {
-                        val nextDuration = (ruleState.durationMinutes + 10)
+                        val nextDuration = (ruleState.durationMinutes + 5)
                             .coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
                         onRuleStateChange(ruleState.copy(durationMinutes = nextDuration))
                     }
@@ -223,21 +223,46 @@ internal fun GameSetupRulesSection(
                     }
                 )
 
-                // 5点交代ルール
+                // 得点交代ルール（0でなし）
+                val currentRunsLimit = ruleState.effectiveChangeRuleRunsLimit ?: 0
+                SetupRuleStepperRow(
+                    label = "得点交代ルール（0でなし）",
+                    valueText = if (currentRunsLimit > 0) "${currentRunsLimit}点交代" else "なし",
+                    onDecrement = {
+                        val next = (currentRunsLimit - 1).coerceAtLeast(0)
+                        onRuleStateChange(
+                            ruleState.copy(
+                                changeRuleRunsLimit = next.takeIf { it > 0 },
+                                changeRule5RunsEnabled = next == 5
+                            )
+                        )
+                    },
+                    onIncrement = {
+                        val next = (currentRunsLimit + 1).coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+                        onRuleStateChange(
+                            ruleState.copy(
+                                changeRuleRunsLimit = next,
+                                changeRule5RunsEnabled = next == 5
+                            )
+                        )
+                    }
+                )
+
+                // 打者一巡で攻守交代
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "5点交代ルール",
+                        text = "打者一巡で攻守交代",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
                     Switch(
-                        checked = ruleState.changeRule5RunsEnabled,
+                        checked = ruleState.batterAroundChangeEnabled,
                         onCheckedChange = {
-                            onRuleStateChange(ruleState.copy(changeRule5RunsEnabled = it))
+                            onRuleStateChange(ruleState.copy(batterAroundChangeEnabled = it))
                         }
                     )
                 }

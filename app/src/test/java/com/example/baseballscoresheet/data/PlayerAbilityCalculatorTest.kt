@@ -330,4 +330,46 @@ class PlayerAbilityCalculatorTest {
         assertTrue("皆勤マン should be unlocked", "eff_attend_gold" in unlockedIds)
         assertTrue("急成長中 should be unlocked", "eff_rising" in unlockedIds)
     }
+
+    @Test
+    fun negativeBadges_triggeredAndSeparatedFromPositiveBadges() {
+        val player = Player(id = 9L, teamId = 1L, name = "課題テスト", kana = "かだい", defaultUniformNumber = 9, throwBat = "右投右打")
+        val batter = BatterStats(
+            playerId = 9L,
+            playerName = player.name,
+            uniformNumber = 9,
+            games = 6,
+            pa = 12,
+            ab = 12,
+            hits = 2,
+            strikeouts = 5,
+            calledStrikeouts = 3
+        )
+        val pitcher = PitcherStats(
+            playerId = 9L,
+            playerName = player.name,
+            uniformNumber = 9,
+            games = 3,
+            outsRecorded = 9,
+            walks = 5,
+            wildPitches = 3
+        )
+        val input = PlayerAbilityInput(
+            player = player,
+            batterStats = batter,
+            pitcherStats = pitcher,
+            gamesPlayed = 6,
+            defensiveErrors = 4
+        )
+
+        val negativeResults = PlayerAbilityCalculator.evaluateNegativeBadges(input)
+        val triggeredIds = negativeResults.filter { it.isUnlocked }.map { it.definition.id }.toSet()
+
+        assertTrue(PlayerAbilityCatalog.negativeBadges.all { it.isNegative && it.improvementAdvice.isNotBlank() })
+        assertTrue("三振が多め should trigger", "neg_strikeout_prone" in triggeredIds)
+        assertTrue("見逃し三振多め should trigger", "neg_called_k" in triggeredIds)
+        assertTrue("四球が多め should trigger", "neg_walks_prone" in triggeredIds)
+        assertTrue("暴投が多め should trigger", "neg_wild_pitch" in triggeredIds)
+        assertTrue("失策が多め should trigger", "neg_errors_prone" in triggeredIds)
+    }
 }

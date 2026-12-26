@@ -88,10 +88,11 @@ internal fun ScoreEntryDialogsHost(
     dialogState: ScoreEntryDialogHostState,
     visitorAbbr: String,
     homeAbbr: String,
-    is5RunsReached: Boolean,
+    isRunLimitReached: Boolean,
     durationMinutes: Int,
     maxInnings: Int,
-    changeRule5RunsEnabled: Boolean,
+    changeRuleRunsLimit: Int?,
+    batterAroundChangeEnabled: Boolean,
     pitchLimitWarning: Int,
     pitchLimitMax: Int,
     onNavigateToPositionEdit: (Boolean) -> Unit,
@@ -119,14 +120,16 @@ internal fun ScoreEntryDialogsHost(
         gameId = gameId,
         game = game,
         state = state,
+        appSettings = appSettings,
         vm = vm,
         dialogState = dialogState,
         visitorAbbr = visitorAbbr,
         homeAbbr = homeAbbr,
-        is5RunsReached = is5RunsReached,
+        isRunLimitReached = isRunLimitReached,
         durationMinutes = durationMinutes,
         maxInnings = maxInnings,
-        changeRule5RunsEnabled = changeRule5RunsEnabled,
+        changeRuleRunsLimit = changeRuleRunsLimit,
+        batterAroundChangeEnabled = batterAroundChangeEnabled,
         pitchLimitWarning = pitchLimitWarning,
         pitchLimitMax = pitchLimitMax,
         onGameFinished = onGameFinished
@@ -558,14 +561,16 @@ private fun GameControlDialogsHost(
     gameId: Long,
     game: Game,
     state: ScoreEntryUiState,
+    appSettings: AppSettings,
     vm: ScoreEntryViewModel,
     dialogState: ScoreEntryDialogHostState,
     visitorAbbr: String,
     homeAbbr: String,
-    is5RunsReached: Boolean,
+    isRunLimitReached: Boolean,
     durationMinutes: Int,
     maxInnings: Int,
-    changeRule5RunsEnabled: Boolean,
+    changeRuleRunsLimit: Int?,
+    batterAroundChangeEnabled: Boolean,
     pitchLimitWarning: Int,
     pitchLimitMax: Int,
     onGameFinished: (Long) -> Unit
@@ -574,9 +579,14 @@ private fun GameControlDialogsHost(
     val live = state.liveState
 
     if (dialogState.showChangeConfirm) {
+        val changeTitle = if (isRunLimitReached && changeRuleRunsLimit != null) {
+            "${changeRuleRunsLimit}点チェンジを行いますか？"
+        } else {
+            "攻守交代を行いますか？"
+        }
         AlertDialog(
             onDismissRequest = { dialogState.showChangeConfirm = false },
-            title = { Text(if (is5RunsReached) "5点チェンジを行いますか？" else "攻守交代を行いますか？") },
+            title = { Text(changeTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("現在の攻撃（${live.inning}回${if (live.isTop) "表" else "裏"}）を終了し、次の攻撃へ移ります。")
@@ -761,30 +771,36 @@ private fun GameControlDialogsHost(
     if (dialogState.showLocalSettingsDialog) {
         ScoreEntryLocalSettingsSheet(
             game = game,
-            presets = state.presets,
+            tournamentRules = appSettings.tournamentRules,
             durationMinutes = durationMinutes,
             maxInnings = maxInnings,
-            changeRule5RunsEnabled = changeRule5RunsEnabled,
+            changeRuleRunsLimit = changeRuleRunsLimit,
+            batterAroundChangeEnabled = batterAroundChangeEnabled,
             pitchLimitWarning = pitchLimitWarning,
             pitchLimitMax = pitchLimitMax,
             onDurationMinutesChange = { vm.updateLocalRules(durationMinutes = it) },
             onMaxInningsChange = { vm.updateLocalRules(maxInnings = it) },
-            onChangeRule5RunsEnabledChange = { vm.updateLocalRules(changeRule5RunsEnabled = it) },
+            onChangeRuleRunsLimitChange = { limit ->
+                if (limit == null || limit <= 0) {
+                    vm.updateLocalRules(clearChangeRuleRunsLimit = true)
+                } else {
+                    vm.updateLocalRules(changeRuleRunsLimit = limit)
+                }
+            },
+            onBatterAroundChangeEnabledChange = { vm.updateLocalRules(batterAroundChangeEnabled = it) },
             onPitchLimitWarningChange = { vm.updateLocalRules(pitchLimitWarning = it) },
             onPitchLimitMaxChange = { vm.updateLocalRules(pitchLimitMax = it) },
-            onApplyPreset = { preset ->
-                val newScheduledEnd = if (game.startTime.isNotBlank()) {
-                    ScoreStatsUtils.calculateEndTime(game.startTime, preset.durationMinutes)
-                } else {
-                    null
-                }
+            onApplyTournamentRule = { rule ->
+                val safe = com.example.baseballscoresheet.data.TournamentRuleLogic.sanitize(rule)
+                val runsLimit = safe.effectiveChangeRuleRunsLimit
                 vm.updateLocalRules(
-                    maxInnings = preset.maxInnings,
-                    durationMinutes = preset.durationMinutes,
-                    changeRule5RunsEnabled = preset.changeRuleText.contains("5点"),
-                    pitchLimitWarning = preset.pitchLimit1,
-                    pitchLimitMax = preset.pitchLimit2,
-                    scheduledEndTime = newScheduledEnd
+                    maxInnings = safe.maxInnings,
+                    durationMinutes = safe.durationMinutes,
+                    changeRuleRunsLimit = runsLimit,
+                    clearChangeRuleRunsLimit = runsLimit == null,
+                    batterAroundChangeEnabled = safe.batterAroundChangeEnabled,
+                    pitchLimitWarning = safe.pitchLimitWarning,
+                    pitchLimitMax = safe.pitchLimitMax
                 )
             },
             onUpdateGameTime = { start, scheduledEnd -> vm.updateGameTime(start, scheduledEnd) },

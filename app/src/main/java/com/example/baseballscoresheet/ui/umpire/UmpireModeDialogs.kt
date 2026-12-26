@@ -20,11 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
-import androidx.compose.material.icons.outlined.Close
 import com.example.baseballscoresheet.ui.icons.outlined.RecordVoiceOver
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -46,7 +43,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +54,9 @@ import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.AppSettings
 import com.example.baseballscoresheet.data.AttendanceLogic
 import com.example.baseballscoresheet.data.DataRepository
-import com.example.baseballscoresheet.data.GamePreset
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.data.UmpireGameHistory
 import com.example.baseballscoresheet.data.UmpireSavedState
 import com.example.baseballscoresheet.data.UmpireVoiceStyle
@@ -70,8 +67,6 @@ internal class UmpireDialogStates {
     var showTeamNameDialog by mutableStateOf(false)
     var editingHomeTeamName by mutableStateOf("")
     var editingVisitorTeamName by mutableStateOf("")
-    var showSavePresetDialog by mutableStateOf(false)
-    var newPresetName by mutableStateOf("")
 
     var showHistoryDialog by mutableStateOf(false)
     var showShareDialog by mutableStateOf(false)
@@ -102,10 +97,9 @@ internal fun UmpireModeDialogsHost(
     dialogStates: UmpireDialogStates,
     repository: DataRepository,
     viewModel: UmpireViewModel,
-    presets: List<GamePreset>,
-    selectedPresetId: Long?,
-    onSelectedPresetIdChange: (Long?) -> Unit,
-    onApplyPreset: (GamePreset) -> Unit,
+    tournamentRules: List<TournamentRuleConfig>,
+    selectedTournamentRuleName: String?,
+    onApplyTournamentRule: (TournamentRuleConfig) -> Unit,
     teams: List<Team>,
     myTeam: Team?,
     umpireHistories: List<UmpireGameHistory>,
@@ -162,39 +156,11 @@ internal fun UmpireModeDialogsHost(
     if (dialogStates.showSettingsDialog) {
         UmpireSettingsDialog(
             viewModel = viewModel,
-            presets = presets,
-            selectedPresetId = selectedPresetId,
+            tournamentRules = tournamentRules,
+            selectedTournamentRuleName = selectedTournamentRuleName,
             appSettings = appSettings,
             availableJaVoices = availableJaVoices,
-            onSelectPreset = onApplyPreset,
-            onOpenSavePresetDialog = {
-                dialogStates.newPresetName = ""
-                dialogStates.showSavePresetDialog = true
-            },
-            onDeletePreset = { presetId ->
-                scope.launch {
-                    repository.deletePreset(presetId)
-                    onSelectedPresetIdChange(null)
-                }
-            },
-            onRenamePreset = { activePreset, newName ->
-                scope.launch {
-                    repository.insertPreset(activePreset.copy(name = newName))
-                }
-            },
-            onUpdatePreset = { activePreset ->
-                scope.launch {
-                    val updated = activePreset.copy(
-                        durationMinutes = viewModel.durationMinutes,
-                        pitchLimit1 = viewModel.pitchLimit1,
-                        pitchLimit2 = viewModel.pitchLimit2,
-                        maxInnings = viewModel.maxInnings,
-                        changeRuleText = viewModel.changeRuleText
-                    )
-                    repository.insertPreset(updated)
-                    Toast.makeText(context, "プリセットを更新しました", Toast.LENGTH_SHORT).show()
-                }
-            },
+            onSelectTournamentRule = onApplyTournamentRule,
             onUpdateVoiceSettings = { voiceName, style ->
                 scope.launch {
                     repository.updateUmpireVoiceSettings(voiceName = voiceName, style = style)
@@ -202,37 +168,6 @@ internal fun UmpireModeDialogsHost(
             },
             onTestVoice = onTestVoice,
             onDismiss = { dialogStates.showSettingsDialog = false }
-        )
-    }
-
-    // プリセット保存ダイアログ
-    if (dialogStates.showSavePresetDialog) {
-        UmpireSavePresetDialog(
-            durationMinutes = viewModel.durationMinutes,
-            maxInnings = viewModel.maxInnings,
-            pitchLimit1 = viewModel.pitchLimit1,
-            pitchLimit2 = viewModel.pitchLimit2,
-            presetName = dialogStates.newPresetName,
-            onPresetNameChange = { dialogStates.newPresetName = it },
-            onSave = {
-                scope.launch {
-                    val newId = System.currentTimeMillis()
-                    val newPreset = GamePreset(
-                        id = newId,
-                        name = dialogStates.newPresetName.trim(),
-                        durationMinutes = viewModel.durationMinutes,
-                        pitchLimit1 = viewModel.pitchLimit1,
-                        pitchLimit2 = viewModel.pitchLimit2,
-                        maxInnings = viewModel.maxInnings,
-                        changeRuleText = viewModel.changeRuleText,
-                        isSystemPreset = false
-                    )
-                    repository.insertPreset(newPreset)
-                    onSelectedPresetIdChange(newId)
-                    dialogStates.showSavePresetDialog = false
-                }
-            },
-            onDismiss = { dialogStates.showSavePresetDialog = false }
         )
     }
 
@@ -623,15 +558,11 @@ internal fun UmpireEditPitcherDialog(
 @Composable
 internal fun UmpireSettingsDialog(
     viewModel: UmpireViewModel,
-    presets: List<GamePreset>,
-    selectedPresetId: Long?,
+    tournamentRules: List<TournamentRuleConfig>,
+    selectedTournamentRuleName: String?,
     appSettings: AppSettings,
     availableJaVoices: List<JapaneseVoiceOption>,
-    onSelectPreset: (GamePreset) -> Unit,
-    onOpenSavePresetDialog: () -> Unit,
-    onDeletePreset: (Long) -> Unit,
-    onRenamePreset: (GamePreset, String) -> Unit,
-    onUpdatePreset: (GamePreset) -> Unit,
+    onSelectTournamentRule: (TournamentRuleConfig) -> Unit,
     onUpdateVoiceSettings: (voiceName: String, style: UmpireVoiceStyle) -> Unit,
     onTestVoice: () -> Unit,
     onDismiss: () -> Unit
@@ -641,20 +572,16 @@ internal fun UmpireSettingsDialog(
         onDismiss = onDismiss,
         dismissText = "閉じる"
     ) {
-        val activePreset = presets.find { it.id == selectedPresetId }
+        val activeRule = tournamentRules.find { it.tournamentName == selectedTournamentRuleName }
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             UmpireRuleSettingsSection(
                 viewModel = viewModel,
-                presets = presets,
-                activePreset = activePreset,
-                onSelectPreset = onSelectPreset,
-                onOpenSavePresetDialog = onOpenSavePresetDialog,
-                onDeletePreset = onDeletePreset,
-                onRenamePreset = onRenamePreset,
-                onUpdatePreset = onUpdatePreset
+                tournamentRules = tournamentRules,
+                activeRule = activeRule,
+                onSelectTournamentRule = onSelectTournamentRule
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -673,15 +600,11 @@ internal fun UmpireSettingsDialog(
 @Composable
 private fun UmpireRuleSettingsSection(
     viewModel: UmpireViewModel,
-    presets: List<GamePreset>,
-    activePreset: GamePreset?,
-    onSelectPreset: (GamePreset) -> Unit,
-    onOpenSavePresetDialog: () -> Unit,
-    onDeletePreset: (Long) -> Unit,
-    onRenamePreset: (GamePreset, String) -> Unit,
-    onUpdatePreset: (GamePreset) -> Unit
+    tournamentRules: List<TournamentRuleConfig>,
+    activeRule: TournamentRuleConfig?,
+    onSelectTournamentRule: (TournamentRuleConfig) -> Unit
 ) {
-    var presetDropdownExpanded by remember { mutableStateOf(false) }
+    var ruleDropdownExpanded by remember { mutableStateOf(false) }
 
     // ================= ルール設定セクション =================
     Column(
@@ -695,19 +618,25 @@ private fun UmpireRuleSettingsSection(
             fontSize = 14.sp
         )
 
-        // ルールプリセットの選択 & 削除
+        // 大会マスタから一括反映
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text("ルールプリセット", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = "大会マスタからルール反映",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val buttonText = activePreset?.name ?: "選択してください（カスタム）"
-                Box(modifier = Modifier.weight(1f)) {
+            if (tournamentRules.isEmpty()) {
+                Text(
+                    text = "設定画面の「大会マスタ」にルールを登録すると、ここから一括反映できます。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val buttonText = activeRule?.tournamentName ?: "大会ルールを選択..."
+                Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
-                        onClick = { presetDropdownExpanded = true },
+                        onClick = { ruleDropdownExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
@@ -716,7 +645,13 @@ private fun UmpireRuleSettingsSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(buttonText, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = buttonText,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                             Icon(
                                 Icons.Outlined.ArrowDropDown,
                                 contentDescription = null,
@@ -726,90 +661,27 @@ private fun UmpireRuleSettingsSection(
                         }
                     }
                     DropdownMenu(
-                        expanded = presetDropdownExpanded,
-                        onDismissRequest = { presetDropdownExpanded = false }
+                        expanded = ruleDropdownExpanded,
+                        onDismissRequest = { ruleDropdownExpanded = false }
                     ) {
-                        presets.forEach { preset ->
+                        tournamentRules.forEach { rule ->
                             DropdownMenuItem(
-                                text = { Text(preset.name) },
+                                text = {
+                                    Column {
+                                        Text(rule.tournamentName, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = TournamentRuleLogic.formatRuleSummary(rule),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
                                 onClick = {
-                                    onSelectPreset(preset)
-                                    presetDropdownExpanded = false
+                                    onSelectTournamentRule(rule)
+                                    ruleDropdownExpanded = false
                                 }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("現在の設定を新規保存...") },
-                            onClick = {
-                                onOpenSavePresetDialog()
-                                presetDropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-
-                // 選択中のカスタムプリセットを削除できるゴミ箱ボタン
-                if (activePreset != null && !activePreset.isSystemPreset) {
-                    IconButton(
-                        onClick = { onDeletePreset(activePreset.id) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "プリセット削除",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            }
-
-            // プリセット名修正・プリセット更新ボタン (カスタムプリセットのみ表示)
-            if (activePreset != null && !activePreset.isSystemPreset) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    var showRenameDialog by rememberSaveable { mutableStateOf(false) }
-                    var renameValue by rememberSaveable { mutableStateOf("") }
-
-                    Button(
-                        onClick = {
-                            renameValue = activePreset.name
-                            showRenameDialog = true
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        Text("プリセット名修正", style = MaterialTheme.typography.labelMedium)
-                    }
-
-                    Button(
-                        onClick = { onUpdatePreset(activePreset) },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        Text("プリセット更新", style = MaterialTheme.typography.labelMedium)
-                    }
-
-                    if (showRenameDialog) {
-                        AppFormBottomSheet(
-                            title = "プリセット名の修正",
-                            onDismiss = { showRenameDialog = false },
-                            confirmText = "保存",
-                            confirmEnabled = renameValue.isNotBlank(),
-                            onConfirm = {
-                                onRenamePreset(activePreset, renameValue.trim())
-                                showRenameDialog = false
-                            }
-                        ) {
-                            OutlinedTextField(
-                                value = renameValue,
-                                onValueChange = { renameValue = it },
-                                label = { Text("新しいプリセット名") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
@@ -824,7 +696,7 @@ private fun UmpireRuleSettingsSection(
             OutlinedTextField(
                 value = viewModel.changeRuleText,
                 onValueChange = { viewModel.changeRuleText = it },
-                placeholder = { Text("例: 3アウト、5点交代、延長タイブレーク など") },
+                placeholder = { Text("例: 5点交代、打者一巡交代、延長タイブレーク など") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -838,12 +710,24 @@ private fun UmpireRuleSettingsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { if (viewModel.durationMinutes > 10) viewModel.durationMinutes -= 10 }) {
-                    Text("-10", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                IconButton(
+                    onClick = {
+                        if (viewModel.durationMinutes > TournamentRuleConfig.MIN_DURATION_MINUTES) {
+                            viewModel.durationMinutes = (viewModel.durationMinutes - 5)
+                                .coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
+                        }
+                    }
+                ) {
+                    Text("-5", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 Text("${viewModel.durationMinutes} 分", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                IconButton(onClick = { viewModel.durationMinutes += 10 }) {
-                    Text("+10", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                IconButton(
+                    onClick = {
+                        viewModel.durationMinutes = (viewModel.durationMinutes + 5)
+                            .coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
+                    }
+                ) {
+                    Text("+5", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
         }
@@ -1067,40 +951,6 @@ private fun UmpireSystemSettingsSection(
             Switch(
                 checked = viewModel.isLocked,
                 onCheckedChange = { viewModel.isLocked = it }
-            )
-        }
-    }
-}
-
-@Composable
-internal fun UmpireSavePresetDialog(
-    durationMinutes: Int,
-    maxInnings: Int,
-    pitchLimit1: Int,
-    pitchLimit2: Int,
-    presetName: String,
-    onPresetNameChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AppFormBottomSheet(
-        title = "カスタムプリセットの保存",
-        onDismiss = onDismiss,
-        confirmText = "保存",
-        confirmEnabled = presetName.isNotBlank(),
-        onConfirm = onSave
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "現在の設定（試合時間: ${durationMinutes}分, 回数: ${maxInnings}回, 警告: ${pitchLimit1}球, 上限: ${pitchLimit2}球）を保存します。プリセット名を入力してください。",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            OutlinedTextField(
-                value = presetName,
-                onValueChange = onPresetNameChange,
-                label = { Text("プリセット名") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
             )
         }
     }

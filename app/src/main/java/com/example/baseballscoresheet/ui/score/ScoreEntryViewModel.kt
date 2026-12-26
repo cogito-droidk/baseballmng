@@ -13,6 +13,7 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
 import com.example.baseballscoresheet.ui.toPositionShort
@@ -1866,35 +1867,70 @@ class ScoreEntryViewModel(
      * 試合開始・終了予定時刻を更新する
      */
     fun updateGameTime(startTime: String, scheduledEndTime: String) {
-        val game = uiState.value.game ?: return
         viewModelScope.launch {
-            repository.insertGame(game.copy(startTime = startTime, scheduledEndTime = scheduledEndTime))
+            recordMutex.withLock {
+                val latestGame = repository.games.value.find { it.id == gameId }
+                    ?: uiState.value.game
+                    ?: return@withLock
+                repository.insertGame(
+                    latestGame.copy(
+                        startTime = startTime,
+                        scheduledEndTime = scheduledEndTime
+                    )
+                )
+            }
         }
     }
 
     /**
-     * 試合ローカルルール（規定イニング・制限時間・5点交代・球数制限）を永続化する
+     * 試合ローカルルール（規定イニング・制限時間・得点交代・打者一巡・球数制限）を永続化する。
+     * durationMinutes が変更され startTime が設定済みの場合は scheduledEndTime も同一更新で再計算する。
      */
     fun updateLocalRules(
         maxInnings: Int? = null,
         durationMinutes: Int? = null,
         changeRule5RunsEnabled: Boolean? = null,
+        changeRuleRunsLimit: Int? = null,
+        clearChangeRuleRunsLimit: Boolean = false,
+        batterAroundChangeEnabled: Boolean? = null,
         pitchLimitWarning: Int? = null,
         pitchLimitMax: Int? = null,
         scheduledEndTime: String? = null
     ) {
-        val game = uiState.value.game ?: return
         viewModelScope.launch {
-            repository.insertGame(
-                game.copy(
-                    maxInnings = maxInnings ?: game.maxInnings,
-                    durationMinutes = durationMinutes ?: game.durationMinutes,
-                    changeRule5RunsEnabled = changeRule5RunsEnabled ?: game.changeRule5RunsEnabled,
-                    pitchLimitWarning = pitchLimitWarning ?: game.pitchLimitWarning,
-                    pitchLimitMax = pitchLimitMax ?: game.pitchLimitMax,
-                    scheduledEndTime = scheduledEndTime ?: game.scheduledEndTime
+            recordMutex.withLock {
+                val latestGame = repository.games.value.find { it.id == gameId }
+                    ?: uiState.value.game
+                    ?: return@withLock
+                val nextDuration = durationMinutes ?: latestGame.durationMinutes
+                val resolvedScheduledEndTime = when {
+                    scheduledEndTime != null -> scheduledEndTime
+                    durationMinutes != null && latestGame.startTime.isNotBlank() ->
+                        ScoreStatsUtils.calculateEndTime(latestGame.startTime, nextDuration)
+                            ?: latestGame.scheduledEndTime
+                    else -> latestGame.scheduledEndTime
+                }
+                val nextRunsLimit = when {
+                    clearChangeRuleRunsLimit -> null
+                    changeRuleRunsLimit != null -> changeRuleRunsLimit
+                        .takeIf { it > 0 }
+                        ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+                    changeRule5RunsEnabled != null -> if (changeRule5RunsEnabled) 5 else null
+                    else -> latestGame.effectiveChangeRuleRunsLimit
+                }
+                repository.insertGame(
+                    latestGame.copy(
+                        maxInnings = maxInnings ?: latestGame.maxInnings,
+                        durationMinutes = nextDuration,
+                        changeRule5RunsEnabled = nextRunsLimit == 5,
+                        changeRuleRunsLimit = nextRunsLimit,
+                        batterAroundChangeEnabled = batterAroundChangeEnabled ?: latestGame.batterAroundChangeEnabled,
+                        pitchLimitWarning = pitchLimitWarning ?: latestGame.pitchLimitWarning,
+                        pitchLimitMax = pitchLimitMax ?: latestGame.pitchLimitMax,
+                        scheduledEndTime = resolvedScheduledEndTime
+                    )
                 )
-            )
+            }
         }
     }
 

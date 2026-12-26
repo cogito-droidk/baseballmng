@@ -70,6 +70,8 @@ fun GameSetupScreen(
     var durationMinutes by rememberSaveable { mutableIntStateOf(90) }
     var noNewInningMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var changeRule5RunsEnabled by rememberSaveable { mutableStateOf(false) }
+    var changeRuleRunsLimit by rememberSaveable { mutableStateOf<Int?>(null) }
+    var batterAroundChangeEnabled by rememberSaveable { mutableStateOf(false) }
     var pitchLimitWarning by rememberSaveable { mutableIntStateOf(60) }
     var pitchLimitMax by rememberSaveable { mutableIntStateOf(70) }
     var battingOrderRuleName by rememberSaveable { mutableStateOf(TournamentBattingOrderRule.STANDARD.name) }
@@ -132,18 +134,23 @@ fun GameSetupScreen(
         pitchLimitWarning = pitchLimitWarning,
         pitchLimitMax = pitchLimitMax,
         changeRule5RunsEnabled = changeRule5RunsEnabled,
+        changeRuleRunsLimit = changeRuleRunsLimit,
+        batterAroundChangeEnabled = batterAroundChangeEnabled,
         battingOrderRule = battingOrderRule,
         ballFormat = TournamentBallFormat.fromFormatType(formatType),
         tieBreakerDefault = tieBreakerDefault
     )
 
     fun applyRuleState(newState: GameSetupRuleState) {
+        val runsLimit = newState.effectiveChangeRuleRunsLimit
         maxInnings = newState.maxInnings
         durationMinutes = newState.durationMinutes
         noNewInningMinutes = newState.noNewInningMinutes
         pitchLimitWarning = newState.pitchLimitWarning
         pitchLimitMax = newState.pitchLimitMax
-        changeRule5RunsEnabled = newState.changeRule5RunsEnabled
+        changeRuleRunsLimit = runsLimit
+        changeRule5RunsEnabled = runsLimit == 5
+        batterAroundChangeEnabled = newState.batterAroundChangeEnabled
         battingOrderRuleName = newState.battingOrderRule.name
         formatType = newState.ballFormat.formatType
         tieBreakerDefaultName = newState.tieBreakerDefault.name
@@ -493,6 +500,8 @@ fun GameSetupScreen(
                     durationMinutes = durationMinutes,
                     noNewInningMinutes = noNewInningMinutes,
                     changeRule5RunsEnabled = changeRule5RunsEnabled,
+                    changeRuleRunsLimit = changeRuleRunsLimit,
+                    batterAroundChangeEnabled = batterAroundChangeEnabled,
                     pitchLimitWarning = pitchLimitWarning,
                     pitchLimitMax = pitchLimitMax,
                     battingOrderRule = battingOrderRule,

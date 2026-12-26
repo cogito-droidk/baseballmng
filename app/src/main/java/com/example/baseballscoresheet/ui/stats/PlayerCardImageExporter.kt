@@ -132,7 +132,7 @@ object PlayerCardImageExporter {
             color = 0xFFDCEFD8.toInt()
             textSize = 26f
         }
-        canvas.drawText(metaLine, 44f, 52f, subPaint)
+        canvas.drawText(ellipsizeText(metaLine, subPaint, width - 88f), 44f, 52f, subPaint)
 
         // 背番号バッジ
         val uniformBox = RectF(44f, 78f, 148f, 182f)
@@ -152,13 +152,17 @@ object PlayerCardImageExporter {
             uniformText
         )
 
-        // 選手名と属性
+        // 右側に OVR & 総合ランク
+        val ovrBox = RectF(width - 220f, 74f, width - 44f, 186f)
+        val maxTextWidth = (ovrBox.left - 24f) - 172f
+
+        // 選手名と属性（右側の OVR ボックスと重ならないよう幅制限＋省略）
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 52f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(player.name, 172f, 130f, namePaint)
+        canvas.drawText(ellipsizeText(player.name, namePaint, maxTextWidth), 172f, 130f, namePaint)
 
         val attrParts = buildList {
             if (player.defaultPosition.isNotBlank()) add(player.defaultPosition)
@@ -170,10 +174,8 @@ object PlayerCardImageExporter {
             color = 0xFFE8F5E9.toInt()
             textSize = 28f
         }
-        canvas.drawText(attrParts, 172f, 174f, attrPaint)
+        canvas.drawText(ellipsizeText(attrParts, attrPaint, maxTextWidth), 172f, 174f, attrPaint)
 
-        // 右側に OVR & 総合ランク
-        val ovrBox = RectF(width - 220f, 74f, width - 44f, 186f)
         val ovrBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
         canvas.drawRoundRect(ovrBox, 18f, 18f, ovrBg)
 
@@ -352,7 +354,7 @@ object PlayerCardImageExporter {
             textAlign = Paint.Align.RIGHT
         }
         canvas.drawText(
-            "${profile.unlockedBadges.size} / ${profile.badges.size} 種",
+            "${profile.unlockedBadges.size}個",
             cardRect.right - innerPad,
             cardRect.top + 50f,
             countPaint
@@ -436,6 +438,19 @@ object PlayerCardImageExporter {
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("ベボマネ 選手能力カード", width / 2f, y, footerPaint)
+    }
+
+    private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
+        if (text.isEmpty() || maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        val ellipsis = "…"
+        val ellipsisWidth = paint.measureText(ellipsis)
+        if (ellipsisWidth >= maxWidth) return ellipsis
+        var end = text.length
+        while (end > 0 && paint.measureText(text, 0, end) + ellipsisWidth > maxWidth) {
+            end--
+        }
+        return if (end > 0) text.substring(0, end) + ellipsis else ellipsis
     }
 
     private fun measureBadgeRows(

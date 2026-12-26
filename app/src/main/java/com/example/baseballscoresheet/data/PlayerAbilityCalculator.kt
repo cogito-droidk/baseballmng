@@ -191,8 +191,18 @@ object PlayerAbilityCalculator {
             val nextGoals = evaluated.filter { !it.isUnlocked && it.nextHint != null }
                 .sortedWith(compareByDescending<EvaluatedSpecialBadge> { it.progressRatio }.thenBy { it.definition.tier.rank })
                 .take(5)
+            val evaluatedNegatives = evaluateNegativeBadges(input)
+            val unlockedNegatives = evaluatedNegatives.filter { it.isUnlocked }
 
-            player.id to PlayerAbilityProfile(player, radar, evaluated, unlocked, nextGoals)
+            player.id to PlayerAbilityProfile(
+                player = player,
+                radar = radar,
+                badges = evaluated,
+                unlockedBadges = unlocked,
+                nextGoalHints = nextGoals,
+                negativeBadges = evaluatedNegatives,
+                unlockedNegativeBadges = unlockedNegatives
+            )
         }
     }
 
@@ -469,6 +479,30 @@ object PlayerAbilityCalculator {
             }
             val nextHint = if (!isUnlocked) buildNextHint(def, currentValue, meetsSample, progressRatio) else null
             EvaluatedSpecialBadge(def, isUnlocked, currentValue, progressRatio, nextHint)
+        }
+    }
+
+    /**
+     * オプトイン表示用の課題（マイナス）能力バッジを評価する。
+     */
+    fun evaluateNegativeBadges(input: PlayerAbilityInput): List<EvaluatedSpecialBadge> {
+        return PlayerAbilityCatalog.negativeBadges.map { def ->
+            val rawValue = def.evaluator(input)
+            val currentValue = if (rawValue.isFinite()) rawValue else 0.0
+            val meetsSample = def.minSampleEvaluator?.invoke(input) ?: true
+            val isTriggered = meetsSample && if (def.lowerIsBetter) {
+                currentValue <= def.targetValue
+            } else {
+                currentValue >= def.targetValue
+            }
+            val progressRatio = if (isTriggered) 1f else 0f
+            EvaluatedSpecialBadge(
+                definition = def,
+                isUnlocked = isTriggered,
+                currentValue = currentValue,
+                progressRatio = progressRatio,
+                nextHint = null
+            )
         }
     }
 

@@ -109,7 +109,8 @@ fun ScoreEntryScreen(
     // 試合ローカルルール・時間制限設定（Gameへ永続化・再開時も保持）
     val maxInnings = state.game?.maxInnings ?: 7
     val durationMinutes = state.game?.durationMinutes ?: 90
-    val changeRule5RunsEnabled = state.game?.changeRule5RunsEnabled ?: false
+    val changeRuleRunsLimit = state.game?.effectiveChangeRuleRunsLimit
+    val batterAroundChangeEnabled = state.game?.batterAroundChangeEnabled ?: false
     val pitchLimitWarning = state.game?.pitchLimitWarning ?: 60
     val pitchLimitMax = state.game?.pitchLimitMax ?: 70
     var lastAnnouncedPitchWarningPlayerId by rememberSaveable { mutableLongStateOf(-1L) }
@@ -237,7 +238,7 @@ fun ScoreEntryScreen(
     } else {
         live.homeInningScores.getOrNull(live.inning - 1) ?: 0
     }
-    val is5RunsReached = changeRule5RunsEnabled && currentHalfScore >= 5
+    val isRunLimitReached = changeRuleRunsLimit != null && currentHalfScore >= changeRuleRunsLimit
 
     Scaffold(
         topBar = {
@@ -787,7 +788,7 @@ fun ScoreEntryScreen(
 
                     Button(
                         onClick = { dialogState.showChangeConfirm = true },
-                        colors = if (is5RunsReached) {
+                        colors = if (isRunLimitReached) {
                             ButtonDefaults.buttonColors(
                                 containerColor = com.example.baseballscoresheet.theme.PitchWarningOrange,
                                 contentColor = Color.White
@@ -795,7 +796,7 @@ fun ScoreEntryScreen(
                         } else {
                             neutralSubButtonColors
                         },
-                        border = if (is5RunsReached) null else neutralSubButtonBorder,
+                        border = if (isRunLimitReached) null else neutralSubButtonBorder,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
@@ -803,7 +804,7 @@ fun ScoreEntryScreen(
                             .height(subBarHeight)
                     ) {
                         Text(
-                            text = if (is5RunsReached) "5点交代" else "攻守交代",
+                            text = if (isRunLimitReached && changeRuleRunsLimit != null) "${changeRuleRunsLimit}点交代" else "攻守交代",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -912,10 +913,11 @@ fun ScoreEntryScreen(
         dialogState = dialogState,
         visitorAbbr = visitorAbbr,
         homeAbbr = homeAbbr,
-        is5RunsReached = is5RunsReached,
+        isRunLimitReached = isRunLimitReached,
         durationMinutes = durationMinutes,
         maxInnings = maxInnings,
-        changeRule5RunsEnabled = changeRule5RunsEnabled,
+        changeRuleRunsLimit = changeRuleRunsLimit,
+        batterAroundChangeEnabled = batterAroundChangeEnabled,
         pitchLimitWarning = pitchLimitWarning,
         pitchLimitMax = pitchLimitMax,
         onNavigateToPositionEdit = onNavigateToPositionEdit,

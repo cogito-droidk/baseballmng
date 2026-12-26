@@ -133,25 +133,13 @@ class GameHighlightGeneratorTest {
     )
 
     @Test
-    fun formatPlayerName_allFourPrivacyModes_andEdgeCases() {
-        // FULL_NAME
+    fun formatPlayerName_twoPrivacyModes_andEdgeCases() {
+        // FULL_NAME（登録名）
         assertEquals("山田 太郎", GameHighlightGenerator.formatPlayerName(batter1, PlayerNamePrivacyMode.FULL_NAME))
+        val blankNamePlayer = batter1.copy(name = "   ")
+        assertEquals("選手", GameHighlightGenerator.formatPlayerName(blankNamePlayer, PlayerNamePrivacyMode.FULL_NAME))
 
-        // SURNAME_ONLY: 半角スペース / 全角スペース / スペースなし4文字 / 短い名前
-        assertEquals("山田", GameHighlightGenerator.formatPlayerName(batter1, PlayerNamePrivacyMode.SURNAME_ONLY))
-        assertEquals("佐藤", GameHighlightGenerator.formatPlayerName(batter2, PlayerNamePrivacyMode.SURNAME_ONLY))
-        assertEquals("鈴木", GameHighlightGenerator.formatPlayerName(pitcherStarter, PlayerNamePrivacyMode.SURNAME_ONLY))
-        val shortNamePlayer = batter1.copy(name = "林健")
-        assertEquals("林健", GameHighlightGenerator.formatPlayerName(shortNamePlayer, PlayerNamePrivacyMode.SURNAME_ONLY))
-
-        // INITIAL: ひらがな / カタカナ / かななし漢字 / 英字名
-        assertEquals("Y.T.", GameHighlightGenerator.formatPlayerName(batter1, PlayerNamePrivacyMode.INITIAL))
-        assertEquals("S.K.", GameHighlightGenerator.formatPlayerName(batter2, PlayerNamePrivacyMode.INITIAL))
-        assertEquals("高・蓮", GameHighlightGenerator.formatPlayerName(pitcherRelief, PlayerNamePrivacyMode.INITIAL))
-        val englishPlayer = batter1.copy(name = "Taro Yamada", kana = "")
-        assertEquals("T.Y.", GameHighlightGenerator.formatPlayerName(englishPlayer, PlayerNamePrivacyMode.INITIAL))
-
-        // UNIFORM_NUMBER_ONLY: 背番号あり / 背番号なし
+        // UNIFORM_NUMBER_ONLY（背番号のみ）: 背番号あり / 背番号なし
         assertEquals("#10", GameHighlightGenerator.formatPlayerName(batter1, PlayerNamePrivacyMode.UNIFORM_NUMBER_ONLY))
         assertEquals("選手", GameHighlightGenerator.formatPlayerName(oppPitcher, PlayerNamePrivacyMode.UNIFORM_NUMBER_ONLY))
         assertEquals("選手", GameHighlightGenerator.formatPlayerName(null, PlayerNamePrivacyMode.FULL_NAME))
@@ -258,7 +246,8 @@ class GameHighlightGeneratorTest {
             pitchRecords = records,
             allPlayers = listOf(batter1, batter2, pitcherStarter, oppBatter, oppPitcher),
             visitorPitchers = emptyList(),
-            homePitchers = emptyList()
+            homePitchers = emptyList(),
+            options = GameHighlightOptions(teamScope = HighlightTeamScope.ALL_TEAMS)
         )
 
         val tags = result.keyMoments.map { it.tag }
@@ -351,8 +340,8 @@ class GameHighlightGeneratorTest {
             pitcherStarter to PitcherGameStats(playerId = pitcherStarter.id, pitchCount = 35, outsRecorded = 9, runsAllowed = 0, strikeouts = 3)
         )
 
-        // イニシャル表記
-        val initialResult = GameHighlightGenerator.generate(
+        // 登録名表記
+        val fullNameResult = GameHighlightGenerator.generate(
             game = baseGame(),
             visitorTeam = myTeam,
             homeTeam = opponentTeam,
@@ -361,12 +350,10 @@ class GameHighlightGeneratorTest {
             allPlayers = allPlayers,
             visitorPitchers = visitorPitchers,
             homePitchers = emptyList(),
-            options = GameHighlightOptions(privacyMode = PlayerNamePrivacyMode.INITIAL)
+            options = GameHighlightOptions(privacyMode = PlayerNamePrivacyMode.FULL_NAME)
         )
-        assertFalse(initialResult.fullText.contains("山田"))
-        assertFalse(initialResult.fullText.contains("鈴木"))
-        assertTrue(initialResult.fullText.contains("Y.T."))
-        assertTrue(initialResult.fullText.contains("S.I."))
+        assertTrue(fullNameResult.fullText.contains("山田 太郎"))
+        assertTrue(fullNameResult.fullText.contains("鈴木一郎"))
 
         // 背番号のみ表記
         val uniformResult = GameHighlightGenerator.generate(
@@ -387,7 +374,9 @@ class GameHighlightGeneratorTest {
     }
 
     @Test
-    fun generate_myTeamScopeAndSectionToggles_workAsExpected() {
+    fun generate_myTeamScopeDefaultAndSectionToggles_workAsExpected() {
+        assertEquals(HighlightTeamScope.MY_TEAM_ONLY, GameHighlightOptions().teamScope)
+
         val liveState = LiveGameState(
             inning = 3,
             isTop = false,
@@ -412,7 +401,6 @@ class GameHighlightGeneratorTest {
                 oppPitcher to PitcherGameStats(playerId = oppPitcher.id, pitchCount = 40, outsRecorded = 9, runsAllowed = 2)
             ),
             options = GameHighlightOptions(
-                teamScope = HighlightTeamScope.MY_TEAM_ONLY,
                 includeScoreboard = false,
                 includeKeyMoments = false,
                 includePlayerHighlights = true,

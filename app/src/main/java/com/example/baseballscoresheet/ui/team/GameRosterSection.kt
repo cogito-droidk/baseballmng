@@ -301,7 +301,7 @@ private fun GameRosterPlayerCard(
                 // OVRスコア＆ランクバッジ
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -310,7 +310,8 @@ private fun GameRosterPlayerCard(
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     AbilityGradeBadge(
                         grade = radar.overallGrade,
