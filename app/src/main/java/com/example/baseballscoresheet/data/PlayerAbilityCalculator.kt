@@ -393,65 +393,81 @@ object PlayerAbilityCalculator {
 
     /**
      * 6軸レーダーパラメータを 0..99 の範囲で算出する。
+     * 少数打席・少数登板での S / 99 カンストを防ぐため、サンプル数による補正（ベイズ平滑化・信頼度係数）を適用する。
      */
     fun computeRadar(input: PlayerAbilityInput): PlayerRadarParams {
         val b = input.batterStats
         val p = input.pitcherStats
 
         val contact = if (b != null && b.ab > 0) {
-            val avgScore = ((b.avg ?: 0.0) / 0.450).coerceIn(0.0, 1.0) * 65.0
-            val kBonus = ((0.35 - (b.kRate ?: 0.25)).coerceIn(0.0, 0.35) / 0.35) * 20.0
-            val volumeBonus = (b.hits / 25.0).coerceIn(0.0, 1.0) * 14.0
-            (20.0 + avgScore * 0.85 + kBonus + volumeBonus).roundToInt().coerceIn(0, 99)
+            val effectiveAvg = (b.hits + 10.0 * 0.230) / (b.ab + 10.0)
+            val effectiveKRate = (b.strikeouts + 10.0 * 0.25) / (b.pa.coerceAtLeast(b.ab) + 10.0)
+            val avgScore = (effectiveAvg / 0.480).coerceIn(0.0, 1.0) * 52.0
+            val kBonus = ((0.30 - effectiveKRate).coerceIn(0.0, 0.30) / 0.30) * 14.0
+            val volumeBonus = (b.hits / 35.0).coerceIn(0.0, 1.0) * 13.0
+            (20.0 + avgScore + kBonus + volumeBonus).roundToInt().coerceIn(0, 99)
         } else 30
 
         val power = if (b != null && b.ab > 0) {
-            val slgScore = ((b.slg ?: 0.0) / 0.700).coerceIn(0.0, 1.0) * 50.0
-            val isoScore = ((b.iso ?: 0.0) / 0.300).coerceIn(0.0, 1.0) * 22.0
-            val hrBonus = (b.homeRuns * 7.0 + input.extraBaseHits * 1.5).coerceAtMost(22.0)
+            val totalBases = b.singles + b.doubles * 2 + b.triples * 3 + b.homeRuns * 4
+            val effectiveSlg = (totalBases + 10.0 * 0.300) / (b.ab + 10.0)
+            val effectiveIso = ((totalBases - b.hits).coerceAtLeast(0) + 10.0 * 0.060) / (b.ab + 10.0)
+            val slgScore = (effectiveSlg / 0.850).coerceIn(0.0, 1.0) * 44.0
+            val isoScore = (effectiveIso / 0.380).coerceIn(0.0, 1.0) * 19.0
+            val hrBonus = (b.homeRuns * 4.5 + input.extraBaseHits * 0.9).coerceAtMost(18.0)
             (18.0 + slgScore + isoScore + hrBonus).roundToInt().coerceIn(0, 99)
         } else 28
 
         val speed = if (b != null && (b.games > 0 || input.gamesPlayed > 0)) {
             val games = maxOf(b.games, input.gamesPlayed, 1)
-            val sbScore = ((b.stolenBases.toDouble() / games) / 1.2).coerceIn(0.0, 1.0) * 40.0
-            val sbTotalBonus = (b.stolenBases / 15.0).coerceIn(0.0, 1.0) * 22.0
-            val extraSpeed = (b.triples * 8.0 + input.infieldHits * 4.0 + b.runs * 0.8).coerceAtMost(24.0)
-            (24.0 + sbScore + sbTotalBonus + extraSpeed).roundToInt().coerceIn(0, 99)
-        } else 32
+            val effectiveSbPerGame = (b.stolenBases + 6.0 * 0.20) / (games + 6.0)
+            val sbScore = (effectiveSbPerGame / 1.4).coerceIn(0.0, 1.0) * 34.0
+            val sbTotalBonus = (b.stolenBases / 25.0).coerceIn(0.0, 1.0) * 24.0
+            val extraSpeed = (b.triples * 5.0 + input.infieldHits * 3.0 + b.runs * 0.45).coerceAtMost(21.0)
+            (20.0 + sbScore + sbTotalBonus + extraSpeed).roundToInt().coerceIn(0, 99)
+        } else 30
 
         val eye = if (b != null && b.pa > 0) {
-            val obpScore = ((b.obp ?: 0.0) / 0.550).coerceIn(0.0, 1.0) * 45.0
-            val bbScore = ((b.bbAndHbp.toDouble() / b.pa) / 0.25).coerceIn(0.0, 1.0) * 25.0
-            val pitchBonus = ((b.pitchesPerPa ?: 3.2) - 2.5).coerceIn(0.0, 2.0) * 6.0
+            val effectiveObp = (b.hits + b.bbAndHbp + 10.0 * 0.300) / (b.pa + 10.0)
+            val effectiveBbRate = (b.bbAndHbp + 10.0 * 0.08) / (b.pa + 10.0)
+            val obpScore = (effectiveObp / 0.600).coerceIn(0.0, 1.0) * 42.0
+            val bbScore = (effectiveBbRate / 0.28).coerceIn(0.0, 1.0) * 25.0
+            val paConfidence = (b.pa / 20.0).coerceIn(0.0, 1.0)
+            val pitchBonus = (((b.pitchesPerPa ?: 3.2) - 2.6).coerceIn(0.0, 2.2) / 2.2) * 12.0 * paConfidence
             (20.0 + obpScore + bbScore + pitchBonus).roundToInt().coerceIn(0, 99)
         } else 30
 
         val defense = run {
-            val games = input.gamesPlayed.coerceAtLeast(1)
-            val cleanScore = (1.0 - ((input.defensiveErrors.toDouble() / games) / 1.2).coerceIn(0.0, 1.0)) * 38.0
-            val expBonus = (input.errorlessGames * 3.5).coerceAtMost(24.0)
-            val versatility = (input.positionsPlayed.size * 4.0).coerceAtMost(16.0)
-            val playBonus = (input.assists * 2.0 + input.doublePlays * 6.0 + input.caughtStealingAssists * 6.0).coerceAtMost(16.0)
-            val base = if (input.gamesPlayed > 0) 18.0 else 30.0
+            val games = input.gamesPlayed
+            val sampleConfidence = (games / 12.0).coerceIn(0.0, 1.0)
+            val cleanScore = if (games > 0) {
+                (1.0 - (input.defensiveErrors.toDouble() / games).coerceIn(0.0, 1.0)) * 32.0 * sampleConfidence
+            } else 0.0
+            val expBonus = (input.errorlessGames * 1.8).coerceAtMost(24.0)
+            val versatility = (input.positionsPlayed.size * 3.0).coerceAtMost(12.0)
+            val playBonus = (input.assists * 1.2 + input.doublePlays * 4.0 + input.caughtStealingAssists * 4.0).coerceAtMost(13.0)
+            val base = if (games > 0) 18.0 else 30.0
             (base + cleanScore + expBonus + versatility + playBonus).roundToInt().coerceIn(0, 99)
         }
 
         val isPitcherAxis = (p?.outsRecorded ?: 0) >= 3 || (p?.games ?: 0) >= 1
         val sixthAxis = if (isPitcherAxis && p != null) {
-            val eraScore = ((7.0 - (p.era ?: 5.0)).coerceIn(0.0, 7.0) / 7.0) * 38.0
-            val whipScore = ((2.5 - (p.whip ?: 1.8)).coerceIn(0.0, 2.5) / 2.5) * 24.0
-            val kScore = ((p.kPerBase ?: 0.0) / 6.0).coerceIn(0.0, 1.0) * 20.0
-            val volumeBonus = (p.inningsPitched / 15.0).coerceIn(0.0, 1.0) * 12.0
+            val ip = p.inningsPitched
+            val ipConfidence = (ip / 12.0).coerceIn(0.0, 1.0)
+            val eraScore = ((6.0 - (p.era ?: 5.0)).coerceIn(0.0, 6.0) / 6.0) * 34.0 * ipConfidence
+            val whipScore = ((2.2 - (p.whip ?: 1.8)).coerceIn(0.0, 2.2) / 2.2) * 20.0 * ipConfidence
+            val kScore = ((p.kPerBase ?: 0.0) / 8.0).coerceIn(0.0, 1.0) * 17.0 * ipConfidence
+            val volumeBonus = (ip / 25.0).coerceIn(0.0, 1.0) * 10.0
             (18.0 + eraScore + whipScore + kScore + volumeBonus).roundToInt().coerceIn(0, 99)
         } else {
             val rbiRuns = (b?.rbi ?: 0) + (b?.runs ?: 0)
             val smallBall = (b?.sacHits ?: 0) + (b?.sacFlies ?: 0)
-            val prodScore = (rbiRuns / 25.0).coerceIn(0.0, 1.0) * 38.0
-            val smallScore = (smallBall * 5.0).coerceAtMost(18.0)
-            val attendScore = (input.attendanceRate * 18.0).coerceIn(0.0, 18.0)
-            val gamesScore = (input.gamesPlayed / 15.0).coerceIn(0.0, 1.0) * 14.0
-            (22.0 + prodScore + smallScore + attendScore + gamesScore).roundToInt().coerceIn(0, 99)
+            val prodScore = (rbiRuns / 40.0).coerceIn(0.0, 1.0) * 34.0
+            val smallScore = (smallBall * 3.5).coerceAtMost(15.0)
+            val attendConfidence = (input.attendanceTotalEvents / 10.0).coerceIn(0.0, 1.0)
+            val attendScore = (input.attendanceRate * 16.0 * attendConfidence).coerceIn(0.0, 16.0)
+            val gamesScore = (input.gamesPlayed / 25.0).coerceIn(0.0, 1.0) * 14.0
+            (20.0 + prodScore + smallScore + attendScore + gamesScore).roundToInt().coerceIn(0, 99)
         }
 
         return PlayerRadarParams(contact, power, speed, eye, defense, sixthAxis, isPitcherAxis)

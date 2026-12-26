@@ -141,6 +141,16 @@ internal class SettingsDataStore(
         it.copy(scoreInputMode = mode)
     }
 
+    suspend fun updateScoreAssistSettings(
+        vibrationEnabled: Boolean,
+        volumeKeyEnabled: Boolean
+    ) = updateAndSave {
+        it.copy(
+            scoreVibrationEnabled = vibrationEnabled,
+            scoreVolumeKeyEnabled = volumeKeyEnabled
+        )
+    }
+
     suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = updateAndSave(applyScorebookConfig = true) {
         it.copy(scorebookSymbols = symbols)
     }

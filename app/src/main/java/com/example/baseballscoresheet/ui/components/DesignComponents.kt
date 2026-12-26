@@ -213,6 +213,7 @@ fun AppFormBottomSheet(
     dismissText: String = "キャンセル",
     scrollable: Boolean = true,
     dismissOnSwipe: Boolean = true,
+    headerActions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(
@@ -269,6 +270,7 @@ fun AppFormBottomSheet(
                         )
                     }
                 }
+                headerActions()
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Outlined.Close,

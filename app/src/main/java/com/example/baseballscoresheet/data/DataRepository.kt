@@ -160,6 +160,7 @@ interface DataRepository {
     suspend fun updateAutoCheckAppUpdate(enabled: Boolean) {}
     suspend fun updateDefaultSheetInnings(innings: Int)
     suspend fun updateScoreInputMode(mode: ScoreInputMode) {}
+    suspend fun updateScoreAssistSettings(vibrationEnabled: Boolean, volumeKeyEnabled: Boolean) {}
     suspend fun updateScorebookSymbols(symbols: ScorebookSymbols)
     suspend fun resetScorebookSymbols()
     suspend fun updateDefaultStatsPeriod(
@@ -754,6 +755,9 @@ class DefaultDataRepository(
     }
     override suspend fun updateDefaultSheetInnings(innings: Int) = afterInit { settingsStore.updateDefaultSheetInnings(innings) }
     override suspend fun updateScoreInputMode(mode: ScoreInputMode) = afterInit { settingsStore.updateScoreInputMode(mode) }
+    override suspend fun updateScoreAssistSettings(vibrationEnabled: Boolean, volumeKeyEnabled: Boolean) = afterInit {
+        settingsStore.updateScoreAssistSettings(vibrationEnabled, volumeKeyEnabled)
+    }
     override suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) = afterInit { settingsStore.updateScorebookSymbols(symbols) }
     override suspend fun resetScorebookSymbols() = afterInit { settingsStore.resetScorebookSymbols() }
 

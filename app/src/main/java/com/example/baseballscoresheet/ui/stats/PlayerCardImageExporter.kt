@@ -165,7 +165,6 @@ object PlayerCardImageExporter {
         canvas.drawText(ellipsizeText(player.name, namePaint, maxTextWidth), 172f, 130f, namePaint)
 
         val attrParts = buildList {
-            if (player.defaultPosition.isNotBlank()) add(player.defaultPosition)
             if (player.throwBat.isNotBlank()) add(player.throwBat)
             if (player.grade.isNotBlank()) add(player.grade)
         }.joinToString(" / ")

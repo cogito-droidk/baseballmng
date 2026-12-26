@@ -39,8 +39,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.example.baseballscoresheet.ui.icons.outlined.ReportProblem
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -103,6 +105,7 @@ fun PlayerAbilitySheet(
     var inspectedBadge by remember { mutableStateOf<EvaluatedSpecialBadge?>(null) }
     var showShareDialog by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
     val player = profile.player
     val subtitle = buildString {
         append(periodLabel)
@@ -116,7 +119,30 @@ fun PlayerAbilitySheet(
         title = player.nameWithUniform,
         subtitle = subtitle,
         onDismiss = onDismiss,
-        dismissText = "閉じる"
+        dismissText = "閉じる",
+        headerActions = {
+            IconButton(
+                onClick = {
+                    val next = !showNegativeAbilities
+                    showNegativeAbilities = next
+                    Toast.makeText(
+                        context,
+                        if (next) "課題（マイナス能力）を表示" else "課題（マイナス能力）を非表示",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ReportProblem,
+                    contentDescription = if (showNegativeAbilities) "課題（マイナス能力）を非表示" else "課題（マイナス能力）を表示",
+                    tint = if (showNegativeAbilities) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -130,9 +156,6 @@ fun PlayerAbilitySheet(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (player.defaultPosition.isNotBlank()) {
-                    NeutralTag(text = player.defaultPosition)
-                }
                 if (player.throwBat.isNotBlank()) {
                     NeutralTag(text = player.throwBat)
                 }
@@ -142,26 +165,6 @@ fun PlayerAbilitySheet(
                 NeutralTag(
                     text = "特能 ${profile.unlockedBadges.size}個",
                     accent = profile.unlockedBadges.isNotEmpty()
-                )
-            }
-
-            // 課題（マイナス能力）の表示切替（デフォルト非表示・必要時のみON）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = showNegativeAbilities,
-                    onClick = { showNegativeAbilities = !showNegativeAbilities },
-                    label = {
-                        Text(
-                            text = if (showNegativeAbilities) "課題（マイナス能力）表示中" else "課題（マイナス能力）を表示",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
                 )
             }
 

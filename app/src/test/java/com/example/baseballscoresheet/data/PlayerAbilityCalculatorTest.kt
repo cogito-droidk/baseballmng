@@ -120,14 +120,38 @@ class PlayerAbilityCalculatorTest {
     @Test
     fun abilityGrade_fromScoreBoundaries() {
         assertEquals(AbilityGrade.S, AbilityGrade.fromScore(99))
-        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(85))
-        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(84))
-        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(75))
-        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(65))
-        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(50))
-        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(35))
-        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(34))
+        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(90))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(89))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(78))
+        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(66))
+        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(52))
+        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(38))
+        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(37))
         assertEquals(AbilityGrade.E, AbilityGrade.fromScore(0))
+    }
+
+    @Test
+    fun computeRadar_smallSampleHotStreakDoesNotCapAtSOr99() {
+        val player = samplePlayer()
+        val smallSampleInput = PlayerAbilityInput(
+            player = player,
+            batterStats = sampleBatterStats(
+                games = 1, pa = 3, ab = 3, hits = 2,
+                singles = 1, doubles = 1, strikeouts = 0, runs = 1, rbi = 1, stolenBases = 1
+            ),
+            pitcherStats = samplePitcherStats(
+                games = 1, outsRecorded = 3, pitchCount = 12,
+                hitsAllowed = 0, runsAllowed = 0, earnedRuns = 0, strikeouts = 2
+            ),
+            gamesPlayed = 1,
+            errorlessGames = 1,
+            positionsPlayed = setOf("ピッチャー")
+        )
+        val radar = PlayerAbilityCalculator.computeRadar(smallSampleInput)
+        radar.axisValues.forEach { v ->
+            assertTrue("Small sample axis should not reach S (90+): $v", v < AbilityGrade.S.minScore)
+        }
+        assertTrue("Small sample OVR should not reach S: ${radar.overallScore}", radar.overallGrade != AbilityGrade.S)
     }
 
     @Test
