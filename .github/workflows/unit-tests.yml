@@ -24,35 +24,8 @@ concurrency:
 permissions: {}
 
 jobs:
-  unit-test:
-    name: Run Debug Unit Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      - name: Run unit tests
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest
-
-  static-analysis:
-    name: Run Detekt & Android Lint
+  verify:
+    name: Detekt, Unit Tests & Lint
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -78,5 +51,9 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:detekt
 
+      - name: Run Debug unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
       - name: Run Android Lint
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-lint')
         run: ./gradlew :app:lintDebug
