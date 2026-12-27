@@ -186,12 +186,14 @@ class LineupOcrParserTest {
     }
 
     @Test
-    fun parseBattingOrder_supportsUpTo15AndCircledNumbers() {
+    fun parseBattingOrder_supportsUpTo20AndCircledNumbers() {
         assertEquals(11, LineupOcrParser.parseBattingOrder("11"))
         assertEquals(15, LineupOcrParser.parseBattingOrder("15番"))
         assertEquals(11, LineupOcrParser.parseBattingOrder("⑪"))
         assertEquals(15, LineupOcrParser.parseBattingOrder("⑮"))
-        assertNull(LineupOcrParser.parseBattingOrder("16"))
+        assertEquals(16, LineupOcrParser.parseBattingOrder("16"))
+        assertEquals(20, LineupOcrParser.parseBattingOrder("20番"))
+        assertNull(LineupOcrParser.parseBattingOrder("21"))
     }
 
     @Test
