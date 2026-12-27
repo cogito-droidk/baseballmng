@@ -35,3 +35,4 @@ import kotlinx.serialization.Serializable
 @Serializable data class ManualGameEntry(val editGameId: Long = 0L) : NavKey
 @Serializable data object StatsImport : NavKey
 @Serializable data object RuleGuide : NavKey
+@Serializable data class ScoreTraining(val scenarioId: String) : NavKey
