@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.dispatch
 
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -418,7 +420,7 @@ fun DispatchPlanEditScreen(
                                 label = { Text("イベント名") },
                                 placeholder = { Text("例: 市民大会 1回戦") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppInputFieldShape,
                                 modifier = Modifier.weight(1.4f)
                             )
                         }
@@ -453,7 +455,7 @@ fun DispatchPlanEditScreen(
                                 label = { Text("集合場所") },
                                 placeholder = { Text("例: 小学校正門") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppInputFieldShape,
                                 modifier = Modifier.weight(1.5f)
                             )
                         }
@@ -463,7 +465,7 @@ fun DispatchPlanEditScreen(
                             onValueChange = viewModel::updateNote,
                             label = { Text("連絡メモ（任意）") },
                             placeholder = { Text("例: 駐車券あり・ユニフォーム集合") },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             maxLines = 3,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -753,7 +755,7 @@ fun DispatchPlanEditScreen(
                                     },
                                     label = { Text("駐車メモ（任意）") },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = AppInputFieldShape,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -1287,25 +1289,12 @@ fun DispatchPlanEditScreen(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("変更を破棄しますか？") },
-            text = { Text("保存されていない変更は失われます。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    }
-                ) {
-                    Text("破棄する", color = MaterialTheme.colorScheme.error)
-                }
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showDiscardDialog = false }
         )
     }
 }

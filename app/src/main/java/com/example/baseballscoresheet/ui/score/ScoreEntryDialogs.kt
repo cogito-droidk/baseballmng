@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -517,44 +518,42 @@ internal fun ScoreEntryLocalSettingsSheet(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("試合制限時間", modifier = Modifier.weight(1f))
-                IconButton(onClick = {
-                    if (durationMinutes > TournamentRuleConfig.MIN_DURATION_MINUTES) {
-                        val next = (durationMinutes - 5)
-                            .coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
-                        onDurationMinutesChange(next)
-                    }
-                }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text("${durationMinutes}分", fontWeight = FontWeight.Bold)
-                IconButton(onClick = {
-                    val next = (durationMinutes + 5)
-                        .coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
-                    onDurationMinutesChange(next)
-                }) { Text("+", fontWeight = FontWeight.Bold) }
+                NumberStepperRow(
+                    value = durationMinutes,
+                    onValueChange = onDurationMinutesChange,
+                    min = TournamentRuleConfig.MIN_DURATION_MINUTES,
+                    max = TournamentRuleConfig.MAX_DURATION_MINUTES,
+                    step = 5,
+                    unit = "分"
+                )
             }
 
             HorizontalDivider()
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("最大イニング数", modifier = Modifier.weight(1f))
-                IconButton(onClick = { if (maxInnings > 1) onMaxInningsChange(maxInnings - 1) }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text("$maxInnings", fontWeight = FontWeight.Bold)
-                IconButton(onClick = { onMaxInningsChange(maxInnings + 1) }) { Text("+", fontWeight = FontWeight.Bold) }
+                NumberStepperRow(
+                    value = maxInnings,
+                    onValueChange = onMaxInningsChange,
+                    min = 1
+                )
             }
             val currentRunsLimit = changeRuleRunsLimit ?: 0
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("得点交代ルール（0でなし）", modifier = Modifier.weight(1f))
-                IconButton(onClick = {
-                    val next = (currentRunsLimit - 1).coerceAtLeast(0)
-                    onChangeRuleRunsLimitChange(next.takeIf { it > 0 })
-                }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text(
-                    text = if (currentRunsLimit > 0) "${currentRunsLimit}点" else "なし",
-                    fontWeight = FontWeight.Bold
+                NumberStepperRow(
+                    valueText = if (currentRunsLimit > 0) "${currentRunsLimit}点" else "なし",
+                    onDecrement = {
+                        val next = (currentRunsLimit - 1).coerceAtLeast(0)
+                        onChangeRuleRunsLimitChange(next.takeIf { it > 0 })
+                    },
+                    onIncrement = {
+                        val next = (currentRunsLimit + 1).coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+                        onChangeRuleRunsLimitChange(next)
+                    },
+                    canDecrement = currentRunsLimit > 0,
+                    canIncrement = currentRunsLimit < TournamentRuleConfig.MAX_CHANGE_RULE_RUNS
                 )
-                IconButton(onClick = {
-                    val next = (currentRunsLimit + 1).coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
-                    onChangeRuleRunsLimitChange(next)
-                }) { Text("+", fontWeight = FontWeight.Bold) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("打者一巡で攻守交代", modifier = Modifier.weight(1f))
@@ -565,15 +564,27 @@ internal fun ScoreEntryLocalSettingsSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("警告球数", modifier = Modifier.weight(1f))
-                IconButton(onClick = { if (pitchLimitWarning > 0) onPitchLimitWarningChange((pitchLimitWarning - 5).coerceAtLeast(0)) }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text(if (pitchLimitWarning > 0) "$pitchLimitWarning" else "なし", fontWeight = FontWeight.Bold)
-                IconButton(onClick = { onPitchLimitWarningChange((pitchLimitWarning + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)) }) { Text("+", fontWeight = FontWeight.Bold) }
+                NumberStepperRow(
+                    valueText = if (pitchLimitWarning > 0) "$pitchLimitWarning" else "なし",
+                    onDecrement = { onPitchLimitWarningChange((pitchLimitWarning - 5).coerceAtLeast(0)) },
+                    onIncrement = {
+                        onPitchLimitWarningChange((pitchLimitWarning + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT))
+                    },
+                    canDecrement = pitchLimitWarning > 0,
+                    canIncrement = pitchLimitWarning < TournamentRuleConfig.MAX_PITCH_LIMIT
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("上限球数", modifier = Modifier.weight(1f))
-                IconButton(onClick = { if (pitchLimitMax > 0) onPitchLimitMaxChange((pitchLimitMax - 5).coerceAtLeast(0)) }) { Text("-", fontWeight = FontWeight.Bold) }
-                Text(if (pitchLimitMax > 0) "$pitchLimitMax" else "なし", fontWeight = FontWeight.Bold)
-                IconButton(onClick = { onPitchLimitMaxChange((pitchLimitMax + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)) }) { Text("+", fontWeight = FontWeight.Bold) }
+                NumberStepperRow(
+                    valueText = if (pitchLimitMax > 0) "$pitchLimitMax" else "なし",
+                    onDecrement = { onPitchLimitMaxChange((pitchLimitMax - 5).coerceAtLeast(0)) },
+                    onIncrement = {
+                        onPitchLimitMaxChange((pitchLimitMax + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT))
+                    },
+                    canDecrement = pitchLimitMax > 0,
+                    canIncrement = pitchLimitMax < TournamentRuleConfig.MAX_PITCH_LIMIT
+                )
             }
         }
     }

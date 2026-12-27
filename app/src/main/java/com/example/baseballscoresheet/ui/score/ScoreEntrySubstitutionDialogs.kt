@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -192,7 +193,7 @@ internal fun SubstituteWithQuickAddDialog(
                             onValueChange = { newName = it },
                             label = { Text("選手名（空欄なら自動命名）") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -201,7 +202,7 @@ internal fun SubstituteWithQuickAddDialog(
                             label = { Text("背番号（任意）") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -619,6 +620,7 @@ internal fun GameRosterEditDialog(
                             color = MaterialTheme.colorScheme.primary
                         )
                         OutlinedTextField(
+                            shape = AppInputFieldShape,
                             value = editName,
                             onValueChange = { editName = it },
                             label = { Text("選手名") },
@@ -626,6 +628,7 @@ internal fun GameRosterEditDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
+                            shape = AppInputFieldShape,
                             value = editNum,
                             onValueChange = { v -> editNum = v.filter { it.isDigit() }.take(3) },
                             label = { Text("背番号（空欄でなし）") },
@@ -748,6 +751,7 @@ internal fun GameRosterEditDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 OutlinedTextField(
+                                    shape = AppInputFieldShape,
                                     value = addName,
                                     onValueChange = { addName = it },
                                     label = { Text("選手名（空欄なら自動命名）") },
@@ -755,6 +759,7 @@ internal fun GameRosterEditDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 OutlinedTextField(
+                                    shape = AppInputFieldShape,
                                     value = addNum,
                                     onValueChange = { v -> addNum = v.filter { it.isDigit() }.take(3) },
                                     label = { Text("背番号（任意）") },

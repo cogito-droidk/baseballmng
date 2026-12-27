@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -213,6 +214,7 @@ internal fun EditPlanTitleDialog(
         onConfirm = onConfirm
     ) {
         OutlinedTextField(
+            shape = AppInputFieldShape,
             value = titleText,
             onValueChange = onTitleTextChange,
             label = { Text("タイトル") },

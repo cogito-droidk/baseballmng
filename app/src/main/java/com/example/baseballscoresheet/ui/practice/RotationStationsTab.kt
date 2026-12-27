@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -237,7 +238,7 @@ internal fun RotationStationsTab(
                         value = st.title,
                         onValueChange = { onUpdateStation(safeIdx, st.copy(title = it)) },
                         label = { Text("練習内容 (例: トスバッティング)") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -301,7 +302,7 @@ internal fun RotationStationsTab(
                         value = st.location,
                         onValueChange = { onUpdateStation(safeIdx, st.copy(location = it)) },
                         label = { Text("練習場所 (例: 一塁側、外野)") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -312,7 +313,7 @@ internal fun RotationStationsTab(
                             value = st.description,
                             onValueChange = { onUpdateStation(safeIdx, st.copy(description = it)) },
                             label = { Text("練習説明・ポイント (任意)") },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             minLines = 2,
                             maxLines = 4,
                             modifier = Modifier.fillMaxWidth()

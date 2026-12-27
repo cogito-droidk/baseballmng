@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.dispatch
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -155,7 +156,7 @@ internal fun AddTempVehicleDialog(
             onValueChange = { tempName = it },
             label = { Text("車名（例: 臨時車1 / 鈴木車）", style = MaterialTheme.typography.bodyMedium) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -163,7 +164,7 @@ internal fun AddTempVehicleDialog(
             onValueChange = { tempDriver = it },
             label = { Text("運転手名（任意）", style = MaterialTheme.typography.bodyMedium) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -190,7 +191,7 @@ internal fun AddGuestRiderDialog(
             onValueChange = { guestText = it },
             label = { Text("同乗者名（例: 田中母 / 弟）", style = MaterialTheme.typography.bodyMedium) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -217,7 +218,7 @@ internal fun EditDriverNameDialog(
             onValueChange = { driverText = it },
             label = { Text("運転手名", style = MaterialTheme.typography.bodyMedium) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
     }

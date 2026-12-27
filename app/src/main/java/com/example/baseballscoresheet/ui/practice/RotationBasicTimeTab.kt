@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -71,7 +72,7 @@ internal fun RotationBasicTimeTab(
                     value = title,
                     onValueChange = onTitleChange,
                     label = { Text("メニュー名 (例: 守備走塁ローテーション)") },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -170,7 +171,7 @@ internal fun RotationBasicTimeTab(
                         onValueChange = { onDurationMinutesChange(it.filter(Char::isDigit)) },
                         label = { Text("1セット時間 (分)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -182,7 +183,7 @@ internal fun RotationBasicTimeTab(
                         },
                         label = { Text("セット数 (周回)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )

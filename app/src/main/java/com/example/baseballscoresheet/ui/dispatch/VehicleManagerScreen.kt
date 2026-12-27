@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.dispatch
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -602,7 +604,7 @@ private fun VehicleEditDialog(
                 onValueChange = { name = it },
                 label = { Text("車両名（例: 田中車）", style = MaterialTheme.typography.bodyMedium) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -613,26 +615,13 @@ private fun VehicleEditDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("通常乗車目安（運転手除く）", style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { if (normalCapacity > 0) normalCapacity-- },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Outlined.Remove, contentDescription = "減らす")
-                    }
-                    Text(
-                        text = "${normalCapacity}名",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = AppSpacing.sm)
-                    )
-                    IconButton(
-                        onClick = { if (normalCapacity < 15) normalCapacity++ },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = "増やす")
-                    }
-                }
+                NumberStepperRow(
+                    value = normalCapacity,
+                    onValueChange = { normalCapacity = it },
+                    min = 0,
+                    max = 15,
+                    unit = "名"
+                )
             }
 
             Row(
@@ -654,26 +643,13 @@ private fun VehicleEditDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("荷物あり時の乗車目安", style = MaterialTheme.typography.bodySmall)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { if (luggageCapacity > 0) luggageCapacity-- },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Outlined.Remove, contentDescription = "減らす")
-                        }
-                        Text(
-                            text = "${luggageCapacity}名",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = AppSpacing.sm)
-                        )
-                        IconButton(
-                            onClick = { if (luggageCapacity < 15) luggageCapacity++ },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "増やす")
-                        }
-                    }
+                    NumberStepperRow(
+                        value = luggageCapacity,
+                        onValueChange = { luggageCapacity = it },
+                        min = 0,
+                        max = 15,
+                        unit = "名"
+                    )
                 }
             }
 
@@ -746,7 +722,7 @@ private fun VehicleEditDialog(
                     onValueChange = { freeDriverInput = it },
                     label = { Text("自由入力（例: 田中母）", style = MaterialTheme.typography.bodyMedium) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(

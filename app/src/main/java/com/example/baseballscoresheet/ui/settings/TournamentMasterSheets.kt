@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.settings
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -117,7 +119,7 @@ internal fun TournamentMasterManageSheet(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1f)
                 )
                 FilledTonalIconButton(
@@ -282,7 +284,7 @@ private fun TournamentMasterRow(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onConfirmRename() }),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
@@ -500,7 +502,7 @@ private fun TournamentRuleEditSheet(
                 label = { Text("大会名") },
                 placeholder = { Text("例: 春季大会、全日本学童予選") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -754,28 +756,10 @@ private fun RuleStepperRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-        ) {
-            OutlinedButton(
-                onClick = onDecrement,
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("−")
-            }
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = AppSpacing.xs)
-            )
-            OutlinedButton(
-                onClick = onIncrement,
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("＋")
-            }
-        }
+        NumberStepperRow(
+            valueText = valueText,
+            onDecrement = onDecrement,
+            onIncrement = onIncrement
+        )
     }
 }

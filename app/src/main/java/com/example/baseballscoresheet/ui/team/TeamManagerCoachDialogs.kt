@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.team
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,7 +93,7 @@ internal fun CoachEditDialog(
             onValueChange = { coachName = it },
             label = { Text("氏名 (例: 山田 一郎)") },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(AppSpacing.md))
@@ -125,7 +126,7 @@ internal fun CoachEditDialog(
             onValueChange = { coachRole = it },
             label = { Text("役職を直接入力 (自由入力)") },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(AppSpacing.md))
@@ -158,7 +159,7 @@ internal fun CoachEditDialog(
             onValueChange = { coachLabel = it },
             label = { Text("ラベルを直接入力 (例: 4年父, 6年母, OB)") },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(AppSpacing.sm))

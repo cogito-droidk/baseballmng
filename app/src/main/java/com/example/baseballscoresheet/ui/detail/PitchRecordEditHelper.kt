@@ -1,5 +1,8 @@
 package com.example.baseballscoresheet.ui.detail
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
+import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -1011,42 +1014,28 @@ fun PitchRecordEditDialog(
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     Text("打点 (RBI)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                        FilledTonalIconButton(
-                            onClick = { if (rbi > 0) rbi-- },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(Icons.Outlined.Remove, contentDescription = "打点を減らす", modifier = Modifier.size(18.dp))
-                        }
-                        Text(rbi.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        FilledTonalIconButton(
-                            onClick = { if (rbi < 4) rbi++ },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "打点を増やす", modifier = Modifier.size(18.dp))
-                        }
-                    }
+                    NumberStepperRow(
+                        value = rbi,
+                        onValueChange = { rbi = it },
+                        min = 0,
+                        max = 4,
+                        decrementDescription = "打点を減らす",
+                        incrementDescription = "打点を増やす"
+                    )
                 }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     Text("得点", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                        FilledTonalIconButton(
-                            onClick = { if (runsScored > 0) runsScored-- },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(Icons.Outlined.Remove, contentDescription = "得点を減らす", modifier = Modifier.size(18.dp))
-                        }
-                        Text(runsScored.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        FilledTonalIconButton(
-                            onClick = { if (runsScored < 4) runsScored++ },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "得点を増やす", modifier = Modifier.size(18.dp))
-                        }
-                    }
+                    NumberStepperRow(
+                        value = runsScored,
+                        onValueChange = { runsScored = it },
+                        min = 0,
+                        max = 4,
+                        decrementDescription = "得点を減らす",
+                        incrementDescription = "得点を増やす"
+                    )
                 }
             }
 
@@ -1143,25 +1132,16 @@ fun PitchRecordEditDialog(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("プレイ記録を削除しますか？") },
-            text = { Text("この記録を削除すると、試合のスコア・打撃成績・投手成績が自動で再計算されます。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete(record.id)
-                    }
-                ) {
-                    Text("削除する", color = MaterialTheme.colorScheme.error)
-                }
+        DeleteConfirmDialog(
+            content = DeleteConfirmContent(
+                title = "プレイ記録を削除しますか？",
+                message = "この記録を削除すると、試合のスコア・打撃成績・投手成績が自動で再計算されます。"
+            ),
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(record.id)
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.detail
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.TermHelpIconButton
 import com.example.baseballscoresheet.ui.components.TermHelpTab
 import android.content.ContentValues
@@ -1305,7 +1306,7 @@ fun GameDetailScreen(
                     onValueChange = { weather = it },
                     label = { Text("天候・風向") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1335,7 +1336,7 @@ fun GameDetailScreen(
                         onValueChange = { plateUmpire = it },
                         label = { Text("球審") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
@@ -1343,7 +1344,7 @@ fun GameDetailScreen(
                         onValueChange = { lineUmpire = it },
                         label = { Text("線審") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1352,7 +1353,7 @@ fun GameDetailScreen(
                     onValueChange = { baseUmpires = it },
                     label = { Text("塁審（① ② ③）") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1361,7 +1362,7 @@ fun GameDetailScreen(
                         onValueChange = { managerName = it },
                         label = { Text("監督") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
@@ -1369,7 +1370,7 @@ fun GameDetailScreen(
                         onValueChange = { scorerName = it },
                         label = { Text("記録者") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1379,7 +1380,7 @@ fun GameDetailScreen(
                         onValueChange = { announcerName = it },
                         label = { Text("放送者") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
@@ -1387,7 +1388,7 @@ fun GameDetailScreen(
                         onValueChange = { memo = it },
                         label = { Text("メモ") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.weight(1f)
                     )
                 }

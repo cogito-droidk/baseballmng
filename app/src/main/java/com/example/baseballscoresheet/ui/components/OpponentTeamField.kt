@@ -67,7 +67,7 @@ fun OpponentTeamField(
             label = { Text(label) },
             placeholder = { Text(placeholder) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (value.isNotEmpty()) {

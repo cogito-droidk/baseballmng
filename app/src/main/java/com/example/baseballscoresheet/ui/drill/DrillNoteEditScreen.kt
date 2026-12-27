@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.drill
 
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -252,7 +254,7 @@ fun DrillNoteEditScreen(
                             placeholder = { Text("例: 内野ゴロの基本姿勢、送りバントのコツ") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppInputFieldShape
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -311,7 +313,7 @@ fun DrillNoteEditScreen(
                                     suffix = { Text("分") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = AppInputFieldShape
                                 )
                             }
                         }
@@ -430,7 +432,7 @@ fun DrillNoteEditScreen(
                                     },
                                     placeholder = { Text("例: お尻を落として三角形を作る") },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = AppInputFieldShape,
                                     singleLine = true
                                 )
                                 if (keyPoints.size > 1) {
@@ -458,7 +460,7 @@ fun DrillNoteEditScreen(
                             onValueChange = { description = it },
                             placeholder = { Text("練習の手順、ローテーション方法、意識させることなどを自由にメモ") },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppInputFieldShape
                         )
                     }
                 }
@@ -476,7 +478,7 @@ fun DrillNoteEditScreen(
                             placeholder = { Text("https://www.youtube.com/watch?v=...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             leadingIcon = {
                                 Icon(Icons.Outlined.Link, contentDescription = null)
                             }
@@ -488,25 +490,12 @@ fun DrillNoteEditScreen(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("変更を破棄しますか？") },
-            text = { Text("保存されていない変更は失われます。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    }
-                ) {
-                    Text("破棄する", color = MaterialTheme.colorScheme.error)
-                }
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showDiscardDialog = false }
         )
     }
 }

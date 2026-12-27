@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.umpire
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 
@@ -546,6 +547,7 @@ internal fun UmpireEditPitcherDialog(
         onConfirm = onSave
     ) {
         OutlinedTextField(
+            shape = AppInputFieldShape,
             value = uniformNumber,
             onValueChange = onUniformNumberChange,
             label = { Text("背番号") },
@@ -694,6 +696,7 @@ private fun UmpireRuleSettingsSection(
             Text("備考 (フリーテキスト)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
+                shape = AppInputFieldShape,
                 value = viewModel.changeRuleText,
                 onValueChange = { viewModel.changeRuleText = it },
                 placeholder = { Text("例: 5点交代、打者一巡交代、延長タイブレーク など") },
@@ -975,6 +978,7 @@ internal fun UmpireTeamNameDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
+                shape = AppInputFieldShape,
                 value = homeTeamName,
                 onValueChange = onHomeTeamNameChange,
                 label = { Text("自チーム名") },
@@ -1063,6 +1067,7 @@ internal fun UmpireSaveHistoryDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
+                shape = AppInputFieldShape,
                 value = titleInput,
                 onValueChange = onTitleChange,
                 label = { Text("試合タイトル（任意）") },
@@ -1071,6 +1076,7 @@ internal fun UmpireSaveHistoryDialog(
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
+                shape = AppInputFieldShape,
                 value = memoInput,
                 onValueChange = onMemoChange,
                 label = { Text("振り返りメモ（任意）") },

@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.settings
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -1201,7 +1202,7 @@ private fun SymbolEditDialog(
                             draft = spec.update(draft, input.take(6))
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.width(104.dp)
                     )
                 }
@@ -1313,7 +1314,7 @@ private fun MasterListManageDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitAdd() }),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1f)
                 )
                 FilledTonalIconButton(
@@ -1367,7 +1368,7 @@ private fun MasterListManageDialog(
                                                 editingItem = null
                                             }
                                         ),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = AppInputFieldShape,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(

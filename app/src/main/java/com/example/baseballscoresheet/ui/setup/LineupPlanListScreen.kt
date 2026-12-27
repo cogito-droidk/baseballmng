@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -468,7 +469,7 @@ fun LineupPlanListScreen(
                         value = newTitle,
                         onValueChange = { newTitle = it },
                         label = { Text("タイトル・メモ (例: 練習試合用・1番変更案)") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         maxLines = 3

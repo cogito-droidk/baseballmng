@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -267,6 +268,7 @@ private fun QualificationFactorInputSection(
             }
         }
         OutlinedTextField(
+            shape = AppInputFieldShape,
             value = inputText,
             onValueChange = { raw ->
                 val filtered = sanitizeDecimalInput(raw)
@@ -482,6 +484,7 @@ internal fun RecentGamesLimitDialog(
                 }
             }
             OutlinedTextField(
+                shape = AppInputFieldShape,
                 value = inputText,
                 onValueChange = { raw ->
                     inputText = raw.filter { it.isDigit() }.take(3)
@@ -703,6 +706,7 @@ private fun QualificationNumberInputSection(
             }
         }
         OutlinedTextField(
+            shape = AppInputFieldShape,
             value = textValue,
             onValueChange = { raw ->
                 onTextChange(raw.filter { it.isDigit() }.take(3))

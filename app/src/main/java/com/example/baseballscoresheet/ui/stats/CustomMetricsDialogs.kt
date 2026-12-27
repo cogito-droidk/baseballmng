@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -243,7 +244,7 @@ private fun CustomMetricEditorDialog(
                 onValueChange = { name = it },
                 label = { Text("指標名（例: 四球率）") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -260,7 +261,7 @@ private fun CustomMetricEditorDialog(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 

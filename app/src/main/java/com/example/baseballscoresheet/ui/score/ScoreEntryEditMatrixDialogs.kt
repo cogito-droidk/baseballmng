@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -493,7 +494,7 @@ internal fun EditPlayRecordDialog(
                 onValueChange = { memoText = it },
                 label = { Text("コメント・メモ") },
                 placeholder = { Text("例：サードから一塁へ送球アウト確認済み") },
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3
             )

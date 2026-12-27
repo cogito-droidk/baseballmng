@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.attendance
 
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -335,25 +337,12 @@ fun AttendanceEditScreen(
     )
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("変更を破棄しますか？") },
-            text = { Text("保存されていない変更は失われます。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    }
-                ) {
-                    Text("破棄する", color = MaterialTheme.colorScheme.error)
-                }
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showDiscardDialog = false }
         )
     }
 }
@@ -558,7 +547,7 @@ private fun AttendanceEditContent(
                                 label = { Text("イベント名") },
                                 placeholder = { Text("例: 市民大会 1回戦") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppInputFieldShape,
                                 modifier = Modifier.weight(1.5f)
                             )
                         }
@@ -858,7 +847,7 @@ private fun AttendanceEditContent(
                                         onValueChange = { guestInputText = it },
                                         label = { Text("体験生名を追加") },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = AppInputFieldShape,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Button(
@@ -927,7 +916,7 @@ private fun AttendanceEditContent(
                 label = { Text("遅刻・早退など", style = MaterialTheme.typography.bodyMedium) },
                 placeholder = { Text("例: 10:00〜 / 〜12:00早退", style = MaterialTheme.typography.bodyMedium) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             FlowRow(

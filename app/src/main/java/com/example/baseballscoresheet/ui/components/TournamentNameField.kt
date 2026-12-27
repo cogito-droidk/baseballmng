@@ -90,7 +90,7 @@ private fun SuggestableTextField(
             label = { Text(label) },
             placeholder = { Text(placeholder) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             trailingIcon = if (value.isNotBlank()) {
                 {
                     IconButton(onClick = { onValueChange("") }) {

@@ -59,7 +59,8 @@
   - `AppSpacing.xs = 4.dp` / `sm = 8.dp` / `md = 12.dp` / `lg = 16.dp` / `xl = 24.dp` / `xxl = 32.dp`
 - **形状**:
   - 標準カード: `RoundedCornerShape(12.dp)`（または既存画面と調和する `12〜16.dp`）、枠線 `BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)`、影 `elevation = 0.dp`
-  - 入力欄 (`OutlinedTextField`): `RoundedCornerShape(12.dp)`
+  - 入力欄 (`OutlinedTextField`): `AppInputFieldShape`（`RoundedCornerShape(12.dp)`）に全画面統一する（検索バー等の意図的な丸型を除く）。`DateTimeInputFields` も通常の `OutlinedTextField` ベースとし、`compact` 時は先頭アイコンを省略して右端アイコンのみ・小さめ文字で、隣接フィールドと高さ・浮き出しラベル・角丸を揃える。
+  - 未保存の変更破棄は `UnsavedChangesDialog`、削除確認は `DeleteConfirmDialog`、数値の増減は `12.dp` アウトライン枠型の `NumberStepperRow`（`− / 値 / ＋`）を必ず使用し、独自実装を作らない。
   - タグ・チップ: `RoundedCornerShape(6.dp)`〜`8.dp`
 - **共通部品** (`ui/components/DesignComponents.kt`):
   - `FlatSectionCard`: 線区切り・影なしの標準カード

@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -544,7 +545,7 @@ private fun StatsImportContent(
                         placeholder = { Text(guide.sampleCsv.lines().first()) },
                         minLines = 4,
                         maxLines = 8,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

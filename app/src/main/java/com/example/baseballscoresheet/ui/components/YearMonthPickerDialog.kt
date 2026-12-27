@@ -149,6 +149,7 @@ fun YearMonthPickerDialog(
             if (isTextInputMode) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
+                        shape = AppInputFieldShape,
                         value = textInput,
                         onValueChange = { textInput = it },
                         label = { Text("年月（YYYY-MM）") },

@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.umpire
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -159,6 +160,7 @@ fun UmpireShareDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
+                                shape = AppInputFieldShape,
                                 value = titleInput,
                                 onValueChange = { titleInput = it },
                                 label = { Text("タイトル (任意 / 例: ○○大会 1回戦)") },
@@ -166,6 +168,7 @@ fun UmpireShareDialog(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
+                                shape = AppInputFieldShape,
                                 value = memoInput,
                                 onValueChange = { memoInput = it },
                                 label = { Text("メモ (任意 / 試合の振り返りなど)") },
