@@ -521,7 +521,8 @@ class UmpireViewModel : ViewModel() {
                 isVibrationEnabled = it.isVibrationEnabled,
                 changeRuleText = it.changeRuleText,
                 maxInningReached = it.maxInningReached,
-                maxIsTopReached = it.maxIsTopReached
+                maxIsTopReached = it.maxIsTopReached,
+                quickMemos = it.quickMemos
             )
         })
     }
@@ -575,7 +576,8 @@ class UmpireViewModel : ViewModel() {
                     isVibrationEnabled = it.isVibrationEnabled,
                     changeRuleText = it.changeRuleText,
                     maxInningReached = it.maxInningReached,
-                    maxIsTopReached = it.maxIsTopReached
+                    maxIsTopReached = it.maxIsTopReached,
+                    quickMemos = it.quickMemos
                 )
             }
         )

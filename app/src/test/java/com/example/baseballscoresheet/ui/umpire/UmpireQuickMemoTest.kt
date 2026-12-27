@@ -114,4 +114,18 @@ class UmpireQuickMemoTest {
         assertEquals(0, restored.outs)
         assertEquals(listOf(memo), restored.quickMemos)
     }
+
+    @Test
+    fun resetAllExportRestoreUndo_restoresQuickMemos() {
+        val vm = UmpireViewModel()
+        val memo = vm.addQuickMemo(tag = "課題", note = "中継", nowMillis = 2000L)
+        vm.resetAll()
+        assertTrue(vm.quickMemos.isEmpty())
+
+        val saved = vm.exportSavedState()
+        val restored = UmpireViewModel()
+        restored.restoreState(saved)
+        restored.undo()
+        assertEquals(listOf(memo), restored.quickMemos)
+    }
 }

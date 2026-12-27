@@ -10,6 +10,7 @@ object TournamentBracketLogic {
         return when (valid) {
             4 -> 2
             16 -> 4
+            32 -> 5
             else -> 3
         }
     }
@@ -17,7 +18,8 @@ object TournamentBracketLogic {
     fun normalizeBracketSize(raw: Int): Int = when {
         raw <= 4 -> 4
         raw <= 8 -> 8
-        else -> 16
+        raw <= 16 -> 16
+        else -> 32
     }
 
     fun roundLabel(round: Int, maxRound: Int): String = when {

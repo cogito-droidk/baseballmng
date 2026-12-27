@@ -117,4 +117,10 @@ class TournamentBracketLogicTest {
             .toSet()
         assertEquals(setOf("t1", "t2", "t3", "t4"), placedIds)
     }
+
+    @Test
+    fun normalizeBracketSize_supports32Teams() {
+        assertEquals(32, TournamentBracketLogic.normalizeBracketSize(17))
+        assertEquals(5, TournamentBracketLogic.totalRounds(32))
+    }
 }

@@ -255,7 +255,7 @@ object PlayerAbilityCatalog {
         list.add(negativeBadge("neg_first_ball", "初球ボール多め", P, "初球からボール先行になりやすい傾向です。", "初球ストライク率 40% 未満（打者12人以上）", "1球目から思い切ってストライクを取りにいくと投球が楽になるよ。", 0.399, "%", lowerIsBetter = true, minSample = { (it.pitcherStats?.trackedBattersFaced ?: 0) >= 12 }) { it.pitcherStats?.firstPitchStrikeRate ?: 1.0 })
         list.add(negativeBadge("neg_high_pitch_per_inning", "球数がかさみ気味", P, "1イニングあたりの投球数が多めになっています。", "1回平均 23球以上（5回以上）", "コーナーを狙いすぎず、打たせて取るテンポも混ぜてみよう。", 23.0, "球", minSample = { val p = it.pitcherStats; p != null && p.outsRecorded >= 15 && p.pitchCount > 0 }) { it.pitcherStats?.pitchesPerInning ?: 0.0 })
         list.add(negativeBadge("neg_errors_prone", "失策が多め", D, "守備でのエラーが少し目立っています。", "5試合以上出場で失策 4個以上", "正面に入って低い姿勢で捕球し、落ち着いてステップして送球しよう。", 4.0, "失策", minSample = { it.gamesPlayed >= 5 }) { it.defensiveErrors.toDouble() })
-        list.add(negativeBadge("neg_passed_ball", "捕逸が多め", D, "パスボールで後ろへ逸らす場面が多めです。", "捕逸 3個以上", "ワンバウンドを体で正面に止めるブロッキング練習を重ねよう。", 3.0, "回") { (it.pitcherStats?.passedBalls ?: 0).toDouble() })
+        list.add(negativeBadge("neg_passed_ball", "捕逸が多め", D, "パスボールで後ろへ逸らす場面が多めです。", "捕逸 3個以上", "ワンバウンドを体で正面に止めるブロッキング練習を重ねよう。", 3.0, "回") { it.catcherPassedBalls.toDouble() })
         return list
     }
 

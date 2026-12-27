@@ -448,4 +448,16 @@ class PlayerAbilityCalculatorTest {
 
         assertEquals(calcDefense(recSingleSeq), calcDefense(recOverlapSeq))
     }
+
+    @Test
+    fun negativePassedBall_usesCatcherPassedBallsNotPitcher() {
+        val player = samplePlayer()
+        val pStats = samplePitcherStats(games = 3, outsRecorded = 9).copy(passedBalls = 5)
+        val inputPitcherOnly = PlayerAbilityInput(player = player, pitcherStats = pStats, catcherPassedBalls = 0)
+        val inputCatcher = PlayerAbilityInput(player = player, pitcherStats = null, catcherPassedBalls = 3)
+        val pbBadgePitcher = PlayerAbilityCalculator.evaluateNegativeBadges(inputPitcherOnly).first { it.definition.id == "neg_passed_ball" }
+        val pbBadgeCatcher = PlayerAbilityCalculator.evaluateNegativeBadges(inputCatcher).first { it.definition.id == "neg_passed_ball" }
+        assertFalse(pbBadgePitcher.isUnlocked)
+        assertTrue(pbBadgeCatcher.isUnlocked)
+    }
 }

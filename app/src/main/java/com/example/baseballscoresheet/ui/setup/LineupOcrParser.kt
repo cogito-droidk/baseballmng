@@ -458,8 +458,9 @@ object LineupOcrParser {
             }
             if (cleaned.length in 2..4 && cleaned.getOrNull(1)?.isDigit() != true) {
                 val remainder = cleaned.substring(1).trim()
-                if (remainder.isNotEmpty() && normalizePosition(remainder, allowNumeric = false).isNotBlank()) {
-                    return digitToPosition(firstDigit!!)
+                val digitPos = digitToPosition(firstDigit!!)
+                if (remainder.isNotEmpty() && digitPos == normalizePosition(remainder, allowNumeric = false)) {
+                    return digitPos
                 }
             }
         }
@@ -516,7 +517,7 @@ object LineupOcrParser {
 
     private fun isLikelyPlayerName(token: String): Boolean {
         if (token.isBlank()) return false
-        if (token.all { it.isDigit() || it in "①②③④⑤⑥⑦⑧⑨⑩#№.-/" }) return false
+        if (token.all { it.isDigit() || it in '\u2460'..'\u2473' || it in "#№.-/" }) return false
         if (detectHeaderRole(token) != null) return false
         if (reserveSectionKeywords.contains(token)) return false
         return token.length >= 2 || token.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS }

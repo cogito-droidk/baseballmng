@@ -171,6 +171,7 @@ fun calculateTeamTacticalSplits(
 
     scopedRecords.sortedBy { it.id }.forEach { rec ->
         val game = gameMap[rec.gameId] ?: return@forEach
+        if (game.visitorTeamId == game.homeTeamId) return@forEach // 紅白戦は除外
         val isMyAttack = if (myTeamId == null) {
             rec.isTop
         } else {
@@ -234,6 +235,7 @@ fun calculateTeamTacticalSplits(
     var homeWins = 0
     val runsByGame = scopedRecords.groupBy { it.gameId }
     games.forEach { game ->
+        if (game.visitorTeamId == game.homeTeamId) return@forEach // 紅白戦は除外
         val gRecords = runsByGame[game.id] ?: emptyList()
         if (gRecords.isEmpty()) return@forEach
         val visitorRuns = gRecords.filter { it.isTop }.sumOf { it.runsScored }
@@ -242,10 +244,12 @@ fun calculateTeamTacticalSplits(
         val isHome = myTeamId != null && game.homeTeamId == myTeamId
         if (isVisitor) {
             visitorGames++
-            if (visitorRuns > homeRuns) visitorWins++
+            val outcome = com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic.resolveOutcome(visitorRuns, homeRuns, game.endReason)
+            if (outcome == com.example.baseballscoresheet.ui.components.GameResultBadgeType.WIN) visitorWins++
         } else if (isHome) {
             homeGames++
-            if (homeRuns > visitorRuns) homeWins++
+            val outcome = com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic.resolveOutcome(homeRuns, visitorRuns, game.endReason)
+            if (outcome == com.example.baseballscoresheet.ui.components.GameResultBadgeType.WIN) homeWins++
         }
     }
 

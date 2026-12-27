@@ -73,7 +73,7 @@ object LineupSubstitutionLogic {
         }
 
         // 形式1: "山田(兄) (遊→投)" のように選手名内の括弧も保持できるよう末尾の (N番) タグを除去してから分割
-        val trailingOrderTagRegex = Regex("""\s*\((\d+)番\)\s*$""")
+        val trailingOrderTagRegex = Regex("""\s*[(\uFF08](\d+)番[)\uFF09]\s*$""")
         val descriptionOrderTag = trailingOrderTagRegex.find(description)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val bodyWithoutOrderTag = description.replace(trailingOrderTagRegex, "").trim()
         val trailingBracketRegex = Regex("""^(.*?)\s*\(([^→\)]*)→\s*([^)\s]+)\)\s*$""")
@@ -333,7 +333,7 @@ object LineupSubstitutionLogic {
                     val outDest = nextById[outgoingSlot.playerId]?.position?.toPositionShort()
                         ?.takeIf { it == "控" || it == "休" } ?: "控"
                     val desc = "$prefix ${outPlayer.name} ($outPosShort→$outDest) ➡ ${inPlayer.name} (控→$inPosShort)"
-                    generated.add(SubStep(id = nextStepId(), inning = inningLabel, description = desc))
+                    generated.add(SubStep(id = nextStepId(), inning = inningLabel, description = desc, playerId = inPlayer.id))
                     handledPlayerIds.add(outgoingSlot.playerId)
                     handledPlayerIds.add(incomingSlot.playerId)
                 }
