@@ -319,7 +319,8 @@ object GameHighlightGenerator {
         val myScore = if (myIsVisitor) totalVisitor else totalHome
         val oppScore = if (myIsVisitor) totalHome else totalVisitor
         val outcome = GameOutcomeBadgeLogic.resolveOutcome(myScore, oppScore, reason)
-        if (totalVisitor == totalHome && !myIsBoth && (reason == "抽選勝ち" || reason == "抽選負け")) {
+        val isLotteryResult = reason == "抽選勝ち" || reason == "抽選負け"
+        if (totalVisitor == totalHome && !myIsBoth && isLotteryResult) {
             return if (outcome == GameResultBadgeType.WIN) "✨ 抽選勝利！" else "試合終了（抽選負け）"
         }
         if (totalVisitor == totalHome) {
