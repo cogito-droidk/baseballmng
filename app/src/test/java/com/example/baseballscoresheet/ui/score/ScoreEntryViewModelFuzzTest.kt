@@ -103,7 +103,7 @@ class ScoreEntryViewModelFuzzTest {
             val lineups = finalState.lineups
             assertTrue("[seed=$SEED, gameIndex=$gameIndex] レコードが生成されていること", records.isNotEmpty())
             if (records.any { it.isOverCountContinue }) sawOverCount = true
-            if (records.any { it.playResultDetail == "タイブレーク" }) sawTiebreak = true
+            if (records.any { it.playResultDetail == "タイブレーク配置" }) sawTiebreak = true
             if (records.any { it.playResultDetail == "申告敬遠" }) sawIntentionalWalk = true
 
             assertPostGameConsistency(

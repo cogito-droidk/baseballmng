@@ -51,7 +51,7 @@ class RandomizedGameConsistencyTest {
             val sim = simulateGame(rng, gameIndex)
             totalRecordsSimulated += sim.records.size
             if ((sim.records.maxOfOrNull { it.inning } ?: 0) >= 8) sawExtraInnings = true
-            if (sim.records.any { it.playResultDetail == "タイブレーク" }) sawTiebreak = true
+            if (sim.records.any { it.playResultDetail == "タイブレーク配置" }) sawTiebreak = true
             if (sim.records.any { it.errorFielder != null && it.secondaryErrorFielder != null }) sawDoubleError = true
             if (sim.records.any { it.isOverCountContinue }) sawOverCount = true
             if (sim.game.endReason in setOf("抽選勝ち", "抽選負け")) sawLottery = true
@@ -163,7 +163,7 @@ class RandomizedGameConsistencyTest {
                             pitchNumberInAtBat = 0,
                             pitchResult = "走塁イベント",
                             playResultType = "その他",
-                            playResultDetail = "タイブレーク",
+                            playResultDetail = "タイブレーク配置",
                             outsBefore = 0,
                             outsRecorded = 0,
                             runnerStatusBefore = "000",

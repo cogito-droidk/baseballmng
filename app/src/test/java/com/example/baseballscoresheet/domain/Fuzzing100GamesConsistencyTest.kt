@@ -144,7 +144,7 @@ class Fuzzing100GamesConsistencyTest {
             // シナリオ網羅チェック用集計
             val maxInn = sim.records.maxOfOrNull { it.inning } ?: 0
             if (maxInn >= 12) sawExtraInnings12Plus = true
-            if (sim.records.any { it.playResultDetail == "タイブレーク" }) sawTiebreak = true
+            if (sim.records.any { it.playResultDetail == "タイブレーク配置" }) sawTiebreak = true
             if (hasPitcherReentry(sim.records, true) || hasPitcherReentry(sim.records, false)) {
                 sawPitcherReentry = true
             }
@@ -523,7 +523,7 @@ class Fuzzing100GamesConsistencyTest {
                             pitchNumberInAtBat = 0,
                             pitchResult = "走塁イベント",
                             playResultType = "その他",
-                            playResultDetail = "タイブレーク",
+                            playResultDetail = "タイブレーク配置",
                             outsBefore = 0,
                             outsRecorded = 0,
                             runnerStatusBefore = "000",
