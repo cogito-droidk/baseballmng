@@ -167,6 +167,12 @@ android {
       sarifReport = false
       abortOnError = true
     }
+
+    testOptions {
+        unitTests.all {
+            it.systemProperty("fuzzScale", System.getProperty("fuzzScale") ?: "1")
+        }
+    }
 }
 
 kotlin {

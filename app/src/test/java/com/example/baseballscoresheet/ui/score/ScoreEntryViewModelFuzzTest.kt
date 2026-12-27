@@ -50,7 +50,7 @@ class ScoreEntryViewModelFuzzTest {
 
     companion object {
         private const val SEED = 20261221L
-        private const val GAME_COUNT = 30
+        private const val BASE_GAME_COUNT = 50
     }
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -67,10 +67,15 @@ class ScoreEntryViewModelFuzzTest {
 
     @Test
     fun thirtyRandomizedGamesViaViewModel_preserveInvariantsAndThreeWayConsistency() = runTest(testDispatcher) {
+        val fuzzScale = (System.getProperty("fuzzScale")?.toIntOrNull() ?: 1).coerceIn(1, 10)
+        val gameCount = BASE_GAME_COUNT * fuzzScale
         val rng = Random(SEED)
         var totalOpsExecuted = 0
+        var sawOverCount = false
+        var sawTiebreak = false
+        var sawIntentionalWalk = false
 
-        for (gameIndex in 0 until GAME_COUNT) {
+        for (gameIndex in 0 until gameCount) {
             val myIsHome = rng.nextBoolean()
             val targetInnings = rng.nextInt(3, 6) // 3〜5イニング
             val setup = createSeededGame(gameIndex = gameIndex, myIsHome = myIsHome)
@@ -97,6 +102,9 @@ class ScoreEntryViewModelFuzzTest {
             val records = finalState.pitchRecords
             val lineups = finalState.lineups
             assertTrue("[seed=$SEED, gameIndex=$gameIndex] レコードが生成されていること", records.isNotEmpty())
+            if (records.any { it.isOverCountContinue }) sawOverCount = true
+            if (records.any { it.playResultDetail == "タイブレーク" }) sawTiebreak = true
+            if (records.any { it.playResultDetail == "申告敬遠" }) sawIntentionalWalk = true
 
             assertPostGameConsistency(
                 gameIndex = gameIndex,
@@ -113,7 +121,10 @@ class ScoreEntryViewModelFuzzTest {
             collectJob.cancel()
         }
 
-        assertTrue("30試合で十分な操作が実行されていること", totalOpsExecuted > 1500)
+        assertTrue("${gameCount}試合で十分な操作が実行されていること", totalOpsExecuted > 1500 * fuzzScale)
+        assertTrue("超過カウント(recordOverCountContinuePitch)が含まれること", sawOverCount)
+        assertTrue("タイブレーク(startTieBreaker)が含まれること", sawTiebreak)
+        assertTrue("申告敬遠(recordQuickIntentionalWalk)が含まれること", sawIntentionalWalk)
     }
 
     private fun performRandomValidAction(
@@ -128,6 +139,19 @@ class ScoreEntryViewModelFuzzTest {
         val r2 = live.runner2
         val r3 = live.runner3
         val hasRunners = r1 != null || r2 != null || r3 != null
+
+        // 0. タイブレーク開始（2回以降イニング先頭・0死走者なし時）
+        if (live.inning >= 2 && live.outs == 0 && !hasRunners && rng.nextInt(100) < 10) {
+            vm.startTieBreaker(TieBreakerMode.NO_OUT_FIRST_SECOND)
+            return
+        }
+
+        // 0.5 超過カウント続行（3ボール or 2ストライク時）
+        if ((live.balls == 3 || live.strikes == 2) && rng.nextInt(100) < 6) {
+            val pitchType = if (live.balls == 3) "ボール" else "ストライク"
+            vm.recordOverCountContinuePitch(pitchType)
+            return
+        }
 
         // 1. Undo / Redo（一定確率で1〜2回Undoし、Redoで戻すか上書き記録へ進む）
         if (state.canUndo && state.pitchRecords.size >= 2 && rng.nextInt(100) < 7) {
@@ -739,11 +763,13 @@ class ScoreEntryViewModelFuzzTest {
         assertEquals("$ctx [表] チーム得点 == 個人得点合計", live.visitorTotalRuns, vBatters.sumOf { it.runs })
         assertEquals("$ctx [表] チーム得点 == 相手投手失点合計", live.visitorTotalRuns, hPitchers.sumOf { it.runsAllowed })
         assertEquals("$ctx [表] チーム得点 == シート下部得点合計", live.visitorTotalRuns, sheetTop.inningColumnStats.values.sumOf { it.runs })
+        assertEquals("$ctx [表] チーム得点 == シートcell.scored合計", live.visitorTotalRuns, sheetTop.cells.values.count { it.scored })
 
         assertEquals("$ctx [裏] チーム得点 == イニング合計", live.homeTotalRuns, live.homeInningScores.sum())
         assertEquals("$ctx [裏] チーム得点 == 個人得点合計", live.homeTotalRuns, hBatters.sumOf { it.runs })
         assertEquals("$ctx [裏] チーム得点 == 相手投手失点合計", live.homeTotalRuns, vPitchers.sumOf { it.runsAllowed })
         assertEquals("$ctx [裏] チーム得点 == シート下部得点合計", live.homeTotalRuns, sheetBottom.inningColumnStats.values.sumOf { it.runs })
+        assertEquals("$ctx [裏] チーム得点 == シートcell.scored合計", live.homeTotalRuns, sheetBottom.cells.values.count { it.scored })
 
         assertEquals("$ctx [表] イニング投球数合計 == 投手投球数合計", sheetTop.inningColumnStats.values.sumOf { it.pitches }, hPitchers.sumOf { it.pitchCount })
         assertEquals("$ctx [裏] イニング投球数合計 == 投手投球数合計", sheetBottom.inningColumnStats.values.sumOf { it.pitches }, vPitchers.sumOf { it.pitchCount })
