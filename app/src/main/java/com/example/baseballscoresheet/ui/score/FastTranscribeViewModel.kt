@@ -215,6 +215,7 @@ class FastTranscribeViewModel(
     fun adjustPreviousAtBat(adjustKind: FastTranscribeAdvanceAdjustKind) {
         viewModelScope.launch {
             recordMutex.withLock {
+                if (uiState.value.game?.isFinished == true) return@withLock
                 val state = uiState.value
                 val prev = state.lastAtBatRecord ?: return@withLock
                 val updated = FastTranscribeEngine.adjustPreviousAtBatRecord(prev, adjustKind) ?: return@withLock
@@ -335,6 +336,7 @@ class FastTranscribeViewModel(
     ) {
         viewModelScope.launch {
             recordMutex.withLock {
+                if (uiState.value.game?.isFinished == true) return@withLock
                 val updated = applyPlayRecordEdit(
                     record = record,
                     selectedFielders = selectedFielders,
@@ -364,6 +366,7 @@ class FastTranscribeViewModel(
     fun undo() {
         viewModelScope.launch {
             recordMutex.withLock {
+                if (uiState.value.game?.isFinished == true) return@withLock
                 val entry = _undoStack.value.lastOrNull() ?: return@withLock
                 _undoStack.update { it.dropLast(1) }
 

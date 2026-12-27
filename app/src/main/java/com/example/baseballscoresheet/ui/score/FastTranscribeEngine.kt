@@ -648,6 +648,7 @@ object FastTranscribeEngine {
         newPosition: String? = null,
         subBase: Int? = null
     ): FastTranscribeSubstitutionResult? {
+        if (inPlayerId == outPlayerId) return null
         val outLineup = lineups.find { it.gameId == game.id && it.teamId == teamId && it.playerId == outPlayerId }
             ?: return null
         val inLineup = lineups.find { it.gameId == game.id && it.teamId == teamId && it.playerId == inPlayerId }
@@ -933,12 +934,21 @@ object FastTranscribeEngine {
                 r3Dest = if (r3) 3 else null
             )
 
-            FastTranscribeAtBatKind.DOUBLE_PLAY -> StandardDestinations(
-                batterDest = 0,
-                r1Dest = if (r1) 0 else null,
-                r2Dest = if (r2) (if (r3 && liveState.outs > 0) 2 else 3) else null,
-                r3Dest = if (r3) (if (liveState.outs == 0) 4 else 3) else null
-            )
+            FastTranscribeAtBatKind.DOUBLE_PLAY -> if (liveState.outs >= 2) {
+                StandardDestinations(
+                    batterDest = 0,
+                    r1Dest = if (r1) 1 else null,
+                    r2Dest = if (r2) 2 else null,
+                    r3Dest = if (r3) 3 else null
+                )
+            } else {
+                StandardDestinations(
+                    batterDest = 0,
+                    r1Dest = if (r1) 0 else null,
+                    r2Dest = if (r2) (if (r3 && liveState.outs > 0) 2 else 3) else null,
+                    r3Dest = if (r3) (if (liveState.outs == 0) 4 else 3) else null
+                )
+            }
 
             FastTranscribeAtBatKind.SAC_HIT -> StandardDestinations(
                 batterDest = 0,

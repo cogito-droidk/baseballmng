@@ -495,4 +495,46 @@ class FastTranscribeConsistencyTest {
         assertEquals(2, pStats.strikePitches)
         assertEquals(1.0, pStats.strikeRate ?: 0.0, 0.0001)
     }
+
+    @Test
+    fun buildSubstitution_samePlayerReturnsNull() {
+        val live = LiveGameState(inning = 1, isTop = true, outs = 0)
+        val res = FastTranscribeEngine.buildSubstitution(
+            recordId = 100L,
+            subId = 200L,
+            game = game,
+            lineups = lineups,
+            liveState = live,
+            subType = FastTranscribeSubstitutionType.PITCHER,
+            teamId = homeTeam.id,
+            outPlayerId = homePlayers[0].id,
+            inPlayerId = homePlayers[0].id
+        )
+        assertNull(res)
+    }
+
+    @Test
+    fun buildAtBatRecord_doublePlayWithTwoOutsClampsToSingleOut() {
+        val live = LiveGameState(
+            inning = 1,
+            isTop = true,
+            outs = 2,
+            runner1 = visitorPlayers[0].id,
+            runner2 = visitorPlayers[1].id,
+            runner3 = visitorPlayers[2].id
+        )
+        val rec = FastTranscribeEngine.buildAtBatRecord(
+            id = 300L,
+            gameId = game.id,
+            liveState = live,
+            batterId = visitorPlayers[3].id,
+            pitcherId = homePlayers[0].id,
+            battingOrder = 4,
+            kind = FastTranscribeAtBatKind.DOUBLE_PLAY,
+            direction = FastTranscribeDirection.SS
+        )
+        assertEquals(1, rec.outsRecorded)
+        assertEquals(0, rec.runsScored)
+        assertEquals("111", rec.runnerStatusAfter)
+    }
 }

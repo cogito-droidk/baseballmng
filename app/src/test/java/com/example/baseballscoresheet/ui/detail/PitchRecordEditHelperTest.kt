@@ -1395,8 +1395,8 @@ class PitchRecordEditHelperTest {
         assertEquals(0, updatedTrailing.runsScored)
         assertEquals(0, updatedTrailing.rbi)
         assertTrue(updatedTrailing.runnerMovements.isEmpty())
-        assertEquals("000", updatedTrailing.runnerStatusBefore)
-        assertEquals("000", updatedTrailing.runnerStatusAfter)
+        assertEquals("100", updatedTrailing.runnerStatusBefore)
+        assertEquals("100", updatedTrailing.runnerStatusAfter)
     }
 
     @Test

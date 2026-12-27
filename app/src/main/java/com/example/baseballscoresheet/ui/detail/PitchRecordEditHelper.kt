@@ -679,8 +679,8 @@ object PitchRecordEditHelper {
                     runsScored = 0,
                     rbi = 0,
                     runnerMovements = emptyList(),
-                    runnerStatusBefore = "000",
-                    runnerStatusAfter = "000"
+                    runnerStatusBefore = currentStatus,
+                    runnerStatusAfter = currentStatus
                 )
                 if (neutralized != rec) {
                     changed.add(neutralized)
