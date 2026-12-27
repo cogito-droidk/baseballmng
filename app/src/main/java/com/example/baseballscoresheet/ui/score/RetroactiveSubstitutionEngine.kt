@@ -210,7 +210,11 @@ object RetroactiveSubstitutionEngine {
             prevBatterId = rec.batterId
             prevWasAtBatEnd = PlayClassification.isPlateAppearance(rec)
         }
-        return ordinal
+        return if (prevWasAtBatEnd && halfPlays.lastOrNull()?.let { target.id > it.id } == true) {
+            ordinal + 1
+        } else {
+            ordinal
+        }
     }
 
     /**

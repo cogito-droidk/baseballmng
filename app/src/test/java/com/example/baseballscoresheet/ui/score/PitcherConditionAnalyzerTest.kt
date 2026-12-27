@@ -140,7 +140,7 @@ class PitcherConditionAnalyzerTest {
         val oppTeam = Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)
         val pitcher = Player(id = 100L, teamId = 1L, name = "鈴木", kana = "すずき", defaultUniformNumber = 1, throwBat = "右投右打")
         val batter = Player(id = 10L, teamId = 2L, name = "相手打者", kana = "あいて", defaultUniformNumber = 2, throwBat = "右投右打")
-        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "市民球場", memo = "")
+        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "市民球場", memo = "", isFinished = true)
 
         val records = listOf(
             // 1球目の同時盗塁（EVENT_RUNNER）: 初球S率の分母・分子から除外される
