@@ -36,6 +36,14 @@ object TournamentBoardStore {
         prefs.edit().putString(KEY_BOARDS_JSON, encoded).apply()
     }
 
+    fun replaceFromBackup(context: Context, boards: List<TournamentBoard>): Boolean {
+        return runCatching {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val encoded = json.encodeToString(listSerializer, boards)
+            prefs.edit().putString(KEY_BOARDS_JSON, encoded).commit()
+        }.getOrDefault(false)
+    }
+
     fun upsertBoard(context: Context, board: TournamentBoard): List<TournamentBoard> {
         val current = loadBoards(context).toMutableList()
         val idx = current.indexOfFirst { it.id == board.id }

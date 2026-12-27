@@ -1,6 +1,9 @@
 package com.example.baseballscoresheet.data
 
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
+import com.example.baseballscoresheet.ui.stats.BoardTeam
+import com.example.baseballscoresheet.ui.stats.TournamentBoard
+import com.example.baseballscoresheet.ui.stats.TournamentBoardType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -355,5 +358,124 @@ class DataStoresAndBackupCoordinatorTest {
         assertTrue(coordinator.importAllData(legacyBackup))
         assertEquals(listOf(100L), gameStore.gameLineups.value.map { it.playerId })
         assertEquals(listOf(101L), gameStore.planLineups.value.map { it.playerId })
+    }
+
+    @Test
+    fun backupCoordinator_roundTripsTournamentBoardsAndHandlesLegacyMissingField() = runBlocking {
+        val dir = tempFolder.newFolder("backup_boards")
+        val jsonStore = JsonFileStore(dir)
+        val io = Dispatchers.Unconfined
+        val dispatchStore = DispatchDataStore(jsonStore, io)
+        val teamStore = TeamDataStore(jsonStore, dispatchStore, io)
+        val gameStore = GameDataStore(jsonStore, io)
+        val practiceStore = PracticeDataStore(jsonStore, InMemoryPracticeMigrationStore(), io)
+        val attendanceStore = AttendanceDataStore(jsonStore, io)
+        val umpireStore = UmpireDataStore(jsonStore, io)
+        val settingsStore = SettingsDataStore(jsonStore, io)
+
+        var storedBoards: List<TournamentBoard> = listOf(
+            TournamentBoard(
+                id = "board-1",
+                title = "春季リーグ",
+                tournamentName = "春季大会",
+                type = TournamentBoardType.LEAGUE,
+                teams = listOf(
+                    BoardTeam(id = "t1", name = "自チーム", shortName = "自", isMyTeam = true),
+                    BoardTeam(id = "t2", name = "相手チーム", shortName = "相")
+                ),
+                updatedAt = 12345L
+            )
+        )
+        val coordinator = BackupCoordinator(
+            teamStore = teamStore,
+            gameStore = gameStore,
+            practiceStore = practiceStore,
+            attendanceStore = attendanceStore,
+            dispatchStore = dispatchStore,
+            umpireStore = umpireStore,
+            settingsStore = settingsStore,
+            ioDispatcher = io,
+            tournamentBoardLoader = { storedBoards },
+            tournamentBoardSaver = { next ->
+                storedBoards = next
+                true
+            }
+        )
+
+        // export -> clear -> import で完全復元
+        val exportedJson = coordinator.exportSelectedData(setOf(BackupCategory.GAMES_AND_STATS))
+        val decoded = requireNotNull(BackupCodec.decode(exportedJson))
+        assertEquals(1, decoded.tournamentBoards.size)
+        assertEquals("board-1", decoded.tournamentBoards.single().id)
+
+        val expected = storedBoards
+        storedBoards = emptyList()
+        assertTrue(coordinator.importAllData(decoded))
+        assertEquals(expected, storedBoards)
+
+        // 旧バックアップ（tournamentBoards キー欠落 JSON）でもエラーにならず空リストで復元
+        val legacyJson = """{"formatVersion":1,"games":[]}"""
+        val legacyDecoded = requireNotNull(BackupCodec.decode(legacyJson))
+        assertTrue(legacyDecoded.tournamentBoards.isEmpty())
+        assertTrue(coordinator.importAllData(legacyDecoded, selectedCategories = setOf(BackupCategory.GAMES_AND_STATS)))
+        assertTrue(storedBoards.isEmpty())
+    }
+
+    @Test
+    fun backupCoordinator_settingsRestorePreservesLocalAutoBackupSettings() = runBlocking {
+        val dir = tempFolder.newFolder("backup_settings_local")
+        val jsonStore = JsonFileStore(dir)
+        val io = Dispatchers.Unconfined
+        val dispatchStore = DispatchDataStore(jsonStore, io)
+        val teamStore = TeamDataStore(jsonStore, dispatchStore, io)
+        val gameStore = GameDataStore(jsonStore, io)
+        val practiceStore = PracticeDataStore(jsonStore, InMemoryPracticeMigrationStore(), io)
+        val attendanceStore = AttendanceDataStore(jsonStore, io)
+        val umpireStore = UmpireDataStore(jsonStore, io)
+        val settingsStore = SettingsDataStore(jsonStore, io)
+
+        settingsStore.updateThemeMode(ThemeMode.LIGHT)
+        settingsStore.updateAutoBackupSettings(
+            enabled = true,
+            treeUri = "content://local-device/tree/backup",
+            folderLabel = "端末バックアップ"
+        )
+        settingsStore.recordAutoBackupResult(lastSyncedAt = 9999L, lastError = "local error")
+        settingsStore.dismissAutoBackupPrompt()
+
+        val coordinator = BackupCoordinator(
+            teamStore = teamStore,
+            gameStore = gameStore,
+            practiceStore = practiceStore,
+            attendanceStore = attendanceStore,
+            dispatchStore = dispatchStore,
+            umpireStore = umpireStore,
+            settingsStore = settingsStore,
+            ioDispatcher = io
+        )
+
+        val otherDeviceBackup = AppBackupData(
+            formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
+            includedCategories = listOf(BackupCategory.SETTINGS.name),
+            appSettings = AppSettings(
+                themeMode = ThemeMode.DARK,
+                autoBackupEnabled = false,
+                autoBackupTreeUri = "content://other-device/tree/other",
+                autoBackupFolderLabel = "別端末フォルダ",
+                autoBackupLastSyncedAt = 1111L,
+                autoBackupLastError = "other error",
+                autoBackupPromptDismissed = false
+            )
+        )
+
+        assertTrue(coordinator.importAllData(otherDeviceBackup))
+        val restored = settingsStore.appSettings.value
+        assertEquals(ThemeMode.DARK, restored.themeMode)
+        assertTrue(restored.autoBackupEnabled)
+        assertEquals("content://local-device/tree/backup", restored.autoBackupTreeUri)
+        assertEquals("端末バックアップ", restored.autoBackupFolderLabel)
+        assertEquals(9999L, restored.autoBackupLastSyncedAt)
+        assertEquals("local error", restored.autoBackupLastError)
+        assertTrue(restored.autoBackupPromptDismissed)
     }
 }

@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.data
 
 import android.content.Context
+import com.example.baseballscoresheet.ui.stats.TournamentBoard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -262,13 +263,17 @@ internal class InMemoryPracticeMigrationStore(
 class DefaultDataRepository(
     baseDir: File,
     migrationStore: PracticeMigrationStore = InMemoryPracticeMigrationStore(),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val tournamentBoardLoader: () -> List<TournamentBoard> = { emptyList() },
+    private val tournamentBoardSaver: (List<TournamentBoard>) -> Boolean = { true }
 ) : DataRepository {
 
     constructor(context: Context) : this(
         baseDir = context.filesDir,
         migrationStore = SharedPrefsPracticeMigrationStore(context),
-        ioDispatcher = Dispatchers.IO
+        ioDispatcher = Dispatchers.IO,
+        tournamentBoardLoader = BackupCoordinator.defaultTournamentBoardLoader(context),
+        tournamentBoardSaver = BackupCoordinator.defaultTournamentBoardSaver(context)
     )
 
     private val fileStore = JsonFileStore(baseDir)
@@ -287,7 +292,9 @@ class DefaultDataRepository(
         dispatchStore = dispatchStore,
         umpireStore = umpireStore,
         settingsStore = settingsStore,
-        ioDispatcher = ioDispatcher
+        ioDispatcher = ioDispatcher,
+        tournamentBoardLoader = tournamentBoardLoader,
+        tournamentBoardSaver = tournamentBoardSaver
     )
     val autoBackupManager = AutoBackupManager(
         settingsStore = settingsStore,

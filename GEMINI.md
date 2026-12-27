@@ -71,6 +71,7 @@ UIデザインの詳細原則は `DESIGN.md` に従うほか、実装時は以�
   .\gradlew.bat :app:testDebugUnitTest --tests "*StatsConsistency*" --tests "*ScorebookInvariant*" --tests "*RandomizedGameConsistency*" --tests "*ScoreEntryViewModelFuzz*"
   ```
 - 破壊的変更や大規模リファクタリングを行う際は、**ロジック変更とファイル移動・分割を別ステップに分ける**（純粋分割の後にロジック変更を行う）。
+- 新規の永続ストア（`JsonFileStore` / `SharedPreferences`）を追加する場合は、端末ローカル専用キャッシュでない限り必ず `BackupModels`・`BackupCoordinator` に組み込むこと。
 
 ---
 

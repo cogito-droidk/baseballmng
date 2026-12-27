@@ -1,5 +1,8 @@
 package com.example.baseballscoresheet.data
 
+import android.content.Context
+import com.example.baseballscoresheet.ui.stats.TournamentBoard
+import com.example.baseballscoresheet.ui.stats.TournamentBoardStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -35,8 +38,17 @@ internal class BackupCoordinator(
     private val dispatchStore: DispatchDataStore,
     private val umpireStore: UmpireDataStore,
     private val settingsStore: SettingsDataStore,
-    private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    private val tournamentBoardLoader: () -> List<TournamentBoard> = { emptyList() },
+    private val tournamentBoardSaver: (List<TournamentBoard>) -> Boolean = { true }
 ) {
+    companion object {
+        fun defaultTournamentBoardLoader(context: Context): () -> List<TournamentBoard> =
+            { TournamentBoardStore.loadBoards(context) }
+
+        fun defaultTournamentBoardSaver(context: Context): (List<TournamentBoard>) -> Boolean =
+            { boards -> TournamentBoardStore.replaceFromBackup(context, boards) }
+    }
     @Volatile
     var lastImportError: String? = null
         private set
@@ -67,6 +79,7 @@ internal class BackupCoordinator(
         val vehicles: List<TeamVehicle>,
         val seasonVehicles: List<SeasonVehicle>,
         val dispatchPlans: List<DispatchPlan>,
+        val tournamentBoards: List<TournamentBoard>,
         val appSettings: AppSettings
     )
 
@@ -96,6 +109,7 @@ internal class BackupCoordinator(
         vehicles = dispatchStore.vehicles.value,
         seasonVehicles = dispatchStore.seasonVehicles.value,
         dispatchPlans = dispatchStore.dispatchPlans.value,
+        tournamentBoards = tournamentBoardLoader(),
         appSettings = settingsStore.appSettings.value
     )
 
@@ -149,6 +163,7 @@ internal class BackupCoordinator(
                 dispatchPlans = snapshot.dispatchPlans
             )
         }
+        runCatching { tournamentBoardSaver(snapshot.tournamentBoards) }
         runCatching { settingsStore.replaceFromBackup(snapshot.appSettings) }
     }
 
@@ -193,7 +208,8 @@ internal class BackupCoordinator(
             attendanceImportAliases = if (includeAttendance) attendanceStore.attendanceImportAliases.value else emptyList(),
             teamVehicles = if (includeDispatch) dispatchStore.vehicles.value else emptyList(),
             seasonVehicles = if (includeDispatch) dispatchStore.seasonVehicles.value else emptyList(),
-            dispatchPlans = if (includeDispatch) dispatchStore.dispatchPlans.value else emptyList()
+            dispatchPlans = if (includeDispatch) dispatchStore.dispatchPlans.value else emptyList(),
+            tournamentBoards = if (includeGames) tournamentBoardLoader() else emptyList()
         )
         BackupCodec.encode(backup)
     }
@@ -278,6 +294,11 @@ internal class BackupCoordinator(
                 if (!ok) {
                     restoreSnapshot(snapshot)
                     return@withContext failWithRollback("試合オーダーの書き込みに失敗しました")
+                }
+                val okBoards = tournamentBoardSaver(backup.tournamentBoards)
+                if (!okBoards) {
+                    restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("大会表データの書き込みに失敗しました")
                 }
             }
 

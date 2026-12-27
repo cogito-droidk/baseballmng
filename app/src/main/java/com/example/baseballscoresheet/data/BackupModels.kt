@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.data
 
+import com.example.baseballscoresheet.ui.stats.TournamentBoard
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -10,7 +11,7 @@ enum class BackupCategory(val label: String, val description: String) {
     PRACTICE("練習メニュー・テンプレート", "練習計画・プリセット・ローテーション種目"),
     DRILL_NOTES("指導・ドリルノート", "練習メモ・動画リンク（添付画像は別端末へ引き継がれません）"),
     LINEUP_PLANS("スタメン検討プラン", "打順・守備・交代プラン"),
-    GAMES_AND_STATS("試合記録・スコア・成績", "試合・スコアブック・投球記録・チーム/個人成績"),
+    GAMES_AND_STATS("試合記録・スコア・成績", "試合・スコアブック・投球記録・チーム/個人成績・大会表"),
     UMPIRE("審判・カウント履歴", "進行中のカウント・審判履歴"),
     SETTINGS("アプリ設定", "テーマ・記号・登録済み球場/大会名")
 }
@@ -45,7 +46,8 @@ data class AppBackupData(
     val attendanceImportAliases: List<AttendanceImportAlias> = emptyList(),
     val teamVehicles: List<TeamVehicle> = emptyList(),
     val seasonVehicles: List<SeasonVehicle> = emptyList(),
-    val dispatchPlans: List<DispatchPlan> = emptyList()
+    val dispatchPlans: List<DispatchPlan> = emptyList(),
+    val tournamentBoards: List<TournamentBoard> = emptyList()
 ) {
     fun resolvedCategories(): Set<BackupCategory> {
         val raw = includedCategories ?: return BackupCategory.entries.toSet()

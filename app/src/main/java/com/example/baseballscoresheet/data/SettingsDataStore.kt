@@ -188,10 +188,19 @@ internal class SettingsDataStore(
 
     suspend fun replaceFromBackup(settings: AppSettings): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            val ok = store.writeObject(appSettingsFile, settings)
+            val current = _appSettings.value
+            val merged = settings.copy(
+                autoBackupEnabled = current.autoBackupEnabled,
+                autoBackupTreeUri = current.autoBackupTreeUri,
+                autoBackupFolderLabel = current.autoBackupFolderLabel,
+                autoBackupLastSyncedAt = current.autoBackupLastSyncedAt,
+                autoBackupLastError = current.autoBackupLastError,
+                autoBackupPromptDismissed = current.autoBackupPromptDismissed
+            )
+            val ok = store.writeObject(appSettingsFile, merged)
             if (ok) {
-                _appSettings.value = settings
-                ScorebookConfig.apply(settings)
+                _appSettings.value = merged
+                ScorebookConfig.apply(merged)
             }
             ok
         }
