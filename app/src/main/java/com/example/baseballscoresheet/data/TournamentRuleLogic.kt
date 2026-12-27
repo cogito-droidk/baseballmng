@@ -43,7 +43,8 @@ data class GameSetupRuleState(
  */
 object TournamentRuleLogic {
 
-    private val RUNS_LIMIT_REGEX = Regex("(\\d+)点")
+    private val RUNS_LIMIT_REGEX = Regex("(\\d+)点(?!差)(?:交代|チェンジ|打ち切り)?")
+    private val CALLED_GAME_REGEX = Regex("\\d+点差|コールド")
 
     /**
      * ルール設定の境界値を安全に正規化する。
@@ -135,12 +136,19 @@ object TournamentRuleLogic {
         current: GameSetupRuleState,
         preset: GamePreset
     ): GameSetupRuleState {
-        val parsedRunsLimit = RUNS_LIMIT_REGEX.find(preset.changeRuleText)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-            ?.takeIf { it > 0 }
-            ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+        val parsedRunsLimit = if (CALLED_GAME_REGEX.containsMatchIn(preset.changeRuleText) &&
+            !preset.changeRuleText.contains("交代") &&
+            !preset.changeRuleText.contains("チェンジ")
+        ) {
+            null
+        } else {
+            RUNS_LIMIT_REGEX.find(preset.changeRuleText)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+        }
         val batterAround = preset.changeRuleText.contains("打者一巡")
         val safe = sanitize(
             current.toRuleConfig().copy(

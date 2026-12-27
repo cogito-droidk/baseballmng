@@ -128,22 +128,43 @@ internal fun swapLineupPositionIfPresent(
     position: String
 ): List<com.example.baseballscoresheet.data.GameLineup> {
     val oldLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == oldPlayerId }
+        ?: return lineups
+    if (oldPlayerId == newPlayerId) return lineups
     val newLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == newPlayerId }
-    if (oldLineup == null || newLineup == null || oldLineup.idEquals(newLineup)) return lineups
     val oldPos = oldLineup.position.ifBlank { position }
-    val newPos = newLineup.position
-    return lineups.map { l ->
-        when {
-            l.teamId == teamId && l.playerId == oldPlayerId -> l.copy(position = if (newPos == "控え" || newPos.isBlank()) "控え" else newPos)
-            l.teamId == teamId && l.playerId == newPlayerId -> l.copy(position = oldPos)
-            else -> l
+    return if (newLineup != null && newLineup.battingOrder > 0) {
+        val newPos = newLineup.position
+        lineups.map { l ->
+            when {
+                l.teamId == teamId && l.playerId == oldPlayerId -> l.copy(position = newPos)
+                l.teamId == teamId && l.playerId == newPlayerId -> l.copy(position = oldPos)
+                else -> l
+            }
+        }
+    } else {
+        val updated = lineups.map { l ->
+            when {
+                l.teamId == teamId && l.playerId == oldPlayerId ->
+                    l.copy(battingOrder = 0, position = "控え")
+                l.teamId == teamId && l.playerId == newPlayerId ->
+                    l.copy(battingOrder = oldLineup.battingOrder, position = oldPos)
+                else -> l
+            }
+        }
+        if (newLineup == null) {
+            updated + com.example.baseballscoresheet.data.GameLineup(
+                gameId = oldLineup.gameId,
+                playerId = newPlayerId,
+                teamId = teamId,
+                battingOrder = oldLineup.battingOrder,
+                position = oldPos,
+                isStarter = false
+            )
+        } else {
+            updated
         }
     }
 }
-
-private fun com.example.baseballscoresheet.data.GameLineup.idEquals(
-    other: com.example.baseballscoresheet.data.GameLineup
-): Boolean = gameId == other.gameId && teamId == other.teamId && playerId == other.playerId
 
 internal fun applyRetroactiveSubstitutionOutcome(
     outcome: RetroactiveExecutionOutcome,

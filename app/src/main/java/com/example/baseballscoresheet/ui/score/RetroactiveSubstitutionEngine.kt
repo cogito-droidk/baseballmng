@@ -159,9 +159,15 @@ object RetroactiveSubstitutionEngine {
             // 次の公式交代（PitchRecord または GameSubstitution）で自動停止
             if (!shouldStop && request.endMode == RetroactiveEndMode.AUTO_STOP && rec.id != firstRecord.id) {
                 val isSubEvent = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
-                val sameInningSwitchSub = if (rec.inning == firstRecord.inning && request.type == RetroactiveSubType.PITCHER) {
+                val sameInningSwitchSub = if (rec.inning == firstRecord.inning) {
                     sameInningNoMarkerSubs.firstOrNull { sub ->
-                        sub.inPlayerId > 0L && rec.pitcherId == sub.inPlayerId && sub.inPlayerId != request.oldPlayerId
+                        val isDifferentInPlayer = sub.inPlayerId > 0L && sub.inPlayerId != request.oldPlayerId
+                        when (request.type) {
+                            RetroactiveSubType.PITCHER -> isDifferentInPlayer && rec.pitcherId == sub.inPlayerId
+                            RetroactiveSubType.DEFENSE -> isDifferentInPlayer &&
+                                (sub.newPosition == request.position || sub.oldPosition == request.position ||
+                                    (request.position == "ピッチャー" && rec.pitcherId == sub.inPlayerId))
+                        }
                     }
                 } else {
                     null

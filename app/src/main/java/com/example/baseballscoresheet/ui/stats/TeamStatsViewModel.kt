@@ -821,13 +821,19 @@ class TeamStatsViewModel(
         )
         if (matchedBatters.isEmpty() && matchedPitchers.isEmpty()) return false
 
-        val nowId = System.currentTimeMillis()
-        val existingImportOpponent = repository.teams.first().firstOrNull { !it.isMyTeam && it.name == "CSV取り込み" }
+        val existingTeamsForId = repository.teams.first()
+        val existingGamesForId = repository.games.first()
+        val nowId = maxOf(
+            existingTeamsForId.maxOfOrNull { it.id } ?: 0L,
+            existingGamesForId.maxOfOrNull { it.id } ?: 0L,
+            System.currentTimeMillis()
+        )
+        val existingImportOpponent = existingTeamsForId.firstOrNull { !it.isMyTeam && it.name == "CSV取り込み" }
         val opponentId = if (existingImportOpponent != null) {
             existingImportOpponent.id
         } else {
             val team = Team(
-                id = nowId,
+                id = nowId + 1L,
                 name = "CSV取り込み",
                 abbreviation = "CSV",
                 isMyTeam = false,
@@ -838,7 +844,7 @@ class TeamStatsViewModel(
         }
 
         val game = Game(
-            id = nowId + 1L,
+            id = nowId + 2L,
             date = date.trim(),
             homeTeamId = myTeam.id,
             visitorTeamId = opponentId,
@@ -879,7 +885,11 @@ class TeamStatsViewModel(
         val myDivisions = uiState.value.myTeamDivisions
         val existingTeams = repository.teams.first().toMutableList()
         val existingGames = repository.games.first().toMutableList()
-        var seqId = System.currentTimeMillis()
+        var seqId = maxOf(
+            existingTeams.maxOfOrNull { it.id } ?: 0L,
+            existingGames.maxOfOrNull { it.id } ?: 0L,
+            System.currentTimeMillis()
+        )
 
         suspend fun resolveOpponentId(rawName: String): Long {
             val name = rawName.trim().ifEmpty { "対戦相手" }
@@ -958,7 +968,10 @@ class TeamStatsViewModel(
                             manualStats = prevStats.copy(
                                 myTeamScore = row.myTeamScore,
                                 opponentScore = row.opponentScore,
-                                gameCountOverride = 1
+                                gameCountOverride = 1,
+                                winsOverride = null,
+                                lossesOverride = null,
+                                drawsOverride = null
                             )
                         )
                     } else {
@@ -1010,7 +1023,8 @@ class TeamStatsViewModel(
             CsvImportMode.BATTING -> {
                 val matched = parseResult.batterRows.filter { it.matchedPlayer != null && it.errorReason == null }
                 val grouped = matched.groupBy { row ->
-                    val d = row.date.ifBlank { normalizedFallbackDate }
+                    val rawDate = row.date.ifBlank { normalizedFallbackDate }
+                    val d = SeasonLogic.normalizeDateOrNull(rawDate) ?: rawDate
                     val o = row.opponentName.ifBlank { fallbackOpponentName.trim().ifEmpty { "対戦相手" } }
                     val divId = CsvStatsImporter.resolveDivisionId(
                         rawDivisionName = row.divisionName,
@@ -1092,7 +1106,8 @@ class TeamStatsViewModel(
             CsvImportMode.PITCHING -> {
                 val matched = parseResult.pitcherRows.filter { it.matchedPlayer != null && it.errorReason == null }
                 val grouped = matched.groupBy { row ->
-                    val d = row.date.ifBlank { normalizedFallbackDate }
+                    val rawDate = row.date.ifBlank { normalizedFallbackDate }
+                    val d = SeasonLogic.normalizeDateOrNull(rawDate) ?: rawDate
                     val o = row.opponentName.ifBlank { fallbackOpponentName.trim().ifEmpty { "対戦相手" } }
                     val divId = CsvStatsImporter.resolveDivisionId(
                         rawDivisionName = row.divisionName,

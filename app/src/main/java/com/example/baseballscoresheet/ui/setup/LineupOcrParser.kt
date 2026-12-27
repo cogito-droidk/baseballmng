@@ -277,16 +277,26 @@ object LineupOcrParser {
             }
         }
 
-        val orderRaw = buckets[LineupColumnRole.ORDER]?.joinToString("").orEmpty()
+        val orderCandidates = buckets[LineupColumnRole.ORDER].orEmpty()
+            .mapNotNull { parseBattingOrder(it) }
+        val numCandidates = buckets[LineupColumnRole.NUMBER].orEmpty()
+            .mapNotNull { parseUniformNumber(it) }
         val posRaw = buckets[LineupColumnRole.POSITION]?.joinToString("").orEmpty()
-        val numRaw = buckets[LineupColumnRole.NUMBER]?.joinToString("").orEmpty()
         val nameTokens = buckets[LineupColumnRole.NAME].orEmpty()
             .filterNot { isFuriganaNoise(it) || throwBatRegex.matches(it) || gradeRegex.matches(it) }
         val nameRaw = nameTokens.joinToString(" ").trim()
 
-        val order = parseBattingOrder(orderRaw)
+        val order = orderCandidates.firstOrNull()
         val position = normalizePosition(posRaw)
-        val uniformNum = parseUniformNumber(numRaw)
+        val uniformNum = numCandidates.firstOrNull()
+        val warnings = buildList {
+            if (orderCandidates.distinct().size > 1) {
+                add("打順候補が複数検出されました: ${orderCandidates.distinct().joinToString("/")}")
+            }
+            if (numCandidates.distinct().size > 1) {
+                add("背番号候補が複数検出されました: ${numCandidates.distinct().joinToString("/")}")
+            }
+        }
 
         // 名前も打順も守備も背番号も全部取れなければノイズ行
         if (order == null && position.isBlank() && nameRaw.isBlank() && uniformNum == null) {
@@ -302,7 +312,8 @@ object LineupOcrParser {
             position = position,
             name = nameRaw,
             uniformNumber = uniformNum,
-            isReserve = false
+            isReserve = false,
+            warnings = warnings
         )
     }
 

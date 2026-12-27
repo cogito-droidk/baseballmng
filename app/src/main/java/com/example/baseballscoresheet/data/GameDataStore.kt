@@ -58,11 +58,9 @@ internal class GameDataStore(
         val loadedPlanLineups: List<GameLineup> = store.readList(planLineupsFile)
         val gameIds = _games.value.map { it.id }.toSet()
         val planIds = _lineupPlans.value.map { it.id }.toSet()
-        val migratedPlanLineups = if (loadedPlanLineups.isEmpty()) {
-            rawLineups.filter { it.gameId in planIds && it.gameId !in gameIds }
-        } else {
-            loadedPlanLineups
-        }
+        val legacyPlanLineups = rawLineups.filter { it.gameId in planIds && it.gameId !in gameIds }
+        val migratedPlanLineups = (loadedPlanLineups + legacyPlanLineups)
+            .distinctBy { Triple(it.gameId, it.teamId, it.playerId) }
         val gameLineups = rawLineups.filter { it.gameId in gameIds || it.gameId !in planIds }
         _gameLineups.value = gameLineups
         _planLineups.value = migratedPlanLineups
@@ -361,6 +359,10 @@ internal class GameDataStore(
         presets: List<GamePreset>
     ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
+            val prevGames = _games.value
+            val prevPitches = _pitchRecords.value
+            val prevSubs = _substitutions.value
+            val prevPresets = _presets.value
             val ok = store.writeList(gamesFile, games) &&
                 store.writeList(pitchRecordsFile, pitchRecords) &&
                 store.writeList(substitutionsFile, substitutions) &&
@@ -370,6 +372,11 @@ internal class GameDataStore(
                 _pitchRecords.value = pitchRecords
                 _substitutions.value = substitutions
                 _presets.value = presets
+            } else {
+                store.writeList(gamesFile, prevGames)
+                store.writeList(pitchRecordsFile, prevPitches)
+                store.writeList(substitutionsFile, prevSubs)
+                store.writeList(presetsFile, prevPresets)
             }
             ok
         }

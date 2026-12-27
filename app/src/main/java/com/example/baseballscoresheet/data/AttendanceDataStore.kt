@@ -103,6 +103,8 @@ internal class AttendanceDataStore(
         aliases: List<AttendanceImportAlias> = emptyList()
     ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
+            val prevRecords = _attendanceRecords.value
+            val prevAliases = _attendanceImportAliases.value
             val sorted = sortRecords(records)
             val sortedAliases = aliases
                 .filter { it.normalizedSourceName.isNotBlank() }
@@ -112,6 +114,9 @@ internal class AttendanceDataStore(
             if (ok) {
                 _attendanceRecords.value = sorted
                 _attendanceImportAliases.value = sortedAliases
+            } else {
+                store.writeList(attendanceRecordsFile, prevRecords)
+                store.writeList(importAliasesFile, prevAliases)
             }
             ok
         }

@@ -180,18 +180,37 @@ object AppUpdateChecker {
 
         var connection: HttpURLConnection? = null
         try {
-            val opened = URL(checkUrl).openConnection()
-            if (opened !is HttpURLConnection) {
-                return@withContext AppUpdateCheckResult.Failed
-            }
-            connection = opened
-            connection.requestMethod = "GET"
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.instanceFollowRedirects = true
-            connection.setRequestProperty("Accept", "application/json")
+            val allowedHost = runCatching { URL(checkUrl).host.lowercase() }.getOrNull()
+                ?: return@withContext AppUpdateCheckResult.Failed
+            var currentUrl = checkUrl
+            var statusCode = -1
+            for (redirectCount in 0..3) {
+                val opened = URL(currentUrl).openConnection()
+                if (opened !is HttpURLConnection) {
+                    return@withContext AppUpdateCheckResult.Failed
+                }
+                connection?.disconnect()
+                connection = opened
+                connection.requestMethod = "GET"
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = READ_TIMEOUT_MS
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("Accept", "application/json")
 
-            val statusCode = connection.responseCode
+                statusCode = connection.responseCode
+                if (statusCode !in setOf(301, 302, 303, 307, 308)) {
+                    break
+                }
+                if (redirectCount >= 3) return@withContext AppUpdateCheckResult.Failed
+                val location = connection.getHeaderField("Location") ?: return@withContext AppUpdateCheckResult.Failed
+                val nextUrl = URL(URL(currentUrl), location)
+                val nextHost = nextUrl.host.lowercase()
+                val isAllowedHost = nextHost == allowedHost || nextHost == "github.com" || nextHost == "raw.githubusercontent.com"
+                if (nextUrl.protocol != "https" || !isAllowedHost) {
+                    return@withContext AppUpdateCheckResult.Failed
+                }
+                currentUrl = nextUrl.toString()
+            }
             if (statusCode != HttpURLConnection.HTTP_OK) {
                 return@withContext AppUpdateCheckResult.Failed
             }
@@ -256,12 +275,14 @@ object AppUpdateChecker {
         val preRelease: String?
     )
 
+    private val preReleaseRegex = Regex("^[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*$")
+
     private fun parseSemVer(raw: String): SemVer? {
-        val trimmed = raw.trim().removePrefix("v").removePrefix("V")
+        val trimmed = raw.trim().replaceFirst(Regex("^[vV]"), "")
         val withoutBuild = trimmed.substringBefore('+')
         val corePart = withoutBuild.substringBefore('-')
         val preRelease = if (withoutBuild.contains('-')) {
-            withoutBuild.substringAfter('-').takeIf { it.isNotBlank() } ?: return null
+            withoutBuild.substringAfter('-').takeIf { it.isNotBlank() && preReleaseRegex.matches(it) } ?: return null
         } else {
             null
         }

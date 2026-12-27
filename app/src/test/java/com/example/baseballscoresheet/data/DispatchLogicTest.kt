@@ -303,4 +303,22 @@ class DispatchLogicTest {
         assertEquals(listOf(10L), res.assignments[0].playerIds)
         assertEquals(emptyList<Long>(), res.assignments[1].playerIds)
     }
+
+    @Test
+    fun createAssignmentForVehicle_clipsAutoFamilyIdsToNormalCapacity() {
+        val vehicle = TeamVehicle(
+            id = 1L,
+            teamId = 1L,
+            name = "軽自動車",
+            normalCapacity = 2,
+            familyPlayerIds = listOf(10L, 11L, 12L, 13L)
+        )
+        val assignment = DispatchLogic.createAssignmentForVehicle(
+            vehicle = vehicle,
+            coachesById = emptyMap(),
+            participatingPlayerIds = null,
+            alreadyPlacedOrSelfIds = emptySet()
+        )
+        assertEquals(listOf(10L, 11L), assignment.playerIds)
+    }
 }

@@ -91,4 +91,35 @@ class SprayChartCalculatorTest {
         )
         assertEquals(listOf(2L), filtered.map { it.id })
     }
+
+    @Test
+    fun calculateSprayChart_treatsUnknownHitDetailAsSingleAndSupportsSlashDates() {
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "内野安打",
+                fielderInvolved = 6, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT
+            )
+        )
+        val chart = calculateSprayChart(records)
+        assertEquals(1, chart.hitCount)
+        assertEquals(SprayBallResult.SINGLE, chart.points.single().result)
+
+        val games = listOf(
+            Game(1L, "2026/05/01", 1L, 2L, "", "", isFinished = true),
+            Game(2L, "2026/07/01", 1L, 2L, "", "", isFinished = true)
+        )
+        val filtered = filterScoreGamesForStats(
+            games = games,
+            myTeamId = 1L,
+            filter = StatsFilterConfig(
+                period = StatsPeriodFilter.CUSTOM,
+                customStartDate = "2026-04-01",
+                customEndDate = "2026-05-31"
+            )
+        )
+        assertEquals(listOf(1L), filtered.map { it.id })
+    }
 }

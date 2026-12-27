@@ -359,4 +359,24 @@ class TournamentRuleLogicTest {
         assertEquals(0, sanitized.pitchLimitMax)
         assertEquals(0, sanitized.pitchLimitWarning)
     }
+
+    @Test
+    fun applyLegacyPreset_doesNotParseColdRuleAsChangeRuleRunsLimit() {
+        val base = GameSetupRuleState()
+        val coldPreset = GamePreset(
+            id = 1L,
+            name = "コールドあり",
+            durationMinutes = 90,
+            pitchLimit1 = 60,
+            pitchLimit2 = 70,
+            maxInnings = 7,
+            changeRuleText = "5回7点差コールド"
+        )
+        val appliedCold = TournamentRuleLogic.applyLegacyPreset(base, coldPreset)
+        assertNull(appliedCold.changeRuleRunsLimit)
+
+        val changePreset = coldPreset.copy(changeRuleText = "3アウト (または5点交代)")
+        val appliedChange = TournamentRuleLogic.applyLegacyPreset(base, changePreset)
+        assertEquals(5, appliedChange.changeRuleRunsLimit)
+    }
 }
