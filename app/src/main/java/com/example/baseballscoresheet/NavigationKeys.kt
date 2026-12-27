@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PlayerManager(val teamId: Long) : NavKey
 @Serializable data object GameSetup : NavKey
 @Serializable data class ScoreEntry(val gameId: Long) : NavKey
+@Serializable data class FastTranscribe(val gameId: Long) : NavKey
 @Serializable data class GameDetail(val gameId: Long, val fromGameFinished: Boolean = false) : NavKey
 @Serializable data object LineupPlanList : NavKey          // プラン一覧
 @Serializable data class LineupSimulator(val planId: Long, val teamId: Long) : NavKey  // planIdとteamId受け取り

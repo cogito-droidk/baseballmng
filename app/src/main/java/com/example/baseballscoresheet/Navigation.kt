@@ -15,6 +15,7 @@ import com.example.baseballscoresheet.ui.player.PlayerManagerScreen
 import com.example.baseballscoresheet.ui.setup.GameSetupScreen
 import com.example.baseballscoresheet.ui.setup.LineupPlanListScreen
 import com.example.baseballscoresheet.ui.setup.LineupSimulatorScreen
+import com.example.baseballscoresheet.ui.score.FastTranscribeScreen
 import com.example.baseballscoresheet.ui.score.ScoreEntryScreen
 import com.example.baseballscoresheet.ui.score.ScoreModeScreen
 import com.example.baseballscoresheet.ui.score.ScoreTrainingScreen
@@ -135,6 +136,12 @@ fun MainNavigation(repository: DataRepository) {
               }
               backStack.add(ScoreEntry(gameId))
             },
+            onStartFastTranscribe = { gameId ->
+              if (backStack.lastOrNull() is GameSetup) {
+                backStack.removeLastOrNull()
+              }
+              backStack.add(FastTranscribe(gameId))
+            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -148,6 +155,20 @@ fun MainNavigation(repository: DataRepository) {
             },
             onGameFinished = { gameId ->
               if (backStack.lastOrNull() is ScoreEntry) {
+                backStack.removeLastOrNull()
+              }
+              backStack.add(GameDetail(gameId, fromGameFinished = true))
+            },
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        entry<FastTranscribe> { key ->
+          FastTranscribeScreen(
+            repository = repository,
+            gameId = key.gameId,
+            onGameFinished = { gameId ->
+              if (backStack.lastOrNull() is FastTranscribe) {
                 backStack.removeLastOrNull()
               }
               backStack.add(GameDetail(gameId, fromGameFinished = true))
