@@ -1,18 +1,32 @@
 package com.example.baseballscoresheet.domain
 
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameHighlightGenerator
+import com.example.baseballscoresheet.data.GameHighlightOptions
 import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.GameSubstitution
+import com.example.baseballscoresheet.data.HighlightTeamScope
+import com.example.baseballscoresheet.data.ManualBatterLine
+import com.example.baseballscoresheet.data.ManualGameStats
+import com.example.baseballscoresheet.data.ManualPitcherLine
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.PlayerAbilityCalculator
+import com.example.baseballscoresheet.data.PlayerNamePrivacyMode
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.StatsCalculator
 import com.example.baseballscoresheet.data.StatsFilterConfig
 import com.example.baseballscoresheet.data.StatsPeriodFilter
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScoreSheetLayoutHelper
 import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.ScoreSheetModel
+import com.example.baseballscoresheet.ui.stats.calculateBattingSplits
+import com.example.baseballscoresheet.ui.stats.calculateSprayChart
+import com.example.baseballscoresheet.ui.stats.calculateTeamTacticalSplits
+import com.example.baseballscoresheet.ui.stats.filterScoreGamesForStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,7 +44,7 @@ class Fuzzing100GamesConsistencyTest {
 
     companion object {
         private const val SEED = 20261220L
-        private const val GAME_COUNT = 100
+        private const val BASE_GAME_COUNT = 200
     }
 
     private val positions = listOf(
@@ -47,7 +61,9 @@ class Fuzzing100GamesConsistencyTest {
         WILD_PITCH_COMBO,         // 四球/三振/振り逃げ＋同時暴投
         COMPLEX_ERRORS,           // 複合エラー・1プレー2失策（E8+E8含む）
         FOUL_DROP_AND_BASERUN,    // 打席途中ファウル落球エラー・牽制死・重盗・盗塁+E
-        WALK_OFF                  // サヨナラ
+        WALK_OFF,                 // サヨナラ
+        OVER_COUNT_AND_LOTTERY,   // 超過カウント(isOverCountContinue)・同点抽選決着
+        POST_GAME_EDIT            // 事後編集(applyPlayResultEdit + normalizeHalfInningAfterEdit)
     }
 
     private data class SimulatedGame(
@@ -60,11 +76,14 @@ class Fuzzing100GamesConsistencyTest {
         val homePlayers: List<Player>,
         val lineups: List<GameLineup>,
         val records: List<PitchRecord>,
+        val substitutions: List<GameSubstitution>,
         val myIsHome: Boolean
     )
 
     @Test
     fun fuzz100Games_threeWayConsistencyAndLayoutSafety() {
+        val fuzzScale = (System.getProperty("fuzzScale")?.toIntOrNull() ?: 1).coerceIn(1, 10)
+        val gameCount = BASE_GAME_COUNT * fuzzScale
         val rng = Random(SEED)
         var totalRecords = 0
         val seenProfiles = mutableSetOf<ScenarioProfile>()
@@ -85,8 +104,38 @@ class Fuzzing100GamesConsistencyTest {
         var sawDoubleSteal = false
         var sawStealPlusError = false
         var sawWalkOff = false
+        var sawOverCountContinue = false
+        var sawLotteryResult = false
+        var sawPostGameEdit = false
 
-        for (gameIndex in 0 until GAME_COUNT) {
+        // バッチ横断検証用コレクション（同一自チームID=100L / 相手チームID=200Lへ集約）
+        val batchMyTeam = Team(id = 100L, name = "バッチ自チーム", abbreviation = "自", isMyTeam = true)
+        val batchOppTeam = Team(id = 200L, name = "バッチ相手チーム", abbreviation = "相", isMyTeam = false)
+        val batchPlayers = (1..16).map { i ->
+            Player(
+                id = 1000L + i,
+                teamId = batchMyTeam.id,
+                name = "バッチ選手$i",
+                kana = "",
+                defaultUniformNumber = i,
+                throwBat = "右投右打"
+            )
+        } + (1..16).map { i ->
+            Player(
+                id = 2000L + i,
+                teamId = batchOppTeam.id,
+                name = "バッチ相手$i",
+                kana = "",
+                defaultUniformNumber = i,
+                throwBat = "右投右打"
+            )
+        }
+        val batchGames = mutableListOf<Game>()
+        val batchRecords = mutableListOf<PitchRecord>()
+        val batchLineups = mutableListOf<GameLineup>()
+        val batchSubs = mutableListOf<GameSubstitution>()
+
+        for (gameIndex in 0 until gameCount) {
             val profile = ScenarioProfile.entries[gameIndex % ScenarioProfile.entries.size]
             seenProfiles.add(profile)
             val sim = simulateGame(rng, gameIndex, profile)
@@ -95,7 +144,7 @@ class Fuzzing100GamesConsistencyTest {
             // シナリオ網羅チェック用集計
             val maxInn = sim.records.maxOfOrNull { it.inning } ?: 0
             if (maxInn >= 12) sawExtraInnings12Plus = true
-            if (sim.records.any { it.playResultDetail == "タイブレーク" }) sawTiebreak = true
+            if (sim.records.any { it.playResultDetail == "タイブレーク配置" }) sawTiebreak = true
             if (hasPitcherReentry(sim.records, true) || hasPitcherReentry(sim.records, false)) {
                 sawPitcherReentry = true
             }
@@ -126,13 +175,138 @@ class Fuzzing100GamesConsistencyTest {
             if (sim.records.any { it.playResultDetail == "重盗" }) sawDoubleSteal = true
             if (sim.records.any { it.playResultDetail == "盗塁+送球エラー" }) sawStealPlusError = true
             if (sim.records.any { it.memo.contains("サヨナラ") }) sawWalkOff = true
+            if (sim.records.any { it.isOverCountContinue }) sawOverCountContinue = true
+            if (sim.game.endReason in setOf("抽選勝ち", "抽選負け")) sawLotteryResult = true
 
             // 3者突き合わせ＋レイアウト安全性検証
             assertThreeWayConsistencyAndLayout(sim)
+
+            // 事後編集プロファイル: applyPlayResultEdit + normalizeHalfInningAfterEdit 後の3者一致検証
+            if (profile == ScenarioProfile.POST_GAME_EDIT) {
+                val edited = applyRandomPostGameEdit(sim)
+                if (edited != null) {
+                    sawPostGameEdit = true
+                    assertThreeWayConsistencyAndLayout(edited)
+                }
+            }
+
+            // プライバシー検証（先頭30試合分）
+            if (gameIndex < 30) {
+                assertHighlightPrivacy(sim)
+            }
+
+            // バッチ横断検証用コレクションへ代表試合（最大40試合）を収集
+            if (gameIndex < 40) {
+                val myTeamSrc = if (sim.myIsHome) sim.homeTeam else sim.visitorTeam
+                val oppTeamSrc = if (sim.myIsHome) sim.visitorTeam else sim.homeTeam
+                val myPlayerIdMap = (if (sim.myIsHome) sim.homePlayers else sim.visitorPlayers)
+                    .mapIndexed { idx, p -> p.id to (1001L + idx) }.toMap()
+                val oppPlayerIdMap = (if (sim.myIsHome) sim.visitorPlayers else sim.homePlayers)
+                    .mapIndexed { idx, p -> p.id to (2001L + idx) }.toMap()
+                val playerIdMap = myPlayerIdMap + oppPlayerIdMap
+                val newGame = sim.game.copy(
+                    homeTeamId = if (sim.myIsHome) batchMyTeam.id else batchOppTeam.id,
+                    visitorTeamId = if (sim.myIsHome) batchOppTeam.id else batchMyTeam.id,
+                    isFinished = gameIndex % 10 != 9 // 10試合に1試合は進行中試合
+                )
+                batchGames.add(newGame)
+                batchRecords.addAll(sim.records.map { rec ->
+                    rec.copy(
+                        id = batchRecords.size.toLong() + 1L,
+                        batterId = playerIdMap[rec.batterId] ?: rec.batterId,
+                        pitcherId = playerIdMap[rec.pitcherId] ?: rec.pitcherId,
+                        runnerMovements = rec.runnerMovements.map { mv ->
+                            mv.copy(playerId = playerIdMap[mv.playerId] ?: mv.playerId)
+                        }
+                    )
+                })
+                batchLineups.addAll(sim.lineups.map { lu ->
+                    val newTeamId = if (lu.teamId == myTeamSrc.id) batchMyTeam.id else batchOppTeam.id
+                    lu.copy(
+                        teamId = newTeamId,
+                        playerId = playerIdMap[lu.playerId] ?: lu.playerId
+                    )
+                })
+                batchSubs.addAll(sim.substitutions.map { sub ->
+                    val newTeamId = if (sub.teamId == myTeamSrc.id) batchMyTeam.id else batchOppTeam.id
+                    sub.copy(
+                        teamId = newTeamId,
+                        outPlayerId = playerIdMap[sub.outPlayerId] ?: sub.outPlayerId,
+                        inPlayerId = playerIdMap[sub.inPlayerId] ?: sub.inPlayerId
+                    )
+                })
+                // suppress unused warning
+                oppTeamSrc.id
+            }
         }
 
+        // 手動成績（gameCountOverride > 1）と紅白戦をバッチに追加
+        val manualGame = Game(
+            id = 990001L,
+            date = "2026-10-01",
+            homeTeamId = batchMyTeam.id,
+            visitorTeamId = batchOppTeam.id,
+            location = "テスト球場",
+            memo = "手動成績テスト",
+            isFinished = true,
+            manualStats = ManualGameStats(
+                myTeamScore = 12,
+                opponentScore = 6,
+                gameCountOverride = 3,
+                winsOverride = 2,
+                lossesOverride = 1,
+                drawsOverride = 0,
+                batterLines = listOf(
+                    ManualBatterLine(
+                        playerId = 1001L,
+                        gamesPlayed = 3,
+                        pa = 10,
+                        walks = 1,
+                        singles = 3,
+                        doubles = 1,
+                        rbi = 4,
+                        runs = 3
+                    )
+                ),
+                pitcherLines = listOf(
+                    ManualPitcherLine(
+                        playerId = 1001L,
+                        gamesPitched = 2,
+                        outsRecorded = 18,
+                        pitchCount = 90,
+                        hitsAllowed = 5,
+                        runsAllowed = 2,
+                        earnedRuns = 2,
+                        strikeouts = 6,
+                        walks = 1
+                    )
+                )
+            )
+        )
+        val intrasquadGame = Game(
+            id = 990002L,
+            date = "2026-10-02",
+            homeTeamId = batchMyTeam.id,
+            visitorTeamId = batchMyTeam.id,
+            location = "紅白戦グラウンド",
+            memo = "紅白戦テスト",
+            isFinished = true
+        )
+        batchGames.add(manualGame)
+        batchGames.add(intrasquadGame)
+
+        assertBatchCrossFeatureInvariants(
+            teams = listOf(batchMyTeam, batchOppTeam),
+            players = batchPlayers,
+            games = batchGames,
+            records = batchRecords,
+            lineups = batchLineups,
+            substitutions = batchSubs,
+            myTeamId = batchMyTeam.id
+        )
+
         assertEquals("全シナリオプロファイルが実行されていること", ScenarioProfile.entries.size, seenProfiles.size)
-        assertTrue("100試合で十分なレコード数が生成されていること", totalRecords > 4000)
+        assertTrue("${gameCount}試合で十分なレコード数が生成されていること", totalRecords > 4000 * fuzzScale)
         assertTrue("延長12回以上の試合が含まれること", sawExtraInnings12Plus)
         assertTrue("タイブレークが含まれること", sawTiebreak)
         assertTrue("同一投手の再登板が含まれること", sawPitcherReentry)
@@ -148,6 +322,9 @@ class Fuzzing100GamesConsistencyTest {
         assertTrue("重盗が含まれること", sawDoubleSteal)
         assertTrue("盗塁+送球エラーが含まれること", sawStealPlusError)
         assertTrue("サヨナラ試合が含まれること", sawWalkOff)
+        assertTrue("超過カウント(isOverCountContinue)が含まれること", sawOverCountContinue)
+        assertTrue("抽選決着試合が含まれること", sawLotteryResult)
+        assertTrue("事後編集シナリオが検証されていること", sawPostGameEdit)
     }
 
     private fun hasPitcherReentry(records: List<PitchRecord>, isTop: Boolean): Boolean {
@@ -223,7 +400,9 @@ class Fuzzing100GamesConsistencyTest {
         var homeCurrentPitcher = homePitcherPool[0]
 
         val records = mutableListOf<PitchRecord>()
+        val substitutions = mutableListOf<GameSubstitution>()
         var nextId = 1L
+        var nextSubId = 1L
         var visitorTotalRuns = 0
         var homeTotalRuns = 0
         var walkOffDone = false
@@ -257,6 +436,7 @@ class Fuzzing100GamesConsistencyTest {
         var injectedPickoffOut = false
         var injectedDoubleSteal = false
         var injectedStealPlusErr = false
+        var injectedOverCount = false
         var injectedReentryTop = false
         var injectedReentryBottom = false
 
@@ -276,6 +456,7 @@ class Fuzzing100GamesConsistencyTest {
                 // 継投（5〜7投手継投＋同一投手再登板）
                 if (profile == ScenarioProfile.HEAVY_BULLPEN_REENTRY && inning >= 2) {
                     val pool = if (isTop) homePitcherPool else visitorPitcherPool
+                    val prevPitcher = if (isTop) homeCurrentPitcher else visitorCurrentPitcher
                     val nextPoolIdx = (inning - 1).coerceAtMost(pool.size - 1)
                     val shouldReenter = inning == regularInnings &&
                         (if (isTop) !injectedReentryTop else !injectedReentryBottom)
@@ -287,6 +468,21 @@ class Fuzzing100GamesConsistencyTest {
                         pool[nextPoolIdx]
                     }
                     if (isTop) homeCurrentPitcher = nextPitcher else visitorCurrentPitcher = nextPitcher
+                    substitutions.add(
+                        GameSubstitution(
+                            id = nextSubId++,
+                            gameId = game.id,
+                            inning = inning,
+                            isTop = isTop,
+                            teamId = if (isTop) homeTeam.id else visitorTeam.id,
+                            battingOrder = 0,
+                            outPlayerId = prevPitcher,
+                            inPlayerId = nextPitcher,
+                            type = "投手交代",
+                            oldPosition = "ピッチャー",
+                            newPosition = "ピッチャー"
+                        )
+                    )
                     records.add(
                         PitchRecord(
                             id = nextId++,
@@ -327,7 +523,7 @@ class Fuzzing100GamesConsistencyTest {
                             pitchNumberInAtBat = 0,
                             pitchResult = "走塁イベント",
                             playResultType = "その他",
-                            playResultDetail = "タイブレーク",
+                            playResultDetail = "タイブレーク配置",
                             outsBefore = 0,
                             outsRecorded = 0,
                             runnerStatusBefore = "000",
@@ -830,6 +1026,27 @@ class Fuzzing100GamesConsistencyTest {
                     var balls = 0
                     var strikes = 0
                     var pitchNum = 0
+
+                    // 超過カウント投球（審判カウント誤りで続行）
+                    if (profile == ScenarioProfile.OVER_COUNT_AND_LOTTERY && !injectedOverCount) {
+                        injectedOverCount = true
+                        repeat(4) { idx ->
+                            pitchNum++
+                            records.add(
+                                PitchRecord(
+                                    id = nextId++, gameId = game.id, inning = inning, isTop = isTop,
+                                    batterId = batterId, pitcherId = currentPitcher, pitchNumberInAtBat = pitchNum,
+                                    pitchResult = "ボール", outsBefore = outs,
+                                    runnerStatusBefore = beforeBits, runnerStatusAfter = beforeBits,
+                                    eventType = PitchRecord.EVENT_PITCH, battingOrder = orderNum,
+                                    isPitchCounted = true,
+                                    isOverCountContinue = idx == 3
+                                )
+                            )
+                        }
+                        balls = 3
+                    }
+
                     while (balls < 3 && strikes < 2 && rng.nextInt(100) < 42) {
                         val pr = when (rng.nextInt(3)) {
                             0 -> { balls++; "ボール" }
@@ -991,16 +1208,26 @@ class Fuzzing100GamesConsistencyTest {
             }
         }
 
+        val finalGame = if (profile == ScenarioProfile.OVER_COUNT_AND_LOTTERY && visitorTotalRuns == homeTotalRuns) {
+            game.copy(endReason = if (gameIndex % 2 == 0) "抽選勝ち" else "抽選負け")
+        } else if (profile == ScenarioProfile.OVER_COUNT_AND_LOTTERY) {
+            // 確率的に抽選決着ラベルを検証対象へ含める
+            game.copy(endReason = if (myIsHome == (homeTotalRuns >= visitorTotalRuns)) "抽選勝ち" else "抽選負け")
+        } else {
+            game
+        }
+
         return SimulatedGame(
             gameIndex = gameIndex,
             profile = profile,
-            game = game,
+            game = finalGame,
             visitorTeam = visitorTeam,
             homeTeam = homeTeam,
             visitorPlayers = visitorPlayers,
             homePlayers = homePlayers,
             lineups = lineups,
             records = records,
+            substitutions = substitutions,
             myIsHome = myIsHome
         )
     }
@@ -1095,6 +1322,141 @@ class Fuzzing100GamesConsistencyTest {
         assertLayoutHelperSafe(ctx, "後攻", sheetBottom)
     }
 
+    private fun applyRandomPostGameEdit(sim: SimulatedGame): SimulatedGame? {
+        // ランナーなし時のゴロまたは単打を別結果へ事後編集し、normalizeHalfInningAfterEdit 後の3者一致を検証
+        val target = sim.records.firstOrNull {
+            it.eventType == PitchRecord.EVENT_AT_BAT &&
+                it.runnerStatusBefore == "000" &&
+                it.playResultDetail in setOf("ゴロ", "フライ", "ライナー", "単打")
+        } ?: return null
+
+        val newDetail = when (target.playResultDetail) {
+            "単打" -> "二塁打"
+            else -> "単打"
+        }
+        val editedRecord = PitchRecordEditHelper.applyPlayResultEdit(
+            record = target,
+            newDetail = newDetail,
+            fielderInvolved = 7,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = target.batterId,
+            pitcherId = target.pitcherId
+        )
+        val replaced = sim.records.map { if (it.id == target.id) editedRecord else it }
+        val normalizedUpdates = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = replaced,
+            inning = target.inning,
+            isTop = target.isTop,
+            editedRecordId = target.id
+        ).associateBy { it.id }
+        val finalRecords = replaced.map { normalizedUpdates[it.id] ?: it }
+        return sim.copy(records = finalRecords)
+    }
+
+    private fun assertHighlightPrivacy(sim: SimulatedGame) {
+        val ctx = "[seed=$SEED, game=${sim.gameIndex}, privacy=UNIFORM_NUMBER_ONLY]"
+        val allPlayers = sim.visitorPlayers + sim.homePlayers
+        val live = GameStateReducer.reduceGameState(sim.game, sim.lineups, sim.records)
+        val visitorPitchers = sim.visitorPlayers.mapNotNull { p ->
+            live.pitcherStatsMap[p.id]?.let { p to it }
+        }
+        val homePitchers = sim.homePlayers.mapNotNull { p ->
+            live.pitcherStatsMap[p.id]?.let { p to it }
+        }
+        val result = GameHighlightGenerator.generate(
+            game = sim.game,
+            visitorTeam = sim.visitorTeam,
+            homeTeam = sim.homeTeam,
+            liveState = live,
+            pitchRecords = sim.records,
+            allPlayers = allPlayers,
+            visitorPitchers = visitorPitchers,
+            homePitchers = homePitchers,
+            options = GameHighlightOptions(
+                privacyMode = PlayerNamePrivacyMode.UNIFORM_NUMBER_ONLY,
+                teamScope = HighlightTeamScope.ALL_TEAMS
+            )
+        )
+        for (player in allPlayers) {
+            assertFalse(
+                "$ctx 実名(${player.name})がハイライトに混入していないこと",
+                result.fullText.contains(player.name)
+            )
+        }
+    }
+
+    private fun assertBatchCrossFeatureInvariants(
+        teams: List<Team>,
+        players: List<Player>,
+        games: List<Game>,
+        records: List<PitchRecord>,
+        lineups: List<GameLineup>,
+        substitutions: List<GameSubstitution>,
+        myTeamId: Long
+    ) {
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val snapshot = StatsCalculator.calculate(
+            teams = teams,
+            players = players,
+            games = games,
+            pitchRecords = records,
+            filter = filter
+        )
+
+        // PlayerAbilityCalculator: 全特能 progressRatio が isFinite()、レーダー各軸 0..99
+        val abilities = PlayerAbilityCalculator.calculateAll(
+            teams = teams,
+            players = players,
+            games = games,
+            pitchRecords = records,
+            lineups = lineups,
+            substitutions = substitutions,
+            attendanceRecords = emptyList(),
+            filter = filter,
+            snapshot = snapshot
+        )
+        assertTrue("PlayerAbilityCalculator の結果が生成されていること", abilities.isNotEmpty())
+        for ((playerId, profile) in abilities) {
+            val radar = profile.radar
+            val axes = listOf(
+                "contact" to radar.contact,
+                "power" to radar.power,
+                "speed" to radar.speed,
+                "eye" to radar.eye,
+                "pitchingOrContribution" to radar.pitchingOrContribution,
+                "defense" to radar.defense
+            )
+            for ((axisName, value) in axes) {
+                assertTrue("Player($playerId) radar.$axisName must be in 0..99 (was $value)", value in 0..99)
+            }
+            for (badge in profile.badges) {
+                assertTrue(
+                    "Player($playerId) badge(${badge.definition.id}).progressRatio must be finite",
+                    badge.progressRatio.isFinite()
+                )
+            }
+        }
+
+        // SplitStatsCalculator & SprayChartCalculator: 座標範囲内・NaNなし
+        val finishedScoreGames = filterScoreGamesForStats(games, myTeamId, filter).filter { it.isFinished }
+        val finishedGameIds = finishedScoreGames.map { it.id }.toSet()
+        val finishedRecords = records.filter { it.gameId in finishedGameIds }
+        val battingSplits = calculateBattingSplits(finishedRecords)
+        assertTrue("battingSplits.risp.pa >= 0", battingSplits.risp.pa >= 0)
+        assertTrue("battingSplits.basesEmpty.pa >= 0", battingSplits.basesEmpty.pa >= 0)
+
+        val tacticalSplits = calculateTeamTacticalSplits(finishedScoreGames, finishedRecords, myTeamId)
+        assertTrue("tacticalSplits.totalRunsScored >= 0", tacticalSplits.totalRunsScored >= 0)
+
+        val spray = calculateSprayChart(finishedRecords)
+        for (pt in spray.points) {
+            assertTrue("SprayPoint.x must be finite and in 0..1 (was ${pt.x})", pt.x.isFinite() && pt.x in 0f..1f)
+            assertTrue("SprayPoint.y must be finite and in 0..1 (was ${pt.y})", pt.y.isFinite() && pt.y in 0f..1f)
+        }
+    }
+
     private fun assertSheetMatchesReducer(
         ctx: String,
         side: String,
@@ -1107,8 +1469,10 @@ class Fuzzing100GamesConsistencyTest {
         val colErrors = sheet.inningColumnStats.values.sumOf { it.errors }
         val rowRbi = sheet.rows.sumOf { it.stats.rbi }
         val rowLob = sheet.rows.sumOf { it.stats.leftOnBase }
+        val cellScoredCount = sheet.cells.values.count { it.scored }
 
         assertEquals("$ctx [$side] イニング別得点合計", attackStats.runs, colRuns)
+        assertEquals("$ctx [$side] cell.scored 合計 == 得点", attackStats.runs, cellScoredCount)
         assertEquals("$ctx [$side] イニング別安打合計", attackStats.hits, colHits)
         assertEquals("$ctx [$side] イニング別失策合計", defenseStats.errors, colErrors)
         assertEquals("$ctx [$side] 打点合計", attackStats.rbi, rowRbi)

@@ -15,7 +15,7 @@ class RandomizedGameConsistencyTest {
 
     companion object {
         private const val SEED = 20261220L
-        private const val GAME_COUNT = 100
+        private const val BASE_GAME_COUNT = 150
     }
 
     private val positions = listOf(
@@ -37,16 +37,33 @@ class RandomizedGameConsistencyTest {
 
     @Test
     fun hundredRandomizedGames_preserveThreeWayConsistencyAndBaseballInvariants() {
+        val fuzzScale = (System.getProperty("fuzzScale")?.toIntOrNull() ?: 1).coerceIn(1, 10)
+        val gameCount = BASE_GAME_COUNT * fuzzScale
         val rng = Random(SEED)
         var totalRecordsSimulated = 0
+        var sawExtraInnings = false
+        var sawTiebreak = false
+        var sawDoubleError = false
+        var sawOverCount = false
+        var sawLottery = false
 
-        for (gameIndex in 0 until GAME_COUNT) {
+        for (gameIndex in 0 until gameCount) {
             val sim = simulateGame(rng, gameIndex)
             totalRecordsSimulated += sim.records.size
+            if ((sim.records.maxOfOrNull { it.inning } ?: 0) >= 8) sawExtraInnings = true
+            if (sim.records.any { it.playResultDetail == "タイブレーク配置" }) sawTiebreak = true
+            if (sim.records.any { it.errorFielder != null && it.secondaryErrorFielder != null }) sawDoubleError = true
+            if (sim.records.any { it.isOverCountContinue }) sawOverCount = true
+            if (sim.game.endReason in setOf("抽選勝ち", "抽選負け")) sawLottery = true
             assertGameConsistencyAndInvariants(sim)
         }
 
-        assertTrue("100試合で十分なレコード数が生成されていること", totalRecordsSimulated > 3000)
+        assertTrue("${gameCount}試合で十分なレコード数が生成されていること", totalRecordsSimulated > 3000 * fuzzScale)
+        assertTrue("延長8回以上の試合が含まれること", sawExtraInnings)
+        assertTrue("タイブレークが含まれること", sawTiebreak)
+        assertTrue("1プレー2失策(secondaryErrorFielder)が含まれること", sawDoubleError)
+        assertTrue("超過カウント(isOverCountContinue)が含まれること", sawOverCount)
+        assertTrue("抽選決着試合が含まれること", sawLottery)
     }
 
     private fun simulateGame(rng: Random, gameIndex: Int): SimulatedGame {
@@ -109,7 +126,11 @@ class RandomizedGameConsistencyTest {
 
         val records = mutableListOf<PitchRecord>()
         var nextId = 1L
-        val totalInnings = rng.nextInt(3, 7) // 3..6イニング
+        val isExtraInningsGame = gameIndex % 5 == 0
+        val totalInnings = if (isExtraInningsGame) rng.nextInt(7, 14) else rng.nextInt(3, 7) // 延長7..13回 or 通常3..6回
+        val isLotteryGame = gameIndex % 15 == 0
+        val isOverCountGame = gameIndex % 10 == 0
+        var injectedOverCount = false
 
         fun bits(r1: Long?, r2: Long?, r3: Long?): String =
             "${if (r1 != null) 1 else 0}${if (r2 != null) 1 else 0}${if (r3 != null) 1 else 0}"
@@ -123,6 +144,40 @@ class RandomizedGameConsistencyTest {
                 var r3: Long? = null
                 var halfInningEndedByManualChange = false
                 var battersInInning = 0
+
+                // タイブレーク（延長8回以降、無死1・2塁スタート）
+                if (isExtraInningsGame && inning >= 8) {
+                    val orderIdx = if (isTop) visitorOrderIdx else homeOrderIdx
+                    val tbR1 = offenseOrder[(orderIdx + 8) % 9]
+                    val tbR2 = offenseOrder[(orderIdx + 7) % 9]
+                    r1 = tbR1
+                    r2 = tbR2
+                    records.add(
+                        PitchRecord(
+                            id = nextId++,
+                            gameId = game.id,
+                            inning = inning,
+                            isTop = isTop,
+                            batterId = tbR1,
+                            pitcherId = if (isTop) homePitcher else visitorPitcher,
+                            pitchNumberInAtBat = 0,
+                            pitchResult = "走塁イベント",
+                            playResultType = "その他",
+                            playResultDetail = "タイブレーク配置",
+                            outsBefore = 0,
+                            outsRecorded = 0,
+                            runnerStatusBefore = "000",
+                            runnerStatusAfter = "110",
+                            eventType = PitchRecord.EVENT_RUNNER,
+                            battingOrder = orderIdx + 1,
+                            runnerMovements = listOf(
+                                RunnerMovement(tbR2, 0, 2, cause = "TB"),
+                                RunnerMovement(tbR1, 0, 1, cause = "TB")
+                            ),
+                            isPitchCounted = false
+                        )
+                    )
+                }
 
                 while (outs < 3 && !halfInningEndedByManualChange && battersInInning < 15) {
                     battersInInning++
@@ -138,6 +193,34 @@ class RandomizedGameConsistencyTest {
 
                     while (!atBatFinished && outs < 3) {
                         val beforeBits = bits(r1, r2, r3)
+
+                        if (isOverCountGame && !injectedOverCount) {
+                            injectedOverCount = true
+                            repeat(4) { idx ->
+                                pitchNum++
+                                records.add(
+                                    PitchRecord(
+                                        id = nextId++,
+                                        gameId = game.id,
+                                        inning = inning,
+                                        isTop = isTop,
+                                        batterId = batterId,
+                                        pitcherId = currentPitcher,
+                                        pitchNumberInAtBat = pitchNum,
+                                        pitchResult = "ボール",
+                                        outsBefore = outs,
+                                        runnerStatusBefore = beforeBits,
+                                        runnerStatusAfter = beforeBits,
+                                        eventType = PitchRecord.EVENT_PITCH,
+                                        battingOrder = orderNum,
+                                        isPitchCounted = true,
+                                        isOverCountContinue = idx == 3
+                                    )
+                                )
+                            }
+                            balls = 3
+                            continue
+                        }
 
                         // 打席途中の選手交代（投手交代 or 代走）
                         val subRoll = rng.nextInt(100)
@@ -514,6 +597,7 @@ class RandomizedGameConsistencyTest {
                         var playDetail: String
                         var fielder: Int? = null
                         var errorFielder: Int? = null
+                        var secondaryErrorFielder: Int? = null
                         var isPitchCounted = true
                         var isEarned = true
                         var eventType = PitchRecord.EVENT_AT_BAT
@@ -674,10 +758,13 @@ class RandomizedGameConsistencyTest {
                                             movements.add(RunnerMovement(batterId, 0, 0, isOut = true, outCount = outs + 1, cause = "6-3"))
                                         }
                                     }
-                                    5 -> { // エラー
+                                    5 -> { // エラー（確率で1プレー2失策）
                                         playType = "エラー"; playDetail = "エラー"
                                         fielder = listOf(4, 5, 6, 3).random(rng)
                                         errorFielder = fielder
+                                        if (rng.nextInt(100) < 35) {
+                                            secondaryErrorFielder = listOf(2, 3, 4, 8).random(rng)
+                                        }
                                         isEarned = false
                                         if (r3 != null) { movements.add(RunnerMovement(r3!!, 3, 4, cause = "E$fielder", scoredByError = true)); r3 = null; runs++ }
                                         if (r2 != null) { movements.add(RunnerMovement(r2!!, 2, 3, cause = "E$fielder")); r3 = r2; r2 = null }
@@ -760,6 +847,7 @@ class RandomizedGameConsistencyTest {
                                 runnerMovements = movements,
                                 isPitchCounted = isPitchCounted,
                                 errorFielder = errorFielder,
+                                secondaryErrorFielder = secondaryErrorFielder,
                                 isEarnedRun = isEarned
                             )
                         )
@@ -806,9 +894,15 @@ class RandomizedGameConsistencyTest {
             }
         }
 
+        val finalGame = if (isLotteryGame) {
+            game.copy(endReason = if (gameIndex % 2 == 0) "抽選勝ち" else "抽選負け")
+        } else {
+            game
+        }
+
         return SimulatedGame(
             gameIndex = gameIndex,
-            game = game,
+            game = finalGame,
             visitorTeam = visitorTeam,
             homeTeam = homeTeam,
             visitorPlayers = visitorPlayers,
