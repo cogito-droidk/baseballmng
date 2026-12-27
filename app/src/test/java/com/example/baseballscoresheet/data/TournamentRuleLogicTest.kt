@@ -378,5 +378,11 @@ class TournamentRuleLogicTest {
         val changePreset = coldPreset.copy(changeRuleText = "3アウト (または5点交代)")
         val appliedChange = TournamentRuleLogic.applyLegacyPreset(base, changePreset)
         assertEquals(5, appliedChange.changeRuleRunsLimit)
+
+        val mixedPreset = coldPreset.copy(changeRuleText = "7点差コールド / 5点打ち切り")
+        assertEquals(5, TournamentRuleLogic.applyLegacyPreset(base, mixedPreset).changeRuleRunsLimit)
+
+        val noColdPreset = coldPreset.copy(changeRuleText = "コールドなし・5点打ち切り")
+        assertEquals(5, TournamentRuleLogic.applyLegacyPreset(base, noColdPreset).changeRuleRunsLimit)
     }
 }

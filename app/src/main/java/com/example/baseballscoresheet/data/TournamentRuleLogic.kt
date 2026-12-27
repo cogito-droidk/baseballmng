@@ -136,13 +136,13 @@ object TournamentRuleLogic {
         current: GameSetupRuleState,
         preset: GamePreset
     ): GameSetupRuleState {
-        val parsedRunsLimit = if (CALLED_GAME_REGEX.containsMatchIn(preset.changeRuleText) &&
-            !preset.changeRuleText.contains("交代") &&
-            !preset.changeRuleText.contains("チェンジ")
-        ) {
+        val cleanedRuleText = preset.changeRuleText
+            .replace(Regex("コールド(?:なし|無し)"), "")
+        val hasChangeKeyword = listOf("交代", "チェンジ", "打ち切り").any { cleanedRuleText.contains(it) }
+        val parsedRunsLimit = if (CALLED_GAME_REGEX.containsMatchIn(cleanedRuleText) && !hasChangeKeyword) {
             null
         } else {
-            RUNS_LIMIT_REGEX.find(preset.changeRuleText)
+            RUNS_LIMIT_REGEX.find(cleanedRuleText)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.toIntOrNull()

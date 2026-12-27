@@ -211,4 +211,30 @@ class LeagueStandingCalculatorTest {
         assertEquals(1, count)
         assertEquals(BoardMatchStatus.FORFEIT_A, synced.matches.single().status)
     }
+
+    @Test
+    fun calculateStandings_forfeitWithScoresAccumulatesRunsForAndAgainst() {
+        val tA = BoardTeam(id = "a", name = "A", shortName = "A")
+        val tB = BoardTeam(id = "b", name = "B", shortName = "B")
+        val board = TournamentBoard(
+            id = "league2",
+            title = "リーグ2",
+            tournamentName = "春季リーグ",
+            type = TournamentBoardType.LEAGUE,
+            teams = listOf(tA, tB),
+            matches = listOf(
+                BoardMatchResult(
+                    id = "m1", teamAId = "a", teamBId = "b",
+                    scoreA = 5, scoreB = 2, status = BoardMatchStatus.FORFEIT_A
+                )
+            )
+        )
+        val standings = LeagueStandingCalculator.calculateStandings(board)
+        val rowA = standings.first { it.team.id == "a" }
+        val rowB = standings.first { it.team.id == "b" }
+        assertEquals(5, rowA.runsFor)
+        assertEquals(2, rowA.runsAgainst)
+        assertEquals(2, rowB.runsFor)
+        assertEquals(5, rowB.runsAgainst)
+    }
 }

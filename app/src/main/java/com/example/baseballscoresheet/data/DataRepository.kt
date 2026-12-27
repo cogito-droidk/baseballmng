@@ -383,6 +383,11 @@ class DefaultDataRepository(
     private val importGameMutex = kotlinx.coroutines.sync.Mutex()
 
     override suspend fun deleteTeam(teamId: Long) = afterInit {
+        // 試合レコードから参照されているチームは孤立参照防止のため削除をブロック
+        val isReferencedByGame = gameStore.games.value.any {
+            it.homeTeamId == teamId || it.visitorTeamId == teamId
+        }
+        if (isReferencedByGame) return@afterInit
         // チーム削除前に紐づく計画・出欠の孤立参照をクリーンアップ
         val orphanPlanIds = gameStore.lineupPlans.value.filter { it.teamId == teamId }.map { it.id }
         orphanPlanIds.forEach { gameStore.deleteLineupPlan(it) }
@@ -558,6 +563,8 @@ class DefaultDataRepository(
     override suspend fun importGameData(jsonString: String): Boolean = afterInit {
         withContext(ioDispatcher) {
             importGameMutex.withLock {
+            val insertedTeamIds = mutableListOf<Long>()
+            val insertedPlayerIds = mutableListOf<Long>()
             try {
                 val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
                 val targetGameId = data.game.id
@@ -586,6 +593,7 @@ class DefaultDataRepository(
                 val remappedVisitorTeamId = teamIdMap[data.game.visitorTeamId] ?: return@withLock false
                 if (newTeams.isNotEmpty()) {
                     teamStore.insertTeamsBatch(newTeams)
+                    insertedTeamIds.addAll(newTeams.map { it.id })
                 }
 
                 val existingPlayerIds = teamStore.players.value.map { it.id }.toSet()
@@ -609,6 +617,7 @@ class DefaultDataRepository(
                 }
                 if (newPlayers.isNotEmpty()) {
                     teamStore.insertPlayersBatch(newPlayers)
+                    insertedPlayerIds.addAll(newPlayers.map { it.id })
                 }
 
                 val existingGameIds = (gameStore.games.value.map { it.id } + gameStore.lineupPlans.value.map { it.id }).toSet()
@@ -712,6 +721,8 @@ class DefaultDataRepository(
                 )
                 true
             } catch (_: Exception) {
+                insertedPlayerIds.forEach { pid -> runCatching { teamStore.deletePlayer(pid) } }
+                insertedTeamIds.forEach { tid -> runCatching { teamStore.deleteTeam(tid) } }
                 false
             }
             }

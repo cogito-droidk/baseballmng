@@ -1284,6 +1284,7 @@ class PitchRecordEditHelperTest {
         assertFalse(stealMv.isOut)
         assertNull(stealMv.outCount)
         assertEquals(2, stealMv.toBase)
+        assertEquals(0, editedToSteal.outsRecorded)
         assertEquals("010", editedToSteal.runnerStatusAfter)
 
         val revertedToPickoff = PitchRecordEditHelper.applyPlayResultEdit(
@@ -1299,7 +1300,103 @@ class PitchRecordEditHelperTest {
         val outMv = revertedToPickoff.runnerMovements.single()
         assertTrue(outMv.isOut)
         assertEquals(2, outMv.outCount)
+        assertEquals(1, revertedToPickoff.outsRecorded)
         assertEquals("000", revertedToPickoff.runnerStatusAfter)
+    }
+
+    @Test
+    fun applyPlayResultEdit_runnerEventPreservesStationaryRunnerOnOtherBase() {
+        val stealWithRunnerOnThird = sampleRecord(
+            pitchResult = "走塁イベント",
+            eventType = PitchRecord.EVENT_RUNNER,
+            playResultType = "その他",
+            playResultDetail = "盗塁"
+        ).copy(
+            outsBefore = 1,
+            outsRecorded = 0,
+            runnerStatusBefore = "101", // 1塁と3塁に走者
+            runnerStatusAfter = "011",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 1, toBase = 2, isOut = false, cause = "S")
+            )
+        )
+        val edited = PitchRecordEditHelper.applyPlayResultEdit(
+            record = stealWithRunnerOnThird,
+            newDetail = "暴投",
+            fielderInvolved = null,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals("011", edited.runnerStatusAfter)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_neutralizesPlaysAfterThirdOutInSameHalfInning() {
+        val out1 = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "ゴロ"
+        ).copy(
+            id = 1L, inning = 1, isTop = true, batterId = 1001L, battingOrder = 1,
+            outsBefore = 0, outsRecorded = 1,
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            runnerMovements = listOf(RunnerMovement(playerId = 1001L, fromBase = 0, toBase = 0, isOut = true, outCount = 1))
+        )
+        val out2 = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "フライ"
+        ).copy(
+            id = 2L, inning = 1, isTop = true, batterId = 1002L, battingOrder = 2,
+            outsBefore = 1, outsRecorded = 1,
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            runnerMovements = listOf(RunnerMovement(playerId = 1002L, fromBase = 0, toBase = 0, isOut = true, outCount = 2))
+        )
+        val single = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 3L, inning = 1, isTop = true, batterId = 1003L, battingOrder = 3,
+            outsBefore = 2, outsRecorded = 0,
+            runnerStatusBefore = "000", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 1003L, fromBase = 0, toBase = 1, isOut = false))
+        )
+        val thirdOut = sampleRecord(
+            playResultType = "アウト",
+            playResultDetail = "ゴロ"
+        ).copy(
+            id = 4L, inning = 1, isTop = true, batterId = 1004L, battingOrder = 4,
+            outsBefore = 2, outsRecorded = 1,
+            runnerStatusBefore = "100", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 1004L, fromBase = 0, toBase = 0, isOut = true, outCount = 3))
+        )
+        val trailingHit = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "本塁打"
+        ).copy(
+            id = 5L, inning = 1, isTop = true, batterId = 1005L, battingOrder = 5,
+            outsBefore = 2, outsRecorded = 0, runsScored = 2, rbi = 2,
+            runnerStatusBefore = "100", runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 1003L, fromBase = 1, toBase = 4, isOut = false),
+                RunnerMovement(playerId = 1005L, fromBase = 0, toBase = 4, isOut = false)
+            )
+        )
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(out1, out2, single, thirdOut, trailingHit),
+            inning = 1,
+            isTop = true,
+            editedRecordId = 4L
+        )
+        val updatedTrailing = normalized.first { it.id == 5L }
+        assertEquals(3, updatedTrailing.outsBefore)
+        assertEquals(0, updatedTrailing.outsRecorded)
+        assertEquals(0, updatedTrailing.runsScored)
+        assertEquals(0, updatedTrailing.rbi)
+        assertTrue(updatedTrailing.runnerMovements.isEmpty())
+        assertEquals("000", updatedTrailing.runnerStatusBefore)
+        assertEquals("000", updatedTrailing.runnerStatusAfter)
     }
 
     @Test

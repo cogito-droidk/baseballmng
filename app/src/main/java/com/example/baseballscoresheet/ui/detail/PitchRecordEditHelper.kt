@@ -531,9 +531,13 @@ object PitchRecordEditHelper {
 
         val updatedMovements = workingMovements
         val updatedStatusAfter = if (updatedMovements.isNotEmpty()) {
-            val has1 = updatedMovements.any { !it.isOut && it.toBase == 1 }
-            val has2 = updatedMovements.any { !it.isOut && it.toBase == 2 }
-            val has3 = updatedMovements.any { !it.isOut && it.toBase == 3 }
+            val b1 = isRunnerEvent && record.runnerStatusBefore.getOrNull(0) == '1'
+            val b2 = isRunnerEvent && record.runnerStatusBefore.getOrNull(1) == '1'
+            val b3 = isRunnerEvent && record.runnerStatusBefore.getOrNull(2) == '1'
+            val movedFrom = updatedMovements.filter { it.fromBase in 1..3 }.map { it.fromBase }.toSet()
+            val has1 = updatedMovements.any { !it.isOut && it.toBase == 1 } || (b1 && 1 !in movedFrom)
+            val has2 = updatedMovements.any { !it.isOut && it.toBase == 2 } || (b2 && 2 !in movedFrom)
+            val has3 = updatedMovements.any { !it.isOut && it.toBase == 3 } || (b3 && 3 !in movedFrom)
             "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
         } else {
             baseStatusAfter
@@ -562,7 +566,7 @@ object PitchRecordEditHelper {
                 }
             }
         } else {
-            record.outsRecorded
+            if (updatedMovements.isNotEmpty()) updatedMovements.count { it.isOut } else record.outsRecorded
         }
         val (updatedEventType, updatedPitchResult, updatedPitchSubType) = if (!isRunnerEvent) {
             resolvePitchMetaForDetail(record, newDetail)
@@ -668,6 +672,21 @@ object PitchRecordEditHelper {
             }
 
             val isTiebreakSetup = rec.playResultDetail == "タイブレーク配置"
+            if (!isTiebreakSetup && currentOuts >= 3) {
+                val neutralized = rec.copy(
+                    outsBefore = 3,
+                    outsRecorded = 0,
+                    runsScored = 0,
+                    rbi = 0,
+                    runnerMovements = emptyList(),
+                    runnerStatusBefore = "000",
+                    runnerStatusAfter = "000"
+                )
+                if (neutralized != rec) {
+                    changed.add(neutralized)
+                }
+                continue
+            }
             val filteredMovements = if (!isTiebreakSetup && remappedMovements.isNotEmpty()) {
                 remappedMovements.filter { mv ->
                     when (mv.fromBase) {
@@ -815,7 +834,7 @@ object PitchRecordEditHelper {
                     )
                 else -> rec.rbi
             }
-            val updatedOutsRecorded = if (movementsWerePruned) {
+            val updatedOutsRecorded = if (movementsWerePruned || outRenumberedMovements.isNotEmpty()) {
                 outRenumberedMovements.count { it.isOut }
             } else {
                 rec.outsRecorded
