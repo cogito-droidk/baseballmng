@@ -503,6 +503,14 @@ internal fun PlayersTabContent(
                 label = { Text("ロスターカード", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
                 modifier = Modifier.heightIn(min = 32.dp)
             )
+            if (isGameRosterMode && selectedGradeFilter != null) {
+                androidx.compose.material3.FilterChip(
+                    selected = true,
+                    onClick = { onGradeSelected(null) },
+                    label = { Text("${selectedGradeFilter} ×", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                    modifier = Modifier.heightIn(min = 32.dp)
+                )
+            }
         }
     }
     if (isDivisionSelectionMode) {

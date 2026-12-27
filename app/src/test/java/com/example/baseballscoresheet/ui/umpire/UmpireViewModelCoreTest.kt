@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.umpire
 
 import com.example.baseballscoresheet.data.PitcherStateSerializable
+import com.example.baseballscoresheet.ui.components.stepClampedValue
 import com.example.baseballscoresheet.data.UmpireSavedState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -186,6 +187,7 @@ class UmpireViewModelCoreTest {
         assertFalse(initial.copy(balls = 1).isInitialState())
         assertFalse(initial.copy(outs = 1).isInitialState())
         assertFalse(initial.copy(inning = 2).isInitialState())
+        assertFalse(initial.copy(isTopInning = false).isInitialState())
         assertFalse(initial.copy(visitorPitchers = listOf(PitcherStateSerializable("1", 1))).isInitialState())
         assertFalse(initial.copy(homePitchers = listOf(PitcherStateSerializable("1", 1))).isInitialState())
         assertFalse(initial.copy(visitorInningScores = listOf(1)).isInitialState())
@@ -213,5 +215,25 @@ class UmpireViewModelCoreTest {
 
         val formatted = formatHistoryDate(1_700_000_000_000L)
         assertTrue(Regex("""\d{4}/\d{2}/\d{2} \d{2}:\d{2}""").matches(formatted))
+    }
+
+    @Test
+    fun computeUmpireRemainingMinutes_futureStartTimeDoesNotWrapNegative() {
+        val remaining = computeUmpireRemainingMinutes(
+            startHour = 10,
+            startMinute = 0,
+            currentHour = 9,
+            currentMinute = 0,
+            durationMinutes = 90
+        )
+        assertTrue("Expected positive remaining time for future start, got $remaining", remaining > 0)
+        assertEquals(150, remaining)
+    }
+
+    @Test
+    fun stepClampedValue_preventsOverflowAndClampsOutOfRange() {
+        assertEquals(Int.MAX_VALUE, stepClampedValue(Int.MAX_VALUE - 1, 5, 0, Int.MAX_VALUE))
+        assertEquals(Int.MIN_VALUE, stepClampedValue(Int.MIN_VALUE + 1, -5, Int.MIN_VALUE, 0))
+        assertEquals(10, stepClampedValue(5, 1, 10, 20))
     }
 }

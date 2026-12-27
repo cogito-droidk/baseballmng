@@ -139,6 +139,24 @@ object SeasonLogic {
     }
 
     /**
+     * 年度管理中（seasonId != null）に該当年度レコードが未登録の選手は非アクティブ扱いに統一する。
+     */
+    fun resolvePlayerForSeason(player: Player, seasonId: Long?, seasonPlayer: SeasonPlayer?): Player = when {
+        seasonId == null -> player
+        seasonPlayer != null -> player.withSeason(seasonPlayer)
+        else -> player.copy(isActive = false, excludeFromDefaultPractice = true)
+    }
+
+    /**
+     * 年度管理中（seasonId != null）に該当年度レコードが未登録の指導者は非アクティブ扱いに統一する。
+     */
+    fun resolveCoachForSeason(coach: Coach, seasonId: Long?, seasonCoach: SeasonCoach?): Coach = when {
+        seasonId == null -> coach
+        seasonCoach != null -> coach.withSeason(seasonCoach)
+        else -> coach.copy(isActive = false, excludeFromDefaultPractice = true)
+    }
+
+    /**
      * 自チームの現在年度を統一ルールで解決する（isCurrent 優先、無ければ fiscalYear 降順の先頭）。
      */
     fun resolveCurrentSeason(seasons: List<TeamSeason>, teamId: Long?): TeamSeason? {

@@ -72,8 +72,7 @@ object AttendanceLogic {
             .asSequence()
             .filter { it.teamId == teamId && !it.isTemporary }
             .map { player ->
-                val sp = spMap[player.id]
-                if (sp != null) player.withSeason(sp) else player
+                SeasonLogic.resolvePlayerForSeason(player, seasonId, spMap[player.id])
             }
             .filter { it.isActive }
             .filter { player ->
@@ -101,8 +100,7 @@ object AttendanceLogic {
             .asSequence()
             .filter { it.teamId == teamId }
             .map { coach ->
-                val sc = scMap[coach.id]
-                if (sc != null) coach.withSeason(sc) else coach
+                SeasonLogic.resolveCoachForSeason(coach, seasonId, scMap[coach.id])
             }
             .filter { it.isActive }
             .toList()

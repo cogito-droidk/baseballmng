@@ -362,4 +362,40 @@ class AttendanceLogicTest {
         assertFalse(AttendanceLogic.isAbsent(1L, record))
         assertFalse(AttendanceLogic.isAbsent(3L, record))
     }
+
+    @Test
+    fun resolveEligibleMembers_treatsUnregisteredInSeasonAsInactive() {
+        val activePlayer = Player(1L, 1L, "登録済み", "", 1, "右投右打", isActive = true)
+        val unregisteredPlayer = Player(2L, 1L, "未登録", "", 2, "右投右打", isActive = true)
+        val sp = SeasonPlayer(seasonId = 10L, playerId = 1L, uniformNumber = 1, isActive = true)
+
+        val eligibleWithSeason = AttendanceLogic.resolveEligiblePlayers(
+            players = listOf(activePlayer, unregisteredPlayer),
+            seasonPlayers = listOf(sp),
+            teamId = 1L,
+            seasonId = 10L
+        )
+        assertEquals(listOf(1L), eligibleWithSeason.map { it.id })
+
+        val eligibleWithoutSeason = AttendanceLogic.resolveEligiblePlayers(
+            players = listOf(activePlayer, unregisteredPlayer),
+            seasonPlayers = listOf(sp),
+            teamId = 1L,
+            seasonId = null
+        )
+        assertEquals(listOf(1L, 2L), eligibleWithoutSeason.map { it.id })
+
+        val activeCoach = Coach(101L, 1L, "登録コーチ", "監督", isActive = true)
+        val unregisteredCoach = Coach(102L, 1L, "未登録コーチ", "コーチ", isActive = true)
+        val sc = SeasonCoach(seasonId = 10L, coachId = 101L, isActive = true)
+
+        assertEquals(
+            listOf(101L),
+            AttendanceLogic.resolveEligibleCoaches(listOf(activeCoach, unregisteredCoach), listOf(sc), 1L, 10L).map { it.id }
+        )
+        assertEquals(
+            listOf(101L, 102L),
+            AttendanceLogic.resolveEligibleCoaches(listOf(activeCoach, unregisteredCoach), listOf(sc), 1L, null).map { it.id }
+        )
+    }
 }

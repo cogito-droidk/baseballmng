@@ -34,7 +34,7 @@ class UmpireViewModel : ViewModel() {
         val changeRuleText: String,
         val maxInningReached: Int,
         val maxIsTopReached: Boolean,
-        val quickMemos: List<GameQuickMemo> = emptyList()
+        val quickMemos: List<GameQuickMemo>? = null
     )
 
     var strikes by mutableStateOf(0)
@@ -322,7 +322,7 @@ class UmpireViewModel : ViewModel() {
 
     private val history = mutableListOf<Snapshot>()
 
-    private fun takeSnapshot(): Snapshot {
+    private fun takeSnapshot(includeQuickMemos: Boolean = false): Snapshot {
         return Snapshot(
             strikes = strikes,
             balls = balls,
@@ -341,12 +341,12 @@ class UmpireViewModel : ViewModel() {
             changeRuleText = changeRuleText,
             maxInningReached = maxInningReached,
             maxIsTopReached = maxIsTopReached,
-            quickMemos = quickMemos.toList()
+            quickMemos = if (includeQuickMemos) quickMemos.toList() else null
         )
     }
 
-    fun saveHistory() {
-        history.add(takeSnapshot())
+    fun saveHistory(includeQuickMemos: Boolean = false) {
+        history.add(takeSnapshot(includeQuickMemos))
         if (history.size > 100) {
             history.removeAt(0)
         }
@@ -372,7 +372,7 @@ class UmpireViewModel : ViewModel() {
             changeRuleText = last.changeRuleText
             maxInningReached = last.maxInningReached
             maxIsTopReached = last.maxIsTopReached
-            quickMemos = last.quickMemos
+            last.quickMemos?.let { quickMemos = it }
         }
     }
 
@@ -427,7 +427,7 @@ class UmpireViewModel : ViewModel() {
     }
 
     fun resetAll() {
-        saveHistory()
+        saveHistory(includeQuickMemos = true)
         strikes = 0
         balls = 0
         outs = 0
