@@ -490,12 +490,16 @@ object StatsCalculator {
         val monthlyAcc = sortedMapOf<String, Triple<Int, Int, Int>>() // YYYY-MM -> (games, runsScored, runsAllowed)
         var hasScoreRecordedGame = false
         val posErrors = Array(10) { IntArray(4) } // [0]=total, [1]=throwing, [2]=fielding, [3]=runImpact
-        val inningAttackGames = IntArray(10)
-        val inningDefenseGames = IntArray(10)
-        val inningSumRf = DoubleArray(10)
-        val inningSumRa = DoubleArray(10)
-        val inningSumCumPitches = DoubleArray(10)
-        val inningSumBb = DoubleArray(10)
+        val maxTrendInning = maxOf(9, filteredGames.maxOfOrNull { g ->
+            recordsByGame[g.id]?.maxOfOrNull { it.inning } ?: 0
+        } ?: 0).coerceAtMost(30)
+        val inningArraySize = maxTrendInning + 1
+        val inningAttackGames = IntArray(inningArraySize)
+        val inningDefenseGames = IntArray(inningArraySize)
+        val inningSumRf = DoubleArray(inningArraySize)
+        val inningSumRa = DoubleArray(inningArraySize)
+        val inningSumCumPitches = DoubleArray(inningArraySize)
+        val inningSumBb = DoubleArray(inningArraySize)
         val orderAccs = mutableMapOf<Int, MutableOrderAcc>()
 
         fun getOrderAcc(order: Int): MutableOrderAcc =
@@ -522,13 +526,13 @@ object StatsCalculator {
                 var oppScore = 0
                 val battersAppearedInGame = mutableSetOf<Long>()
                 val pitchersAppearedInGame = mutableSetOf<Long>()
-                val maxInning = gameRecords.maxOfOrNull { it.inning }?.coerceAtMost(9) ?: 0
-                val gameInningRf = IntArray(10)
-                val gameInningRa = IntArray(10)
-                val gameInningPitches = IntArray(10)
-                val gameInningBb = IntArray(10)
-                val gameHasMyAttackInning = BooleanArray(10)
-                val gameHasMyDefenseInning = BooleanArray(10)
+                val maxInning = gameRecords.maxOfOrNull { it.inning }?.coerceIn(0, maxTrendInning) ?: 0
+                val gameInningRf = IntArray(inningArraySize)
+                val gameInningRa = IntArray(inningArraySize)
+                val gameInningPitches = IntArray(inningArraySize)
+                val gameInningBb = IntArray(inningArraySize)
+                val gameHasMyAttackInning = BooleanArray(inningArraySize)
+                val gameHasMyDefenseInning = BooleanArray(inningArraySize)
                 val gameBatterPa = mutableMapOf<Long, Int>()
                 val gameBatterAb = mutableMapOf<Long, Int>()
                 val gameBatterHits = mutableMapOf<Long, Int>()
@@ -869,7 +873,7 @@ object StatsCalculator {
                         val isStrikeout = PlayClassification.isStrikeout(effectiveRec)
                         val isSacHit = PlayClassification.isSacHit(effectiveRec)
                         val isSacFly = PlayClassification.isSacFly(effectiveRec)
-                        val isRisp = isRunnerInScoringPosition(rec.runnerStatusBefore)
+                        val isRisp = prevR2 != null || prevR3 != null || isRunnerInScoringPosition(rec.runnerStatusBefore)
 
                         if (isMyAttack) {
                             val isRegisteredBatter = rec.batterId > 0 && myPlayerMap.containsKey(rec.batterId)
@@ -1462,7 +1466,7 @@ object StatsCalculator {
             emptyList()
         }
 
-        val inningTrends = (1..9).mapNotNull { inn ->
+        val inningTrends = (1..maxTrendInning).mapNotNull { inn ->
             val atk = inningAttackGames[inn]
             val def = inningDefenseGames[inn]
             val samples = maxOf(atk, def)

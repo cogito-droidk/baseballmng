@@ -186,12 +186,14 @@ class LineupOcrParserTest {
     }
 
     @Test
-    fun parseBattingOrder_supportsUpTo15AndCircledNumbers() {
+    fun parseBattingOrder_supportsUpTo20AndCircledNumbers() {
         assertEquals(11, LineupOcrParser.parseBattingOrder("11"))
         assertEquals(15, LineupOcrParser.parseBattingOrder("15番"))
         assertEquals(11, LineupOcrParser.parseBattingOrder("⑪"))
         assertEquals(15, LineupOcrParser.parseBattingOrder("⑮"))
-        assertNull(LineupOcrParser.parseBattingOrder("16"))
+        assertEquals(16, LineupOcrParser.parseBattingOrder("16"))
+        assertEquals(20, LineupOcrParser.parseBattingOrder("20番"))
+        assertNull(LineupOcrParser.parseBattingOrder("21"))
     }
 
     @Test
@@ -236,5 +238,23 @@ class LineupOcrParserTest {
         val row = parsed.rows.first()
         assertEquals("ショート", row.position)
         assertEquals(12, row.uniformNumber)
+    }
+
+    @Test
+    fun parseBattingOrder_supportsCircledAndSuffixOnly() {
+        assertEquals(1, LineupOcrParser.parseBattingOrder("1番"))
+        assertEquals(2, LineupOcrParser.parseBattingOrder("2."))
+        assertEquals(16, LineupOcrParser.parseBattingOrder("⑯"))
+        assertEquals(20, LineupOcrParser.parseBattingOrder("⑳"))
+    }
+
+    @Test
+    fun normalizePosition_rejectsNonPositionNoiseStrings() {
+        assertEquals("", LineupOcrParser.normalizePosition("二塁打"))
+        assertEquals("", LineupOcrParser.normalizePosition("三塁側"))
+        assertEquals("", LineupOcrParser.normalizePosition("一塁ランナー"))
+        assertEquals("", LineupOcrParser.normalizePosition("DHベンチ"))
+        assertEquals("ＤＨ", LineupOcrParser.normalizePosition("DH"))
+        assertEquals("セカンド", LineupOcrParser.normalizePosition("二塁手"))
     }
 }

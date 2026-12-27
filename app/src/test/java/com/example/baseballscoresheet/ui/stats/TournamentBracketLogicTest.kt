@@ -103,4 +103,18 @@ class TournamentBracketLogicTest {
         assertNull(finalAfterFlip.scoreA)
         assertNull(finalAfterFlip.scoreB)
     }
+
+    @Test
+    fun buildInitialBracketMatches_overflowSeedsAreNotDropped() {
+        val teams = (1..4).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
+        val matches = TournamentBracketLogic.buildInitialBracketMatches(
+            teams = teams,
+            bracketSize = 4,
+            seedTeamIds = listOf("t1", "t2", "t3") // 4チーム山組の1回戦は2試合なので t3 が余剰シード
+        )
+        val placedIds = matches.filter { it.round == 1 }
+            .flatMap { listOfNotNull(it.teamAId, it.teamBId) }
+            .toSet()
+        assertEquals(setOf("t1", "t2", "t3", "t4"), placedIds)
+    }
 }

@@ -48,17 +48,20 @@ object TournamentBracketLogic {
         val slotsA = arrayOfNulls<BoardTeam>(firstRoundCount)
         val slotsB = arrayOfNulls<BoardTeam>(firstRoundCount)
 
-        // 1. シードチームは各試合の A 側へ
+        // 1. シードチームは各試合の A 側へ（余剰シードは remaining へ合流させて脱落防止）
         var seedIdx = 0
+        val overflowSeeds = mutableListOf<BoardTeam>()
         seeded.forEach { t ->
             if (seedIdx < firstRoundCount) {
                 slotsA[seedIdx] = t
                 seedIdx += 1
+            } else {
+                overflowSeeds.add(t)
             }
         }
 
-        // 2. 非シードチームはまず空いている A 側へ、次にシードでない B 側、最後に残りの B 側へ
-        val remaining = nonSeeded.toMutableList()
+        // 2. 非シードチーム（＋余剰シード）はまず空いている A 側へ、次にシードでない B 側、最後に残りの B 側へ
+        val remaining = (nonSeeded + overflowSeeds).toMutableList()
         for (i in 0 until firstRoundCount) {
             if (slotsA[i] == null && remaining.isNotEmpty()) {
                 slotsA[i] = remaining.removeAt(0)

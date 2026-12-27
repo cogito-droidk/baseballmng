@@ -64,12 +64,21 @@ class PitchingResponsibilityTracker {
         val replacedId = baseRunners[base] ?: fallbackReplacedId
         baseRunners[base] = newRunnerId
         if (replacedId != null && replacedId > 0L) {
-            runnerPitcherId[replacedId]?.let { runnerPitcherId[newRunnerId] = it }
+            val prevPitcher = runnerPitcherId[replacedId]
+            if (prevPitcher != null) {
+                runnerPitcherId[newRunnerId] = prevPitcher
+            } else {
+                runnerPitcherId.remove(newRunnerId)
+            }
             if (replacedId in unearnedRunnerIds) {
                 unearnedRunnerIds.add(newRunnerId)
+            } else {
+                unearnedRunnerIds.remove(newRunnerId)
             }
             if (replacedId in unearnedAdvanceRunnerIds) {
                 unearnedAdvanceRunnerIds.add(newRunnerId)
+            } else {
+                unearnedAdvanceRunnerIds.remove(newRunnerId)
             }
         }
     }
@@ -265,6 +274,7 @@ class PitchingResponsibilityTracker {
             runsByPitcher[pitcherId] = (prev.first + 1) to (prev.second + if (isEarned) 1 else 0)
         }
 
+        val isHomeRun = detail == "本塁打" || detail == "ランニング本塁打"
         if (record.runnerMovements.isNotEmpty()) {
             val scoredMovements = record.runnerMovements
                 .filter { !it.isOut && it.toBase == 4 }
@@ -279,7 +289,7 @@ class PitchingResponsibilityTracker {
                     virtualOuts < 3 &&
                     !mv.scoredByError &&
                     mv.playerId !in unearnedRunnerIds &&
-                    mv.playerId !in unearnedAdvanceRunnerIds
+                    (isHomeRun || mv.playerId !in unearnedAdvanceRunnerIds)
                 addAttribution(respPitcherId, isEarned)
             }
             val remaining = (record.runsScored - scoredMovements.size).coerceAtLeast(0)
@@ -297,16 +307,12 @@ class PitchingResponsibilityTracker {
                 val isEarned = !isPlayUnearned &&
                     virtualOuts < 3 &&
                     scoredId !in unearnedRunnerIds &&
-                    scoredId !in unearnedAdvanceRunnerIds
+                    (isHomeRun || scoredId !in unearnedAdvanceRunnerIds)
                 addAttribution(respPitcherId, isEarned)
             }
             val remaining = (record.runsScored - scoredList.size).coerceAtLeast(0)
-            val extraEarned = !isPlayUnearned &&
-                virtualOuts < 3 &&
-                record.batterId !in unearnedRunnerIds &&
-                record.batterId !in unearnedAdvanceRunnerIds
             repeat(remaining) {
-                addAttribution(record.pitcherId, isEarned = extraEarned)
+                addAttribution(record.pitcherId, isEarned = false)
             }
         }
 

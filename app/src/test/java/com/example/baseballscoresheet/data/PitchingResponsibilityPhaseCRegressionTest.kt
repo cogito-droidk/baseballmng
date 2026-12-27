@@ -468,4 +468,43 @@ class PitchingResponsibilityPhaseCRegressionTest {
         assertEquals(1, live.batterStatsMap[oppPlayers[0].id]?.stolenBases)
         assertEquals(1, live.visitorTeamStats.stolenBases)
     }
+
+    @Test
+    fun onPinchRunner_earnedRunAndHomeRunAfterUnearnedAdvance() {
+        val tracker = PitchingResponsibilityTracker()
+        // 1番打者が単打出塁（自責）→ 捕逸で二塁進塁（unearnedAdvance）→ 2番本塁打で生還
+        val single = rec(
+            id = 1L, gameId = 200L, inning = 1, batterId = oppPlayers[0].id, pitcherId = pitcherA,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            runnerStatusBefore = "000", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(oppPlayers[0].id, 0, 1, isOut = false))
+        )
+        tracker.processPlay(single, runnersAfter = Triple(oppPlayers[0].id, null, null))
+
+        val pb = rec(
+            id = 2L, gameId = 200L, inning = 1, batterId = oppPlayers[1].id, pitcherId = pitcherA,
+            pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "捕逸",
+            eventType = PitchRecord.EVENT_RUNNER,
+            runnerStatusBefore = "100", runnerStatusAfter = "010",
+            runnerMovements = listOf(RunnerMovement(oppPlayers[0].id, 1, 2, isOut = false, cause = "PB"))
+        )
+        tracker.processPlay(pb, runnersAfter = Triple(null, oppPlayers[0].id, null))
+
+        // 代走（自責状態の引き継ぎ）
+        tracker.onPinchRunner(base = 2, newRunnerId = oppPlayers[2].id, fallbackReplacedId = oppPlayers[0].id)
+
+        // 本塁打では unearnedAdvanceRunnerIds のみでは非自責化しない
+        val hr = rec(
+            id = 3L, gameId = 200L, inning = 1, batterId = oppPlayers[1].id, pitcherId = pitcherA,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+            runsScored = 2, rbi = 2, isEarnedRun = true,
+            runnerStatusBefore = "010", runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(oppPlayers[2].id, 2, 4, isOut = false),
+                RunnerMovement(oppPlayers[1].id, 0, 4, isOut = false)
+            )
+        )
+        val res = tracker.processPlay(hr, runnersAfter = Triple(null, null, null))
+        assertEquals(2, res.runAttributions.sumOf { it.earnedRuns })
+    }
 }

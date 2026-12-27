@@ -115,6 +115,19 @@ object RetroactiveSubstitutionEngine {
             .map { it.inning }
             .toSet()
 
+        val sameInningNoMarkerSubs = allSubstitutions
+            .filter { it.gameId == request.gameId && it.teamId == request.defenseTeamId }
+            .filter { sub ->
+                when (request.type) {
+                    RetroactiveSubType.PITCHER -> sub.type == "投手交代"
+                    RetroactiveSubType.DEFENSE -> sub.type == "守備交代" || sub.type == "投手交代"
+                }
+            }
+            .filter { sub ->
+                sub.inning == firstRecord.inning && sub.inning !in subEventInningsAfterFirst
+            }
+            .sortedBy { it.id }
+
         val nextOfficialSub = allSubstitutions
             .filter { it.gameId == request.gameId && it.teamId == request.defenseTeamId }
             .filter { sub ->
@@ -146,8 +159,18 @@ object RetroactiveSubstitutionEngine {
             // 次の公式交代（PitchRecord または GameSubstitution）で自動停止
             if (!shouldStop && request.endMode == RetroactiveEndMode.AUTO_STOP && rec.id != firstRecord.id) {
                 val isSubEvent = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
+                val sameInningSwitchSub = if (rec.inning == firstRecord.inning && request.type == RetroactiveSubType.PITCHER) {
+                    sameInningNoMarkerSubs.firstOrNull { sub ->
+                        sub.inPlayerId > 0L && rec.pitcherId == sub.inPlayerId && sub.inPlayerId != request.oldPlayerId
+                    }
+                } else {
+                    null
+                }
                 if (isSubEvent && isMatchingOfficialSubRecord(rec, request.type)) {
                     stoppedRecord = rec
+                    shouldStop = true
+                } else if (sameInningSwitchSub != null) {
+                    stoppedSub = sameInningSwitchSub
                     shouldStop = true
                 } else if (nextOfficialSub != null && rec.inning >= nextOfficialSub.inning) {
                     stoppedSub = nextOfficialSub

@@ -451,4 +451,31 @@ class ScoreSheetModelBuilderTest {
         assertTrue(c1.dest1IsWalk)
         assertTrue(c2.isOut)
     }
+
+    @Test
+    fun intentionalWalkEventPitch_doesNotAddBallSymbol() {
+        val game = Game(id = 99L, date = "2026-09-20", homeTeamId = 2L, visitorTeamId = 1L, location = "G", memo = "")
+        val visitorTeam = Team(id = 1L, name = "先攻", abbreviation = "先", isMyTeam = true)
+        val homeTeam = Team(id = 2L, name = "後攻", abbreviation = "後", isMyTeam = false)
+        val p1 = Player(id = 11L, teamId = 1L, name = "打者1", kana = "", defaultUniformNumber = 1, throwBat = "右右")
+        val pitcher = Player(id = 21L, teamId = 2L, name = "投手1", kana = "", defaultUniformNumber = 1, throwBat = "右右")
+        val lineups = listOf(
+            GameLineup(gameId = game.id, teamId = 1L, playerId = p1.id, battingOrder = 1, position = "センター", isStarter = true),
+            GameLineup(gameId = game.id, teamId = 2L, playerId = pitcher.id, battingOrder = 1, position = "ピッチャー", isStarter = true)
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true, batterId = p1.id, pitcherId = pitcher.id,
+                pitchNumberInAtBat = 1, pitchResult = "ボール", playResultType = "四死球",
+                playResultDetail = "申告敬遠", runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_PITCH, battingOrder = 1, isPitchCounted = false
+            )
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
+            lineups = lineups, allPlayers = listOf(p1, pitcher), pitchRecords = records
+        )
+        val cell = model.cells[0 to 1]!!
+        assertTrue(cell.pitchSymbols.isEmpty())
+    }
 }

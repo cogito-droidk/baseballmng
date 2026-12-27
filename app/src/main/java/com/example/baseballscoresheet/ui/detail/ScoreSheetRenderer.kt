@@ -100,7 +100,7 @@ object ScoreSheetRenderer {
         }
 
         val marginX = 18f
-        val effectivePageWidth = pageWidthOverride ?: PAGE_WIDTH.toFloat()
+        val effectivePageWidth = pageWidthOverride ?: ScoreSheetLayoutHelper.computePageWidth(model.maxColumn, PAGE_WIDTH).toFloat()
         val contentRight = effectivePageWidth - marginX
         val contentWidth = contentRight - marginX
 
@@ -561,9 +561,9 @@ object ScoreSheetRenderer {
         thinBorderPaint: Paint,
         headerFillPaint: Paint
     ) {
-        val leftBoxW = maxOf(290f, width * 0.36f)
-        val midBoxW = maxOf(256f, width * 0.32f)
-        val rightBoxW = width - leftBoxW - midBoxW
+        val leftBoxW = maxOf(290f, width * 0.36f).coerceAtMost(width * 0.45f)
+        val midBoxW = maxOf(256f, width * 0.32f).coerceAtMost(width - leftBoxW - 60f).coerceAtLeast(100f)
+        val rightBoxW = (width - leftBoxW - midBoxW).coerceAtLeast(60f)
 
         val xMid = left + leftBoxW
         val xRight = xMid + midBoxW
@@ -650,10 +650,10 @@ object ScoreSheetRenderer {
         thinBorderPaint: Paint,
         headerFillPaint: Paint
     ) {
-        val sbWidth = (width * 0.51f).coerceAtLeast(414f)
+        val sbWidth = (width * 0.51f).coerceAtLeast(414f).coerceAtMost((width - 120f).coerceAtLeast(200f))
         val gap = 8f
         val pitcherLeft = left + sbWidth + gap
-        val pitcherWidth = width - sbWidth - gap
+        val pitcherWidth = (width - sbWidth - gap).coerceAtLeast(80f)
 
         drawScoreboard(
             canvas = canvas,

@@ -293,11 +293,13 @@ internal object ScoreSheetLayoutHelper {
                 maxVisible = count
             )
         }
-        val columns = when {
+        val rawColumns = when {
             count <= maxSingleCol * 2 -> 2
             count <= maxSingleCol * 3 -> 3
             else -> 4
         }
+        val maxColsByWidth = if (colWidth.isFinite()) (colWidth / 2.2f).toInt().coerceIn(1, 4) else 4
+        val columns = minOf(rawColumns, maxColsByWidth)
         val rowsPerCol = maxOf(1, (count + columns - 1) / columns)
         val rowPitch = minOf(5.4f, safeH / rowsPerCol).coerceAtLeast(2.0f)
         val maxRowsFit = maxOf(1, (safeH / rowPitch).toInt())
