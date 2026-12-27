@@ -161,44 +161,7 @@ object LineupExpectedRunsSimulator {
         val mutable = mutableMapOf<Long, MutableRawCounts>()
 
         for (record in pitchRecords) {
-            if (teamId != null) {
-                val game = gameMap[record.gameId] ?: continue
-                val attackingTeamId = if (record.isTop) game.visitorTeamId else game.homeTeamId
-                if (attackingTeamId != teamId) continue
-            }
-
-            // 盗塁集計（走者単位）
-            if (record.runnerMovements.isNotEmpty()) {
-                for (mv in record.runnerMovements) {
-                    if (mv.playerId > 0L && !mv.isOut &&
-                        (mv.cause in PlayClassification.STEAL_EVENT_DETAILS || mv.cause.contains("盗塁") || mv.cause == "SB")
-                    ) {
-                        val acc = mutable.getOrPut(mv.playerId) { MutableRawCounts(mv.playerId) }
-                        acc.stolenBases++
-                    }
-                }
-            } else if (record.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS && record.batterId > 0L) {
-                val acc = mutable.getOrPut(record.batterId) { MutableRawCounts(record.batterId) }
-                acc.stolenBases++
-            }
-
-            if (!PlayClassification.isPlateAppearance(record)) continue
-            val batterId = record.batterId
-            if (batterId <= 0L) continue
-
-            val acc = mutable.getOrPut(batterId) { MutableRawCounts(batterId) }
-            acc.pa++
-
-            val detail = record.playResultDetail
-            when {
-                PlayClassification.isHit(record) -> when (detail) {
-                    "本塁打", "ランニング本塁打" -> acc.homeRuns++
-                    "三塁打" -> acc.triples++
-                    "二塁打", "エンタイトル二塁打" -> acc.doubles++
-                    else -> acc.singles++
-                }
-                detail in PlayClassification.WALK_AND_HBP_DETAILS -> acc.walksAndHbp++
-            }
+            processRecordForCounts(record, gameMap, teamId, mutable)
         }
 
         return mutable.mapValues { (_, acc) ->
@@ -213,6 +176,61 @@ object LineupExpectedRunsSimulator {
                 stolenBases = acc.stolenBases
             )
         }
+    }
+
+    private fun processRecordForCounts(
+        record: PitchRecord,
+        gameMap: Map<Long, Game>,
+        teamId: Long?,
+        mutable: MutableMap<Long, MutableRawCounts>
+    ) {
+        if (teamId != null) {
+            val game = gameMap[record.gameId] ?: return
+            val attackingTeamId = if (record.isTop) game.visitorTeamId else game.homeTeamId
+            if (attackingTeamId != teamId) return
+        }
+
+        recordStealCounts(record, mutable)
+
+        if (!PlayClassification.isPlateAppearance(record)) return
+        val batterId = record.batterId
+        if (batterId <= 0L) return
+
+        val acc = mutable.getOrPut(batterId) { MutableRawCounts(batterId) }
+        acc.pa++
+
+        val detail = record.playResultDetail
+        when {
+            PlayClassification.isHit(record) -> when (detail) {
+                "本塁打", "ランニング本塁打" -> acc.homeRuns++
+                "三塁打" -> acc.triples++
+                "二塁打", "エンタイトル二塁打" -> acc.doubles++
+                else -> acc.singles++
+            }
+            detail in PlayClassification.WALK_AND_HBP_DETAILS -> acc.walksAndHbp++
+        }
+    }
+
+    private fun recordStealCounts(
+        record: PitchRecord,
+        mutable: MutableMap<Long, MutableRawCounts>
+    ) {
+        if (record.runnerMovements.isNotEmpty()) {
+            for (mv in record.runnerMovements) {
+                if (isStealSuccessMovement(mv)) {
+                    mutable.getOrPut(mv.playerId) { MutableRawCounts(mv.playerId) }.stolenBases++
+                }
+            }
+        } else if (record.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS && record.batterId > 0L) {
+            mutable.getOrPut(record.batterId) { MutableRawCounts(record.batterId) }.stolenBases++
+        }
+    }
+
+    private fun isStealSuccessMovement(mv: com.example.baseballscoresheet.data.RunnerMovement): Boolean {
+        if (mv.playerId <= 0L || mv.isOut) return false
+        return mv.cause in PlayClassification.STEAL_EVENT_DETAILS ||
+            mv.cause.contains("盗塁") ||
+            mv.cause == "SB"
     }
 
     /**
@@ -404,93 +422,9 @@ object LineupExpectedRunsSimulator {
         var distThreeToFive = 0
         var distSixPlus = 0
 
+        val state = SimArrays(cSingle, cDouble, cTriple, cHomeRun, cWalk, stealRates, size)
         for (sim in 0 until safeSimulations) {
-            var gameRuns = 0
-            var batterIdx = 0
-            for (inn in 0 until safeInnings) {
-                var outs = 0
-                var bases = 0 // bit0=1B, bit1=2B, bit2=3B
-                var base1BatterIdx = -1
-                while (outs < 3) {
-                    // 1塁走者単独かつ2塁が空いている場合に盗塁判定
-                    if ((bases and 0b001) != 0 && (bases and 0b010) == 0 && base1BatterIdx >= 0) {
-                        val sRate = stealRates[base1BatterIdx]
-                        if (sRate > 0.0 && random.nextDouble() < sRate) {
-                            if (random.nextDouble() < 0.72) {
-                                // 盗塁成功
-                                bases = (bases and 0b110) or 0b010
-                                base1BatterIdx = -1
-                            } else {
-                                // 盗塁死
-                                bases = bases and 0b110
-                                base1BatterIdx = -1
-                                outs++
-                                if (outs >= 3) break
-                            }
-                        }
-                    }
-
-                    val r = random.nextDouble()
-                    when {
-                        r < cSingle[batterIdx] -> {
-                            // 単打: 2・3塁生還、1塁は通常2塁へ（一定確率で3塁）
-                            if ((bases and 0b100) != 0) gameRuns++
-                            if ((bases and 0b010) != 0) gameRuns++
-                            val firstToThird = (bases and 0b001) != 0 && random.nextDouble() < 0.25
-                            bases = if (firstToThird) 0b101 else if ((bases and 0b001) != 0) 0b011 else 0b001
-                            base1BatterIdx = batterIdx
-                        }
-                        r < cDouble[batterIdx] -> {
-                            // 二塁打: 2・3塁生還、1塁は高確率で生還
-                            if ((bases and 0b100) != 0) gameRuns++
-                            if ((bases and 0b010) != 0) gameRuns++
-                            var nextBases = 0b010
-                            if ((bases and 0b001) != 0) {
-                                if (random.nextDouble() < 0.45) gameRuns++ else nextBases = 0b110
-                            }
-                            bases = nextBases
-                            base1BatterIdx = -1
-                        }
-                        r < cTriple[batterIdx] -> {
-                            // 三塁打: 全走者生還
-                            gameRuns += Integer.bitCount(bases)
-                            bases = 0b100
-                            base1BatterIdx = -1
-                        }
-                        r < cHomeRun[batterIdx] -> {
-                            // 本塁打: 全走者+打者生還
-                            gameRuns += Integer.bitCount(bases) + 1
-                            bases = 0
-                            base1BatterIdx = -1
-                        }
-                        r < cWalk[batterIdx] -> {
-                            // 四死球: 押し出し進行
-                            if ((bases and 0b001) != 0) {
-                                if ((bases and 0b010) != 0) {
-                                    if ((bases and 0b100) != 0) gameRuns++
-                                    bases = 0b111
-                                } else {
-                                    bases = (bases or 0b011)
-                                }
-                            } else {
-                                bases = bases or 0b001
-                            }
-                            base1BatterIdx = batterIdx
-                        }
-                        else -> {
-                            // アウト（2死未満で3塁走者がいる場合はわずかに犠飛/ゴロ生還）
-                            if (outs < 2 && (bases and 0b100) != 0 && random.nextDouble() < 0.22) {
-                                gameRuns++
-                                bases = bases and 0b011
-                            }
-                            outs++
-                        }
-                    }
-
-                    batterIdx++
-                    if (batterIdx >= size) batterIdx = 0
-                }
-            }
+            val gameRuns = simulateGame(state, safeInnings, random)
             totalRuns += gameRuns
             when {
                 gameRuns == 0 -> distZero++
@@ -515,6 +449,152 @@ object LineupExpectedRunsSimulator {
             elapsedMillis = elapsedMillis,
             seed = seed
         )
+    }
+
+    private class SimArrays(
+        val cSingle: DoubleArray,
+        val cDouble: DoubleArray,
+        val cTriple: DoubleArray,
+        val cHomeRun: DoubleArray,
+        val cWalk: DoubleArray,
+        val stealRates: DoubleArray,
+        val size: Int
+    )
+
+    private fun simulateGame(
+        state: SimArrays,
+        innings: Int,
+        random: Random
+    ): Int {
+        var gameRuns = 0
+        var batterIdx = 0
+        val inningState = InningSimState()
+        for (inn in 0 until innings) {
+            batterIdx = simulateHalfInning(state, batterIdx, random, inningState)
+            gameRuns += inningState.runs
+        }
+        return gameRuns
+    }
+
+    private class InningSimState(
+        var runs: Int = 0,
+        var outs: Int = 0,
+        var bases: Int = 0,
+        var base1BatterIdx: Int = -1
+    ) {
+        fun reset() {
+            runs = 0
+            outs = 0
+            bases = 0
+            base1BatterIdx = -1
+        }
+    }
+
+    private fun simulateHalfInning(
+        state: SimArrays,
+        startBatterIdx: Int,
+        random: Random,
+        inning: InningSimState
+    ): Int {
+        inning.reset()
+        var batterIdx = startBatterIdx
+        while (inning.outs < 3) {
+            attemptStealIfEligible(state, random, inning)
+            if (inning.outs >= 3) break
+            resolvePlateAppearance(state, batterIdx, random, inning)
+            batterIdx++
+            if (batterIdx >= state.size) batterIdx = 0
+        }
+        return batterIdx
+    }
+
+    private fun attemptStealIfEligible(
+        state: SimArrays,
+        random: Random,
+        inning: InningSimState
+    ) {
+        val canSteal = (inning.bases and 0b001) != 0 &&
+            (inning.bases and 0b010) == 0 &&
+            inning.base1BatterIdx >= 0
+        if (!canSteal) return
+        val sRate = state.stealRates[inning.base1BatterIdx]
+        if (sRate <= 0.0 || random.nextDouble() >= sRate) return
+        if (random.nextDouble() < 0.72) {
+            inning.bases = (inning.bases and 0b110) or 0b010
+            inning.base1BatterIdx = -1
+        } else {
+            inning.bases = inning.bases and 0b110
+            inning.base1BatterIdx = -1
+            inning.outs++
+        }
+    }
+
+    private fun resolvePlateAppearance(
+        state: SimArrays,
+        batterIdx: Int,
+        random: Random,
+        inning: InningSimState
+    ) {
+        val r = random.nextDouble()
+        when {
+            r < state.cSingle[batterIdx] -> applySingle(batterIdx, random, inning)
+            r < state.cDouble[batterIdx] -> applyDouble(random, inning)
+            r < state.cTriple[batterIdx] -> {
+                inning.runs += Integer.bitCount(inning.bases)
+                inning.bases = 0b100
+                inning.base1BatterIdx = -1
+            }
+            r < state.cHomeRun[batterIdx] -> {
+                inning.runs += Integer.bitCount(inning.bases) + 1
+                inning.bases = 0
+                inning.base1BatterIdx = -1
+            }
+            r < state.cWalk[batterIdx] -> applyWalk(batterIdx, inning)
+            else -> applyOut(random, inning)
+        }
+    }
+
+    private fun applySingle(batterIdx: Int, random: Random, inning: InningSimState) {
+        if ((inning.bases and 0b100) != 0) inning.runs++
+        if ((inning.bases and 0b010) != 0) inning.runs++
+        val hasFirst = (inning.bases and 0b001) != 0
+        inning.bases = when {
+            hasFirst && random.nextDouble() < 0.25 -> 0b101
+            hasFirst -> 0b011
+            else -> 0b001
+        }
+        inning.base1BatterIdx = batterIdx
+    }
+
+    private fun applyDouble(random: Random, inning: InningSimState) {
+        if ((inning.bases and 0b100) != 0) inning.runs++
+        if ((inning.bases and 0b010) != 0) inning.runs++
+        var nextBases = 0b010
+        if ((inning.bases and 0b001) != 0) {
+            if (random.nextDouble() < 0.45) inning.runs++ else nextBases = 0b110
+        }
+        inning.bases = nextBases
+        inning.base1BatterIdx = -1
+    }
+
+    private fun applyWalk(batterIdx: Int, inning: InningSimState) {
+        if ((inning.bases and 0b001) == 0) {
+            inning.bases = inning.bases or 0b001
+        } else if ((inning.bases and 0b010) == 0) {
+            inning.bases = inning.bases or 0b011
+        } else {
+            if ((inning.bases and 0b100) != 0) inning.runs++
+            inning.bases = 0b111
+        }
+        inning.base1BatterIdx = batterIdx
+    }
+
+    private fun applyOut(random: Random, inning: InningSimState) {
+        if (inning.outs < 2 && (inning.bases and 0b100) != 0 && random.nextDouble() < 0.22) {
+            inning.runs++
+            inning.bases = inning.bases and 0b011
+        }
+        inning.outs++
     }
 
     private fun normalizeProfile(profile: BatterRunProfile): BatterRunProfile {
