@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -450,7 +451,7 @@ private fun PracticeBasicExpandedForm(
             value = title,
             onValueChange = onTitleChange,
             label = { Text("練習タイトル") },
-            shape = RoundedCornerShape(10.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.weight(1.8f)
         )
     }
@@ -586,7 +587,7 @@ private fun PracticeBasicExpandedForm(
         value = notes,
         onValueChange = onNotesChange,
         label = { Text("連絡・注意事項（持ち物・当番・雨天時等）") },
-        shape = RoundedCornerShape(10.dp),
+        shape = AppInputFieldShape,
         modifier = Modifier.fillMaxWidth(),
         minLines = 2
     )

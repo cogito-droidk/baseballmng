@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
@@ -692,6 +693,7 @@ private fun QuestTargetEditSheet(
                 val parsed = text.trim().toIntOrNull()
                 val isError = parsed == null || parsed <= 0
                 OutlinedTextField(
+                    shape = AppInputFieldShape,
                     value = text,
                     onValueChange = { raw -> inputMap[quest.id] = raw.filter { it.isDigit() }.take(5) },
                     label = { Text("${quest.title}（${quest.unit}）") },

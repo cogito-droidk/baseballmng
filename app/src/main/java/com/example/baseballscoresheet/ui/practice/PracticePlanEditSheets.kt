@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -226,28 +228,12 @@ internal fun PracticeDiscardConfirmDialog(
     onSaveAndBack: () -> Unit,
     onDiscardAndBack: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("変更を保存しますか？") },
-        text = { Text("編集中の内容が保存されていません。\nこのまま戻ると変更内容が破棄されます。") },
-        confirmButton = {
-            TextButton(onClick = onSaveAndBack) {
-                Text("保存して戻る")
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(
-                    onClick = onDiscardAndBack,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("破棄して戻る")
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("続ける")
-                }
-            }
-        }
+    UnsavedChangesDialog(
+        onDiscard = onDiscardAndBack,
+        onDismiss = onDismiss,
+        onSaveAndExit = onSaveAndBack,
+        title = "変更を保存しますか？",
+        message = "編集中の内容が保存されていません。\nこのまま戻ると変更内容が破棄されます。"
     )
 }
 
@@ -301,7 +287,7 @@ internal fun PracticeGeneralItemDialog(
                 value = generalTitle,
                 onValueChange = { generalTitle = it },
                 label = { Text("メニュー名 (例: シートノック)") },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -329,7 +315,7 @@ internal fun PracticeGeneralItemDialog(
                 onValueChange = { generalDuration = it },
                 label = { Text("所要時間（分）") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -363,7 +349,7 @@ internal fun PracticeGeneralItemDialog(
                 value = generalLocation,
                 onValueChange = { generalLocation = it },
                 label = { Text("練習場所 (例: 内野・外野)") },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -371,7 +357,7 @@ internal fun PracticeGeneralItemDialog(
                 value = generalNotes,
                 onValueChange = { generalNotes = it },
                 label = { Text("内容・メモ (例: 走者付き、サイン確認)") },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -399,7 +385,7 @@ internal fun PracticeCustomCoachDialog(
             value = customCoachInput,
             onValueChange = { customCoachInput = it },
             label = { Text("コーチ名 (例: お父さんコーチA)") },
-            shape = RoundedCornerShape(10.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -429,7 +415,7 @@ internal fun PracticeGuestPlayerDialog(
             value = guestPlayerInput,
             onValueChange = { guestPlayerInput = it },
             label = { Text("体験生名 (例: たろう(3年))") },
-            shape = RoundedCornerShape(10.dp),
+            shape = AppInputFieldShape,
             minLines = 1,
             maxLines = 3,
             modifier = Modifier.fillMaxWidth()

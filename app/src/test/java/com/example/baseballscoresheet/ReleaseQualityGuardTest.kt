@@ -367,4 +367,80 @@ class ReleaseQualityGuardTest {
             violations.isEmpty()
         )
     }
+
+    /** `name(` の呼び出し全体（対応する閉じ括弧まで）を抽出する。 */
+    private fun callBlocks(src: String, name: String): List<Pair<Int, String>> {
+        val result = mutableListOf<Pair<Int, String>>()
+        Regex("""\b${Regex.escape(name)}\(""").findAll(src).forEach { m ->
+            var depth = 1
+            var i = m.range.last + 1
+            while (depth > 0 && i < src.length) {
+                when (src[i]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                i++
+            }
+            result.add(src.substring(0, m.range.first).count { it == '\n' } + 1 to src.substring(m.range.first, i))
+        }
+        return result
+    }
+
+    private fun alertDialogViolations(allowedFile: String, keywords: List<String>, titleOnly: Boolean): List<String> =
+        productionKotlinFiles()
+            .filter { it.name != allowedFile }
+            .flatMap { file ->
+                callBlocks(file.readText(), "AlertDialog").mapNotNull { (line, block) ->
+                    val target = if (titleOnly) {
+                        Regex("""title\s*=\s*\{[^\n]*""").find(block)?.value.orEmpty()
+                    } else {
+                        block
+                    }
+                    if (keywords.any { target.contains(it) }) "${file.name}:$line" else null
+                }
+            }
+
+    @Test
+    fun productionCode_usesUnsavedChangesDialog() {
+        val baselineAllowedFiles = setOf(
+            // 審判モードの「全リセット確認」は未保存変更の破棄ではなく履歴保存の選択ダイアログ
+            "UmpireModeDialogs.kt"
+        )
+        val hits = alertDialogViolations("UnsavedChangesDialog.kt", listOf("破棄", "未保存", "保存せず"), titleOnly = false)
+            .filter { hit -> baselineAllowedFiles.none { hit.startsWith(it) } }
+        assertTrue("Use UnsavedChangesDialog instead of custom AlertDialog: $hits", hits.isEmpty())
+    }
+
+    @Test
+    fun productionCode_usesDeleteConfirmDialog() {
+        val hits = alertDialogViolations("DeleteConfirmDialog.kt", listOf("削除"), titleOnly = true)
+        assertTrue("Use DeleteConfirmDialog instead of custom AlertDialog: $hits", hits.isEmpty())
+    }
+
+    @Test
+    fun productionCode_outlinedTextFieldUsesUnifiedShape() {
+        val baselineAllowedFiles = setOf(
+            // 検索バー等、意図的に丸型（24.dp）にしている画面
+            "DrillNoteListScreen.kt"
+        )
+        val okShape = Regex("""\bshape\s*=\s*(AppInputFieldShape|RoundedCornerShape\(12\.dp\))""")
+        val hits = productionKotlinFiles()
+            .filter { it.name !in baselineAllowedFiles }
+            .flatMap { file ->
+                callBlocks(file.readText(), "OutlinedTextField").mapNotNull { (line, block) ->
+                    if (okShape.containsMatchIn(block)) null else "${file.name}:$line"
+                }
+            }
+        assertTrue("OutlinedTextField must use AppInputFieldShape: $hits", hits.isEmpty())
+    }
+
+    @Test
+    fun productionCode_usesNumberStepperRow() {
+        val stepperText = Regex("""\bText\(\s*"[-−＋+]"""")
+        val hits = productionKotlinFiles()
+            .filter { it.name != "NumberStepperRow.kt" }
+            .filter { stepperText.containsMatchIn(it.readText()) }
+            .map { it.name }
+        assertTrue("Use NumberStepperRow instead of custom -/+ steppers: $hits", hits.isEmpty())
+    }
 }

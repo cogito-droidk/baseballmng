@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -345,28 +347,17 @@ internal fun ManualGamesManageDialog(
     }
 
     if (showBulkDeleteConfirm && selectedIds.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { showBulkDeleteConfirm = false },
-            title = { Text("選択したデータを削除") },
-            text = {
-                Text("選択中の ${selectedIds.size} 件の手動・CSVデータをまとめて削除しますか？\n（削除すると集計から除外され、元に戻せません）")
+        DeleteConfirmDialog(
+            content = DeleteConfirmContent(
+                title = "選択したデータを削除",
+                message = "選択中の ${selectedIds.size} 件の手動・CSVデータをまとめて削除しますか？\n（削除すると集計から除外され、元に戻せません）"
+            ),
+            onConfirm = {
+                onBulkDelete(selectedIds)
+                rawSelectedIds = emptySet()
+                showBulkDeleteConfirm = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onBulkDelete(selectedIds)
-                        rawSelectedIds = emptySet()
-                        showBulkDeleteConfirm = false
-                    }
-                ) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBulkDeleteConfirm = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showBulkDeleteConfirm = false }
         )
     }
 }

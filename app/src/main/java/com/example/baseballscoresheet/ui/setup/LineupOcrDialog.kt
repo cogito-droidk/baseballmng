@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -482,7 +483,7 @@ private fun OcrEditableRowCard(
                     onValueChange = { onUpdate(row.copy(name = it)) },
                     label = { Text("選手名") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1.7f)
                 )
                 OutlinedTextField(
@@ -494,7 +495,7 @@ private fun OcrEditableRowCard(
                     label = { Text("背番号") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(0.9f)
                 )
             }

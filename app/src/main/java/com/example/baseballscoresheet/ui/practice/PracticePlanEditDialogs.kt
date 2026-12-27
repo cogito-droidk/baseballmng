@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -135,7 +136,7 @@ fun AttendanceEditDialog(
                 value = note,
                 onValueChange = { note = it },
                 label = { Text("参加時間・メモ (例: 10:00〜, 〜11:30早退)") },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("空欄で「終日参加」") }
             )
@@ -483,7 +484,7 @@ fun TwoTeamEditDialog(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("メニュー名 (例: 紅白戦、練習試合)") },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -513,14 +514,14 @@ fun TwoTeamEditDialog(
                     onValueChange = { durationMinutes = it },
                     label = { Text("時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
                     label = { Text("場所 (例: メイングラウンド)") },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppInputFieldShape,
                     singleLine = true,
                     modifier = Modifier.weight(1.4f)
                 )
@@ -530,7 +531,7 @@ fun TwoTeamEditDialog(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("ルール・備考 (例: 5回制、特別ルール等)") },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -608,7 +609,7 @@ fun TwoTeamEditDialog(
                                     stations[tIdx] = st.copy(title = newName)
                                 },
                                 label = { Text("チーム・班名 (例: 紅組、Aチーム)") },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = AppInputFieldShape,
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -619,7 +620,7 @@ fun TwoTeamEditDialog(
                                     stations[tIdx] = st.copy(description = newDesc)
                                 },
                                 label = { Text("補足・役割メモ (任意)") },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = AppInputFieldShape,
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -976,14 +977,14 @@ fun PresetManagerDialog(
                     value = formTitle,
                     onValueChange = { formTitle = it },
                     label = { Text("練習タイトル (例: ロングティー)") },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = formLabel,
                     onValueChange = { formLabel = it },
                     label = { Text("ボタン表示名 (省略時はタイトル+時間)") },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("種別", style = MaterialTheme.typography.labelMedium)
@@ -1020,7 +1021,7 @@ fun PresetManagerDialog(
                     onValueChange = { formDuration = it },
                     label = { Text(if (formType == PracticeItemType.ROTATION) "1セット時間 (分)" else "所要時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (formType == PracticeItemType.ROTATION) {
@@ -1030,7 +1031,7 @@ fun PresetManagerDialog(
                             onValueChange = { formRounds = it },
                             label = { Text("箇所・セット数") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -1038,7 +1039,7 @@ fun PresetManagerDialog(
                             onValueChange = { formRest = it },
                             label = { Text("給水休憩 (分)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1047,7 +1048,7 @@ fun PresetManagerDialog(
                     value = formNotes,
                     onValueChange = { formNotes = it },
                     label = { Text("内容・狙いメモ (任意)") },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppInputFieldShape,
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()

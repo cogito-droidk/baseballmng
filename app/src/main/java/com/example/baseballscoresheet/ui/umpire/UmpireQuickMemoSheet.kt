@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.umpire
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -254,7 +255,7 @@ fun UmpireQuickMemoSheet(
                         label = { Text("一言メモ（任意）") },
                         placeholder = { Text("例: 2死からの好走塁 / 初球見逃し") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
 

@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -815,23 +817,15 @@ internal fun PlayResultRunnerAdvanceSection(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedButton(
-                        onClick = { if (manualRbi > 0) onManualRbiChanged(manualRbi - 1) },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(34.dp)
-                    ) { Text("-", fontWeight = FontWeight.Bold) }
-                    Text(
-                        text = " $manualRbi ",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                    NumberStepperRow(
+                        valueText = "$manualRbi",
+                        onDecrement = { onManualRbiChanged(manualRbi - 1) },
+                        onIncrement = { onManualRbiChanged(manualRbi + 1) },
+                        canDecrement = manualRbi > 0,
+                        canIncrement = manualRbi < 4,
+                        decrementDescription = "打点を減らす",
+                        incrementDescription = "打点を増やす"
                     )
-                    OutlinedButton(
-                        onClick = { if (manualRbi < 4) onManualRbiChanged(manualRbi + 1) },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(34.dp)
-                    ) { Text("+", fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -1181,7 +1175,7 @@ internal fun PlayResultPendingMemoSection(
                 onValueChange = onMemoChanged,
                 placeholder = { Text("例：サードから一塁か二塁か後で確認", style = MaterialTheme.typography.bodySmall) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 textStyle = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth()
             )

@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.activity.compose.BackHandler
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -693,7 +694,7 @@ fun GameSetupScreen(
                                 value = memo,
                                 onValueChange = { memo = it; memoExpanded = true },
                                 label = { Text("メモ（任意）") },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppInputFieldShape,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (memoSuggestions.isNotEmpty() && memoExpanded) {
@@ -764,7 +765,7 @@ fun GameSetupScreen(
                             label = { Text("先攻チーム 短縮名（任意・スコアボード用）") },
                             placeholder = { Text("未入力時は先頭3文字") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -789,7 +790,7 @@ fun GameSetupScreen(
                             label = { Text("後攻チーム 短縮名（任意・スコアボード用）") },
                             placeholder = { Text("未入力時は先頭3文字") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

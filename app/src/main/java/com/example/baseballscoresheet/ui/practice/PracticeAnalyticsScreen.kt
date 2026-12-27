@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -801,7 +802,7 @@ private fun PracticeExclusionDialog(
                     onValueChange = { customMenuInput = it },
                     label = { Text("メニュー名を追加（例: アップ）") },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppInputFieldShape,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(

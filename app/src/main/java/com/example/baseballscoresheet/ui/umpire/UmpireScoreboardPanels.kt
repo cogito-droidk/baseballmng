@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.umpire
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -229,18 +230,22 @@ private fun UmpireInningHeader(viewModel: UmpireViewModel) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            enabled = !viewModel.isLocked && viewModel.inning > 1,
-            onClick = {
+        NumberStepperRow(
+            valueText = "${viewModel.inning}回",
+            onDecrement = {
                 viewModel.saveHistory()
                 viewModel.inning--
             },
-            modifier = Modifier.size(28.dp)
-        ) {
-            Text("-", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
+            onIncrement = {
+                viewModel.saveHistory()
+                viewModel.inning++
+            },
+            enabled = !viewModel.isLocked,
+            canDecrement = viewModel.inning > 1
+        )
+        Spacer(modifier = Modifier.width(AppSpacing.xs))
 
-        val inningText = "${viewModel.inning}回" + (if (viewModel.isTopInning) "表" else "裏")
+        val inningText = if (viewModel.isTopInning) "表" else "裏"
         Text(
             text = inningText,
             fontSize = 19.sp,
@@ -253,17 +258,6 @@ private fun UmpireInningHeader(viewModel: UmpireViewModel) {
                 }
                 .padding(horizontal = 8.dp)
         )
-
-        IconButton(
-            enabled = !viewModel.isLocked,
-            onClick = {
-                viewModel.saveHistory()
-                viewModel.inning++
-            },
-            modifier = Modifier.size(28.dp)
-        ) {
-            Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
 
         Spacer(modifier = Modifier.width(AppSpacing.sm))
 
@@ -611,47 +605,12 @@ private fun RowScope.UmpireTeamScorePitchCard(
                     )
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                IconButton(
-                    onClick = onDecrementScore,
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Text("-", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = teamTextColor)
-                }
-                val scoreBg = if (isOffense) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow
-                val scoreTextColor = if (isOffense) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                val scoreBorder = if (isOffense) {
-                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                } else {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(28.dp)
-                        .background(scoreBg, RoundedCornerShape(8.dp))
-                        .border(scoreBorder, RoundedCornerShape(8.dp))
-                ) {
-                    Text(
-                        text = currentInningScore.toString(),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        color = scoreTextColor
-                    )
-                }
-                IconButton(
-                    onClick = onIncrementScore,
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = teamTextColor)
-                }
-            }
+            NumberStepperRow(
+                valueText = currentInningScore.toString(),
+                onDecrement = onDecrementScore,
+                onIncrement = onIncrementScore,
+                canDecrement = currentInningScore > 0
+            )
 
             // 投手球数エリア（2段スリム構成）
             val pitcherBg = if (isPitching) {

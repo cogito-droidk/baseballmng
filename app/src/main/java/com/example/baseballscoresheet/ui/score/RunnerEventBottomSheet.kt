@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.TermHelpIconButton
 import com.example.baseballscoresheet.ui.components.TermHelpTab
 import androidx.compose.foundation.BorderStroke
@@ -1491,7 +1492,7 @@ private fun RunnerEventPendingMemoSection(
             onValueChange = onMemoChanged,
             label = { Text("メモ（任意：暴投か捕逸か確認など）") },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
     }

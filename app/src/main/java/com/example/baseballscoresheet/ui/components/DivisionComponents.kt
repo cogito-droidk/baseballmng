@@ -238,6 +238,7 @@ fun DivisionManageDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
+                        shape = AppInputFieldShape,
                         value = newName,
                         onValueChange = { newName = it },
                         label = { Text("部門名") },
@@ -246,6 +247,7 @@ fun DivisionManageDialog(
                         modifier = Modifier.weight(1.4f)
                     )
                     OutlinedTextField(
+                        shape = AppInputFieldShape,
                         value = newShortName,
                         onValueChange = { newShortName = it },
                         label = { Text("短縮名") },
@@ -365,6 +367,7 @@ fun DivisionManageDialog(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 OutlinedTextField(
+                    shape = AppInputFieldShape,
                     value = editName,
                     onValueChange = { editName = it },
                     label = { Text("部門名") },
@@ -372,6 +375,7 @@ fun DivisionManageDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    shape = AppInputFieldShape,
                     value = editShortName,
                     onValueChange = { editShortName = it },
                     label = { Text("短縮名（任意）") },

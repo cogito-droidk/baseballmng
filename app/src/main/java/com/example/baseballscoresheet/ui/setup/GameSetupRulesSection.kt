@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -339,28 +340,10 @@ private fun SetupRuleStepperRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-        ) {
-            OutlinedButton(
-                onClick = onDecrement,
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("−")
-            }
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = AppSpacing.xs)
-            )
-            OutlinedButton(
-                onClick = onIncrement,
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("＋")
-            }
-        }
+        NumberStepperRow(
+            valueText = valueText,
+            onDecrement = onDecrement,
+            onIncrement = onIncrement
+        )
     }
 }

@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
@@ -1028,7 +1030,7 @@ fun PositionEditScreen(
                         onValueChange = { newBenchName = it },
                         label = { Text("選手名（任意）") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -1036,7 +1038,7 @@ fun PositionEditScreen(
                         onValueChange = { v -> newBenchNum = v.filter { it.isDigit() }.take(3) },
                         label = { Text("背番号（任意）") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1044,35 +1046,18 @@ fun PositionEditScreen(
         }
 
         if (showUnsavedDialog) {
-            AlertDialog(
-                onDismissRequest = { showUnsavedDialog = false },
-                title = { Text("未保存の変更があります") },
-                text = { Text("編集中の内容が保存されていません。\nこのまま戻ると変更内容が破棄されます。") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showUnsavedDialog = false
-                            saveAndExit()
-                        }
-                    ) {
-                        Text("保存して戻る")
-                    }
+            UnsavedChangesDialog(
+                onDiscard = {
+                    showUnsavedDialog = false
+                    onBack()
                 },
-                dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = {
-                                showUnsavedDialog = false
-                                onBack()
-                            }
-                        ) {
-                            Text("破棄して戻る", color = MaterialTheme.colorScheme.error)
-                        }
-                        TextButton(onClick = { showUnsavedDialog = false }) {
-                            Text("続ける")
-                        }
-                    }
-                }
+                onDismiss = { showUnsavedDialog = false },
+                onSaveAndExit = {
+                    showUnsavedDialog = false
+                    saveAndExit()
+                },
+                title = "変更を保存しますか？",
+                message = "編集中の内容が保存されていません。\nこのまま戻ると変更内容が破棄されます。"
             )
         }
     }

@@ -321,3 +321,6 @@ fun AppFormBottomSheet(
         }
     }
 }
+
+/** テキスト入力（OutlinedTextField）共通の角丸。 */
+val AppInputFieldShape = RoundedCornerShape(12.dp)

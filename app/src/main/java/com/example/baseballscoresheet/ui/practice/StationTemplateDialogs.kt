@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -265,7 +266,7 @@ fun StationTemplatePickerDialog(
                     value = formTitle,
                     onValueChange = { formTitle = it },
                     label = { Text("練習メニュー名 (例: トスバッティング)") },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppInputFieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -289,7 +290,7 @@ fun StationTemplatePickerDialog(
                     value = formLocation,
                     onValueChange = { formLocation = it },
                     label = { Text("場所 (例: 一塁側、内野)") },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppInputFieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -298,7 +299,7 @@ fun StationTemplatePickerDialog(
                     value = formDescription,
                     onValueChange = { formDescription = it },
                     label = { Text("説明・ポイント (任意)") },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppInputFieldShape,
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()

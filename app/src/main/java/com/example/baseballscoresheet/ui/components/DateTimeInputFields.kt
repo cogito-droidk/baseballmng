@@ -1,27 +1,21 @@
 package com.example.baseballscoresheet.ui.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +29,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,8 +51,9 @@ internal fun validateDateRangeOrder(startDate: String, endDate: String): String?
 
 /**
  * タップで共通ピッカーを開く読み取り専用フィールド。
- * compact = true の場合は 360dp / 412dp 幅の2列配置でも YYYY-MM-DD が省略されないよう
- * パディングとフォントサイズを最適化する。
+ * 通常の OutlinedTextField（[AppInputFieldShape]）ベースで高さ・ラベル・角丸を揃える。
+ * compact = true の場合は先頭アイコンを省略し、右端アイコンのみ＋小さめ文字で
+ * 360dp 幅の2列配置でも YYYY-MM-DD が見切れないようにする。
  */
 @Composable
 private fun ReadOnlyPickerField(
@@ -76,152 +70,73 @@ private fun ReadOnlyPickerField(
     compact: Boolean = false
 ) {
     val showClear = onClear != null && value.isNotBlank() && enabled
-
-    if (compact) {
-        val borderColor = when {
-            isError -> MaterialTheme.colorScheme.error
-            !enabled -> MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
-            else -> MaterialTheme.colorScheme.outline
-        }
-        val labelColor = when {
-            isError -> MaterialTheme.colorScheme.error
-            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        val valueColor = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            value.isBlank() -> MaterialTheme.colorScheme.onSurfaceVariant
-            else -> MaterialTheme.colorScheme.onSurface
-        }
-        Column(modifier = modifier) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, borderColor),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { role = Role.Button }
-                    .clickable(enabled = enabled, onClick = onClick)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = 8.dp,
-                            end = if (showClear) 2.dp else 8.dp,
-                            top = 5.dp,
-                            bottom = 5.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = if (isError) {
-                            MaterialTheme.colorScheme.error
-                        } else if (!enabled) {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                            color = labelColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = value.ifBlank { placeholder },
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium
-                            ),
-                            color = valueColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                    if (showClear && onClear != null) {
-                        IconButton(
-                            onClick = onClear,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Clear,
-                                contentDescription = "${label}をクリア",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-            }
-            if (isError && !errorMessage.isNullOrBlank()) {
-                Text(
-                    text = errorMessage,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(start = 8.dp, top = 2.dp)
-                )
+    val interactionSource = remember { MutableInteractionSource() }
+    LaunchedEffect(interactionSource, enabled) {
+        if (!enabled) return@LaunchedEffect
+        interactionSource.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Release) {
+                onClick()
             }
         }
-    } else {
-        val interactionSource = remember { MutableInteractionSource() }
-        LaunchedEffect(interactionSource, enabled) {
-            if (!enabled) return@LaunchedEffect
-            interactionSource.interactions.collect { interaction ->
-                if (interaction is PressInteraction.Release) {
-                    onClick()
-                }
-            }
-        }
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            singleLine = true,
-            isError = isError,
-            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = {
+    }
+    val iconSize = if (compact) 16.dp else 18.dp
+    OutlinedTextField(
+        value = value,
+        onValueChange = {},
+        readOnly = true,
+        enabled = enabled,
+        singleLine = true,
+        isError = isError,
+        shape = AppInputFieldShape,
+        textStyle = if (compact) {
+            MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+        } else {
+            LocalTextStyle.current
+        },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = if (compact) {
+            null
+        } else {
+            {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(iconSize)
                 )
-            },
-            trailingIcon = if (showClear && onClear != null) {
-                {
-                    IconButton(onClick = onClear) {
-                        Icon(
-                            imageVector = Icons.Outlined.Clear,
-                            contentDescription = "${label}をクリア",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+            }
+        },
+        trailingIcon = if (showClear && onClear != null) {
+            {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        imageVector = Icons.Outlined.Clear,
+                        contentDescription = "${label}をクリア",
+                        modifier = Modifier.size(iconSize)
+                    )
                 }
-            } else {
-                null
-            },
-            supportingText = if (isError && !errorMessage.isNullOrBlank()) {
-                { Text(errorMessage) }
-            } else {
-                null
-            },
-            interactionSource = interactionSource,
-            modifier = modifier
-                .fillMaxWidth()
-                .semantics { role = Role.Button }
-        )
-    }
+            }
+        } else if (compact) {
+            {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        } else {
+            null
+        },
+        supportingText = if (isError && !errorMessage.isNullOrBlank()) {
+            { Text(errorMessage) }
+        } else {
+            null
+        },
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { role = Role.Button }
+    )
 }
 
 /**

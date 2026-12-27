@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.team
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -104,14 +105,14 @@ internal fun TeamEditDialog(
                 value = teamName,
                 onValueChange = { teamName = it },
                 label = { Text("チーム名 (例: 桜ヶ丘ファイターズ)") },
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = teamAbbr,
                 onValueChange = { teamAbbr = it },
                 label = { Text("略称 (例: 桜丘)") },
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -146,7 +147,7 @@ internal fun OpponentTeamEditDialog(
                 onValueChange = { opponentName = it },
                 label = { Text("チーム名 (例: 東町タイガース)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -155,7 +156,7 @@ internal fun OpponentTeamEditDialog(
                 label = { Text("短縮名・略称 (例: 東町)") },
                 supportingText = { Text("スコアボード等に表示されます（未入力時は先頭3文字）") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -346,7 +347,7 @@ internal fun SeasonEditDialog(
                 onValueChange = { name = it },
                 label = { Text("年度名 (例: 2026年度)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -357,7 +358,7 @@ internal fun SeasonEditDialog(
                 label = { Text("西暦年度（任意・例: 2026）") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             SeasonPeriodFields(
@@ -418,7 +419,7 @@ internal fun CreateSeasonDialog(
                 onValueChange = { newSeasonName = it },
                 label = { Text("年度名 (例: 2027年度)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -429,7 +430,7 @@ internal fun CreateSeasonDialog(
                 label = { Text("西暦年度（任意・例: 2027）") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(12.dp),
+                shape = AppInputFieldShape,
                 modifier = Modifier.fillMaxWidth()
             )
             SeasonPeriodFields(

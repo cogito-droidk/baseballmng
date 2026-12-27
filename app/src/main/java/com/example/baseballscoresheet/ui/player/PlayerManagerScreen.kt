@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.player
 
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -315,7 +316,7 @@ fun PlayerManagerScreen(
                         value = playerName,
                         onValueChange = { playerName = it },
                         label = { Text("選手名 (例: 山田 太郎)") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -323,7 +324,7 @@ fun PlayerManagerScreen(
                         value = playerKana,
                         onValueChange = { playerKana = it },
                         label = { Text("ふりがな (例: やまだ たろう)") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -331,7 +332,7 @@ fun PlayerManagerScreen(
                         value = playerNum,
                         onValueChange = { playerNum = it },
                         label = { Text("背番号") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )

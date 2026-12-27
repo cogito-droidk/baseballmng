@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -604,7 +606,7 @@ private fun ManualGameEntryContent(
                         label = { Text("短縮名・略称（任意・例: 東町）") },
                         placeholder = { Text("未入力時は先頭3文字") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -618,7 +620,7 @@ private fun ManualGameEntryContent(
                             label = { Text("$myTeamName 得点") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -627,7 +629,7 @@ private fun ManualGameEntryContent(
                             label = { Text("相手得点") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -728,7 +730,7 @@ private fun ManualGameEntryContent(
                             onValueChange = { memo = it },
                             label = { Text("メモ（任意）") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppInputFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1086,25 +1088,12 @@ private fun ManualGameEntryContent(
 
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("変更を破棄しますか？") },
-            text = { Text("保存されていない変更は失われます。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    }
-                ) {
-                    Text("破棄する", color = MaterialTheme.colorScheme.error)
-                }
+        UnsavedChangesDialog(
+            onDiscard = {
+                showDiscardDialog = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showDiscardDialog = false }
         )
     }
 }
@@ -1122,7 +1111,7 @@ private fun CompactNumField(
         label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
-        shape = RoundedCornerShape(10.dp),
+        shape = AppInputFieldShape,
         modifier = modifier
     )
 }

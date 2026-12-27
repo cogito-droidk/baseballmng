@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.umpire
 
+import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -579,35 +580,15 @@ internal fun UmpireScheduleCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    IconButton(
-                        enabled = !viewModel.isLocked,
-                        onClick = {
-                            if (viewModel.durationMinutes > TournamentRuleConfig.MIN_DURATION_MINUTES) {
-                                viewModel.durationMinutes = (viewModel.durationMinutes - 5)
-                                    .coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
-                            }
-                        },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Text("-", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = "${viewModel.durationMinutes}分",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
+                    NumberStepperRow(
+                        value = viewModel.durationMinutes,
+                        onValueChange = { viewModel.durationMinutes = it },
+                        min = TournamentRuleConfig.MIN_DURATION_MINUTES,
+                        max = TournamentRuleConfig.MAX_DURATION_MINUTES,
+                        step = 5,
+                        unit = "分",
+                        enabled = !viewModel.isLocked
                     )
-                    IconButton(
-                        enabled = !viewModel.isLocked,
-                        onClick = {
-                            viewModel.durationMinutes = (viewModel.durationMinutes + 5)
-                                .coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
-                        },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
                 }
 
                 // 終了予定・残り時間
