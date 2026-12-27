@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,6 +69,9 @@ import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.PendingPlayBadge
 import com.example.baseballscoresheet.ui.score.PendingPlayCheckBottomSheet
 import com.example.baseballscoresheet.ui.score.PendingPlayEditDialog
+import com.example.baseballscoresheet.ui.score.RetroactiveSnapshot
+import com.example.baseballscoresheet.ui.score.RetroactiveSubstitutionEngine
+import com.example.baseballscoresheet.ui.score.RetroactiveSubstitutionSheet
 import com.example.baseballscoresheet.ui.score.TeamBoxStats
 import com.example.baseballscoresheet.ui.score.countPendingPlays
 import com.example.baseballscoresheet.ui.share.ShareFileHelper
@@ -516,6 +520,8 @@ fun GameDetailScreen(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var exportStatsIsVisitor by remember { mutableStateOf(visitorTeam?.isMyTeam == true || homeTeam?.isMyTeam != true) }
+    var showRetroactiveSubSheet by remember { mutableStateOf(false) }
+    var lastRetroSnapshot by remember { mutableStateOf<RetroactiveSnapshot?>(null) }
     val tabs = listOf("スコアシート", "チーム別表", "打撃成績", "投手成績", "履歴・修正")
 
     Scaffold(
@@ -535,6 +541,9 @@ fun GameDetailScreen(
                 },
                 actions = {
                     TermHelpIconButton(initialTab = TermHelpTab.SYMBOLS)
+                    IconButton(onClick = { showRetroactiveSubSheet = true }) {
+                        Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "交代忘れを一括修正")
+                    }
                     IconButton(onClick = {
                         if (game.isFinished) {
                             showResumeConfirmDialog = true
@@ -565,6 +574,44 @@ fun GameDetailScreen(
                 Column(
                     modifier = Modifier.fillMaxSize()
                 ) {
+            lastRetroSnapshot?.let { snap ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "遡及修正を適用しました",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    repository.replaceGamePitchAndSubs(
+                                        gameId = snap.gameId,
+                                        pitchRecords = snap.pitchRecordsBefore,
+                                        substitutions = snap.substitutionsBefore
+                                    )
+                                    lastRetroSnapshot = null
+                                    Toast.makeText(context, "遡及修正を元に戻しました", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) {
+                            Text("元に戻す", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
             PrimaryScrollableTabRow(
                 selectedTabIndex = selectedTab,
                 edgePadding = 8.dp
@@ -1557,6 +1604,49 @@ fun GameDetailScreen(
                     ).show()
                 }
             }
+        )
+    }
+
+    if (showRetroactiveSubSheet) {
+        val isTopDefense = exportStatsIsVisitor.not()
+        val defenseTeamId = if (isTopDefense) game.homeTeamId else game.visitorTeamId
+        val defenseTeamName = (if (isTopDefense) homeTeam else visitorTeam)?.name ?: "守備側"
+        val teamPlayers = allPlayers.filter { it.teamId == defenseTeamId }
+        RetroactiveSubstitutionSheet(
+            gameId = gameId,
+            defenseTeamId = defenseTeamId,
+            defenseTeamName = defenseTeamName,
+            isTopDefense = isTopDefense,
+            allPitchRecords = pitchRecords,
+            allSubstitutions = substitutions,
+            allLineups = lineups,
+            teamPlayers = teamPlayers,
+            allPlayers = allPlayers,
+            onApply = { req ->
+                showRetroactiveSubSheet = false
+                coroutineScope.launch {
+                    val result = RetroactiveSubstitutionEngine.applySubstitution(
+                        request = req,
+                        allPitchRecords = pitchRecords,
+                        allSubstitutions = substitutions,
+                        allLineups = lineups
+                    )
+                    if (result.affectedRecordIds.isNotEmpty()) {
+                        repository.replaceGamePitchAndSubs(
+                            gameId = gameId,
+                            pitchRecords = result.updatedRecords,
+                            substitutions = result.updatedSubstitutions
+                        )
+                        lastRetroSnapshot = result.snapshot
+                        Toast.makeText(
+                            context,
+                            "${result.affectedRecordIds.size}件の記録を遡及修正しました（画面上の「元に戻す」で復元可）",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { showRetroactiveSubSheet = false }
         )
     }
 }

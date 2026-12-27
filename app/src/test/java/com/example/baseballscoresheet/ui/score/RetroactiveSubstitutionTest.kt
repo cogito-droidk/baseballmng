@@ -1,0 +1,229 @@
+package com.example.baseballscoresheet.ui.score
+
+import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.GameSubstitution
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RetroactiveSubstitutionTest {
+
+    private val gameId = 10L
+    private val homeTeamId = 1L
+    private val visitorTeamId = 2L
+    private val pitcherA = 101L
+    private val pitcherB = 102L
+    private val pitcherC = 103L
+    private val ssOld = 104L
+    private val ssNew = 105L
+
+    private fun players(): List<Player> = listOf(
+        Player(id = pitcherA, teamId = homeTeamId, name = "投手A", kana = "", defaultUniformNumber = 1, throwBat = "右右"),
+        Player(id = pitcherB, teamId = homeTeamId, name = "投手B", kana = "", defaultUniformNumber = 11, throwBat = "左左"),
+        Player(id = pitcherC, teamId = homeTeamId, name = "投手C", kana = "", defaultUniformNumber = 18, throwBat = "右右"),
+        Player(id = ssOld, teamId = homeTeamId, name = "遊撃A", kana = "", defaultUniformNumber = 6, throwBat = "右右"),
+        Player(id = ssNew, teamId = homeTeamId, name = "遊撃B", kana = "", defaultUniformNumber = 16, throwBat = "右左"),
+        Player(id = 201L, teamId = visitorTeamId, name = "打者1", kana = "", defaultUniformNumber = 1, throwBat = "右右")
+    )
+
+    private fun lineups(): List<GameLineup> = listOf(
+        GameLineup(gameId = gameId, playerId = pitcherA, teamId = homeTeamId, battingOrder = 1, position = "ピッチャー", isStarter = true),
+        GameLineup(gameId = gameId, playerId = ssOld, teamId = homeTeamId, battingOrder = 6, position = "ショート", isStarter = true),
+        GameLineup(gameId = gameId, playerId = pitcherB, teamId = homeTeamId, battingOrder = 0, position = "控え", isStarter = false),
+        GameLineup(gameId = gameId, playerId = pitcherC, teamId = homeTeamId, battingOrder = 0, position = "控え", isStarter = false),
+        GameLineup(gameId = gameId, playerId = ssNew, teamId = homeTeamId, battingOrder = 0, position = "控え", isStarter = false)
+    )
+
+    private fun pitch(
+        id: Long,
+        inning: Int,
+        pitcherId: Long,
+        pitchResult: String = "インプレイ",
+        playResultType: String? = "アウト",
+        playResultDetail: String? = "ゴロ",
+        outsRecorded: Int = 1,
+        runsScored: Int = 0,
+        playSequence: String? = "6-3",
+        fielderInvolved: Int? = 6,
+        errorFielder: Int? = null
+    ) = PitchRecord(
+        id = id,
+        gameId = gameId,
+        inning = inning,
+        isTop = true, // ホームチーム守備
+        batterId = 201L,
+        pitcherId = pitcherId,
+        pitchNumberInAtBat = 1,
+        pitchResult = pitchResult,
+        playResultType = playResultType,
+        playResultDetail = playResultDetail,
+        fielderInvolved = fielderInvolved,
+        playSequence = playSequence,
+        outsRecorded = outsRecorded,
+        runsScored = runsScored,
+        errorFielder = errorFielder,
+        runnerStatusBefore = "000",
+        runnerStatusAfter = "000",
+        eventType = PitchRecord.EVENT_AT_BAT
+    )
+
+    @Test
+    fun pitcherRetroactive_matchesCleanlyEnteredGameAndStopsBeforeNextOfficialSub() {
+        // 1回表: 投手A（2アウト）
+        // 2回表: 本来は投手Bに交代忘れ（2アウト・1失点・1安打・1三振）→ 遡及対象
+        // 3回表: 公式交代で投手C（1アウト）→ ここは絶対に書き換わらないこと！
+        val records = listOf(
+            pitch(1L, 1, pitcherA, playResultDetail = "ゴロ", outsRecorded = 1),
+            pitch(2L, 1, pitcherA, playResultDetail = "フライ", outsRecorded = 1, playSequence = null, fielderInvolved = 8),
+            pitch(3L, 2, pitcherA, playResultType = "安打", playResultDetail = "単打", outsRecorded = 0, runsScored = 1, playSequence = null, fielderInvolved = 7),
+            pitch(4L, 2, pitcherA, playResultType = "アウト", playResultDetail = "空振り三振", outsRecorded = 1, playSequence = null, fielderInvolved = null),
+            pitch(5L, 2, pitcherA, playResultType = "アウト", playResultDetail = "ゴロ", outsRecorded = 1),
+            pitch(6L, 3, pitcherC, playResultType = "アウト", playResultDetail = "ライナー", outsRecorded = 1, playSequence = null, fielderInvolved = 5)
+        )
+        val existingSubs = listOf(
+            GameSubstitution(
+                id = 1L,
+                gameId = gameId,
+                teamId = homeTeamId,
+                inning = 3,
+                isTop = true,
+                type = "投手交代",
+                battingOrder = 1,
+                outPlayerId = pitcherA,
+                inPlayerId = pitcherC,
+                newPosition = "ピッチャー"
+            )
+        )
+
+        val request = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.PITCHER,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startMode = RetroactiveStartMode.INNING_START,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherB
+        )
+
+        val preview = RetroactiveSubstitutionValidator.validateAndPreview(
+            request = request,
+            allPitchRecords = records,
+            allSubstitutions = existingSubs,
+            allLineups = lineups(),
+            allPlayers = players()
+        )
+        assertTrue(preview.canApply)
+        assertTrue(preview.hasNextOfficialSubCollision)
+        assertEquals(3, preview.targetPlayCount)
+        assertEquals(2, preview.pitcherDiff?.outsDelta)
+        assertEquals(1, preview.pitcherDiff?.runsDelta)
+        assertEquals(1, preview.pitcherDiff?.hitsDelta)
+        assertEquals(1, preview.pitcherDiff?.strikeoutsDelta)
+
+        val result = RetroactiveSubstitutionEngine.applySubstitution(
+            request = request,
+            allPitchRecords = records,
+            allSubstitutions = existingSubs,
+            allLineups = lineups()
+        )
+        // 1回表は投手Aのまま、2回表は投手B、3回表は投手Cのまま（安全停止）
+        assertEquals(listOf(pitcherA, pitcherA, pitcherB, pitcherB, pitcherB, pitcherC), result.updatedRecords.map { it.pitcherId })
+        assertNotNull(result.insertedSubstitution)
+        assertEquals(2, result.insertedSubstitution?.inning)
+        assertEquals(pitcherB, result.insertedSubstitution?.inPlayerId)
+
+        // Undo スナップショットで完全復元できること
+        assertEquals(records, result.snapshot.pitchRecordsBefore)
+        assertEquals(existingSubs, result.snapshot.substitutionsBefore)
+    }
+
+    @Test
+    fun defenseRetroactive_computesDefenseDiffAndInsertsPositionChangeSub() {
+        val records = listOf(
+            pitch(1L, 1, pitcherA, playResultDetail = "ゴロ", outsRecorded = 1, playSequence = "6-3"),
+            pitch(2L, 2, pitcherA, playResultDetail = "ゴロ", outsRecorded = 1, playSequence = "6-3"),
+            pitch(3L, 2, pitcherA, playResultType = "エラー", playResultDetail = "エラー", outsRecorded = 0, playSequence = null, fielderInvolved = 6, errorFielder = 6),
+            pitch(4L, 2, pitcherA, playResultDetail = "フライ", outsRecorded = 1, playSequence = "6", fielderInvolved = 6)
+        )
+        val request = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.DEFENSE,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startMode = RetroactiveStartMode.INNING_START,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = ssOld,
+            newPlayerId = ssNew,
+            position = "ショート"
+        )
+        val preview = RetroactiveSubstitutionValidator.validateAndPreview(
+            request = request,
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = lineups(),
+            allPlayers = players()
+        )
+        assertTrue(preview.canApply)
+        assertEquals(1, preview.defenseDiff?.assistsDelta)
+        assertEquals(1, preview.defenseDiff?.errorsDelta)
+        assertEquals(1, preview.defenseDiff?.putoutsDelta)
+
+        val result = RetroactiveSubstitutionEngine.applySubstitution(
+            request = request,
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = lineups()
+        )
+        assertEquals("守備交代", result.insertedSubstitution?.type)
+        assertEquals("ショート", result.insertedSubstitution?.newPosition)
+        assertEquals(ssNew, result.insertedSubstitution?.inPlayerId)
+    }
+
+    @Test
+    fun validator_blocksSamePlayerAndEmptyTarget() {
+        val records = listOf(pitch(1L, 1, pitcherA))
+        val sameReq = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.PITCHER,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 1,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherA
+        )
+        val samePreview = RetroactiveSubstitutionValidator.validateAndPreview(
+            sameReq, records, emptyList(), lineups(), players()
+        )
+        assertFalse(samePreview.canApply)
+        assertNotNull(samePreview.blockReason)
+
+        val emptyReq = sameReq.copy(startInning = 5, newPlayerId = pitcherB)
+        val emptyPreview = RetroactiveSubstitutionValidator.validateAndPreview(
+            emptyReq, records, emptyList(), lineups(), players()
+        )
+        assertFalse(emptyPreview.canApply)
+        assertNotNull(emptyPreview.blockReason)
+    }
+
+    @Test
+    fun formatCandidateBadge_showsPositionShortAndUniformNumber() {
+        val pList = players()
+        val lList = lineups()
+        val badgePitcher = RetroactiveSubstitutionEngine.formatCandidateBadge(
+            pList.first { it.id == pitcherA }, lList, gameId, homeTeamId
+        )
+        val badgeBench = RetroactiveSubstitutionEngine.formatCandidateBadge(
+            pList.first { it.id == pitcherB }, lList, gameId, homeTeamId
+        )
+        assertTrue(badgePitcher.contains("#1"))
+        assertTrue(badgeBench.contains("控"))
+        assertTrue(badgeBench.contains("#11"))
+    }
+}

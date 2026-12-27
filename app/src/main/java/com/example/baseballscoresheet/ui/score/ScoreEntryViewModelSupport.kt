@@ -4,7 +4,76 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.TournamentRuleConfig
+
+internal fun buildFoulFlyDropErrorRecord(
+    id: Long,
+    gameId: Long,
+    state: ScoreEntryUiState,
+    errorFielder: Int,
+    statusBits: String,
+    memo: String
+): PitchRecord {
+    val live = state.liveState
+    val validFielder = errorFielder.takeIf { it in 1..9 } ?: 2
+    return PitchRecord(
+        id = id,
+        gameId = gameId,
+        inning = live.inning,
+        isTop = live.isTop,
+        batterId = state.currentBatter?.id ?: -1L,
+        pitcherId = state.currentPitcher?.id ?: -1L,
+        pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
+        pitchResult = "ファウル",
+        playResultType = "エラー",
+        playResultDetail = "ファウル落球エラー",
+        fielderInvolved = validFielder,
+        outsBefore = live.outs,
+        rbi = 0,
+        runsScored = 0,
+        runnerStatusBefore = statusBits,
+        runnerStatusAfter = statusBits,
+        eventType = PitchRecord.EVENT_RUNNER,
+        battingOrder = state.currentBattingOrderNumber,
+        runnerMovements = emptyList(),
+        isPitchCounted = true,
+        errorFielder = validFielder,
+        isEarnedRun = false,
+        memo = memo.trim()
+    )
+}
+
+internal suspend fun executeRetroactiveSubstitution(
+    repository: DataRepository,
+    request: RetroactiveSubstitutionRequest
+): RetroactiveApplyResult {
+    val result = RetroactiveSubstitutionEngine.applySubstitution(
+        request = request,
+        allPitchRecords = repository.pitchRecords.value,
+        allSubstitutions = repository.substitutions.value,
+        allLineups = repository.lineups.value
+    )
+    if (result.affectedRecordIds.isNotEmpty()) {
+        repository.replaceGamePitchAndSubs(
+            gameId = request.gameId,
+            pitchRecords = result.updatedRecords,
+            substitutions = result.updatedSubstitutions
+        )
+    }
+    return result
+}
+
+internal suspend fun restoreRetroactiveSnapshot(
+    repository: DataRepository,
+    snapshot: RetroactiveSnapshot
+) {
+    repository.replaceGamePitchAndSubs(
+        gameId = snapshot.gameId,
+        pitchRecords = snapshot.pitchRecordsBefore,
+        substitutions = snapshot.substitutionsBefore
+    )
+}
 
 /**
  * 試合ローカルルール（規定イニング・制限時間・得点交代・打者一巡・球数制限）の更新を適用した Game を返す純粋ヘルパー。
