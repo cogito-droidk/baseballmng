@@ -53,6 +53,7 @@ fun GameSetupScreen(
     onNavigateToSimulator: (planId: Long, teamId: Long) -> Unit,
     onNavigateToPlayerManager: (teamId: Long) -> Unit,
     onStartGame: (Long) -> Unit,
+    onStartFastTranscribe: ((Long) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -77,6 +78,7 @@ fun GameSetupScreen(
     var tieBreakerDefaultName by rememberSaveable { mutableStateOf(TournamentTieBreakerDefault.NONE.name) }
     var appliedTournamentRuleName by rememberSaveable { mutableStateOf<String?>(null) }
     var rulesExpanded by rememberSaveable { mutableStateOf(false) }
+    var useFastTranscribeMode by rememberSaveable { mutableStateOf(false) }
 
     val battingOrderRule = remember(battingOrderRuleName) {
         TournamentBattingOrderRule.entries.find { it.name == battingOrderRuleName }
@@ -509,7 +511,11 @@ fun GameSetupScreen(
 
                 repository.insertGame(newGame)
                 repository.insertLineups(visitorFinal + homeFinal)
-                onStartGame(gameId)
+                if (useFastTranscribeMode && onStartFastTranscribe != null) {
+                    onStartFastTranscribe(gameId)
+                } else {
+                    onStartGame(gameId)
+                }
             } catch (e: Exception) {
                 isStarting = false
                 throw e
@@ -851,6 +857,28 @@ fun GameSetupScreen(
                 }
             )
 
+            // ── 開始方式（リアルタイム入力 / 紙スコア高速転記） ──
+            if (onStartFastTranscribe != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = !useFastTranscribeMode,
+                        onClick = { useFastTranscribeMode = false },
+                        label = { Text("リアルタイム入力", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = useFastTranscribeMode,
+                        onClick = { useFastTranscribeMode = true },
+                        label = { Text("紙スコア高速転記", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             // ── 試合開始ボタン（スタメン未設定でも自動補完で即開始可能！） ──
             Button(
                 onClick = { startGameNow() },
@@ -861,8 +889,9 @@ fun GameSetupScreen(
                     .heightIn(min = 56.dp)
             ) {
                 val quickHint = if (visitorLineup.isEmpty() || homeLineup.isEmpty()) "（未設定チームは仮オーダーで開始）" else ""
+                val modePrefix = if (useFastTranscribeMode && onStartFastTranscribe != null) "高速転記を開始する" else "試合記録を開始する"
                 Text(
-                    text = "試合記録を開始する$quickHint",
+                    text = "$modePrefix$quickHint",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
