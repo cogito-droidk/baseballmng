@@ -1214,6 +1214,8 @@ class ScoreEntryViewModel(
                 val result = executeRetroactiveSubstitution(repository, request)
                 val marker = result.updatedRecords.lastOrNull() ?: result.snapshot.pitchRecordsBefore.lastOrNull()
                 if (result.affectedRecordIds.isNotEmpty() && marker != null) {
+                    hasUserActionOccurred = true
+                    _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
                     _undoStack.update { (it + UndoEntry(record = marker, retroactiveSnapshot = result.snapshot)).takeLast(MAX_UNDO_STEPS) }
                 }
                 onComplete(result)

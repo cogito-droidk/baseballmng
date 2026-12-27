@@ -602,6 +602,9 @@ fun GameDetailScreen(
                                         pitchRecords = snap.pitchRecordsBefore,
                                         substitutions = snap.substitutionsBefore
                                     )
+                                    if (snap.lineupsBefore.isNotEmpty()) {
+                                        repository.insertLineups(snap.lineupsBefore)
+                                    }
                                     lastRetroSnapshot = null
                                     Toast.makeText(context, "遡及修正を元に戻しました", Toast.LENGTH_SHORT).show()
                                 }
@@ -1637,6 +1640,18 @@ fun GameDetailScreen(
                             pitchRecords = result.updatedRecords,
                             substitutions = result.updatedSubstitutions
                         )
+                        if (result.reachesLatestDefensePlay && result.insertedSubstitution != null) {
+                            val updatedLineups = com.example.baseballscoresheet.ui.score.swapLineupPositionIfPresent(
+                                lineups = result.snapshot.lineupsBefore,
+                                teamId = req.defenseTeamId,
+                                oldPlayerId = req.oldPlayerId,
+                                newPlayerId = req.newPlayerId,
+                                position = result.insertedSubstitution.newPosition
+                            )
+                            if (updatedLineups != result.snapshot.lineupsBefore) {
+                                repository.insertLineups(updatedLineups)
+                            }
+                        }
                         lastRetroSnapshot = result.snapshot
                         Toast.makeText(
                             context,

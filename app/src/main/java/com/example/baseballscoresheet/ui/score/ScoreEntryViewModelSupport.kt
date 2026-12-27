@@ -60,9 +60,48 @@ internal suspend fun executeRetroactiveSubstitution(
             pitchRecords = result.updatedRecords,
             substitutions = result.updatedSubstitutions
         )
+        // 次の公式交代に衝突せず、かつ最新の守備プレーまで及んでいる場合のみ現在ラインナップを追従させる
+        if (result.reachesLatestDefensePlay && result.insertedSubstitution != null) {
+            val posName = result.insertedSubstitution.newPosition
+            val updatedLineups = swapLineupPositionIfPresent(
+                lineups = result.snapshot.lineupsBefore,
+                teamId = request.defenseTeamId,
+                oldPlayerId = request.oldPlayerId,
+                newPlayerId = request.newPlayerId,
+                position = posName
+            )
+            if (updatedLineups != result.snapshot.lineupsBefore) {
+                repository.insertLineups(updatedLineups)
+            }
+        }
     }
     return result
 }
+
+internal fun swapLineupPositionIfPresent(
+    lineups: List<com.example.baseballscoresheet.data.GameLineup>,
+    teamId: Long,
+    oldPlayerId: Long,
+    newPlayerId: Long,
+    position: String
+): List<com.example.baseballscoresheet.data.GameLineup> {
+    val oldLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == oldPlayerId }
+    val newLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == newPlayerId }
+    if (oldLineup == null || newLineup == null || oldLineup.idEquals(newLineup)) return lineups
+    val oldPos = oldLineup.position.ifBlank { position }
+    val newPos = newLineup.position
+    return lineups.map { l ->
+        when {
+            l.teamId == teamId && l.playerId == oldPlayerId -> l.copy(position = if (newPos == "控え" || newPos.isBlank()) "控え" else newPos)
+            l.teamId == teamId && l.playerId == newPlayerId -> l.copy(position = oldPos)
+            else -> l
+        }
+    }
+}
+
+private fun com.example.baseballscoresheet.data.GameLineup.idEquals(
+    other: com.example.baseballscoresheet.data.GameLineup
+): Boolean = gameId == other.gameId && teamId == other.teamId && playerId == other.playerId
 
 internal suspend fun restoreRetroactiveSnapshot(
     repository: DataRepository,
@@ -73,6 +112,9 @@ internal suspend fun restoreRetroactiveSnapshot(
         pitchRecords = snapshot.pitchRecordsBefore,
         substitutions = snapshot.substitutionsBefore
     )
+    if (snapshot.lineupsBefore.isNotEmpty()) {
+        repository.insertLineups(snapshot.lineupsBefore)
+    }
 }
 
 /**
