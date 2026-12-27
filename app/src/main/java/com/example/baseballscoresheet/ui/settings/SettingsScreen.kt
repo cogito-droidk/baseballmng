@@ -935,6 +935,40 @@ private fun SettingsScreenContent(
                             onCheckedChange = onToggleAutoCheckAppUpdate
                         )
                     }
+                    val context = LocalContext.current
+                    var changeSummaryEnabled by remember {
+                        mutableStateOf(
+                            com.example.baseballscoresheet.ui.score.PitcherConditionPrefs.isChangeSummaryEnabled(context)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "攻守交代時に投手サマリーを表示",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "3アウトの攻守交代時に、その回の投球数・ストライク率・四球数を1行で控えめに表示します。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = changeSummaryEnabled,
+                            onCheckedChange = { enabled ->
+                                changeSummaryEnabled = enabled
+                                com.example.baseballscoresheet.ui.score.PitcherConditionPrefs.setChangeSummaryEnabled(context, enabled)
+                            }
+                        )
+                    }
                     OutlinedButton(
                         onClick = onCheckUpdateNowClick,
                         enabled = !isCheckingUpdate && !isProcessing,

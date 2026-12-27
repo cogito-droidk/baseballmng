@@ -55,6 +55,9 @@ internal class ScoreEntryDialogHostState {
     var showOverflowMenu by mutableStateOf(false)
     var showLocalSettingsDialog by mutableStateOf(false)
     var showFinishGameConfirm by mutableStateOf(false)
+    var showFinishPendingConfirm by mutableStateOf(false)
+    var showPendingCheckSheet by mutableStateOf(false)
+    var showPitchConditionSheet by mutableStateOf(false)
     var showChangeConfirm by mutableStateOf(false)
     var showTieBreakerDialog by mutableStateOf(false)
     var showRosterEditDialog by mutableStateOf(false)
@@ -80,6 +83,9 @@ internal class ScoreEntryDialogHostState {
             showOverflowMenu,
             showLocalSettingsDialog,
             showFinishGameConfirm,
+            showFinishPendingConfirm,
+            showPendingCheckSheet,
+            showPitchConditionSheet,
             showChangeConfirm,
             showTieBreakerDialog,
             showRosterEditDialog,
@@ -686,6 +692,32 @@ private fun GameControlDialogsHost(
             dismissButton = {
                 TextButton(onClick = { dialogState.showTieBreakerDialog = false }) { Text("キャンセル") }
             }
+        )
+    }
+
+    if (dialogState.showPitchConditionSheet) {
+        val pitcher = state.currentPitcher
+        PitcherConditionBottomSheet(
+            records = state.pitchRecords,
+            pitcherId = pitcher?.id ?: -1L,
+            pitcherName = pitcher?.name ?: "投手",
+            pitchLimitMax = pitchLimitMax,
+            onDismiss = { dialogState.showPitchConditionSheet = false }
+        )
+    }
+
+    if (dialogState.showFinishPendingConfirm) {
+        PendingPlayFinishConfirmDialog(
+            pendingCount = state.pendingRecords.size,
+            onReviewList = {
+                dialogState.showFinishPendingConfirm = false
+                dialogState.showPendingCheckSheet = true
+            },
+            onFinishAnyway = {
+                dialogState.showFinishPendingConfirm = false
+                vm.finishGame(endReason = game.endReason) { onGameFinished(gameId) }
+            },
+            onDismiss = { dialogState.showFinishPendingConfirm = false }
         )
     }
 

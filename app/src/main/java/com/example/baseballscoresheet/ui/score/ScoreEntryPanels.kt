@@ -292,6 +292,7 @@ internal fun MatchupStatusCard(
     isCompact: Boolean = false,
     onPitcherClick: () -> Unit,
     onPitchLimitClick: () -> Unit,
+    onPitchConditionClick: () -> Unit = {},
     onBatterClick: () -> Unit,
     onPinchHitClick: () -> Unit = {}
 ) {
@@ -418,12 +419,12 @@ internal fun MatchupStatusCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        // 投手行タップ＝投手編集
+                        // 投手ゲージ行タップ＝コンディション分析
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onPitcherClick)
+                                .clickable(onClick = onPitchConditionClick)
                                 .padding(horizontal = 2.dp, vertical = 1.dp),
                             verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                         ) {
@@ -445,7 +446,11 @@ internal fun MatchupStatusCard(
                                     Icon(
                                         Icons.Outlined.Edit,
                                         contentDescription = "投手編集",
-                                        modifier = Modifier.size(12.dp),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .clickable(onClick = onPitcherClick)
+                                            .padding(2.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -468,7 +473,11 @@ internal fun MatchupStatusCard(
                                     Icon(
                                         Icons.Outlined.Edit,
                                         contentDescription = "投手編集",
-                                        modifier = Modifier.size(12.dp),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .clickable(onClick = onPitcherClick)
+                                            .padding(2.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

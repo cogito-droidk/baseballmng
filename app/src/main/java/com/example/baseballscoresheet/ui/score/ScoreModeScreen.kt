@@ -124,6 +124,9 @@ fun ScoreModeScreen(
             myTeamId = myTeamId
         )
     }
+    val pendingCountsByGame = remember(allPitchRecords) {
+        countPendingPlaysByGame(allPitchRecords)
+    }
     val expandedMonths = rememberExpandedYearMonths(groupedGames, selectedSeasonId)
 
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
@@ -268,6 +271,11 @@ fun ScoreModeScreen(
                                             }
                                         }
                                         Spacer(modifier = Modifier.width(AppSpacing.sm))
+                                        val pendingCount = pendingCountsByGame[game.id] ?: 0
+                                        if (pendingCount > 0) {
+                                            PendingPlayBadge(count = pendingCount)
+                                            Spacer(modifier = Modifier.width(AppSpacing.xs))
+                                        }
                                         GameOutcomeBadge(
                                             badgeType = scoreSummary.badgeType,
                                             compact = true
