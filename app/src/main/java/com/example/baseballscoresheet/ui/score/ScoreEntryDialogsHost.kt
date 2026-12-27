@@ -732,7 +732,7 @@ private fun GameControlDialogsHost(
             homeRuns = live.homeTotalRuns,
             tournamentDefault = game.tieBreakerDefault,
             activeOrder = activeOrder,
-            players = state.players,
+            players = state.allPlayers,
             currentBatterIndex = currentBatterIndex,
             isRegulationTiePrompt = wasRegulationPrompt,
             onStartTieBreaker = { preset, customStartIdx, customInitialOuts ->
