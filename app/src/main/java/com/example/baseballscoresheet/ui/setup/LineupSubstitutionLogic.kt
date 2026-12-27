@@ -12,7 +12,9 @@ data class SubStep(
     val inning: String,
     val description: String,
     val targetBattingOrder: Int? = null,
-    val playerId: Long? = null
+    val playerId: Long? = null,
+    val outPlayerId: Long? = null,
+    val inPlayerId: Long? = null
 )
 
 data class SubAssignment(
@@ -76,7 +78,7 @@ object LineupSubstitutionLogic {
         val trailingOrderTagRegex = Regex("""\s*[(\uFF08](\d+)番[)\uFF09]\s*$""")
         val descriptionOrderTag = trailingOrderTagRegex.find(description)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val bodyWithoutOrderTag = description.replace(trailingOrderTagRegex, "").trim()
-        val trailingBracketRegex = Regex("""^(.*?)\s*\(([^→\)]*)→\s*([^)\s]+)\)\s*$""")
+        val trailingBracketRegex = Regex("""^(.*?)\s*[(\uFF08]([^→)\uFF09]*)→\s*([^)\uFF09\s]+)[)\uFF09]\s*$""")
         val segments = bodyWithoutOrderTag.split(Regex("""[➡↔]"""))
         for (segment in segments) {
             val match = trailingBracketRegex.matchEntire(segment.trim()) ?: continue
@@ -144,8 +146,13 @@ object LineupSubstitutionLogic {
             val regularAssignments = mutableListOf<Pair<Player, String>>()
 
             val orderTagRegex = Regex("""(\d+)番""")
-            for (assign in assignments) {
-                val resolvedPlayerId = assign.playerId ?: step.playerId.takeIf { assignments.size == 1 }
+            for ((assignIdx, assign) in assignments.withIndex()) {
+                val resolvedPlayerId = assign.playerId ?: when {
+                    assignments.size == 2 && (step.outPlayerId != null || step.inPlayerId != null) ->
+                        if (assignIdx == 0) step.outPlayerId else (step.inPlayerId ?: step.playerId)
+                    assignments.size == 1 -> step.playerId
+                    else -> null
+                }
                 val playerObj = (resolvedPlayerId?.let { id -> teamPlayers.find { it.id == id } })
                     ?: teamPlayers.find { it.name == assign.playerName }
                     ?: continue
@@ -333,7 +340,16 @@ object LineupSubstitutionLogic {
                     val outDest = nextById[outgoingSlot.playerId]?.position?.toPositionShort()
                         ?.takeIf { it == "控" || it == "休" } ?: "控"
                     val desc = "$prefix ${outPlayer.name} ($outPosShort→$outDest) ➡ ${inPlayer.name} (控→$inPosShort)"
-                    generated.add(SubStep(id = nextStepId(), inning = inningLabel, description = desc, playerId = inPlayer.id))
+                    generated.add(
+                        SubStep(
+                            id = nextStepId(),
+                            inning = inningLabel,
+                            description = desc,
+                            playerId = inPlayer.id,
+                            outPlayerId = outgoingSlot.playerId,
+                            inPlayerId = incomingSlot.playerId
+                        )
+                    )
                     handledPlayerIds.add(outgoingSlot.playerId)
                     handledPlayerIds.add(incomingSlot.playerId)
                 }

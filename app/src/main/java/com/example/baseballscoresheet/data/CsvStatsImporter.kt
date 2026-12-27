@@ -754,18 +754,28 @@ object CsvStatsImporter {
         val records = mutableListOf<String>()
         val sb = StringBuilder()
         var inQuotes = false
+        var atFieldStart = true
         var i = 0
         while (i < text.length) {
             val c = text[i]
             when {
                 c == '"' -> {
                     sb.append(c)
-                    if (inQuotes && i + 1 < text.length && text[i + 1] == '"') {
-                        sb.append('"')
-                        i++
-                    } else {
-                        inQuotes = !inQuotes
+                    if (inQuotes) {
+                        if (i + 1 < text.length && text[i + 1] == '"') {
+                            sb.append('"')
+                            i++
+                        } else {
+                            inQuotes = false
+                        }
+                    } else if (atFieldStart) {
+                        inQuotes = true
+                        atFieldStart = false
                     }
+                }
+                (c == ',' || c == '\t') && !inQuotes -> {
+                    sb.append(c)
+                    atFieldStart = true
                 }
                 (c == '\n' || c == '\r') && !inQuotes -> {
                     if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') {
@@ -776,8 +786,14 @@ object CsvStatsImporter {
                         records.add(rec)
                     }
                     sb.clear()
+                    atFieldStart = true
                 }
-                else -> sb.append(c)
+                else -> {
+                    sb.append(c)
+                    if (!inQuotes && !c.isWhitespace()) {
+                        atFieldStart = false
+                    }
+                }
             }
             i++
         }

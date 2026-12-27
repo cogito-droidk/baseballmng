@@ -308,4 +308,17 @@ class CsvStatsImporterTest {
     fun parseInningsToOutsOrNull_rejectsOverflow() {
         assertNull(CsvStatsImporter.parseInningsToOutsOrNull("1000000000"))
     }
+
+    @Test
+    fun parse_quoteInsideUnquotedFieldDoesNotSwallowFollowingRows() {
+        val csv = """
+            背番号,選手名,打席,安打
+            1,田中"太郎,3,1
+            2,佐藤次郎,4,2
+        """.trimIndent()
+        val parsed = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, emptyList())
+        assertEquals(2, parsed.batterRows.size)
+        assertEquals(1, parsed.batterRows[0].line.hits)
+        assertEquals(2, parsed.batterRows[1].line.hits)
+    }
 }

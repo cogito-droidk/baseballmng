@@ -249,4 +249,36 @@ class SecurityRemediationTest {
         // プレフィックスが一致するだけの兄弟ディレクトリは境界外として拒否
         assertFalse(SecurityUtils.isWithinDirectory(baseDir, siblingFile))
     }
+
+    @Test
+    fun deleteDrillNote_doesNotDeleteTraversalPathOutsideDrillImagesDir() = kotlinx.coroutines.runBlocking {
+        val filesDir = tempFolder.newFolder("app_files")
+        val drillImagesDir = File(filesDir, "drill_images").apply { mkdirs() }
+        val insideImage = File(drillImagesDir, "sample.jpg").apply { writeText("img") }
+        val protectedFile = File(filesDir, "games.json").apply { writeText("[]") }
+        val traversalPath = File(drillImagesDir, "../games.json").path
+
+        val store = com.example.baseballscoresheet.data.JsonFileStore(filesDir)
+        val migrationStore = object : com.example.baseballscoresheet.data.PracticeMigrationStore {
+            override fun getVersion(): Int = 1
+            override fun setVersion(version: Int) {}
+        }
+        val practiceStore = com.example.baseballscoresheet.data.PracticeDataStore(
+            store = store,
+            migrationStore = migrationStore,
+            ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
+        )
+        val note = com.example.baseballscoresheet.data.DrillNote(
+            id = 1L,
+            title = "テストドリル",
+            category = "打撃",
+            description = "",
+            imageUris = listOf(insideImage.path, traversalPath)
+        )
+        practiceStore.insertDrillNote(note)
+        practiceStore.deleteDrillNote(1L)
+
+        assertFalse(insideImage.exists())
+        assertTrue(protectedFile.exists())
+    }
 }

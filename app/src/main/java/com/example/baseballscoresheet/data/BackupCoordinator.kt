@@ -271,8 +271,8 @@ internal class BackupCoordinator(
                     teamDivisions = backup.teamDivisions
                 )
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("チーム・名簿データの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("チーム・名簿データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -284,16 +284,16 @@ internal class BackupCoordinator(
                     presets = backup.presets
                 )
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("試合データの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("試合データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
             if (includeLineupPlans) {
                 val ok = gameStore.replaceLineupPlansFromBackup(backup.lineupPlans)
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("オーダー計画の書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("オーダー計画の書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -302,8 +302,8 @@ internal class BackupCoordinator(
                 val importedGameLineups = backup.lineups.filter { it.gameId in backupGameIds }
                 val ok = gameStore.replaceLineupsFromBackup(importedGameLineups)
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("試合オーダーの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("試合オーダーの書き込みに失敗しました", rollbackFailures)
                 }
                 val importedBoards = backup.tournamentBoards
                 if (importedBoards != null) {
@@ -323,8 +323,8 @@ internal class BackupCoordinator(
                 val importedPlanLineups = rawPlanLineups.filter { it.gameId in backupPlanIds }
                 val okPlan = gameStore.replacePlanLineupsFromBackup(importedPlanLineups)
                 if (!okPlan) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("オーダー計画ラインアップの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("オーダー計画ラインアップの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -335,16 +335,16 @@ internal class BackupCoordinator(
                     rotationStationTemplates = backup.rotationStationTemplates
                 )
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("練習メニューの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("練習メニューの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
             if (includeDrillNotes) {
                 val ok = practiceStore.replaceDrillNotesFromBackup(backup.drillNotes)
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("練習ドリルノートの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("練習ドリルノートの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -354,8 +354,8 @@ internal class BackupCoordinator(
                     histories = backup.umpireHistories
                 )
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("審判モードデータの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("審判モードデータの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -365,8 +365,8 @@ internal class BackupCoordinator(
                     aliases = backup.attendanceImportAliases
                 )
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("出欠データの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("出欠データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -377,16 +377,16 @@ internal class BackupCoordinator(
                     dispatchPlans = backup.dispatchPlans
                 )
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("配車データの書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("配車データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
             if (includeSettings) {
                 val ok = settingsStore.replaceFromBackup(backup.appSettings)
                 if (!ok) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("アプリ設定の書き込みに失敗しました")
+                    val rollbackFailures = restoreSnapshot(snapshot)
+                    return@withContext failWithRollback("アプリ設定の書き込みに失敗しました", rollbackFailures)
                 }
             }
 
