@@ -196,6 +196,13 @@ class ScoreTrainingEvaluatorTest {
     }
 
     @Test
+    fun parseFielderSequence_handlesDotDelimitedRundownSequence() {
+        assertEquals(listOf(5, 2, 5), ScoreTrainingEvaluator.parseFielderSequence("5.2-5"))
+        assertEquals(listOf(1, 3, 6, 3), ScoreTrainingEvaluator.parseFielderSequence("1.3-6.3"))
+        assertEquals(emptyList<Int>(), ScoreTrainingEvaluator.parseFielderSequence("  "))
+    }
+
+    @Test
     fun trainingSources_neverReferenceProductionDataStores() {
         val scoreDir = File("src/main/java/com/example/baseballscoresheet/ui/score")
         val trainingFiles = listOf(

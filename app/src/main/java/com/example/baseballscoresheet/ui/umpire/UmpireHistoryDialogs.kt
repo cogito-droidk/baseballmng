@@ -203,6 +203,8 @@ internal fun UmpireHistoryListDialog(
 @Composable
 internal fun UmpireHistoryDetailDialog(
     history: UmpireGameHistory,
+    isRegistering: Boolean = false,
+    isRegistered: Boolean = false,
     onEdit: () -> Unit,
     onRestore: (() -> Unit)?,
     onRegisterAsGameHistory: (() -> Unit)? = null,
@@ -236,8 +238,17 @@ internal fun UmpireHistoryDetailDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onRegisterAsGameHistory != null) {
-                    OutlinedButton(onClick = onRegisterAsGameHistory) {
-                        Text("試合成績へ登録")
+                    OutlinedButton(
+                        onClick = onRegisterAsGameHistory,
+                        enabled = !isRegistering && !isRegistered
+                    ) {
+                        Text(
+                            when {
+                                isRegistered -> "試合成績に登録済"
+                                isRegistering -> "登録中..."
+                                else -> "試合成績へ登録"
+                            }
+                        )
                     }
                 } else {
                     Spacer(modifier = Modifier.width(1.dp))

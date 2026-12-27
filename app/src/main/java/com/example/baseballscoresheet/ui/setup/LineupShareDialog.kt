@@ -43,8 +43,10 @@ import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 import com.example.baseballscoresheet.ui.share.ShareFullScreenDialogScaffold
 import com.example.baseballscoresheet.ui.toPositionJapanese
 import com.example.baseballscoresheet.ui.toPositionShort
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,11 +87,13 @@ fun LineupShareDialog(
                         try {
                             delay(100)
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
-                            val ok = com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
-                                context = context,
-                                bitmap = bitmap,
-                                fileName = "${teamName}_${inningLabel}_lineup.png"
-                            )
+                            val ok = withContext(Dispatchers.IO) {
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                                    context = context,
+                                    bitmap = bitmap,
+                                    fileName = "${teamName}_${inningLabel}_lineup.png"
+                                )
+                            }
                             Toast.makeText(
                                 context,
                                 if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
@@ -114,7 +118,12 @@ fun LineupShareDialog(
                             val imageBitmap = graphicsLayer.toImageBitmap()
                             val bitmap = imageBitmap.asAndroidBitmap()
                             val title = "${teamName}_${inningLabel}_スタメン"
-                            shareBitmap(context, bitmap, title)
+                            val ok = withContext(Dispatchers.IO) {
+                                shareBitmap(context, bitmap, title)
+                            }
+                            if (!ok) {
+                                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                            }
                         } catch (e: Exception) {
                             Toast.makeText(context, "画像の生成に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
                         } finally {
@@ -893,13 +902,13 @@ fun SharePositionCard(
 /**
  * Bitmapをキャッシュファイルに書き出してIntent.ACTION_SENDで共有
  */
-private fun shareBitmap(context: android.content.Context, bitmap: Bitmap, title: String) {
+private fun shareBitmap(context: android.content.Context, bitmap: Bitmap, title: String): Boolean {
     val fileName = ShareFormatUtils.buildExportFileName(
         prefix = "lineup",
         timestamp = System.currentTimeMillis().toString(),
         extension = "png"
     )
-    val ok = ShareFileHelper.shareBitmap(
+    return ShareFileHelper.shareBitmap(
         context = context,
         bitmap = bitmap,
         fileName = fileName,
@@ -908,7 +917,4 @@ private fun shareBitmap(context: android.content.Context, bitmap: Bitmap, title:
         text = ShareFormatUtils.buildShareTextWithTag(title = title, hashtag = "BaseballScoreSheet"),
         cacheSubDir = "shared_images"
     )
-    if (!ok) {
-        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
-    }
 }

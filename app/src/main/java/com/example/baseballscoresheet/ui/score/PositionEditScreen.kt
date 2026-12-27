@@ -154,8 +154,9 @@ fun PositionEditScreen(
         label = "pulseAlpha"
     )
 
-    // 現在グラウンドに出場中の選手判定（先発・途中出場を問わず打順に入っていて控えでない選手）
-    fun isActiveLineup(l: GameLineup): Boolean = (l.isStarter || l.battingOrder > 0) && l.position != "控え"
+    // 現在グラウンドに出場中の選手判定（先発・途中出場を問わず打順に入っているかDH時の投手で控えでない選手）
+    fun isActiveLineup(l: GameLineup): Boolean =
+        l.position != "控え" && (l.isStarter || l.battingOrder > 0 || l.position == "ピッチャー")
 
     fun findMinEmptyBattingOrder(): Int? {
         val usedOrders = currentLineups

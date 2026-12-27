@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -80,7 +81,9 @@ import com.example.baseballscoresheet.ui.components.SectionLabel
 import com.example.baseballscoresheet.ui.components.TournamentNameField
 import com.example.baseballscoresheet.util.InputSizeLimitExceededException
 import com.example.baseballscoresheet.util.SecurityUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 
@@ -147,7 +150,8 @@ fun StatsImportScreen(
         }
     }
 
-    val parseResult = remember(
+    val parseResult by produceState<CsvParseResult?>(
+        initialValue = null,
         rawText,
         mode,
         uiState.myPlayers,
@@ -155,7 +159,13 @@ fun StatsImportScreen(
         uiState.seasonPlayers,
         selectedFiscalYear
     ) {
-        if (rawText.isBlank()) null else viewModel.parseCsv(rawText, mode, selectedFiscalYear)
+        value = if (rawText.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                viewModel.parseCsv(rawText, mode, selectedFiscalYear)
+            }
+        }
     }
 
     var isImporting by remember { mutableStateOf(false) }
@@ -229,6 +239,8 @@ fun StatsImportScreen(
                         } else ""
                         Toast.makeText(context, "${count}試合分のデータを取り込みました$policyNote", Toast.LENGTH_SHORT).show()
                         onImported()
+                    } else {
+                        Toast.makeText(context, "取り込み可能なデータがありませんでした（対象行・重複設定・試合日を確認してください）", Toast.LENGTH_LONG).show()
                     }
                 } finally {
                     isImporting = false
@@ -551,10 +563,19 @@ private fun StatsImportContent(
                 }
             }
 
-            // 個人成績モードでCSV内に日付・相手列がない場合のみ使う共通試合情報
-            if (mode != CsvImportMode.GAME_RESULTS &&
-                (parseResult == null || !parseResult.hasDateColumn || !parseResult.hasOpponentColumn)
-            ) {
+            // 個人成績モードでCSV内に日付・相手列がない、または照合済み行に空日付がある場合に使う共通試合情報
+            val hasBlankDateRow = when (parseResult?.mode) {
+                CsvImportMode.BATTING -> parseResult.batterRows.any {
+                    it.matchedPlayer != null && it.errorReason == null && it.date.isBlank()
+                }
+                CsvImportMode.PITCHING -> parseResult.pitcherRows.any {
+                    it.matchedPlayer != null && it.errorReason == null && it.date.isBlank()
+                }
+                else -> false
+            }
+            val missingCommonColumns = parseResult == null || !parseResult.hasDateColumn || !parseResult.hasOpponentColumn
+            val needsCommonGameInfo = mode != CsvImportMode.GAME_RESULTS && (missingCommonColumns || hasBlankDateRow)
+            if (needsCommonGameInfo) {
                 SectionLabel(title = "共通の試合情報（CSVに日付・対戦相手列が無い場合のみ使用）")
                 FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                     Column(

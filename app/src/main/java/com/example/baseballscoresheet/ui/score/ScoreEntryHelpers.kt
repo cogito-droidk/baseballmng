@@ -207,7 +207,7 @@ internal fun hasInvalidThirdOutRun(
         (hasRunner2 && runner2Dest == 4) ||
         (hasRunner3 && runner3Dest == 4)
     if (!hasRunScored) return false
-    return isForceOut || (batterDest == 0 && detail in FORCE_OR_BATTER_FIRST_BASE_OUT_DETAILS)
+    return isForceOut || (batterDest == 0 && newOuts == 1 && detail in FORCE_OR_BATTER_FIRST_BASE_OUT_DETAILS)
 }
 
 /**
