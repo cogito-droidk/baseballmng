@@ -16,7 +16,6 @@ class TieBreakerConsistencyTest {
     private fun buildOrder(size: Int = 9): List<GameLineup> {
         return (1..size).map { order ->
             GameLineup(
-                id = order.toLong(),
                 gameId = 1L,
                 teamId = 10L,
                 playerId = 100L + order,
