@@ -102,8 +102,10 @@ fun AbilityGradeBadge(
 @Composable
 fun PlayerAbilityRadarChart(
     radar: PlayerRadarParams,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animationProgress: Float = 1f
 ) {
+    val safeProgress = animationProgress.coerceIn(0f, 1f)
     val primaryColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val axisColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
@@ -201,7 +203,7 @@ fun PlayerAbilityRadarChart(
             val dataPath = Path()
             val dataPoints = mutableListOf<Offset>()
             for (i in 0 until axisCount) {
-                val ratio = (values[i] / 99f).coerceIn(0.05f, 1.0f)
+                val ratio = (values[i] / 99f).coerceIn(0.05f, 1.0f) * safeProgress
                 val pt = vertexOffset(i, ratio)
                 dataPoints.add(pt)
                 if (i == 0) dataPath.moveTo(pt.x, pt.y) else dataPath.lineTo(pt.x, pt.y)

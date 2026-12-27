@@ -1109,6 +1109,7 @@ object ScoreSheetRenderer {
         val bottomRightText = cell.dest1Cause ?: if (cell.isOut && cell.outOnBase == null) cell.outText else null
         bottomRightText?.let { text ->
             cornerPaint.color = when {
+                text == "TB" -> COLOR_TEXT_SUB
                 cell.dest1IsHit -> COLOR_HIT_RED
                 cell.dest1IsWalk -> COLOR_WALK_BLUE
                 else -> COLOR_TEXT_MAIN
@@ -1230,7 +1231,11 @@ object ScoreSheetRenderer {
         val cornerMaxW = maxOf(6f, (diaAreaW / 2f) - 2.4f)
         // 2塁 (右上小部屋)
         cell.dest2Cause?.takeIf { it.isNotBlank() }?.let { cause ->
-            cornerPaint.color = if (cell.dest2IsHit) COLOR_HIT_RED else COLOR_TEXT_MAIN
+            cornerPaint.color = when {
+                cause == "TB" -> COLOR_TEXT_SUB
+                cell.dest2IsHit -> COLOR_HIT_RED
+                else -> COLOR_TEXT_MAIN
+            }
             val ty = ScoreSheetLayoutHelper.computeTopRoomBaseline(
                 topRoomBaseline = topRoomBaseline,
                 midY = midY,
@@ -1241,7 +1246,11 @@ object ScoreSheetRenderer {
         }
         // 3塁 (左上小部屋)
         cell.dest3Cause?.takeIf { it.isNotBlank() }?.let { cause ->
-            cornerPaint.color = if (cell.dest3IsHit) COLOR_HIT_RED else COLOR_TEXT_MAIN
+            cornerPaint.color = when {
+                cause == "TB" -> COLOR_TEXT_SUB
+                cell.dest3IsHit -> COLOR_HIT_RED
+                else -> COLOR_TEXT_MAIN
+            }
             val ty = ScoreSheetLayoutHelper.computeTopRoomBaseline(
                 topRoomBaseline = topRoomBaseline,
                 midY = midY,

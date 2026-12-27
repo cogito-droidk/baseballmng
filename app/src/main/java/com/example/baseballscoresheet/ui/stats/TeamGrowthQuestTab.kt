@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
@@ -511,6 +512,11 @@ private fun CoopQuestListCard(quests: List<TeamCoopQuest>) {
 @Composable
 private fun CoopQuestItem(quest: TeamCoopQuest) {
     val barColor = if (quest.isCompleted) QuestClearBorder else MaterialTheme.colorScheme.primary
+    val questProgress = com.example.baseballscoresheet.ui.components.rememberOneShotProgress(
+        playKey = "quest_${quest.id}",
+        durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_QUEST_BAR_MS
+    )
+    val badgeScale = 0.85f + 0.15f * questProgress
     Column(
         modifier = Modifier.fillMaxWidth().padding(AppSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
@@ -541,7 +547,11 @@ private fun CoopQuestItem(quest: TeamCoopQuest) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = QuestClearBg,
-                    border = BorderStroke(1.dp, QuestClearBorder)
+                    border = BorderStroke(1.dp, QuestClearBorder),
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = badgeScale
+                        scaleY = badgeScale
+                    }
                 ) {
                     Text(
                         text = "🏆 CLEAR!",
@@ -566,7 +576,7 @@ private fun CoopQuestItem(quest: TeamCoopQuest) {
         }
         Text(quest.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(
-            progress = { quest.progressRatio },
+            progress = { (quest.progressRatio * questProgress).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
             color = barColor,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHigh

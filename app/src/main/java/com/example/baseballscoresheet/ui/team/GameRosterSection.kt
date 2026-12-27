@@ -436,6 +436,10 @@ private fun CompactAbilityBarRow(
 ) {
     val clamped = value.coerceIn(0, 99)
     val barColor = rosterGradeColor(AbilityGrade.fromScore(clamped))
+    val animProgress = com.example.baseballscoresheet.ui.components.rememberOneShotProgress(
+        playKey = "roster_gauge_$label",
+        durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_ROSTER_GAUGE_MS
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -452,7 +456,7 @@ private fun CompactAbilityBarRow(
             modifier = Modifier.width(34.dp)
         )
         LinearProgressIndicator(
-            progress = { clamped / 99f },
+            progress = { (clamped / 99f) * animProgress },
             modifier = Modifier
                 .weight(1f)
                 .height(5.dp)

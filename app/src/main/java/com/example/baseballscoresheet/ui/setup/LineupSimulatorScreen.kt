@@ -39,7 +39,9 @@ import com.example.baseballscoresheet.data.TeamDivision
 import com.example.baseballscoresheet.ui.PositionUtils
 import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +69,8 @@ fun LineupSimulatorScreen(
     val appSettings by viewModel.appSettings.collectAsState()
     val presets by viewModel.presets.collectAsState()
     val allAttendanceRecords by viewModel.attendanceRecords.collectAsState()
+    val allGames by viewModel.games.collectAsState()
+    val allPitchRecords by viewModel.pitchRecords.collectAsState()
 
     val simGameId = planId // planIdをgameId代わりに使用
     val currentPlan = remember(allLineupPlans, planId) { allLineupPlans.find { it.id == planId } }
@@ -129,6 +133,13 @@ fun LineupSimulatorScreen(
     var editingTitleText by remember { mutableStateOf("") }
     var showShareDialog by remember { mutableStateOf(false) }
     var showClearAllStartersDialog by remember { mutableStateOf(false) }
+    var showSimulationSheet by remember { mutableStateOf(false) }
+    var simulationCount by remember { mutableIntStateOf(LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS) }
+    var simulationRerunTrigger by remember { mutableIntStateOf(0) }
+    var batterPresetOverrides by remember { mutableStateOf<Map<Long, BatterProfilePreset>>(emptyMap()) }
+    var simulationResult by remember { mutableStateOf<ExpectedRunsResult?>(null) }
+    var baselineSimulation by remember { mutableStateOf<ExpectedRunsResult?>(null) }
+    var isSimulationRunning by remember { mutableStateOf(false) }
 
     val teamAttendanceRecords = remember(allAttendanceRecords, selectedTeamId) {
         val tid = selectedTeamId ?: return@remember emptyList()
@@ -656,7 +667,8 @@ fun LineupSimulatorScreen(
                         },
                         onPositionClick = { activeIndexForPositionSelect = it },
                         benchContent = benchContent,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onOpenSimulationClick = { showSimulationSheet = true }
                     )
 
                     2 -> SubstitutionPlanTabContent(
@@ -691,6 +703,81 @@ fun LineupSimulatorScreen(
                 }
             }
         }
+    }
+
+    if (showSimulationSheet) {
+        val currentOrderLineups = effectiveLineupsForPreview
+            .filter { it.isStarter && it.battingOrder > 0 }
+            .sortedBy { it.battingOrder }
+        val batterProfiles = remember(
+            currentOrderLineups,
+            teamPlayers,
+            allPitchRecords,
+            allGames,
+            selectedTeamId,
+            batterPresetOverrides
+        ) {
+            val countsMap = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
+                pitchRecords = allPitchRecords,
+                games = allGames,
+                teamId = selectedTeamId
+            )
+            val playerIds = teamPlayers.map { it.id }.toSet()
+            val teamAvg = LineupExpectedRunsSimulator.buildTeamAverageProfile(
+                countsMap = countsMap,
+                teamPlayerIds = playerIds
+            )
+            currentOrderLineups.map { lp ->
+                val pName = teamPlayers.find { it.id == lp.playerId }?.name ?: "選手"
+                LineupExpectedRunsSimulator.resolveBatterProfile(
+                    playerId = lp.playerId,
+                    playerName = pName,
+                    counts = countsMap[lp.playerId],
+                    teamAverage = teamAvg,
+                    presetOverride = batterPresetOverrides[lp.playerId]
+                )
+            }
+        }
+        LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRerunTrigger) {
+            isSimulationRunning = true
+            val res = withContext(Dispatchers.Default) {
+                LineupExpectedRunsSimulator.simulate(
+                    battingOrder = batterProfiles,
+                    innings = plannedInnings,
+                    simulations = simulationCount,
+                    seed = LineupExpectedRunsSimulator.DEFAULT_SEED
+                )
+            }
+            simulationResult = res
+            isSimulationRunning = false
+        }
+        LineupSimulationSheet(
+            innings = plannedInnings,
+            simulations = simulationCount,
+            profiles = batterProfiles,
+            presetOverrides = batterPresetOverrides,
+            result = simulationResult,
+            baseline = baselineSimulation,
+            isRunning = isSimulationRunning,
+            onSelectSimulations = { simulationCount = it },
+            onSaveBaseline = {
+                simulationResult?.let {
+                    baselineSimulation = it
+                    Toast.makeText(context, "現在の打順を基準(A)として保存しました", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onClearBaseline = { baselineSimulation = null },
+            onPresetChange = { playerId, preset ->
+                batterPresetOverrides = if (preset == null) {
+                    batterPresetOverrides - playerId
+                } else {
+                    batterPresetOverrides + (playerId to preset)
+                }
+            },
+            onResetPresets = { batterPresetOverrides = emptyMap() },
+            onRerun = { simulationRerunTrigger++ },
+            onDismiss = { showSimulationSheet = false }
+        )
     }
 
     if (showDiscardDialog) {

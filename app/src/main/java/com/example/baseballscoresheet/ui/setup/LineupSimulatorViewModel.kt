@@ -40,6 +40,8 @@ class LineupSimulatorViewModel(
     val appSettings = repository.appSettings
     val presets = repository.presets
     val attendanceRecords = repository.attendanceRecords
+    val games = repository.games
+    val pitchRecords = repository.pitchRecords
 
     fun validateStarters(
         lineups: List<GameLineup>,

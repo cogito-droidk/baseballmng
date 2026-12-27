@@ -1361,16 +1361,32 @@ private fun TeamPitchGaugeRow(
     pitchLimitWarning: Int,
     pitchLimitMax: Int
 ) {
-    val gaugeColor = when {
+    val targetGaugeColor = when {
         pitchLimitMax > 0 && pitchCount >= pitchLimitMax -> MaterialTheme.colorScheme.error
         pitchLimitWarning > 0 && pitchCount >= pitchLimitWarning -> com.example.baseballscoresheet.theme.PitchWarningOrange
         else -> MaterialTheme.colorScheme.primary
     }
-    val progress = if (pitchLimitMax > 0) {
+    val targetProgress = if (pitchLimitMax > 0) {
         (pitchCount.toFloat() / pitchLimitMax.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
+    val animEnabled = com.example.baseballscoresheet.ui.components.UiAnimationHelper.areAnimatorsEnabled()
+    val animDuration = if (animEnabled) {
+        com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_PITCH_GAUGE_MS
+    } else {
+        0
+    }
+    val gaugeColor by androidx.compose.animation.animateColorAsState(
+        targetValue = targetGaugeColor,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = animDuration),
+        label = "pitchGaugeColor"
+    )
+    val progress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = com.example.baseballscoresheet.ui.components.UiAnimationHelper.standardTween(animDuration),
+        label = "pitchGaugeProgress"
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
