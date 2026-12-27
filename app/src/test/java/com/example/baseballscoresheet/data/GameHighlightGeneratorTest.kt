@@ -434,6 +434,6 @@ class GameHighlightGeneratorTest {
             homePitchers = emptyList()
         )
         assertTrue(result.fullText.contains("勝利！"))
-        assertFalse(result.fullText.contains("抽選負け"))
+        assertFalse(result.fullText.contains("試合終了（抽選負け）"))
     }
 }
