@@ -466,7 +466,7 @@ fun TwoTeamEditDialog(
                 type = PracticeItemType.TWO_TEAM,
                 title = title.trim().ifBlank { "2班分けメニュー" },
                 category = category,
-                durationMinutes = durationMinutes.toIntOrNull() ?: 60,
+                durationMinutes = (durationMinutes.toIntOrNull() ?: 60).coerceAtLeast(0),
                 rounds = 1,
                 location = location.trim(),
                 notes = notes.trim(),
@@ -511,7 +511,7 @@ fun TwoTeamEditDialog(
             ) {
                 OutlinedTextField(
                     value = durationMinutes,
-                    onValueChange = { durationMinutes = it },
+                    onValueChange = { durationMinutes = it.filter(Char::isDigit) },
                     label = { Text("時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = AppInputFieldShape,

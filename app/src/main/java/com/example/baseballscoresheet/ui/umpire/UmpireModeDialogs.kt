@@ -213,44 +213,54 @@ internal fun UmpireModeDialogsHost(
     // 履歴保存・編集ダイアログ
     if (dialogStates.showSaveHistoryDialog) {
         val isEditing = dialogStates.editingHistoryId != null
+        var isSaving by remember(dialogStates.showSaveHistoryDialog, dialogStates.editingHistoryId) { mutableStateOf(false) }
         UmpireSaveHistoryDialog(
             isEditing = isEditing,
+            isSaving = isSaving,
             titleInput = dialogStates.historyTitleInput,
             memoInput = dialogStates.historyMemoInput,
             onTitleChange = { dialogStates.historyTitleInput = it },
             onMemoChange = { dialogStates.historyMemoInput = it },
             onSave = {
+                if (isSaving) return@UmpireSaveHistoryDialog
+                isSaving = true
                 scope.launch {
-                    val existing = dialogStates.editingHistoryId?.let { id -> umpireHistories.find { it.id == id } }
-                    val savedItem = if (existing != null) {
-                        existing.copy(
-                            title = dialogStates.historyTitleInput.trim(),
-                            memo = dialogStates.historyMemoInput.trim()
-                        )
-                    } else {
-                        viewModel.exportGameHistory(
-                            title = dialogStates.historyTitleInput,
-                            memo = dialogStates.historyMemoInput
-                        )
-                    }
-                    repository.insertUmpireHistory(savedItem)
-                    if (dialogStates.selectedHistoryItem?.id == savedItem.id) {
-                        dialogStates.selectedHistoryItem = savedItem
-                    }
-                    dialogStates.showSaveHistoryDialog = false
-                    if (dialogStates.resetAfterSaveHistory) {
-                        dialogStates.resetAfterSaveHistory = false
-                        viewModel.resetAll()
-                        onVibrateUndo()
-                        Toast.makeText(context, "履歴に保存してリセットしました", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, if (isEditing) "履歴を更新しました" else "履歴に保存しました", Toast.LENGTH_SHORT).show()
+                    try {
+                        val existing = dialogStates.editingHistoryId?.let { id -> umpireHistories.find { it.id == id } }
+                        val savedItem = if (existing != null) {
+                            existing.copy(
+                                title = dialogStates.historyTitleInput.trim(),
+                                memo = dialogStates.historyMemoInput.trim()
+                            )
+                        } else {
+                            viewModel.exportGameHistory(
+                                title = dialogStates.historyTitleInput,
+                                memo = dialogStates.historyMemoInput
+                            )
+                        }
+                        repository.insertUmpireHistory(savedItem)
+                        if (dialogStates.selectedHistoryItem?.id == savedItem.id) {
+                            dialogStates.selectedHistoryItem = savedItem
+                        }
+                        dialogStates.showSaveHistoryDialog = false
+                        if (dialogStates.resetAfterSaveHistory) {
+                            dialogStates.resetAfterSaveHistory = false
+                            viewModel.resetAll()
+                            onVibrateUndo()
+                            Toast.makeText(context, "履歴に保存してリセットしました", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, if (isEditing) "履歴を更新しました" else "履歴に保存しました", Toast.LENGTH_SHORT).show()
+                        }
+                    } finally {
+                        isSaving = false
                     }
                 }
             },
             onDismiss = {
-                dialogStates.showSaveHistoryDialog = false
-                dialogStates.resetAfterSaveHistory = false
+                if (!isSaving) {
+                    dialogStates.showSaveHistoryDialog = false
+                    dialogStates.resetAfterSaveHistory = false
+                }
             }
         )
     }
@@ -321,9 +331,14 @@ internal fun UmpireModeDialogsHost(
     }
 
     // 試合カウント履歴詳細（振り返り）ダイアログ
+    var registeredHistoryIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     dialogStates.selectedHistoryItem?.let { historyItem ->
+        var isRegistering by remember(historyItem.id) { mutableStateOf(false) }
+        val isRegistered = historyItem.id in registeredHistoryIds
         UmpireHistoryDetailDialog(
             history = historyItem,
+            isRegistering = isRegistering,
+            isRegistered = isRegistered,
             onEdit = {
                 dialogStates.editingHistoryId = historyItem.id
                 dialogStates.historyTitleInput = historyItem.title
@@ -340,38 +355,49 @@ internal fun UmpireModeDialogsHost(
                 }
             },
             onRegisterAsGameHistory = {
+                if (isRegistering || isRegistered) return@UmpireHistoryDetailDialog
+                isRegistering = true
                 scope.launch {
-                    val teams = repository.teams.value
-                    val myTeam = teams.firstOrNull { it.isMyTeam } ?: teams.firstOrNull()
-                    if (myTeam == null) {
-                        Toast.makeText(context, "自チームが未登録のため登録できません", Toast.LENGTH_SHORT).show()
-                        return@launch
-                    }
-                    val oppName = historyItem.visitorTeamName.trim().ifBlank { "相手チーム" }
-                    val existingOpp = teams.firstOrNull { !it.isMyTeam && it.name == oppName }
-                    val oppId = if (existingOpp != null) {
-                        existingOpp.id
-                    } else {
-                        val newOppId = System.currentTimeMillis()
-                        repository.insertTeam(
-                            Team(
-                                id = newOppId,
-                                name = oppName,
-                                abbreviation = oppName.take(3)
+                    try {
+                        val teams = repository.teams.value
+                        val myTeam = teams.firstOrNull { it.isMyTeam } ?: teams.firstOrNull()
+                        if (myTeam == null) {
+                            Toast.makeText(context, "自チームが未登録のため登録できません", Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+                        val oppName = historyItem.visitorTeamName.trim().ifBlank { "相手チーム" }
+                        val existingOpp = teams.firstOrNull { !it.isMyTeam && it.name == oppName }
+                        val oppId = if (existingOpp != null) {
+                            existingOpp.id
+                        } else {
+                            val newOppId = maxOf(
+                                teams.maxOfOrNull { it.id } ?: 0L,
+                                System.currentTimeMillis()
+                            ) + 1L
+                            repository.insertTeam(
+                                Team(
+                                    id = newOppId,
+                                    name = oppName,
+                                    abbreviation = oppName.take(3)
+                                )
                             )
+                            newOppId
+                        }
+                        val currentSeasonId = repository.teamSeasons.value
+                            .firstOrNull { it.teamId == myTeam.id && it.isCurrent }?.id
+                        val manualGame = com.example.baseballscoresheet.data.buildManualGameFromUmpireHistory(
+                            history = historyItem,
+                            myTeamId = myTeam.id,
+                            opponentTeamId = oppId,
+                            seasonId = currentSeasonId
                         )
-                        newOppId
+                        repository.insertGame(manualGame)
+                        registeredHistoryIds = registeredHistoryIds + historyItem.id
+                        dialogStates.selectedHistoryItem = null
+                        Toast.makeText(context, "試合履歴（チーム成績）へ登録しました", Toast.LENGTH_SHORT).show()
+                    } finally {
+                        isRegistering = false
                     }
-                    val currentSeasonId = repository.teamSeasons.value
-                        .firstOrNull { it.teamId == myTeam.id && it.isCurrent }?.id
-                    val manualGame = com.example.baseballscoresheet.data.buildManualGameFromUmpireHistory(
-                        history = historyItem,
-                        myTeamId = myTeam.id,
-                        opponentTeamId = oppId,
-                        seasonId = currentSeasonId
-                    )
-                    repository.insertGame(manualGame)
-                    Toast.makeText(context, "試合履歴（チーム成績）へ登録しました", Toast.LENGTH_SHORT).show()
                 }
             },
             onDismiss = { dialogStates.selectedHistoryItem = null }
@@ -765,7 +791,11 @@ private fun UmpireRuleSettingsSection(
                     Text("-5", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Text("${viewModel.pitchLimit1} 球で警告", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                IconButton(onClick = { viewModel.pitchLimit1 += 5 }) {
+                IconButton(onClick = {
+                    val next = viewModel.pitchLimit1 + 5
+                    viewModel.pitchLimit1 = next
+                    if (viewModel.pitchLimit2 < next) viewModel.pitchLimit2 = next
+                }) {
                     Text("+5", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
@@ -779,7 +809,13 @@ private fun UmpireRuleSettingsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { if (viewModel.pitchLimit2 > 5) viewModel.pitchLimit2 -= 5 }) {
+                IconButton(onClick = {
+                    if (viewModel.pitchLimit2 > 5) {
+                        val next = viewModel.pitchLimit2 - 5
+                        viewModel.pitchLimit2 = next
+                        if (viewModel.pitchLimit1 > next) viewModel.pitchLimit1 = next
+                    }
+                }) {
                     Text("-5", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Text("${viewModel.pitchLimit2} 球で上限", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -1052,6 +1088,7 @@ internal fun UmpireResetConfirmDialog(
 @Composable
 internal fun UmpireSaveHistoryDialog(
     isEditing: Boolean,
+    isSaving: Boolean = false,
     titleInput: String,
     memoInput: String,
     onTitleChange: (String) -> Unit,
@@ -1062,7 +1099,8 @@ internal fun UmpireSaveHistoryDialog(
     AppFormBottomSheet(
         title = if (isEditing) "履歴の編集" else "試合カウントを履歴に保存",
         onDismiss = onDismiss,
-        confirmText = "保存",
+        confirmText = if (isSaving) "保存中..." else "保存",
+        confirmEnabled = !isSaving,
         onConfirm = onSave
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

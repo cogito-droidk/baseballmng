@@ -411,45 +411,54 @@ fun LineupPlanListScreen(
         // 新規・コピー作成ダイアログ
         if (showCreateDialog) {
             val sourcePlan = copySourcePlan
+            var isCreating by remember(showCreateDialog, sourcePlan?.id) { mutableStateOf(false) }
             AppFormBottomSheet(
                 title = if (sourcePlan != null) "スタメンプランをコピー作成" else "新規スタメンプラン作成",
                 onDismiss = {
-                    showCreateDialog = false
-                    copySourcePlan = null
-                },
-                confirmText = if (sourcePlan != null) "コピーして開く" else "作成して開く",
-                confirmEnabled = newTeamId != null && newDate.isNotBlank(),
-                onConfirm = {
-                    val tid = newTeamId ?: return@AppFormBottomSheet
-                    if (newDate.isBlank()) return@AppFormBottomSheet
-                    scope.launch {
-                        val planId = System.currentTimeMillis()
-                        val plan = LineupPlan(
-                            id = planId,
-                            teamId = tid,
-                            date = newDate,
-                            title = newTitle,
-                            createdAt = planId,
-                            subNotes = sourcePlan?.subNotes ?: "",
-                            isTeeBall = newIsTeeBall,
-                            isTossBall = newIsTossBall,
-                            seasonId = currentSeason?.id,
-                            divisionId = newDivisionId
-                        )
-                        repository.insertLineupPlan(plan)
-                        if (sourcePlan != null) {
-                            val copiedLineups = lineups
-                                .filter { it.gameId == sourcePlan.id }
-                                .map { it.copy(gameId = planId) }
-                            if (copiedLineups.isNotEmpty()) {
-                                repository.insertPlanLineups(planId, copiedLineups)
-                            }
-                            Toast.makeText(context, "スタメンプランをコピーしました", Toast.LENGTH_SHORT).show()
-                        }
+                    if (!isCreating) {
                         showCreateDialog = false
                         copySourcePlan = null
-                        // 作成後すぐにシミュレータへ遷移
-                        onNavigateToSimulator(planId, tid)
+                    }
+                },
+                confirmText = if (isCreating) "作成中..." else if (sourcePlan != null) "コピーして開く" else "作成して開く",
+                confirmEnabled = !isCreating && newTeamId != null && newDate.isNotBlank(),
+                onConfirm = {
+                    if (isCreating) return@AppFormBottomSheet
+                    val tid = newTeamId ?: return@AppFormBottomSheet
+                    if (newDate.isBlank()) return@AppFormBottomSheet
+                    isCreating = true
+                    scope.launch {
+                        try {
+                            val planId = System.currentTimeMillis()
+                            val plan = LineupPlan(
+                                id = planId,
+                                teamId = tid,
+                                date = newDate,
+                                title = newTitle,
+                                createdAt = planId,
+                                subNotes = sourcePlan?.subNotes ?: "",
+                                isTeeBall = newIsTeeBall,
+                                isTossBall = newIsTossBall,
+                                seasonId = currentSeason?.id,
+                                divisionId = newDivisionId
+                            )
+                            repository.insertLineupPlan(plan)
+                            if (sourcePlan != null) {
+                                val copiedLineups = lineups
+                                    .filter { it.gameId == sourcePlan.id }
+                                    .map { it.copy(gameId = planId) }
+                                if (copiedLineups.isNotEmpty()) {
+                                    repository.insertPlanLineups(planId, copiedLineups)
+                                }
+                                Toast.makeText(context, "スタメンプランをコピーしました", Toast.LENGTH_SHORT).show()
+                            }
+                            showCreateDialog = false
+                            copySourcePlan = null
+                            // 作成後すぐにシミュレータへ遷移
+                            onNavigateToSimulator(planId, tid)
+                        } finally {
+                            isCreating = false
+                        }
                     }
                 }
             ) {

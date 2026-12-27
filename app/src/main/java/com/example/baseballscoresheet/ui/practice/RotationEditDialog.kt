@@ -343,8 +343,11 @@ fun RotationEditDialog(
                     actions = {
                         Button(
                             onClick = {
-                                val finalItem = PracticeItem(
-                                    id = initialItem?.id ?: UUID.randomUUID().toString(),
+                                val baseItem = initialItem ?: PracticeItem(
+                                    id = UUID.randomUUID().toString(),
+                                    title = ""
+                                )
+                                val finalItem = baseItem.copy(
                                     type = PracticeItemType.ROTATION,
                                     title = title.trim().ifBlank { "ローテーション練習" },
                                     category = category,

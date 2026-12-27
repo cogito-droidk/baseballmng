@@ -231,7 +231,7 @@ object ScoreTrainingEvaluator {
      */
     fun parseFielderSequence(raw: String?): List<Int> {
         if (raw.isNullOrBlank()) return emptyList()
-        return raw.split("-", "→", "・", " ", ",")
+        return raw.split("-", "→", "・", ".", " ", ",")
             .mapNotNull { token -> token.trim().toIntOrNull()?.takeIf { it in 1..9 } }
     }
 

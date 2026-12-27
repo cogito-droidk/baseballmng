@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +82,7 @@ import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.share.ShareFullScreenDialogScaffold
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
@@ -490,6 +492,7 @@ internal fun StatsImagePreviewDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedKind by remember(initialKind) { mutableStateOf(initialKind) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
@@ -501,7 +504,6 @@ internal fun StatsImagePreviewDialog(
         isRendering = true
         zoomScale = 1f
         panOffset = Offset.Zero
-        val old = previewBitmap
         val rendered = withContext(Dispatchers.Default) {
             StatsImageExporter.renderBitmap(
                 kind = selectedKind,
@@ -514,13 +516,11 @@ internal fun StatsImagePreviewDialog(
             )
         }
         previewBitmap = rendered
-        old?.recycle()
         isRendering = false
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            previewBitmap?.recycle()
             previewBitmap = null
         }
     }
@@ -547,32 +547,46 @@ internal fun StatsImagePreviewDialog(
                 secondaryIcon = Icons.Outlined.Download,
                 secondaryEnabled = !isRendering && !isSharing && previewBitmap != null,
                 onSecondaryClick = {
-                    val bmp = previewBitmap ?: return@ShareBottomActionBar
+                    val bmp = previewBitmap?.takeIf { !it.isRecycled } ?: return@ShareBottomActionBar
                     if (isSharing) return@ShareBottomActionBar
                     isSharing = true
-                    val ok = com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
-                        context = context,
-                        bitmap = bmp,
-                        fileName = "stats_${selectedKind.name.lowercase(java.util.Locale.US)}.png"
-                    )
-                    isSharing = false
-                    Toast.makeText(
-                        context,
-                        if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    scope.launch {
+                        try {
+                            val ok = withContext(Dispatchers.IO) {
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                                    context = context,
+                                    bitmap = bmp,
+                                    fileName = "stats_${selectedKind.name.lowercase(java.util.Locale.US)}.png"
+                                )
+                            }
+                            Toast.makeText(
+                                context,
+                                if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } finally {
+                            isSharing = false
+                        }
+                    }
                 },
                 primaryLabel = if (isSharing) "処理中..." else "画像を共有",
                 primaryIcon = Icons.Outlined.Share,
                 primaryEnabled = !isRendering && !isSharing && previewBitmap != null,
                 onPrimaryClick = {
-                    val bmp = previewBitmap ?: return@ShareBottomActionBar
+                    val bmp = previewBitmap?.takeIf { !it.isRecycled } ?: return@ShareBottomActionBar
                     if (isSharing) return@ShareBottomActionBar
                     isSharing = true
-                    val ok = StatsImageExporter.shareBitmap(context, selectedKind, bmp)
-                    isSharing = false
-                    if (!ok) {
-                        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        try {
+                            val ok = withContext(Dispatchers.IO) {
+                                StatsImageExporter.shareBitmap(context, selectedKind, bmp)
+                            }
+                            if (!ok) {
+                                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                            }
+                        } finally {
+                            isSharing = false
+                        }
                     }
                 }
             )
@@ -636,7 +650,7 @@ internal fun StatsImagePreviewDialog(
                     contentAlignment = Alignment.TopCenter
                 ) {
                     val bmp = previewBitmap
-                    if (isRendering || bmp == null) {
+                    if (isRendering || bmp == null || bmp.isRecycled) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center

@@ -457,17 +457,15 @@ fun GameSetupScreen(
                 val homeFinal = homeAll.map { it.copy(gameId = gameId, teamId = finalHomeId) }
 
                 fun hasInvalidLineup(teamName: String, teamLineups: List<GameLineup>): Boolean {
-                    val starters = teamLineups.filter { it.isStarter }
-                    val dupOrders = starters.map { it.battingOrder }.filter { it > 0 }.groupingBy { it }.eachCount().any { it.value > 1 }
-                    if (dupOrders) {
-                        Toast.makeText(context, "${teamName}の打順に重複があります。スタメンを確認してください", Toast.LENGTH_SHORT).show()
+                    val error = validateStartingLineup(
+                        teamName = teamName,
+                        teamLineups = teamLineups,
+                        isTeeBall = isTeeBall,
+                        isTossBall = isTossBall
+                    )
+                    if (error != null) {
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                         return true
-                    }
-                    if (!isTeeBall && !isTossBall) {
-                        if (starters.none { it.position == "ピッチャー" } || starters.none { it.position == "キャッチャー" }) {
-                            Toast.makeText(context, "${teamName}の投手・捕手を配置してください", Toast.LENGTH_SHORT).show()
-                            return true
-                        }
                     }
                     return false
                 }
@@ -1279,4 +1277,39 @@ private fun TeamLineupSetupCard(
             }
         }
     }
+}
+
+private val NON_UNIQUE_STARTING_POSITIONS = setOf("控え", "DH", "ＤＨ", "未設定")
+
+internal fun validateStartingLineup(
+    teamName: String,
+    teamLineups: List<GameLineup>,
+    isTeeBall: Boolean,
+    isTossBall: Boolean
+): String? {
+    val starters = teamLineups.filter { it.isStarter || it.battingOrder > 0 }
+    val dupOrders = starters.map { it.battingOrder }
+        .filter { it > 0 }
+        .groupingBy { it }
+        .eachCount()
+        .any { it.value > 1 }
+    if (dupOrders) {
+        return "${teamName}の打順に重複があります。スタメンを確認してください"
+    }
+    val dupPositions = starters
+        .map { it.position.trim() }
+        .filter { it.isNotEmpty() && it !in NON_UNIQUE_STARTING_POSITIONS }
+        .groupingBy { it }
+        .eachCount()
+        .filter { it.value > 1 }
+        .keys
+    if (dupPositions.isNotEmpty()) {
+        return "${teamName}の守備位置に重複があります（${dupPositions.joinToString("・")}）"
+    }
+    if (!isTeeBall && !isTossBall) {
+        if (starters.none { it.position == "ピッチャー" } || starters.none { it.position == "キャッチャー" }) {
+            return "${teamName}の投手・捕手を配置してください"
+        }
+    }
+    return null
 }

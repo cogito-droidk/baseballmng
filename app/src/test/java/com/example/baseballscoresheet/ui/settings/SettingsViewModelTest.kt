@@ -287,4 +287,29 @@ class SettingsViewModelTest {
         val imported = parsedAll?.let { vm.importAllData(it) } ?: false
         assertTrue(imported)
     }
+
+    @Test
+    fun rapidConsecutiveMasterUpdates_doNotLoseEntries() = runBlocking {
+        val repo = createRepo("settings_mutex_rapid")
+        val vm = SettingsViewModel(repo)
+        val collector = launch(testDispatcher) { vm.appSettings.collect {} }
+        try {
+            vm.addSavedLocation("第1球場")
+            vm.addSavedLocation("第2球場")
+            vm.addSavedLocation("第3球場")
+            val updated = vm.appSettings.first {
+                it.savedLocations.containsAll(listOf("第1球場", "第2球場", "第3球場"))
+            }
+            assertEquals(listOf("第1球場", "第2球場", "第3球場"), updated.savedLocations)
+
+            vm.addSavedTournament("春季大会")
+            vm.addSavedTournament("夏季大会")
+            val updatedTournaments = vm.appSettings.first {
+                it.savedTournaments.containsAll(listOf("春季大会", "夏季大会"))
+            }
+            assertEquals(listOf("春季大会", "夏季大会"), updatedTournaments.savedTournaments)
+        } finally {
+            collector.cancel()
+        }
+    }
 }

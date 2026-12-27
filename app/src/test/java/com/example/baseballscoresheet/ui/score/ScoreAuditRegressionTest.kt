@@ -639,6 +639,21 @@ class ScoreAuditRegressionTest {
                 detail = "単打"
             )
         )
+        // 1死での犠飛／フライ併殺（第3アウトが走者タッグアウトでフォースでない）のタイムプレー生還はブロックしない
+        assertFalse(
+            hasInvalidThirdOutRun(
+                outsBefore = 1,
+                batterDest = 0,
+                hasRunner1 = true,
+                runner1Dest = 0,
+                hasRunner2 = false,
+                runner2Dest = null,
+                hasRunner3 = true,
+                runner3Dest = 4,
+                isForceOut = false,
+                detail = "犠飛"
+            )
+        )
     }
 
     @Test

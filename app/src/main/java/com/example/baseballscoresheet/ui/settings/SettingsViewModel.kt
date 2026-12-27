@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class BackupDataSummary(
     val teamCount: Int = 0,
@@ -32,6 +34,8 @@ data class BackupDataSummary(
 )
 
 class SettingsViewModel(private val repository: DataRepository) : ViewModel() {
+
+    private val masterUpdateMutex = Mutex()
 
     val appSettings: StateFlow<AppSettings> = repository.appSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -112,72 +116,92 @@ class SettingsViewModel(private val repository: DataRepository) : ViewModel() {
     fun addSavedLocation(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        val updated = (appSettings.value.savedLocations + trimmed).distinct()
         viewModelScope.launch {
-            repository.updateSavedLocations(updated)
+            masterUpdateMutex.withLock {
+                val updated = (repository.appSettings.value.savedLocations + trimmed).distinct()
+                repository.updateSavedLocations(updated)
+            }
         }
     }
 
     fun renameSavedLocation(oldName: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty() || trimmed == oldName) return
-        val updated = appSettings.value.savedLocations
-            .map { if (it == oldName) trimmed else it }
-            .distinct()
         viewModelScope.launch {
-            repository.updateSavedLocations(updated)
+            masterUpdateMutex.withLock {
+                val updated = repository.appSettings.value.savedLocations
+                    .map { if (it == oldName) trimmed else it }
+                    .distinct()
+                repository.updateSavedLocations(updated)
+            }
         }
     }
 
     fun removeSavedLocation(name: String) {
-        val updated = appSettings.value.savedLocations.filterNot { it == name }
         viewModelScope.launch {
-            repository.updateSavedLocations(updated)
+            masterUpdateMutex.withLock {
+                val updated = repository.appSettings.value.savedLocations.filterNot { it == name }
+                repository.updateSavedLocations(updated)
+            }
         }
     }
 
     fun addSavedTournament(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        val updated = (appSettings.value.savedTournaments + trimmed).distinct()
         viewModelScope.launch {
-            repository.updateSavedTournaments(updated)
+            masterUpdateMutex.withLock {
+                val updated = (repository.appSettings.value.savedTournaments + trimmed).distinct()
+                repository.updateSavedTournaments(updated)
+            }
         }
     }
 
     fun renameSavedTournament(oldName: String, newName: String) {
-        val current = appSettings.value
-        val updated = TournamentRuleLogic.renameTournament(current, oldName, newName)
-        if (updated == current) return
         viewModelScope.launch {
-            repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+            masterUpdateMutex.withLock {
+                val current = repository.appSettings.value
+                val updated = TournamentRuleLogic.renameTournament(current, oldName, newName)
+                if (updated != current) {
+                    repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+                }
+            }
         }
     }
 
     fun removeSavedTournament(name: String) {
-        val current = appSettings.value
-        val updated = TournamentRuleLogic.removeTournament(current, name)
-        if (updated == current) return
         viewModelScope.launch {
-            repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+            masterUpdateMutex.withLock {
+                val current = repository.appSettings.value
+                val updated = TournamentRuleLogic.removeTournament(current, name)
+                if (updated != current) {
+                    repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+                }
+            }
         }
     }
 
     fun saveTournamentRule(rule: TournamentRuleConfig, oldTournamentName: String? = null) {
-        val current = appSettings.value
-        val updated = TournamentRuleLogic.upsertTournamentRule(current, rule, oldTournamentName)
-        if (updated == current) return
         viewModelScope.launch {
-            repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+            masterUpdateMutex.withLock {
+                val current = repository.appSettings.value
+                val updated = TournamentRuleLogic.upsertTournamentRule(current, rule, oldTournamentName)
+                if (updated != current) {
+                    repository.saveTournamentMaster(updated.savedTournaments, updated.tournamentRules)
+                }
+            }
         }
     }
 
     fun clearTournamentRule(tournamentName: String) {
-        val current = appSettings.value
-        val updated = TournamentRuleLogic.clearTournamentRule(current, tournamentName)
-        if (updated == current) return
         viewModelScope.launch {
-            repository.updateTournamentRules(updated.tournamentRules)
+            masterUpdateMutex.withLock {
+                val current = repository.appSettings.value
+                val updated = TournamentRuleLogic.clearTournamentRule(current, tournamentName)
+                if (updated != current) {
+                    repository.updateTournamentRules(updated.tournamentRules)
+                }
+            }
         }
     }
 

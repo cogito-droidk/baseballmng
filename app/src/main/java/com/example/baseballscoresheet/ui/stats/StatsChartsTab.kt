@@ -263,7 +263,7 @@ fun StatsChartsTab(
                             HorizontalBarRow(
                                 label = name,
                                 valueText = label,
-                                fraction = (value / maxVal).toFloat().coerceIn(0f, 1f),
+                                fraction = (value / maxVal).toFloat().let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f },
                                 barColor = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -590,9 +590,10 @@ private fun HorizontalBarRow(
                 .clip(RoundedCornerShape(5.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
+            val safeFraction = if (fraction.isFinite()) fraction.coerceIn(0.02f, 1f) else 0.02f
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                    .fillMaxWidth(safeFraction)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(5.dp))
                     .background(barColor)
