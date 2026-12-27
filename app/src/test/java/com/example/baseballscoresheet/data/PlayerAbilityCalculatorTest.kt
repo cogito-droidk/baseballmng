@@ -396,4 +396,59 @@ class PlayerAbilityCalculatorTest {
         assertTrue("暴投が多め should trigger", "neg_wild_pitch" in triggeredIds)
         assertTrue("失策が多め should trigger", "neg_errors_prone" in triggeredIds)
     }
+
+    @Test
+    fun computeRadar_handlesNonFiniteRatesWithoutCrash() {
+        val player = samplePlayer()
+        val batter = sampleBatterStats(games = 1, pa = 1, ab = 1, hits = 0).copy(
+            trackedPitches = Double.NaN.toInt(),
+            trackedPa = 0
+        )
+        val pitcher = samplePitcherStats(games = 1, outsRecorded = 0, earnedRuns = 1, walks = 1, hitsAllowed = 1)
+        val radar = PlayerAbilityCalculator.computeRadar(
+            PlayerAbilityInput(player = player, batterStats = batter, pitcherStats = pitcher)
+        )
+        radar.axisValues.forEach { v ->
+            assertTrue("Radar value out of range: $v", v in 0..99)
+        }
+    }
+
+    @Test
+    fun calculate_doesNotDoubleCountAssistsWhenPlayAndRunnerSequencesOverlap() {
+        val myTeam = Team(id = 1L, name = "自チーム", shortName = "自", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "相手チーム", shortName = "相", isMyTeam = false)
+        val ss = samplePlayer(id = 10L, name = "遊撃")
+        val first = samplePlayer(id = 11L, name = "一塁")
+        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
+        val lineups = listOf(
+            GameLineup(gameId = 1L, teamId = 1L, playerId = ss.id, battingOrder = 1, position = "ショート", isStarter = true),
+            GameLineup(gameId = 1L, teamId = 1L, playerId = first.id, battingOrder = 2, position = "ファースト", isStarter = true)
+        )
+        val recSingleSeq = PitchRecord(
+            id = 1L, gameId = 1L, inning = 1, isTop = true, batterId = 99L, pitcherId = 98L,
+            pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+            playResultDetail = "ゴロ", outsRecorded = 1, playSequence = "6-3", runnerOutSequence = null,
+            runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT
+        )
+        val recOverlapSeq = recSingleSeq.copy(runnerOutSequence = "6-3")
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+
+        fun calcDefense(rec: PitchRecord): Int {
+            val snap = StatsCalculator.calculate(listOf(myTeam, oppTeam), listOf(ss, first), listOf(game), listOf(rec), filter)
+            val profiles = PlayerAbilityCalculator.calculateAll(
+                teams = listOf(myTeam, oppTeam),
+                players = listOf(ss, first),
+                games = listOf(game),
+                pitchRecords = listOf(rec),
+                lineups = lineups,
+                substitutions = emptyList(),
+                attendanceRecords = emptyList(),
+                filter = filter,
+                snapshot = snap
+            )
+            return profiles[ss.id]?.radar?.defense ?: -1
+        }
+
+        assertEquals(calcDefense(recSingleSeq), calcDefense(recOverlapSeq))
+    }
 }

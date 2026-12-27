@@ -367,11 +367,14 @@ object PlayerAbilityCalculator {
 
         val isDoublePlay = PlayClassification.computeOutsRecorded(rec) >= 2 || rec.playResultDetail == "併殺打"
         val dpCredited = mutableSetOf<Long>()
+        val assistCredited = mutableSetOf<Long>()
         listOfNotNull(rec.playSequence, rec.runnerOutSequence).forEach { seq ->
             val nums = parseFielderSequence(seq)
             if (nums.size >= 2) {
                 nums.dropLast(1).distinct().forEach { pos ->
-                    val fAcc = fielders[pos]?.let { accMap[it] } ?: return@forEach
+                    val fId = fielders[pos] ?: return@forEach
+                    if (!assistCredited.add(fId)) return@forEach
+                    val fAcc = accMap[fId] ?: return@forEach
                     fAcc.assists++
                     if (pos in 7..9) fAcc.outfieldAssists++
                 }
@@ -433,7 +436,7 @@ object PlayerAbilityCalculator {
             val obpScore = (effectiveObp / 0.600).coerceIn(0.0, 1.0) * 42.0
             val bbScore = (effectiveBbRate / 0.28).coerceIn(0.0, 1.0) * 25.0
             val paConfidence = (b.pa / 20.0).coerceIn(0.0, 1.0)
-            val pitchBonus = (((b.pitchesPerPa ?: 3.2) - 2.6).coerceIn(0.0, 2.2) / 2.2) * 12.0 * paConfidence
+            val pitchBonus = (((b.pitchesPerPa?.takeIf { it.isFinite() } ?: 3.2) - 2.6).coerceIn(0.0, 2.2) / 2.2) * 12.0 * paConfidence
             (20.0 + obpScore + bbScore + pitchBonus).roundToInt().coerceIn(0, 99)
         } else 30
 
@@ -454,9 +457,9 @@ object PlayerAbilityCalculator {
         val sixthAxis = if (isPitcherAxis && p != null) {
             val ip = p.inningsPitched
             val ipConfidence = (ip / 12.0).coerceIn(0.0, 1.0)
-            val eraScore = ((6.0 - (p.era ?: 5.0)).coerceIn(0.0, 6.0) / 6.0) * 34.0 * ipConfidence
-            val whipScore = ((2.2 - (p.whip ?: 1.8)).coerceIn(0.0, 2.2) / 2.2) * 20.0 * ipConfidence
-            val kScore = ((p.kPerBase ?: 0.0) / 8.0).coerceIn(0.0, 1.0) * 17.0 * ipConfidence
+            val eraScore = ((6.0 - (p.era?.takeIf { it.isFinite() } ?: 5.0)).coerceIn(0.0, 6.0) / 6.0) * 34.0 * ipConfidence
+            val whipScore = ((2.2 - (p.whip?.takeIf { it.isFinite() } ?: 1.8)).coerceIn(0.0, 2.2) / 2.2) * 20.0 * ipConfidence
+            val kScore = ((p.kPerBase?.takeIf { it.isFinite() } ?: 0.0) / 8.0).coerceIn(0.0, 1.0) * 17.0 * ipConfidence
             val volumeBonus = (ip / 25.0).coerceIn(0.0, 1.0) * 10.0
             (18.0 + eraScore + whipScore + kScore + volumeBonus).roundToInt().coerceIn(0, 99)
         } else {

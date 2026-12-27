@@ -346,4 +346,17 @@ class TournamentRuleLogicTest {
         assertEquals(5, decodedLegacyGame.effectiveChangeRuleRunsLimit)
         assertFalse(decodedLegacyGame.batterAroundChangeEnabled)
     }
+
+    @Test
+    fun sanitize_zeroMaxPitchForcesWarningToZero() {
+        val sanitized = TournamentRuleLogic.sanitize(
+            TournamentRuleConfig(
+                tournamentName = "無制限大会",
+                pitchLimitWarning = 50,
+                pitchLimitMax = 0
+            )
+        )
+        assertEquals(0, sanitized.pitchLimitMax)
+        assertEquals(0, sanitized.pitchLimitWarning)
+    }
 }

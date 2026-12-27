@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.data
 
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
+import com.example.baseballscoresheet.ui.components.GameResultBadgeType
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -715,13 +717,12 @@ object TeamGrowthQuestCalculator {
         }
     }
 
-    private fun resolveGameOutcome(myScore: Int, oppScore: Int, endReason: String): GameOutcome = when {
-        endReason == "抽選勝ち" -> GameOutcome.WIN
-        endReason == "抽選負け" -> GameOutcome.LOSS
-        myScore > oppScore -> GameOutcome.WIN
-        myScore < oppScore -> GameOutcome.LOSS
-        else -> GameOutcome.DRAW
-    }
+    private fun resolveGameOutcome(myScore: Int, oppScore: Int, endReason: String): GameOutcome =
+        when (GameOutcomeBadgeLogic.resolveOutcome(myScore, oppScore, endReason)) {
+            GameResultBadgeType.WIN -> GameOutcome.WIN
+            GameResultBadgeType.LOSS -> GameOutcome.LOSS
+            else -> GameOutcome.DRAW
+        }
 
     private fun resolveHitBases(record: PitchRecord): Int {
         val detail = record.playResultDetail ?: return 1

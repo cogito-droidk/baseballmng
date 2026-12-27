@@ -117,6 +117,11 @@ fun TournamentBoardCreateSheet(
                 validationError = "山組サイズ（$bracketSize）を超えています。サイズを大きくしてください。"
                 return@AppFormBottomSheet
             }
+            val validSeedCount = seedTeamIds.count { id -> assembledTeams.any { it.id == id } }
+            if (boardType == TournamentBoardType.BRACKET && validSeedCount > bracketSize / 2) {
+                validationError = "シード指定は${bracketSize / 2}チーム以下にしてください（現在: ${validSeedCount}チーム）。"
+                return@AppFormBottomSheet
+            }
             val effectiveTournament = tournamentName.trim()
             val effectiveTitle = title.trim().ifEmpty {
                 effectiveTournament.ifEmpty { "${boardType.label}" }

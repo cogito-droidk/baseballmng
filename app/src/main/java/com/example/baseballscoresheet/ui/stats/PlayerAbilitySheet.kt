@@ -437,7 +437,7 @@ private fun EncyclopediaBadgeRow(
 ) {
     val def = badge.definition
     val (bg, fg, border) = if (badge.isUnlocked) {
-        tierColors(def.tier)
+        badgeColors(def)
     } else {
         Triple(
             MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -489,7 +489,7 @@ private fun EncyclopediaBadgeRow(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "獲得済",
+                            text = if (def.isNegative) "該当中" else "獲得済",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = fg
