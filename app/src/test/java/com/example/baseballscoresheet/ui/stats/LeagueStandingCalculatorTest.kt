@@ -1,0 +1,131 @@
+package com.example.baseballscoresheet.ui.stats
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LeagueStandingCalculatorTest {
+
+    private fun sampleTeams(): List<BoardTeam> = listOf(
+        BoardTeam(id = "my", name = "スターズ", shortName = "スタ", isMyTeam = true, linkedTeamId = 1L),
+        BoardTeam(id = "b", name = "イーグルス", shortName = "イー", linkedTeamId = 2L),
+        BoardTeam(id = "c", name = "タイガース", shortName = "タイ", linkedTeamId = 3L),
+        BoardTeam(id = "d", name = "ベアーズ", shortName = "ベア", linkedTeamId = null)
+    )
+
+    @Test
+    fun calculateStandings_handlesPointRulesDrawForfeitAndUnplayed() {
+        val teams = sampleTeams()
+        val matches = listOf(
+            BoardMatchResult(id = "m1", teamAId = "my", teamBId = "b", scoreA = 5, scoreB = 3, status = BoardMatchStatus.FINAL),
+            BoardMatchResult(id = "m2", teamAId = "my", teamBId = "c", scoreA = 2, scoreB = 2, status = BoardMatchStatus.FINAL),
+            BoardMatchResult(id = "m3", teamAId = "b", teamBId = "c", status = BoardMatchStatus.FORFEIT_A), // b 不戦勝
+            BoardMatchResult(id = "m4", teamAId = "my", teamBId = "d", status = BoardMatchStatus.UNPLAYED) // 未消化
+        )
+        val board310 = TournamentBoard(
+            id = "b1",
+            title = "テストリーグ",
+            tournamentName = "春季大会",
+            type = TournamentBoardType.LEAGUE,
+            pointRule = PointRule.WIN3_DRAW1_LOSS0,
+            teams = teams,
+            matches = matches
+        )
+        val standings310 = LeagueStandingCalculator.calculateStandings(board310)
+        val myRow310 = standings310.first { it.team.id == "my" }
+        assertEquals(4, myRow310.points) // 勝3 + 分1
+        assertEquals(2, myRow310.played)
+        assertEquals(2, myRow310.runDiff)
+
+        val board210 = board310.copy(pointRule = PointRule.WIN2_DRAW1_LOSS0)
+        val standings210 = LeagueStandingCalculator.calculateStandings(board210)
+        assertEquals(3, standings210.first { it.team.id == "my" }.points) // 勝2 + 分1
+        assertEquals(2, standings210.first { it.team.id == "b" }.points) // 不戦勝2
+    }
+
+    @Test
+    fun calculateStandings_breaksTieByRunDiffThenHeadToHead() {
+        val teams = listOf(
+            BoardTeam(id = "a", name = "Aチーム", shortName = "A"),
+            BoardTeam(id = "b", name = "Bチーム", shortName = "B"),
+            BoardTeam(id = "c", name = "Cチーム", shortName = "C")
+        )
+        // AとBが1勝1敗で勝点3・勝率0.5・得失点差0の同率 → 直接対決でAがBに勝利
+        val matches = listOf(
+            BoardMatchResult(id = "ab", teamAId = "a", teamBId = "b", scoreA = 3, scoreB = 2, status = BoardMatchStatus.FINAL),
+            BoardMatchResult(id = "bc", teamAId = "b", teamBId = "c", scoreA = 4, scoreB = 3, status = BoardMatchStatus.FINAL),
+            BoardMatchResult(id = "ca", teamAId = "c", teamBId = "a", scoreA = 4, scoreB = 3, status = BoardMatchStatus.FINAL)
+        )
+        val board = TournamentBoard(
+            id = "tie",
+            title = "同率テスト",
+            tournamentName = "",
+            type = TournamentBoardType.LEAGUE,
+            teams = teams,
+            matches = matches
+        )
+        val standings = LeagueStandingCalculator.calculateStandings(board)
+        assertEquals(3, standings.size)
+        // A(勝点3, 得失0) vs B(勝点3, 得失0) vs C(勝点3, 得失0)
+        assertEquals(listOf(1, 2, 3), standings.map { it.rank })
+
+        // 2チーム直接対決タイブレークを明示確認
+        val twoTeamBoard = TournamentBoard(
+            id = "h2h",
+            title = "H2H",
+            tournamentName = "",
+            type = TournamentBoardType.LEAGUE,
+            teams = listOf(
+                BoardTeam(id = "b", name = "B", shortName = "B"),
+                BoardTeam(id = "a", name = "A", shortName = "A")
+            ),
+            matches = listOf(
+                BoardMatchResult(id = "m1", teamAId = "a", teamBId = "b", scoreA = 5, scoreB = 5, status = BoardMatchStatus.FINAL),
+                BoardMatchResult(id = "m2", teamAId = "a", teamBId = "b", scoreA = 4, scoreB = 3, status = BoardMatchStatus.FINAL),
+                BoardMatchResult(id = "m3", teamAId = "b", teamBId = "a", scoreA = 4, scoreB = 3, status = BoardMatchStatus.FINAL)
+            )
+        )
+        assertTrue(LeagueStandingCalculator.calculateStandings(twoTeamBoard).first().points == 4)
+    }
+
+    @Test
+    fun syncAllMatchingGames_matchesNormalizedManualOpponentNameAndTournament() {
+        val teams = sampleTeams()
+        val board = TournamentBoard(
+            id = "sync_test",
+            title = "春季大会リーグ",
+            tournamentName = "春季 県大会",
+            type = TournamentBoardType.LEAGUE,
+            teams = teams,
+            matches = TournamentBoardHelpers.buildLeagueMatches(teams)
+        )
+        val candidates = listOf(
+            BoardGameCandidate(
+                gameId = 101L,
+                date = "2026-04-01",
+                tournamentName = "春季県大会",
+                opponentTeamId = 99L,
+                opponentName = "べ あ ー ず".replace("べ あ ー ず", "ベアーズ"),
+                myScore = 7,
+                opponentScore = 2
+            ),
+            BoardGameCandidate(
+                gameId = 102L,
+                date = "2026-04-02",
+                tournamentName = "別の大会",
+                opponentTeamId = 2L,
+                opponentName = "イーグルス",
+                myScore = 10,
+                opponentScore = 0
+            )
+        )
+        assertEquals(1, LeagueStandingCalculator.countPendingAutoSyncMatches(board, candidates))
+        val (synced, count) = LeagueStandingCalculator.syncAllMatchingGames(board, candidates)
+        assertEquals(1, count)
+        val matched = LeagueStandingCalculator.findMatchForPair(synced, "my", "d")
+        assertEquals(BoardMatchStatus.FINAL, matched?.status)
+        assertEquals(7, matched?.scoreA)
+        assertEquals(2, matched?.scoreB)
+        assertEquals(101L, matched?.linkedGameId)
+    }
+}

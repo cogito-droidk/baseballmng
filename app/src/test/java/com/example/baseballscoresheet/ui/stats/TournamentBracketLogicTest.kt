@@ -1,0 +1,106 @@
+package com.example.baseballscoresheet.ui.stats
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TournamentBracketLogicTest {
+
+    private fun makeTeams(count: Int): List<BoardTeam> =
+        (1..count).map { i ->
+            BoardTeam(id = "t$i", name = "チーム$i", shortName = "T$i", isMyTeam = i == 1)
+        }
+
+    @Test
+    fun buildInitialBracketMatches_supports4_8_16Sizes() {
+        listOf(4 to 3, 8 to 7, 16 to 15).forEach { (size, expectedMatchCount) ->
+            val teams = makeTeams(size)
+            val matches = TournamentBracketLogic.buildInitialBracketMatches(teams, size)
+            assertEquals("Total matches mismatch for size $size", expectedMatchCount, matches.size)
+            assertEquals(size / 2, matches.count { it.round == 1 })
+            assertEquals(1, matches.count { it.round == TournamentBracketLogic.totalRounds(size) })
+        }
+    }
+
+    @Test
+    fun seedBye_advancesAutomaticallyToNextRound() {
+        val teams = makeTeams(3) // 4チーム山で1枠が空き→シード不戦勝
+        val initial = TournamentBracketLogic.buildInitialBracketMatches(
+            teams = teams,
+            bracketSize = 4,
+            seedTeamIds = listOf("t1")
+        )
+        val board = TournamentBracketLogic.propagateBracketResults(
+            TournamentBoard(
+                id = "b4",
+                title = "4チーム杯",
+                tournamentName = "",
+                type = TournamentBoardType.BRACKET,
+                bracketSize = 4,
+                teams = teams,
+                seedTeamIds = listOf("t1"),
+                matches = initial
+            )
+        )
+        val r1s0 = board.matches.first { it.round == 1 && it.slotIndex == 0 }
+        assertTrue(r1s0.isSeedBye)
+        assertEquals("t1", r1s0.winnerTeamId())
+
+        val finalMatch = board.matches.first { it.round == 2 && it.slotIndex == 0 }
+        assertEquals("t1", finalMatch.teamAId)
+    }
+
+    @Test
+    fun updateAndReset_propagatesWinnerAndClearsDownstreamOnChange() {
+        val teams = makeTeams(4)
+        val initial = TournamentBracketLogic.buildInitialBracketMatches(teams, 4)
+        var board = TournamentBracketLogic.propagateBracketResults(
+            TournamentBoard(
+                id = "b4_prop",
+                title = "準決勝テスト",
+                tournamentName = "",
+                type = TournamentBoardType.BRACKET,
+                bracketSize = 4,
+                teams = teams,
+                matches = initial
+            )
+        )
+
+        val sf0 = board.matches.first { it.round == 1 && it.slotIndex == 0 }
+        val sf1 = board.matches.first { it.round == 1 && it.slotIndex == 1 }
+
+        // 準決勝2試合を入力 -> 決勝へ自動進出
+        board = TournamentBracketLogic.updateMatchAndPropagate(
+            board,
+            sf0.copy(scoreA = 5, scoreB = 2, status = BoardMatchStatus.FINAL)
+        )
+        board = TournamentBracketLogic.updateMatchAndPropagate(
+            board,
+            sf1.copy(scoreA = 1, scoreB = 4, status = BoardMatchStatus.FINAL)
+        )
+        val finalAfterSf = board.matches.first { it.round == 2 && it.slotIndex == 0 }
+        val sf0Winner = sf0.teamAId
+        val sf1Winner = sf1.teamBId
+        assertEquals(sf0Winner, finalAfterSf.teamAId)
+        assertEquals(sf1Winner, finalAfterSf.teamBId)
+
+        // 決勝スコアを登録
+        board = TournamentBracketLogic.updateMatchAndPropagate(
+            board,
+            finalAfterSf.copy(scoreA = 3, scoreB = 1, status = BoardMatchStatus.FINAL)
+        )
+        assertEquals(BoardMatchStatus.FINAL, board.matches.first { it.round == 2 }.status)
+
+        // 途中結果（準決勝0）を逆転修正 -> 決勝のスコアが自動クリアされる
+        board = TournamentBracketLogic.updateMatchAndPropagate(
+            board,
+            sf0.copy(scoreA = 0, scoreB = 6, status = BoardMatchStatus.FINAL)
+        )
+        val finalAfterFlip = board.matches.first { it.round == 2 && it.slotIndex == 0 }
+        assertEquals(sf0.teamBId, finalAfterFlip.teamAId)
+        assertEquals(BoardMatchStatus.UNPLAYED, finalAfterFlip.status)
+        assertNull(finalAfterFlip.scoreA)
+        assertNull(finalAfterFlip.scoreB)
+    }
+}

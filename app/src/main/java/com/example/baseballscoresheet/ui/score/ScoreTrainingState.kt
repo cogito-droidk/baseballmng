@@ -53,26 +53,57 @@ class ScoreTrainingViewModel(
     }
 
     fun recordSandboxPitch(pitchResult: String) {
+        val current = _uiState.value
+        if (current.isCompleted) return
+        val gs = current.gameState
+        if (pitchResult == "ボール" && gs.balls >= 3) {
+            submitQuickWalk()
+            return
+        }
         _uiState.update { state ->
             if (state.isCompleted) return@update state
-            val gs = state.gameState
+            val cur = state.gameState
             val nextState = when (pitchResult) {
-                "ボール" -> gs.copy(
-                    balls = (gs.balls + 1).coerceAtMost(3),
-                    pitcherPitchCount = gs.pitcherPitchCount + 1
+                "ボール" -> cur.copy(
+                    balls = (cur.balls + 1).coerceAtMost(3),
+                    pitcherPitchCount = cur.pitcherPitchCount + 1
                 )
-                "ストライク" -> gs.copy(
-                    strikes = (gs.strikes + 1).coerceAtMost(2),
-                    pitcherPitchCount = gs.pitcherPitchCount + 1
+                "ストライク" -> cur.copy(
+                    strikes = (cur.strikes + 1).coerceAtMost(2),
+                    pitcherPitchCount = cur.pitcherPitchCount + 1
                 )
-                "ファウル" -> gs.copy(
-                    strikes = if (gs.strikes < 2) gs.strikes + 1 else 2,
-                    pitcherPitchCount = gs.pitcherPitchCount + 1
+                "ファウル" -> cur.copy(
+                    strikes = if (cur.strikes < 2) cur.strikes + 1 else 2,
+                    pitcherPitchCount = cur.pitcherPitchCount + 1
                 )
-                else -> gs
+                else -> cur
             }
             state.copy(gameState = nextState)
         }
+    }
+
+    fun submitQuickWalk() {
+        val current = _uiState.value
+        if (current.isCompleted) return
+        val r = current.gameState.runners
+        val input = PlayResultInput(
+            category = PlayCategory.WALK_OTHER,
+            detail = "四球",
+            selectedFielders = emptyList(),
+            batterDest = 1,
+            runner1Dest = if (r.runner1 != null) 2 else null,
+            runner2Dest = when {
+                r.runner2 == null -> null
+                r.runner1 != null -> 3
+                else -> 2
+            },
+            runner3Dest = when {
+                r.runner3 == null -> null
+                r.runner1 != null && r.runner2 != null -> 4
+                else -> 3
+            }
+        )
+        submitPlayResult(input)
     }
 
     fun submitPlayResult(input: PlayResultInput) {

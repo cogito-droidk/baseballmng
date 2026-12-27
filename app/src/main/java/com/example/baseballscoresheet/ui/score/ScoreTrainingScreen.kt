@@ -278,27 +278,7 @@ fun ScoreTrainingScreen(
                             activePlaySheetStartOnField = startOnField
                             activePlaySheet = cat to detail
                         },
-                        onQuickWalk = {
-                            vm.submitPlayResult(
-                                PlayResultInput(
-                                    category = PlayCategory.WALK_OTHER,
-                                    detail = "四球",
-                                    selectedFielders = emptyList(),
-                                    batterDest = 1,
-                                    runner1Dest = if (gs.runners.runner1 != null) 2 else null,
-                                    runner2Dest = when {
-                                        gs.runners.runner2 == null -> null
-                                        gs.runners.runner1 != null -> 3
-                                        else -> 2
-                                    },
-                                    runner3Dest = when {
-                                        gs.runners.runner3 == null -> null
-                                        gs.runners.runner1 != null && gs.runners.runner2 != null -> 4
-                                        else -> 3
-                                    }
-                                )
-                            )
-                        },
+                        onQuickWalk = { vm.submitQuickWalk() },
                         onOpenRunnerEvent = { initial ->
                             if (gs.runners.hasRunners) {
                                 runnerEventInitialName = initial
@@ -691,7 +671,13 @@ private fun TrainingInputDeck(
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     modifier = Modifier.weight(1f).height(mainBtnH)
                 ) {
-                    Text("● ボール", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text(
+                        text = if (state.balls >= 3) "ボール(四球)" else "● ボール",
+                        fontSize = if (state.balls >= 3) 11.sp else 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = {
