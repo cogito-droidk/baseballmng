@@ -484,17 +484,22 @@ class TeamGrowthQuestCalculatorTest {
             hitPitchRecord(1L, 50L, batterId = 1L, detail = "本塁打", runsScored = 3),
             hitPitchRecord(2L, 50L, batterId = 100L, detail = "単打", runsScored = 1, isTop = true)
         )
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val teams = listOf(myTeam, oppTeam)
+        val players = listOf(samplePlayer(1L, "選手1"))
         val snapshot = StatsCalculator.calculate(
-            teams = listOf(myTeam, oppTeam),
-            players = listOf(samplePlayer(1L, "選手1")),
+            teams = teams,
+            players = players,
             games = listOf(game),
             pitchRecords = records,
-            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+            filter = filter
         )
         val summary = TeamGrowthQuestCalculator.calculate(
-            myTeamId = myTeam.id,
+            teams = teams,
+            players = players,
             games = listOf(game),
             pitchRecords = records,
+            filter = filter,
             snapshot = snapshot,
             referenceDate = refCalendar()
         )

@@ -400,10 +400,7 @@ class PlayerAbilityCalculatorTest {
     @Test
     fun computeRadar_handlesNonFiniteRatesWithoutCrash() {
         val player = samplePlayer()
-        val batter = sampleBatterStats(games = 1, pa = 1, ab = 1, hits = 0).copy(
-            trackedPitches = Double.NaN.toInt(),
-            trackedPa = 0
-        )
+        val batter = sampleBatterStats(games = 1, pa = 1, ab = 1, hits = 0)
         val pitcher = samplePitcherStats(games = 1, outsRecorded = 0, earnedRuns = 1, walks = 1, hitsAllowed = 1)
         val radar = PlayerAbilityCalculator.computeRadar(
             PlayerAbilityInput(player = player, batterStats = batter, pitcherStats = pitcher)
