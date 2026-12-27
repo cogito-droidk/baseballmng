@@ -410,4 +410,50 @@ class LineupSubstitutionLogicTest {
         assertEquals(3, LineupSubstitutionLogic.inningNumber("3回表(2)"))
         assertEquals(3.5, LineupSubstitutionLogic.inningSortValue("3回裏(2)"), 0.0001)
     }
+
+    @Test
+    fun parseSubStepAssignments_supportsFullWidthParentheses() {
+        val parsed = LineupSubstitutionLogic.parseSubStepAssignments("交代: 山田 （遊→投）")
+        assertEquals(
+            listOf(SubAssignment("山田", "遊", "投")),
+            parsed
+        )
+    }
+
+    @Test
+    fun computeEffectiveLineups_resolvesSameNamePairSubstitutionByPlayerIds() {
+        val players = listOf(
+            Player(id = 1L, teamId = teamId, name = "山田", kana = "", defaultUniformNumber = 1, throwBat = "右投右打"),
+            Player(id = 2L, teamId = teamId, name = "山田", kana = "", defaultUniformNumber = 2, throwBat = "右投右打")
+        )
+        val starters = listOf(
+            GameLineup(gameId, 1L, teamId, battingOrder = 1, position = "ショート", isStarter = true),
+            GameLineup(gameId, 2L, teamId, battingOrder = 0, position = "控え", isStarter = false)
+        )
+        val subStep = SubStep(
+            id = 10L,
+            inning = "3回",
+            description = "交代: 山田 (遊→控) ➡ 山田 (控→遊)",
+            playerId = 2L,
+            outPlayerId = 1L,
+            inPlayerId = 2L
+        )
+        val effective = LineupSubstitutionLogic.computeEffectiveLineups(
+            starterLineups = starters,
+            subSteps = listOf(subStep),
+            targetInning = "3回",
+            teamPlayers = players,
+            simGameId = gameId,
+            teamId = teamId,
+            isTeeBall = false,
+            isTossBall = false
+        )
+        val p1 = effective.first { it.playerId == 1L }
+        val p2 = effective.first { it.playerId == 2L }
+        assertFalse(p1.isStarter)
+        assertEquals("控え", p1.position)
+        assertTrue(p2.isStarter)
+        assertEquals(1, p2.battingOrder)
+        assertEquals("ショート", p2.position)
+    }
 }

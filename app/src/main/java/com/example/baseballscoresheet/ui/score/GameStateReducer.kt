@@ -172,6 +172,9 @@ object GameStateReducer {
         fun getBatter(id: Long): MutableBatterStats = batterStats.getOrPut(id) { MutableBatterStats(id) }
         fun getPitcher(id: Long): MutablePitcherStats = pitcherStats.getOrPut(id) { MutablePitcherStats(id) }
 
+        var trackerInning = 1
+        var trackerIsTop = true
+
         fun recordLobAndSwitchHalfInning(battingIsTop: Boolean) {
             val lobRunners = listOfNotNull(runner1, runner2, runner3)
             if (battingIsTop) visitorStats.leftOnBase += lobRunners.size else homeStats.leftOnBase += lobRunners.size
@@ -187,7 +190,6 @@ object GameStateReducer {
             currentAtBatPitches = 0
             currentInningBatterCount = 1
             overCountPitchesInAtBat = 0
-            responsibilityTracker.reset()
             if (battingIsTop) {
                 isTop = false
             } else {
@@ -222,9 +224,16 @@ object GameStateReducer {
                 responsibilityTracker.reset()
                 inning = record.inning
                 isTop = record.isTop
+                trackerInning = record.inning
+                trackerIsTop = record.isTop
                 continue
             }
 
+            if (record.inning != trackerInning || record.isTop != trackerIsTop) {
+                responsibilityTracker.reset()
+                trackerInning = record.inning
+                trackerIsTop = record.isTop
+            }
             if (record.inning != inning || record.isTop != isTop) {
                 addLeftOnBase(isTop)
                 outs = 0
@@ -236,7 +245,6 @@ object GameStateReducer {
                 currentAtBatPitches = 0
                 currentInningBatterCount = 1
                 overCountPitchesInAtBat = 0
-                responsibilityTracker.reset()
             }
             inning = record.inning
             isTop = record.isTop

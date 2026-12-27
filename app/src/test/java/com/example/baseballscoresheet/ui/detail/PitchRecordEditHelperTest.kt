@@ -1116,4 +1116,130 @@ class PitchRecordEditHelperTest {
         assertEquals(3, edited.errorFielder)
         assertEquals("ファウル落球エラー", edited.playResultDetail)
     }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_middlePitchDoesNotWarpToStaleStatusAfterTripleToWalk() {
+        val r1Walk = sampleRecord(
+            playResultType = "四死球",
+            playResultDetail = "四球"
+        ).copy(
+            id = 1L,
+            batterId = 10L,
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 10L, fromBase = 0, toBase = 1, isOut = false))
+        )
+        val r2MiddlePitch = sampleRecord(
+            pitchResult = "ボール",
+            eventType = PitchRecord.EVENT_PITCH,
+            playResultType = null,
+            playResultDetail = null
+        ).copy(
+            id = 2L,
+            batterId = 11L,
+            runnerStatusBefore = "001", // 三塁打当時の古い値
+            runnerStatusAfter = "001",  // 三塁打当時の古い値
+            runnerMovements = emptyList()
+        )
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(r1Walk, r2MiddlePitch),
+            inning = 2,
+            isTop = true,
+            editedRecordId = 1L
+        )
+        val updatedPitch = normalized.first { it.id == 2L }
+        assertEquals("100", updatedPitch.runnerStatusBefore)
+        assertEquals("100", updatedPitch.runnerStatusAfter)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_prunesDownstreamMoveWhenBaseOccupiedByDifferentPlayer() {
+        val r1 = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 1L,
+            batterId = 20L, // 上流編集で 10L -> 20L に変わった想定
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 20L, fromBase = 0, toBase = 1, isOut = false))
+        )
+        val r2 = sampleRecord(
+            pitchResult = "走塁イベント",
+            eventType = PitchRecord.EVENT_RUNNER,
+            playResultType = "その他",
+            playResultDetail = "盗塁"
+        ).copy(
+            id = 2L,
+            batterId = 10L,
+            runnerStatusBefore = "100",
+            runnerStatusAfter = "010",
+            runnerMovements = listOf(RunnerMovement(playerId = 10L, fromBase = 1, toBase = 2, isOut = false, cause = "S"))
+        )
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(r1, r2),
+            inning = 2,
+            isTop = true,
+            editedRecordId = 1L
+        )
+        val updatedR2 = normalized.first { it.id == 2L }
+        assertTrue(updatedR2.runnerMovements.isEmpty())
+        assertEquals("100", updatedR2.runnerStatusAfter)
+        assertEquals("その他進塁", updatedR2.playResultDetail)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_pushesOccupiedRunnerAndMatchesReducerAndSheet() {
+        val r1 = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 1L, inning = 1, isTop = true, batterId = 1001L, battingOrder = 1,
+            runnerStatusBefore = "000", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 1001L, fromBase = 0, toBase = 1, isOut = false))
+        )
+        val r2 = sampleRecord(
+            playResultType = "その他",
+            playResultDetail = "振り逃げ(セーフ)"
+        ).copy(
+            id = 2L, inning = 1, isTop = true, batterId = 1002L, battingOrder = 2,
+            runnerStatusBefore = "100", runnerStatusAfter = "100",
+            outsRecorded = 0,
+            runnerMovements = listOf(RunnerMovement(playerId = 1002L, fromBase = 0, toBase = 1, isOut = false, cause = "K"))
+        )
+        val normalizedMap = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(r1, r2),
+            inning = 1,
+            isTop = true,
+            editedRecordId = 2L
+        ).associateBy { it.id }
+        val finalRecords = listOf(r1, r2).map { normalizedMap[it.id] ?: it }
+        val updatedR2 = finalRecords.first { it.id == 2L }
+        assertEquals("110", updatedR2.runnerStatusAfter)
+        assertTrue(updatedR2.runnerMovements.any { it.playerId == 1001L && it.fromBase == 1 && it.toBase == 2 })
+
+        val vTeam = com.example.baseballscoresheet.data.Team(id = 1L, name = "V", abbreviation = "V", isMyTeam = true)
+        val hTeam = com.example.baseballscoresheet.data.Team(id = 2L, name = "H", abbreviation = "H", isMyTeam = false)
+        val vPlayers = (1..9).map {
+            com.example.baseballscoresheet.data.Player(id = 1000L + it, teamId = 1L, name = "V$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打")
+        }
+        val hPlayers = (1..9).map {
+            com.example.baseballscoresheet.data.Player(id = 2000L + it, teamId = 2L, name = "H$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打")
+        }
+        val game = com.example.baseballscoresheet.data.Game(
+            id = 1L, date = "2026-10-01", homeTeamId = 2L, visitorTeamId = 1L, location = "", memo = "", isFinished = true
+        )
+        val lineups = vPlayers.mapIndexed { idx, p ->
+            com.example.baseballscoresheet.data.GameLineup(1L, p.id, 1L, idx + 1, "セカンド", true)
+        } + hPlayers.mapIndexed { idx, p ->
+            com.example.baseballscoresheet.data.GameLineup(1L, p.id, 2L, idx + 1, "ピッチャー", true)
+        }
+        val live = com.example.baseballscoresheet.ui.score.GameStateReducer.reduceGameState(game, lineups, finalRecords)
+        val sheet = com.example.baseballscoresheet.ui.score.GameStateReducer.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam, homeTeam = hTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = finalRecords
+        )
+        assertEquals(live.visitorTotalRuns, sheet.inningColumnStats.values.sumOf { it.runs })
+        assertEquals(live.visitorTeamStats.leftOnBase, sheet.rows.sumOf { it.stats.leftOnBase })
+    }
 }

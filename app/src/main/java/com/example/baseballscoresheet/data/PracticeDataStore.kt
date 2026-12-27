@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.data
 
+import com.example.baseballscoresheet.util.SecurityUtils
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -138,11 +139,16 @@ internal class PracticeDataStore(
     private fun deleteUnusedDrillImageFiles(removedPaths: List<String>, remainingNotes: List<DrillNote>) {
         if (removedPaths.isEmpty()) return
         val stillUsed = remainingNotes.flatMap { it.imageUris }.toSet()
+        val drillImagesDir = store.file("drill_images")
         removedPaths.distinct().forEach { path ->
-            if (path !in stillUsed && path.contains("drill_images") && !path.startsWith("content://")) {
+            if (path !in stillUsed && !path.startsWith("content://")) {
                 runCatching {
                     val f = java.io.File(path)
-                    if (f.exists() && f.isFile) f.delete()
+                    val isInsideDir = SecurityUtils.isWithinDirectory(drillImagesDir, f) &&
+                        f.canonicalFile != drillImagesDir.canonicalFile
+                    if (isInsideDir && f.exists() && f.isFile) {
+                        f.delete()
+                    }
                 }
             }
         }

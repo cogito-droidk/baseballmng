@@ -2090,4 +2090,48 @@ class GameStateReducerTest {
         assertEquals(4, afterSo.pitcherStatsMap[pitcherId]?.strikes)
         assertEquals(1, afterSo.outs)
     }
+
+    @Test
+    fun reduceGameState_fourOutsInSameHalfInning_clampsPitcherOutsRecordedToThreeLikeStatsCalculator() {
+        val game = createGame().copy(isFinished = true)
+        val vPlayers = createPlayers(visitorTeam.id, 9, 1000L)
+        val hPlayers = createPlayers(homeTeam.id, 9, 2000L)
+        val lineups = createLineups(game.id, visitorTeam.id, vPlayers) + createLineups(game.id, homeTeam.id, hPlayers)
+        val pitcherId = hPlayers[0].id
+
+        val records = (0..3).map { idx ->
+            PitchRecord(
+                id = idx + 1L,
+                gameId = game.id,
+                inning = 1,
+                isTop = true,
+                batterId = vPlayers[idx].id,
+                pitcherId = pitcherId,
+                pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ",
+                playResultType = "アウト",
+                playResultDetail = "ゴロ",
+                outsBefore = idx.coerceAtMost(2),
+                outsRecorded = 1,
+                runnerStatusBefore = "000",
+                runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                battingOrder = idx + 1,
+                runnerMovements = listOf(RunnerMovement(vPlayers[idx].id, 0, 0, isOut = true, outCount = idx + 1))
+            )
+        }
+
+        val live = GameStateReducer.reduceGameState(game, lineups, records)
+        val snapshot = com.example.baseballscoresheet.data.StatsCalculator.calculate(
+            teams = listOf(visitorTeam, homeTeam),
+            players = vPlayers + hPlayers,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = com.example.baseballscoresheet.data.StatsFilterConfig(
+                period = com.example.baseballscoresheet.data.StatsPeriodFilter.ALL
+            )
+        )
+        assertEquals(3, live.pitcherStatsMap[pitcherId]?.outsRecorded)
+        assertEquals(3, snapshot.pitchers.find { it.playerId == pitcherId }?.outsRecorded)
+    }
 }
