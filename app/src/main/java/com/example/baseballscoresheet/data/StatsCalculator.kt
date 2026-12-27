@@ -727,13 +727,11 @@ object StatsCalculator {
                             pitchersAppearedInGame.add(rec.pitcherId)
                         }
                         if (isPitchCountedInEvent) {
-                            val isStrikePitch = rec.pitchResult == "ストライク" ||
-                                rec.pitchResult == "ファウル" ||
-                                rec.pitchResult == "インプレイ"
+                            val isStrikePitch = PlayClassification.isStrikePitchResult(rec)
                             val isFoulFlyDropErrorFirstPitch = isRunnerEvent &&
                                 rec.playResultDetail == "ファウル落球エラー" &&
                                 rec.pitchNumberInAtBat == 1
-                            val countFirstPitch = ((!isRunnerEvent && rec.pitchNumberInAtBat == 1) || isFoulFlyDropErrorFirstPitch) &&
+                            val countFirstPitch = PlayClassification.isEligibleFirstPitch(rec) &&
                                 !firstPitchTrackedForAtBat
                             if (countFirstPitch) {
                                 firstPitchTrackedForAtBat = true

@@ -159,10 +159,10 @@ object PitchRecordEditHelper {
         newDetail: String
     ): Triple<String?, String, String?> = when (newDetail) {
         "見逃し三振" -> Triple(record.eventType, "ストライク", PitchRecord.PITCH_SUB_CALLED)
-        "空振り三振", "振り逃げ(セーフ)", "振り逃げ(アウト)" ->
+        "空振り三振", "三振", "振り逃げ(セーフ)", "振り逃げ(アウト)" ->
             Triple(record.eventType, "ストライク", PitchRecord.PITCH_SUB_SWING)
         "スリーバント失敗" -> Triple(record.eventType, "ストライク", PitchRecord.PITCH_SUB_BUNT_FOUL)
-        in PlayClassification.WALK_AND_HBP_DETAILS -> Triple(record.eventType, "ボール", null)
+        in PlayClassification.WALK_AND_HBP_DETAILS -> Triple(PitchRecord.EVENT_PITCH, "ボール", null)
         else -> Triple(PitchRecord.EVENT_AT_BAT, "インプレイ", null)
     }
 
@@ -406,7 +406,7 @@ object PitchRecordEditHelper {
         val resolvedType = resolvePlayResultType(newDetail)
         val isError = resolvedType == "エラー"
         val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
-        val runnerErrorDetails = setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球", "挟殺エラー")
+        val runnerErrorDetails = setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球", "挟殺エラー", "ファウル落球エラー")
         val updatedErrorFielder = when {
             isError -> fielderInvolved
             newDetail == "打撃妨害" -> fielderInvolved ?: record.errorFielder ?: 2
@@ -524,7 +524,7 @@ object PitchRecordEditHelper {
                 updatedMovements.count { it.isOut }
             } else {
                 val maxPossible = (3 - record.outsBefore).coerceAtLeast(0)
-                val wasOut = record.playResultType == "アウト"
+                val wasOut = PlayClassification.effectivePlayResultType(record) == "アウト"
                 val isOut = resolvedType == "アウト"
                 when (newDetail) {
                     "三重殺" -> 3.coerceAtMost(maxPossible)

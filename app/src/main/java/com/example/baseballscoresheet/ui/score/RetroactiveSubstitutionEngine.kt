@@ -105,7 +105,16 @@ object RetroactiveSubstitutionEngine {
         val candidateTail = defenseRecords.subList(startIndex, defenseRecords.size)
         val firstRecord = candidateTail.firstOrNull() ?: return RetroactiveTargetScope(emptyList())
 
-        // 次の公式交代（同チーム・同種別・開始レコードのイニングより後）を検出
+        // 同イニング含めて公式交代を収集し、EVENT_SUBSTITUTION マーカーとの突合を優先する
+        val subEventInningsAfterFirst = candidateTail
+            .drop(1)
+            .filter { rec ->
+                (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") &&
+                    isMatchingOfficialSubRecord(rec, request.type)
+            }
+            .map { it.inning }
+            .toSet()
+
         val nextOfficialSub = allSubstitutions
             .filter { it.gameId == request.gameId && it.teamId == request.defenseTeamId }
             .filter { sub ->
@@ -114,8 +123,11 @@ object RetroactiveSubstitutionEngine {
                     RetroactiveSubType.DEFENSE -> sub.type == "守備交代" || sub.type == "投手交代"
                 }
             }
-            .filter { sub -> sub.inning > firstRecord.inning }
-            .minWithOrNull(compareBy<GameSubstitution>({ it.inning }, { it.id }))
+            .filter { sub -> sub.inning >= firstRecord.inning }
+            .sortedWith(compareBy<GameSubstitution>({ it.inning }, { it.id }))
+            .firstOrNull { sub ->
+                sub.inning !in subEventInningsAfterFirst && sub.inning > firstRecord.inning
+            }
 
         var stoppedRecord: PitchRecord? = null
         var stoppedSub: GameSubstitution? = null
@@ -312,19 +324,32 @@ object RetroactiveSubstitutionEngine {
         val subTypeCode = if (request.type == RetroactiveSubType.PITCHER) "投手交代" else "守備交代"
         val positionName = if (request.type == RetroactiveSubType.PITCHER) "ピッチャー" else request.position
 
+        val newLineup = gameLineups.firstOrNull {
+            it.teamId == request.defenseTeamId && it.playerId == request.newPlayerId
+        }
+        val oldLineup = gameLineups.firstOrNull {
+            it.teamId == request.defenseTeamId && it.playerId == request.oldPlayerId
+        }
+        val resolvedBattingOrder = newLineup?.battingOrder?.takeIf { it > 0 }
+            ?: oldLineup?.battingOrder
+            ?: 0
+        val resolvedOldPosition = if (request.type == RetroactiveSubType.DEFENSE) {
+            newLineup?.position?.takeIf { it.isNotBlank() } ?: positionName
+        } else {
+            positionName
+        }
+
         val insertedSub = GameSubstitution(
             id = nextSubId,
             gameId = request.gameId,
             inning = headRecord.inning,
             isTop = request.isTopDefense,
             teamId = request.defenseTeamId,
-            battingOrder = gameLineups.firstOrNull {
-                it.teamId == request.defenseTeamId && it.playerId == request.newPlayerId
-            }?.battingOrder ?: 0,
+            battingOrder = resolvedBattingOrder,
             outPlayerId = request.oldPlayerId,
             inPlayerId = request.newPlayerId,
             type = subTypeCode,
-            oldPosition = positionName,
+            oldPosition = resolvedOldPosition,
             newPosition = positionName
         )
 

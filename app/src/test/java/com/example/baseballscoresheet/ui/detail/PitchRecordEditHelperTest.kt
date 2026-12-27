@@ -1052,4 +1052,68 @@ class PitchRecordEditHelperTest {
         val updatedNext = normalized.first { it.id == nextRecord.id }
         assertEquals(2, updatedNext.outsBefore)
     }
+
+    @Test
+    fun resolvePitchMetaForDetail_normalizesDoubleToWalkAndWalkToGenericStrikeout() {
+        val doubleRecord = sampleRecord(
+            pitchResult = "インプレイ",
+            eventType = PitchRecord.EVENT_AT_BAT,
+            playResultType = "安打",
+            playResultDetail = "二塁打"
+        )
+        val toWalk = PitchRecordEditHelper.applyPlayResultEdit(
+            record = doubleRecord,
+            newDetail = "四球",
+            fielderInvolved = null,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(PitchRecord.EVENT_PITCH, toWalk.eventType)
+        assertEquals("ボール", toWalk.pitchResult)
+        assertNull(toWalk.pitchSubType)
+
+        val toGenericK = PitchRecordEditHelper.applyPlayResultEdit(
+            record = toWalk,
+            newDetail = "三振",
+            fielderInvolved = 2,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals("ストライク", toGenericK.pitchResult)
+        assertEquals(PitchRecord.PITCH_SUB_SWING, toGenericK.pitchSubType)
+    }
+
+    @Test
+    fun applyPlayResultEdit_foulFlyDropErrorPreservesErrorFielder() {
+        val foulDrop = sampleRecord(
+            pitchResult = "ファウル",
+            eventType = PitchRecord.EVENT_RUNNER,
+            playResultType = "エラー",
+            playResultDetail = "ファウル落球エラー"
+        ).copy(
+            fielderInvolved = 3,
+            errorFielder = 3,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = false
+        )
+        val edited = PitchRecordEditHelper.applyPlayResultEdit(
+            record = foulDrop,
+            newDetail = "ファウル落球エラー",
+            fielderInvolved = 3,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = false,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals(3, edited.errorFielder)
+        assertEquals("ファウル落球エラー", edited.playResultDetail)
+    }
 }

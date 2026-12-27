@@ -4,6 +4,7 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Player
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -332,5 +333,169 @@ class RetroactiveSubstitutionTest {
             allLineups = lineups()
         )
         assertTrue(reachesEnd.reachesLatestDefensePlay)
+    }
+
+    @Test
+    fun resolveTargetScope_stopsAtSameInningOfficialSubMarker() {
+        val records = listOf(
+            pitch(1L, 2, pitcherA, outsRecorded = 1),
+            PitchRecord(
+                id = 2L,
+                gameId = gameId,
+                inning = 2,
+                isTop = true,
+                batterId = 201L,
+                pitcherId = pitcherA,
+                pitchNumberInAtBat = 1,
+                pitchResult = "選手交代",
+                playResultType = null,
+                playResultDetail = "投手交代",
+                runnerStatusBefore = "000",
+                runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION
+            ),
+            pitch(3L, 2, pitcherC, outsRecorded = 1)
+        )
+        val subs = listOf(
+            GameSubstitution(
+                id = 1L,
+                gameId = gameId,
+                inning = 2,
+                isTop = true,
+                teamId = homeTeamId,
+                battingOrder = 1,
+                outPlayerId = pitcherA,
+                inPlayerId = pitcherC,
+                type = "投手交代",
+                oldPosition = "ピッチャー",
+                newPosition = "ピッチャー"
+            )
+        )
+        val req = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.PITCHER,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherB
+        )
+        val result = RetroactiveSubstitutionEngine.applySubstitution(req, records, subs, lineups())
+        assertEquals(listOf(pitcherB, pitcherA, pitcherC), result.updatedRecords.map { it.pitcherId })
+        assertEquals(2L, result.autoStoppedAtRecordId)
+        assertFalse(result.reachesLatestDefensePlay)
+    }
+
+    @Test
+    fun applySubstitution_benchInheritsBattingOrderAndDefenseSetsNewPlayerOldPosition() {
+        val records = listOf(pitch(1L, 2, pitcherA, outsRecorded = 1))
+        val customLineups = listOf(
+            GameLineup(gameId = gameId, playerId = pitcherA, teamId = homeTeamId, battingOrder = 1, position = "ピッチャー", isStarter = true),
+            GameLineup(gameId = gameId, playerId = ssOld, teamId = homeTeamId, battingOrder = 6, position = "ショート", isStarter = true),
+            GameLineup(gameId = gameId, playerId = ssNew, teamId = homeTeamId, battingOrder = 7, position = "セカンド", isStarter = true),
+            GameLineup(gameId = gameId, playerId = pitcherB, teamId = homeTeamId, battingOrder = 0, position = "控え", isStarter = false)
+        )
+
+        val pitcherRes = RetroactiveSubstitutionEngine.applySubstitution(
+            request = RetroactiveSubstitutionRequest(
+                gameId = gameId,
+                type = RetroactiveSubType.PITCHER,
+                isTopDefense = true,
+                defenseTeamId = homeTeamId,
+                startInning = 2,
+                oldPlayerId = pitcherA,
+                newPlayerId = pitcherB
+            ),
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = customLineups
+        )
+        assertEquals(1, pitcherRes.insertedSubstitution?.battingOrder)
+
+        val defenseRes = RetroactiveSubstitutionEngine.applySubstitution(
+            request = RetroactiveSubstitutionRequest(
+                gameId = gameId,
+                type = RetroactiveSubType.DEFENSE,
+                isTopDefense = true,
+                defenseTeamId = homeTeamId,
+                startInning = 2,
+                oldPlayerId = ssOld,
+                newPlayerId = ssNew,
+                position = "ショート"
+            ),
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = customLineups
+        )
+        assertEquals("セカンド", defenseRes.insertedSubstitution?.oldPosition)
+        assertEquals("ショート", defenseRes.insertedSubstitution?.newPosition)
+    }
+
+    @Test
+    fun validator_filtersOtherGameRecordsAndCountsUncaughtThirdStrikeInPreview() {
+        val otherGameRecord = pitch(99L, 2, pitcherA).copy(gameId = 999L, batterId = 888L)
+        val records = listOf(
+            otherGameRecord,
+            pitch(1L, 2, pitcherA, pitchResult = "ストライク", playResultType = "その他", playResultDetail = "振り逃げ(セーフ)", outsRecorded = 0, playSequence = null, fielderInvolved = 2),
+            PitchRecord(
+                id = 2L,
+                gameId = gameId,
+                inning = 2,
+                isTop = true,
+                batterId = 201L,
+                pitcherId = pitcherA,
+                pitchNumberInAtBat = 1,
+                pitchResult = "選手交代",
+                playResultType = null,
+                playResultDetail = "投手交代",
+                runnerStatusBefore = "000",
+                runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION
+            )
+        )
+        val req = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.PITCHER,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherB
+        )
+        val preview = RetroactiveSubstitutionValidator.validateAndPreview(
+            request = req,
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = lineups(),
+            allPlayers = players()
+        )
+        assertTrue(preview.canApply)
+        assertEquals(1, preview.pitcherDiff?.strikeoutsDelta)
+        assertTrue(preview.collisionNotice.contains("2人目前"))
+    }
+
+    @Test
+    fun undoOutcome_fromZeroUndoRemainingSupportsUndoAndRedo() = runBlocking {
+        val records = listOf(pitch(1L, 2, pitcherA, outsRecorded = 1))
+        val afterRecords = listOf(pitch(1L, 2, pitcherB, outsRecorded = 1))
+        val beforeSnap = RetroactiveSnapshot(gameId, records, emptyList(), lineups())
+        val afterSnap = RetroactiveSnapshot(gameId, afterRecords, emptyList(), lineups())
+        val outcome = RetroactiveExecutionOutcome(
+            result = RetroactiveApplyResult(
+                updatedRecords = afterRecords,
+                updatedSubstitutions = emptyList(),
+                affectedRecordIds = setOf(1L),
+                snapshot = beforeSnap
+            ),
+            marker = afterRecords.last(),
+            afterSnapshot = afterSnap
+        )
+        val stack = applyRetroactiveSubstitutionOutcome(outcome, currentUndoStack = emptyList(), maxUndoSteps = 20)
+        assertNotNull(stack)
+        assertEquals(1, stack?.size)
+        assertEquals(beforeSnap, stack?.single()?.retroactiveSnapshot)
+        assertEquals(afterSnap, stack?.single()?.retroactiveAfterSnapshot)
     }
 }

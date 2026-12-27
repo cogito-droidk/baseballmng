@@ -75,7 +75,8 @@ object RetroactiveSubstitutionValidator {
         val collisionNotice = when {
             scope.autoStoppedAtRecord != null -> {
                 val r = scope.autoStoppedAtRecord
-                val ordinal = RetroactiveSubstitutionEngine.computeBatterOrdinalInHalf(allPitchRecords, r)
+                val gameRecords = allPitchRecords.filter { it.gameId == request.gameId }
+                val ordinal = RetroactiveSubstitutionEngine.computeBatterOrdinalInHalf(gameRecords, r)
                 "次の公式交代（${r.inning}回${if (r.isTop) "表" else "裏"} ${ordinal}人目前）の手前で自動停止します。"
             }
             scope.autoStoppedAtSub != null -> {
@@ -133,8 +134,8 @@ object RetroactiveSubstitutionValidator {
             matchingRecords.forEach { rec ->
                 outs += PlayClassification.computeOutsRecorded(rec)
                 runs += rec.runsScored
-                if (rec.playResultDetail in PlayClassification.HIT_DETAILS) hits += 1
-                if (rec.playResultDetail in PlayClassification.STRIKEOUT_OUT_DETAILS) ks += 1
+                if (PlayClassification.isHit(rec)) hits += 1
+                if (rec.playResultDetail in PlayClassification.STRIKEOUT_DETAILS) ks += 1
                 if (rec.playResultDetail in PlayClassification.WALK_AND_HBP_DETAILS) bbHbp += 1
             }
             PitcherDiffPreview(
@@ -161,10 +162,11 @@ object RetroactiveSubstitutionValidator {
                     ?.split("-", "→")
                     ?.mapNotNull { it.trim().toIntOrNull() }
                     .orEmpty()
+                val outsRecorded = PlayClassification.computeOutsRecorded(rec)
                 if (posNum != null && seq.isNotEmpty()) {
-                    if (seq.last() == posNum && (rec.outsRecorded ?: 0) > 0) putouts += 1
+                    if (seq.last() == posNum && outsRecorded > 0) putouts += 1
                     assists += seq.dropLast(1).count { it == posNum }
-                } else if (posNum != null && rec.fielderInvolved == posNum && (rec.outsRecorded ?: 0) > 0) {
+                } else if (posNum != null && rec.fielderInvolved == posNum && outsRecorded > 0) {
                     putouts += 1
                 }
             }
