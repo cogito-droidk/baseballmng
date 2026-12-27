@@ -121,6 +121,47 @@ class ScoreTrainingEvaluatorTest {
     }
 
     @Test
+    fun ballOnThreeBalls_submitsWalkAndAdvancesPlay() {
+        val vm = ScoreTrainingViewModel("training_01_basics")
+        // プレー1: 空振り三振 -> 次は 3-2 四球場面
+        vm.submitStrikeout("空振り三振")
+        assertEquals(1, vm.uiState.value.currentPlayIndex)
+        assertEquals(3, vm.uiState.value.gameState.balls)
+
+        // 3ボールから「ボール」押下で四球として正解・進行
+        vm.recordSandboxPitch("ボール")
+        assertEquals(2, vm.uiState.value.currentPlayIndex)
+        assertTrue(vm.uiState.value.lastAttemptWasCorrect)
+    }
+
+    @Test
+    fun thirdOut_normalizesLeftOnBaseRunnersToEmpty() {
+        val state = TrainingGameState(
+            outs = 2,
+            runners = TrainingRunnerState(runner2 = "高橋", runner3 = "鈴木")
+        )
+        val play6 = ScoreTrainingGames.findById("training_01_basics").plays[5] // センターフライ(3アウト)
+        val input = PlayResultInput(
+            category = PlayCategory.OUT,
+            detail = "フライ",
+            selectedFielders = listOf(8),
+            batterDest = 0,
+            runner2Dest = 2,
+            runner3Dest = 3
+        )
+        val attempt = ScoreTrainingEvaluator.buildAttemptFromPlayResult(input, state)
+        assertEquals("000", attempt.runnersAfterCode)
+        assertTrue(ScoreTrainingEvaluator.evaluatePlay(play6.expected, attempt).isCorrect)
+    }
+
+    @Test
+    fun scenario2_play6_passedBallHasRunnerOnFirst() {
+        val scenario2 = ScoreTrainingGames.findById("training_02_advance")
+        val stateBeforePlay6 = scenario2.plays[4].stateAfter
+        assertEquals("101", stateBeforePlay6.runners.statusCode)
+    }
+
+    @Test
     fun buildAttempt_convertsPlayResultAndRunnerEventAccurately() {
         val state = TrainingGameState(
             outs = 0,

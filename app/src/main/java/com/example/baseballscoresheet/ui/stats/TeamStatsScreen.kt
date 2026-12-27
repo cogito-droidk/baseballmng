@@ -66,7 +66,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -162,7 +162,9 @@ fun TeamStatsScreen(
     val viewModel = remember(repository) { TeamStatsViewModel(repository, scope) }
     val uiState by viewModel.uiState.collectAsState()
     val allGames by repository.games.collectAsState()
+    val allTeams by repository.teams.collectAsState()
     val allPitchRecords by repository.pitchRecords.collectAsState()
+    val appSettings by repository.appSettings.collectAsState()
     val myTeamId = uiState.snapshot.myTeam?.id
     val currentSeason = remember(uiState.myTeamSeasons) {
         uiState.myTeamSeasons.firstOrNull { it.isCurrent } ?: uiState.myTeamSeasons.firstOrNull()
@@ -189,6 +191,10 @@ fun TeamStatsScreen(
         uiState = uiState,
         filteredScoreGames = filteredScoreGames,
         filteredScoreRecords = filteredScoreRecords,
+        allTeamsForBoard = allTeams,
+        allGamesForBoard = allGames,
+        allPitchRecordsForBoard = allPitchRecords,
+        savedTournamentsForBoard = appSettings.savedTournaments,
         chartFilterKey = chartFilterKey,
         onPeriodSelected = viewModel::setPeriod,
         onCustomDateApplied = viewModel::setCustomDateRange,
@@ -230,6 +236,10 @@ private fun TeamStatsScreenContent(
     uiState: TeamStatsUiState,
     filteredScoreGames: List<Game> = emptyList(),
     filteredScoreRecords: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
+    allTeamsForBoard: List<Team> = emptyList(),
+    allGamesForBoard: List<Game> = emptyList(),
+    allPitchRecordsForBoard: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
+    savedTournamentsForBoard: List<String> = emptyList(),
     chartFilterKey: String = "",
     onPeriodSelected: (StatsPeriodFilter) -> Unit,
     onCustomDateApplied: (String, String) -> Unit,
@@ -589,7 +599,7 @@ private fun TeamStatsScreenContent(
                 }
             }
 
-            SecondaryTabRow(selectedTabIndex = selectedTab) {
+            SecondaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 0.dp) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
@@ -615,9 +625,22 @@ private fun TeamStatsScreenContent(
                     onClick = { selectedTab = 4 },
                     text = { Text("成長", maxLines = 1) }
                 )
+                Tab(
+                    selected = selectedTab == 5,
+                    onClick = { selectedTab = 5 },
+                    text = { Text("大会表", maxLines = 1) }
+                )
             }
 
-            if (snapshot.myTeam == null) {
+            if (selectedTab == 5) {
+                TournamentBoardTab(
+                    myTeam = snapshot.myTeam,
+                    allTeams = allTeamsForBoard,
+                    allGames = allGamesForBoard,
+                    allPitchRecords = allPitchRecordsForBoard,
+                    savedTournaments = savedTournamentsForBoard
+                )
+            } else if (snapshot.myTeam == null) {
                 EmptyStateView(
                     icon = Icons.Outlined.BarChart,
                     title = "自チームが設定されていません",

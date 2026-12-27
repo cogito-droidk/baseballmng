@@ -66,8 +66,8 @@ object ScoreTrainingGames {
                         helpTab = TermHelpTab.BATTING
                     ),
                     stateAfter = initial.copy(
-                        outs = 1, balls = 0, strikes = 0,
-                        currentBatter = "2番 鈴木", pitcherPitchCount = 4,
+                        outs = 1, balls = 3, strikes = 2,
+                        currentBatter = "2番 鈴木", pitcherPitchCount = 9,
                         lastSummary = "空振り三振（1死）"
                     )
                 ),
@@ -325,32 +325,31 @@ object ScoreTrainingGames {
                 ),
                 TrainingScenarioPlay(
                     playNumber = 5,
-                    commentary = "1死3塁。4番がライトへ深いフライ！3塁走者がタッチアップで生還し犠飛(SF)になりました。",
+                    commentary = "1死3塁。4番・伊藤はフルカウントから低めを見極めて四球！1死1・3塁にチャンス拡大。",
                     batterLabel = "4番 伊藤",
                     pitcherLabel = "田中",
                     expected = TrainingExpectedPlay(
                         kind = TrainingInputKind.AT_BAT,
-                        acceptedDetails = setOf("犠飛"),
-                        primaryDetail = "犠飛",
-                        outsDelta = 1,
-                        runsDelta = 1,
-                        runnersAfterCode = "000",
-                        expectedFielders = listOf(9),
-                        notation = "9 SF (1点)",
-                        explanation = "犠飛は打数に数えず打点1がつきます。これで2-0。",
-                        hint = "「アウト」→「犠飛」→ライト(9)を選び、3塁走者を「生還」にします。",
+                        acceptedDetails = setOf("四球"),
+                        primaryDetail = "四球",
+                        outsDelta = 0,
+                        runsDelta = 0,
+                        runnersAfterCode = "101",
+                        notation = "B",
+                        explanation = "四球で1塁が埋まり、1死1・3塁のチャンスです。",
+                        hint = "「ボール(四球)」または「四死球・他」→「四球」を選んで確定します。",
                         helpTab = TermHelpTab.BATTING
                     ),
                     stateAfter = initial.copy(
-                        outs = 2, balls = 0, visitorScore = 2,
-                        runners = TrainingRunnerState(),
-                        currentBatter = "5番 渡辺", pitcherPitchCount = 26,
-                        lastSummary = "ライト犠飛（2-0・2死）"
+                        outs = 1, balls = 0, visitorScore = 1,
+                        runners = TrainingRunnerState(runner1 = "伊藤", runner3 = "高橋"),
+                        currentBatter = "5番 渡辺", pitcherPitchCount = 29,
+                        lastSummary = "四球（1死1・3塁）"
                     )
                 ),
                 TrainingScenarioPlay(
                     playNumber = 6,
-                    commentary = "2死走者なし。5番が四球で出塁した直後の投球で捕手が後逸（捕逸 PB）！",
+                    commentary = "1死1・3塁。捕手が投球を後逸（捕逸 PB）！1塁走者が2塁へ進み、1死2・3塁になりました。",
                     batterLabel = "5番 渡辺",
                     pitcherLabel = "田中",
                     expected = TrainingExpectedPlay(
@@ -359,43 +358,42 @@ object ScoreTrainingGames {
                         primaryDetail = "捕逸",
                         outsDelta = 0,
                         runsDelta = 0,
-                        runnersAfterCode = "010",
+                        runnersAfterCode = "011",
                         notation = "PB",
                         explanation = "捕手が取れる球を逸らした場合は PB（捕逸）。WP と区別して記録します。",
                         hint = "「走塁」→「捕逸（PB）」を選び、1塁走者を2塁へ進めます。",
                         helpTab = TermHelpTab.RUNNING
                     ),
                     stateAfter = initial.copy(
-                        outs = 2, balls = 1, visitorScore = 2,
-                        runners = TrainingRunnerState(runner2 = "渡辺"),
-                        currentBatter = "6番 中村", pitcherPitchCount = 31,
-                        lastSummary = "捕逸 PB（2死2塁）"
+                        outs = 1, balls = 1, visitorScore = 1,
+                        runners = TrainingRunnerState(runner2 = "伊藤", runner3 = "高橋"),
+                        currentBatter = "5番 渡辺", pitcherPitchCount = 30,
+                        lastSummary = "捕逸 PB（1死2・3塁）"
                     )
                 ),
                 TrainingScenarioPlay(
                     playNumber = 7,
-                    commentary = "2死2塁。最後はセカンドゴロで3アウトチェンジ！2点を奪ったイニングでした。",
-                    batterLabel = "6番 中村",
+                    commentary = "1死2・3塁。5番がライトへ深いフライ！3塁走者がタッチアップで生還し犠飛(SF)になりました。",
+                    batterLabel = "5番 渡辺",
                     pitcherLabel = "田中",
                     expected = TrainingExpectedPlay(
                         kind = TrainingInputKind.AT_BAT,
-                        acceptedDetails = setOf("ゴロ"),
-                        primaryDetail = "ゴロ",
+                        acceptedDetails = setOf("犠飛"),
+                        primaryDetail = "犠飛",
                         outsDelta = 1,
-                        runsDelta = 0,
-                        runnersAfterCode = "000",
-                        expectedFielders = listOf(4, 3),
-                        notation = "4-3",
-                        explanation = "セカンド(4)→ファースト(3)のゴロで3アウト。攻撃終了です。",
-                        hint = "「アウト」→「ゴロ」→4→3で確定します。",
-                        helpTab = TermHelpTab.SYMBOLS
+                        runsDelta = 1,
+                        runnersAfterCode = "010",
+                        expectedFielders = listOf(9),
+                        notation = "9 SF (1点)",
+                        explanation = "犠飛は打数に数えず打点1がつきます。2-0とし、進塁と得点編クリアです。",
+                        hint = "「アウト」→「犠飛」→ライト(9)を選び、3塁走者を「生還」にします。",
+                        helpTab = TermHelpTab.BATTING
                     ),
                     stateAfter = initial.copy(
-                        inning = 2, isTop = false, outs = 0, balls = 0, strikes = 0,
-                        visitorScore = 2, runners = TrainingRunnerState(),
-                        currentBatter = "1番 小林", currentPitcher = "山本",
-                        pitcherPitchCount = 0,
-                        lastSummary = "セカンドゴロ（3アウトチェンジ）"
+                        outs = 2, balls = 0, visitorScore = 2,
+                        runners = TrainingRunnerState(runner2 = "伊藤"),
+                        currentBatter = "6番 中村", pitcherPitchCount = 32,
+                        lastSummary = "ライト犠飛（2-0・2死2塁）"
                     )
                 )
             )
@@ -871,9 +869,10 @@ object ScoreTrainingGames {
                         helpTab = TermHelpTab.BATTING
                     ),
                     stateAfter = initial.copy(
+                        outs = 0, strikes = 2,
                         runners = TrainingRunnerState(runner1 = "松本", runner2 = "加藤", runner3 = "小林"),
-                        currentBatter = "4番 井上", currentPitcher = "吉田", pitcherPitchCount = 8,
-                        lastSummary = "四球で無死満塁！"
+                        currentBatter = "4番 井上", currentPitcher = "吉田", pitcherPitchCount = 11,
+                        lastSummary = "四球で無死満塁！（次打者0-2）"
                     )
                 ),
                 TrainingScenarioPlay(

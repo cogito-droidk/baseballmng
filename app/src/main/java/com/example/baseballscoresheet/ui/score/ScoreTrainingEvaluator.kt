@@ -111,10 +111,14 @@ object ScoreTrainingEvaluator {
         applyRunner(hasR2, 2, input.runner2Dest)
         applyRunner(hasR3, 3, input.runner3Dest)
 
-        val runnersAfterCode = buildString {
-            append(if (afterR1) '1' else '0')
-            append(if (afterR2) '1' else '0')
-            append(if (afterR3) '1' else '0')
+        val runnersAfterCode = if (currentState.outs + outsDelta >= 3) {
+            "000"
+        } else {
+            buildString {
+                append(if (afterR1) '1' else '0')
+                append(if (afterR2) '1' else '0')
+                append(if (afterR3) '1' else '0')
+            }
         }
 
         val effectiveFielders = if (input.selectedFielders.isNotEmpty()) {
@@ -168,10 +172,14 @@ object ScoreTrainingEvaluator {
         applyRunner(hasR2, 2, input.runner2Dest)
         applyRunner(hasR3, 3, input.runner3Dest)
 
-        val runnersAfterCode = buildString {
-            append(if (afterR1) '1' else '0')
-            append(if (afterR2) '1' else '0')
-            append(if (afterR3) '1' else '0')
+        val runnersAfterCode = if (currentState.outs + outsDelta >= 3) {
+            "000"
+        } else {
+            buildString {
+                append(if (afterR1) '1' else '0')
+                append(if (afterR2) '1' else '0')
+                append(if (afterR3) '1' else '0')
+            }
         }
 
         val parsedFielders = parseFielderSequence(input.playSequence)
