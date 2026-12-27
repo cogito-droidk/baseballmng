@@ -151,4 +151,16 @@ class JsonFileStoreTest {
         }.orEmpty()
         assertEquals(emptyList<File>(), leftoverTmp)
     }
+
+    @Test
+    fun readList_blankFileReturnsEmptyWithoutMarkingCorrupted() {
+        val baseDir = tempFolder.newFolder("blank_json_test")
+        val store = JsonFileStore(baseDir)
+        val blankFile = File(baseDir, "blank.json").apply { writeText("   \n  ") }
+
+        val read = store.readList<String>(blankFile)
+        assertEquals(emptyList<String>(), read)
+        // 空ファイルは破損扱いではないので空リストの保存がブロックされない
+        assertEquals(true, store.writeList(blankFile, emptyList<String>()))
+    }
 }

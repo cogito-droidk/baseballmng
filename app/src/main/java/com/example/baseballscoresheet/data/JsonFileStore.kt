@@ -70,6 +70,7 @@ internal class JsonFileStore(
                 target
             } else {
                 file.copyTo(target, overwrite = true)
+                file.delete()
                 target
             }
         } catch (_: Exception) {
@@ -82,6 +83,7 @@ internal class JsonFileStore(
             if (!file.exists()) return emptyList()
             try {
                 val content = file.readText()
+                if (content.isBlank()) return emptyList()
                 storageJson.decodeFromString<List<T>>(content)
             } catch (_: Exception) {
                 corruptedFiles.add(file.absolutePath)
@@ -133,8 +135,8 @@ internal class JsonFileStore(
             }
             try {
                 if (data == null) {
-                    if (file.exists()) {
-                        file.delete()
+                    if (file.exists() && !file.delete()) {
+                        throw java.io.IOException("Failed to delete file: ${file.name}")
                     }
                 } else {
                     val content = storageJson.encodeToString(data)
@@ -180,8 +182,13 @@ internal class JsonFileStore(
                     backup.delete()
                     return
                 } else {
-                    backup.renameTo(target)
-                    throw java.io.IOException("Failed to replace target file atomically: ${target.name}")
+                    val restored = backup.renameTo(target)
+                    val msg = if (restored) {
+                        "Failed to replace target file atomically: ${target.name}"
+                    } else {
+                        "Failed to replace target file atomically and failed to restore backup: ${target.name}"
+                    }
+                    throw java.io.IOException(msg)
                 }
             }
             if (!tmp.renameTo(target)) {

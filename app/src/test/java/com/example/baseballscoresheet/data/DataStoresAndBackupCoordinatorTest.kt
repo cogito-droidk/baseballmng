@@ -405,20 +405,20 @@ class DataStoresAndBackupCoordinatorTest {
         // export -> clear -> import で完全復元
         val exportedJson = coordinator.exportSelectedData(setOf(BackupCategory.GAMES_AND_STATS))
         val decoded = requireNotNull(BackupCodec.decode(exportedJson))
-        assertEquals(1, decoded.tournamentBoards.size)
-        assertEquals("board-1", decoded.tournamentBoards.single().id)
+        assertEquals(1, decoded.tournamentBoards?.size)
+        assertEquals("board-1", decoded.tournamentBoards?.single()?.id)
 
         val expected = storedBoards
         storedBoards = emptyList()
         assertTrue(coordinator.importAllData(decoded))
         assertEquals(expected, storedBoards)
 
-        // 旧バックアップ（tournamentBoards キー欠落 JSON）でもエラーにならず空リストで復元
+        // 旧バックアップ（tournamentBoards キー欠落 JSON = null）では既存大会表を上書きしない
         val legacyJson = """{"formatVersion":1,"games":[]}"""
         val legacyDecoded = requireNotNull(BackupCodec.decode(legacyJson))
-        assertTrue(legacyDecoded.tournamentBoards.isEmpty())
+        assertNull(legacyDecoded.tournamentBoards)
         assertTrue(coordinator.importAllData(legacyDecoded, selectedCategories = setOf(BackupCategory.GAMES_AND_STATS)))
-        assertTrue(storedBoards.isEmpty())
+        assertEquals(expected, storedBoards)
     }
 
     @Test

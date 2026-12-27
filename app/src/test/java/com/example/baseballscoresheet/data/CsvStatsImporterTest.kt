@@ -303,4 +303,9 @@ class CsvStatsImporterTest {
         assertNull(CsvStatsImporter.normalizeDate("2026-02-31"))
         assertNull(CsvStatsImporter.normalizeDate("2026-04-31"))
     }
+
+    @Test
+    fun parseInningsToOutsOrNull_rejectsOverflow() {
+        assertNull(CsvStatsImporter.parseInningsToOutsOrNull("1000000000"))
+    }
 }

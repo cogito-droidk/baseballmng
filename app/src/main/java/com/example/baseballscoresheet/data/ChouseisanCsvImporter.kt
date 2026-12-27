@@ -565,8 +565,8 @@ object ChouseisanCsvImporter {
                 val prevMonth = parts.getOrNull(1)?.toIntOrNull()
                 if (prevYear != null && prevMonth != null) {
                     year = when {
-                        prevMonth - month >= 4 -> prevYear + 1
-                        month - prevMonth >= 4 -> prevYear - 1
+                        prevMonth >= 10 && month <= 3 -> prevYear + 1
+                        prevMonth <= 3 && month >= 10 -> prevYear - 1
                         else -> prevYear
                     }
                 }

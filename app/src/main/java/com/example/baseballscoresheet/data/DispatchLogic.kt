@@ -121,7 +121,7 @@ object DispatchLogic {
     fun createAssignmentForVehicle(
         vehicle: TeamVehicle,
         coachesById: Map<Long, Coach>,
-        participatingPlayerIds: Set<Long>,
+        participatingPlayerIds: Set<Long>?,
         alreadyPlacedOrSelfIds: Set<Long>,
         presentCoachIds: Set<Long> = emptySet()
     ): VehicleAssignment {
@@ -134,7 +134,7 @@ object DispatchLogic {
         val autoFamilyIds = vehicle.familyPlayerIds
             .distinct()
             .filter { id ->
-                (participatingPlayerIds.isEmpty() || id in participatingPlayerIds) &&
+                (participatingPlayerIds == null || id in participatingPlayerIds) &&
                     id !in alreadyPlacedOrSelfIds
             }
 
@@ -165,7 +165,17 @@ object DispatchLogic {
         mode: AutoAssignMode,
         random: Random = Random.Default
     ): AutoAssignResult {
-        val fixedAssignedIds = assignments.flatMap { it.playerIds }.toSet()
+        val participatingSet = participatingPlayerIds.toSet()
+        val seenAcrossCars = mutableSetOf<Long>()
+        val sanitizedInputAssignments = assignments.map { a ->
+            val v = a.vehicleId?.let { vehiclesById[it] }
+            val safeLuggage = if (v != null && !v.canCarryLuggage) false else a.hasLuggage
+            val cleanedIds = a.playerIds.distinct().filter { id ->
+                id in participatingSet && seenAcrossCars.add(id)
+            }
+            a.copy(playerIds = cleanedIds, hasLuggage = safeLuggage)
+        }
+        val fixedAssignedIds = seenAcrossCars.toSet()
         // 配車済み選手は selfArrivalPlayerIds（自力組）から自動除外し重複を防ぐ
         val sanitizedSelfArrival = selfArrivalPlayerIds.distinct().filter { it !in fixedAssignedIds }
         val selfSet = sanitizedSelfArrival.toSet()
@@ -173,16 +183,16 @@ object DispatchLogic {
             .distinct()
             .filter { it !in fixedAssignedIds && it !in selfSet }
 
-        if (assignments.isEmpty() || unassignedIds.isEmpty()) {
+        if (sanitizedInputAssignments.isEmpty() || unassignedIds.isEmpty()) {
             return AutoAssignResult(
-                assignments = assignments,
+                assignments = sanitizedInputAssignments,
                 unassignedPlayerIds = unassignedIds,
                 sanitizedSelfArrivalPlayerIds = sanitizedSelfArrival
             )
         }
 
-        val mutablePlayersPerCar = assignments.map { it.playerIds.toMutableList() }
-        val remainingPerCar = assignments.mapIndexed { idx, a ->
+        val mutablePlayersPerCar = sanitizedInputAssignments.map { it.playerIds.toMutableList() }
+        val remainingPerCar = sanitizedInputAssignments.mapIndexed { idx, a ->
             val v = a.vehicleId?.let { vehiclesById[it] }
             remainingCapacity(a, v).coerceAtLeast(0)
         }.toIntArray()
@@ -285,7 +295,7 @@ object DispatchLogic {
             }
         }
 
-        val updatedAssignments = assignments.mapIndexed { idx, a ->
+        val updatedAssignments = sanitizedInputAssignments.mapIndexed { idx, a ->
             a.copy(playerIds = mutablePlayersPerCar[idx].distinct())
         }
         return AutoAssignResult(

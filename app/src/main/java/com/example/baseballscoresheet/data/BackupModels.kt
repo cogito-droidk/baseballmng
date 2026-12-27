@@ -47,7 +47,7 @@ data class AppBackupData(
     val teamVehicles: List<TeamVehicle> = emptyList(),
     val seasonVehicles: List<SeasonVehicle> = emptyList(),
     val dispatchPlans: List<DispatchPlan> = emptyList(),
-    val tournamentBoards: List<TournamentBoard> = emptyList()
+    val tournamentBoards: List<TournamentBoard>? = null
 ) {
     fun resolvedCategories(): Set<BackupCategory> {
         val raw = includedCategories ?: return BackupCategory.entries.toSet()

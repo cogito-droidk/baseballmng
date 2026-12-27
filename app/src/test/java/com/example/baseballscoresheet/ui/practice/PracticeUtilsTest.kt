@@ -301,4 +301,18 @@ class PracticeUtilsTest {
         assertEquals(10, calculateRotationTotalMinutes(durationMinutes = 10, restBetweenRoundsMinutes = 5, rounds = 0))
         assertEquals(0, calculateRotationTotalMinutes(durationMinutes = -5, restBetweenRoundsMinutes = -3, rounds = 3))
     }
+
+    @Test
+    fun findActivePracticeItem_handlesOvernightWrapPastMidnight() {
+        val items = listOf(PracticeItem(title = "夜間整理", durationMinutes = 90))
+        val status = findActivePracticeItem(
+            planDate = "2026-06-01",
+            startTime = "23:30",
+            items = items,
+            currentDateStr = "2026-06-01",
+            currentMinuteOfDay = 30 // 翌日 00:30
+        )
+        assertEquals(0, status?.itemIndex)
+        assertEquals(30, status?.remainingMinutes)
+    }
 }

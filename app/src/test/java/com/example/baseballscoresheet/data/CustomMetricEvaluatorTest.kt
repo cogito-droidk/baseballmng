@@ -187,4 +187,11 @@ class CustomMetricEvaluatorTest {
             assertEquals("-", CustomMetricEvaluator.formatValue(Double.NEGATIVE_INFINITY, fmt))
         }
     }
+
+    @Test
+    fun validate_rejectsConstantZeroDivisionExpressions() {
+        assertTrue(CustomMetricEvaluator.validate("1 / (0)") != null)
+        assertTrue(CustomMetricEvaluator.validate("1 / -0") != null)
+        assertTrue(CustomMetricEvaluator.validate("1 / (1 - 1)") != null)
+    }
 }

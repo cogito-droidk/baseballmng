@@ -281,17 +281,17 @@ object CustomMetricEvaluator {
         private fun parseTerm(): Double {
             var left = parseUnary()
             while (pos < tokens.size) {
-                val tok = tokens[pos]
+                    val tok = tokens[pos]
                 if (tok is Token.Op && (tok.ch == '*' || tok.ch == '/')) {
                     pos++
-                    val isLiteralZeroDiv = tok.ch == '/' && tokens.getOrNull(pos)?.let {
-                        it is Token.Number && it.value == 0.0
-                    } == true
+                    val rhsStart = pos
                     val right = parseUnary()
+                    val rhsTokens = tokens.subList(rhsStart, pos)
+                    val isConstantExpr = rhsTokens.isNotEmpty() && rhsTokens.none { it is Token.Ident }
                     left = if (tok.ch == '*') {
                         left * right
                     } else {
-                        if (isLiteralZeroDiv && syntaxOnly) {
+                        if (syntaxOnly && isConstantExpr && right == 0.0) {
                             throw FormulaParseException("0で割ることはできません")
                         }
                         if (right == 0.0) {

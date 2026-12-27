@@ -151,10 +151,13 @@ internal suspend fun saveManualGameToRepository(
 ): Boolean {
     val resolvedMyTeam = myTeam ?: return false
     val normalizedDate = SeasonLogic.normalizeDateOrNull(date) ?: return false
-    if (pitcherLines.any { it.earnedRuns != null && it.earnedRuns > it.runsAllowed }) {
-        return false
-    }
-    val nowId = System.currentTimeMillis()
+    if (myTeamScore < 0 || opponentScore < 0) return false
+    if (pitcherLines.any { !isValidManualPitcherLine(it) }) return false
+    if (batterLines.any { !isValidManualBatterLine(it) }) return false
+    val existingTeams = repository.teams.first()
+    val existingGames = repository.games.first()
+    val nextTeamId = maxOf(existingTeams.maxOfOrNull { it.id } ?: 0L, System.currentTimeMillis()) + 1L
+    val nextGameId = maxOf(existingGames.maxOfOrNull { it.id } ?: 0L, nextTeamId) + 1L
     val trimmedAbbr = newOpponentAbbr.trim()
     val resolvedOpponentId = if (opponentTeamId != null && opponentTeamId > 0L) {
         if (trimmedAbbr.isNotEmpty()) {
@@ -175,7 +178,7 @@ internal suspend fun saveManualGameToRepository(
         } else {
             val abbr = trimmedAbbr.ifEmpty { name.take(3) }
             val newTeam = Team(
-                id = nowId,
+                id = nextTeamId,
                 name = name,
                 abbreviation = abbr,
                 isMyTeam = false,
@@ -222,7 +225,7 @@ internal suspend fun saveManualGameToRepository(
     val finalVisitorTeamId = if (isMyTeamVisitor) resolvedMyTeam.id else resolvedOpponentId
 
     val game = (existingGame ?: Game(
-        id = nowId + 1L,
+        id = nextGameId,
         date = normalizedDate,
         homeTeamId = finalHomeTeamId,
         visitorTeamId = finalVisitorTeamId,
@@ -245,4 +248,23 @@ internal suspend fun saveManualGameToRepository(
     )
     repository.insertGame(game)
     return true
+}
+
+internal fun isValidManualPitcherLine(line: ManualPitcherLine): Boolean {
+    val nonNegative = listOf(line.outsRecorded, line.pitchCount, line.hitsAllowed, line.runsAllowed, line.walks, line.hbp, line.strikeouts)
+    if (nonNegative.any { it < 0 }) return false
+    val er = line.earnedRuns ?: return true
+    return er in 0..line.runsAllowed
+}
+
+internal fun isValidManualBatterLine(line: ManualBatterLine): Boolean {
+    val nonNegative = listOf(
+        line.pa, line.walks, line.hbp, line.singles, line.doubles, line.triples,
+        line.homeRuns, line.strikeouts, line.rbi, line.runs, line.stolenBases,
+        line.sacHits, line.sacFlies
+    )
+    if (nonNegative.any { it < 0 }) return false
+    val hits = line.singles.toLong() + line.doubles + line.triples + line.homeRuns
+    val requiredPa = line.walks.toLong() + line.hbp + line.sacHits + line.sacFlies + hits + line.strikeouts
+    return line.pa.toLong() >= requiredPa
 }
