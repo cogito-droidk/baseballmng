@@ -65,7 +65,11 @@ import com.example.baseballscoresheet.ui.components.TimeInputField
 import com.example.baseballscoresheet.ui.components.TournamentNameField
 import com.example.baseballscoresheet.ui.score.BatterGameStats
 import com.example.baseballscoresheet.ui.score.GameStateReducer
+import com.example.baseballscoresheet.ui.score.PendingPlayBadge
+import com.example.baseballscoresheet.ui.score.PendingPlayCheckBottomSheet
+import com.example.baseballscoresheet.ui.score.PendingPlayEditDialog
 import com.example.baseballscoresheet.ui.score.TeamBoxStats
+import com.example.baseballscoresheet.ui.score.countPendingPlays
 import com.example.baseballscoresheet.ui.share.ShareFileHelper
 import com.example.baseballscoresheet.ui.share.ShareFullScreenDialogScaffold
 import kotlinx.coroutines.Dispatchers
@@ -195,6 +199,9 @@ fun GameDetailScreen(
     var showHighlightShareSheet by rememberSaveable { mutableStateOf(false) }
     var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showPendingCheckSheet by rememberSaveable { mutableStateOf(false) }
+    var editingPendingRecord by remember { mutableStateOf<PitchRecord?>(null) }
+    val pendingPlayCount = remember(pitchRecords) { countPendingPlays(pitchRecords) }
 
     LaunchedEffect(previewIsTop, topSheetModel, bottomSheetModel, substitutions, allPlayers) {
         val model = if (previewIsTop) topSheetModel else bottomSheetModel
@@ -644,6 +651,13 @@ fun GameDetailScreen(
                                                     color = MaterialTheme.colorScheme.secondary,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1
+                                                )
+                                            }
+                                            if (pendingPlayCount > 0) {
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                PendingPlayBadge(
+                                                    count = pendingPlayCount,
+                                                    onClick = { showPendingCheckSheet = true }
                                                 )
                                             }
                                         }
@@ -1507,5 +1521,42 @@ fun GameDetailScreen(
                 )
             }
         }
+    }
+
+    if (showPendingCheckSheet) {
+        PendingPlayCheckBottomSheet(
+            records = pitchRecords,
+            allPlayers = allPlayers,
+            onSelectRecord = { rec ->
+                showPendingCheckSheet = false
+                editingPendingRecord = rec
+            },
+            onClearPending = { rec ->
+                coroutineScope.launch {
+                    repository.insertPitchRecord(rec.copy(isPending = false))
+                    Toast.makeText(context, "保留（?）を解除しました", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showPendingCheckSheet = false }
+        )
+    }
+
+    editingPendingRecord?.let { target ->
+        PendingPlayEditDialog(
+            record = target,
+            allPlayers = allPlayers,
+            onDismiss = { editingPendingRecord = null },
+            onSaveUpdatedRecord = { updated, stillPending ->
+                coroutineScope.launch {
+                    repository.insertPitchRecord(updated)
+                    editingPendingRecord = null
+                    Toast.makeText(
+                        context,
+                        if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
     }
 }

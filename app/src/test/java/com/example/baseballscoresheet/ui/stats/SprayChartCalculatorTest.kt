@@ -1,0 +1,93 @@
+package com.example.baseballscoresheet.ui.stats
+
+import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.StatsFilterConfig
+import com.example.baseballscoresheet.data.StatsPeriodFilter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SprayChartCalculatorTest {
+
+    private fun battedPlay(
+        id: Long,
+        batterId: Long = 10L,
+        fielder: Int? = 7,
+        type: String = "安打",
+        detail: String = "単打",
+        hitLocation: String? = null
+    ) = PitchRecord(
+        id = id,
+        gameId = 1L,
+        inning = 1,
+        isTop = true,
+        batterId = batterId,
+        pitcherId = 99L,
+        pitchNumberInAtBat = 2,
+        pitchResult = "インプレイ",
+        playResultType = type,
+        playResultDetail = detail,
+        fielderInvolved = fielder,
+        runnerStatusBefore = "000",
+        runnerStatusAfter = "100",
+        eventType = PitchRecord.EVENT_AT_BAT,
+        hitLocation = hitLocation
+    )
+
+    @Test
+    fun emptyRecords_returnsZeroCountsAndNullHitRate() {
+        val data = calculateSprayChart(emptyList())
+        assertEquals(0, data.totalCount)
+        assertEquals(0, data.hitCount)
+        assertNull(data.totalHitRatePercent)
+        assertTrue(data.points.isEmpty())
+    }
+
+    @Test
+    fun threeZones_andHitsOnlyFilter_andNormalizedBounds() {
+        val records = listOf(
+            battedPlay(1, fielder = 7, type = "安打", detail = "単打"),
+            battedPlay(2, fielder = 8, type = "アウト", detail = "フライ"),
+            battedPlay(3, fielder = 9, type = "安打", detail = "二塁打"),
+            battedPlay(4, fielder = 6, type = "アウト", detail = "ゴロ")
+        )
+        val all = calculateSprayChart(records)
+        assertEquals(4, all.totalCount)
+        assertEquals(2, all.hitCount)
+        assertEquals(50, all.totalHitRatePercent)
+        assertEquals(2, all.left.count)
+        assertEquals(50, all.left.sharePercent)
+        assertEquals(1, all.center.count)
+        assertEquals(1, all.right.count)
+
+        assertTrue(all.points.all { it.x in 0f..1f && it.y in 0f..1f })
+
+        val hitsOnly = calculateSprayChart(records, hitsOnly = true)
+        assertEquals(2, hitsOnly.totalCount)
+        assertEquals(100, hitsOnly.totalHitRatePercent)
+
+        val secondRun = calculateSprayChart(records)
+        assertEquals(all.points, secondRun.points)
+    }
+
+    @Test
+    fun filterScoreGamesForStats_appliesTournamentAndRecentLimit() {
+        val games = listOf(
+            Game(1L, "2026-04-01", 1L, 2L, "", "", tournamentName = "春季大会"),
+            Game(2L, "2026-04-10", 1L, 2L, "", "", tournamentName = "春季大会"),
+            Game(3L, "2026-04-15", 1L, 2L, "", "", tournamentName = "夏大会")
+        )
+        val filtered = filterScoreGamesForStats(
+            games = games,
+            myTeamId = 1L,
+            filter = StatsFilterConfig(
+                period = StatsPeriodFilter.ALL,
+                tournamentName = "春季大会",
+                recentGamesLimit = 1
+            )
+        )
+        assertEquals(listOf(2L), filtered.map { it.id })
+    }
+}

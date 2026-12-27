@@ -53,9 +53,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.BatterStats
 import com.example.baseballscoresheet.data.BattingOrderStat
+import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.InningTrendPoint
 import com.example.baseballscoresheet.data.MonthlyScorePoint
+import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PitcherStats
+import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PositionErrorStat
 import com.example.baseballscoresheet.data.StatsFormatter
 import com.example.baseballscoresheet.data.Team
@@ -83,6 +86,10 @@ fun StatsChartsTab(
     batterQualificationLabel: String? = null,
     filteredPitchers: List<PitcherStats> = snapshot.pitchers,
     pitcherQualificationLabel: String? = null,
+    filteredGames: List<Game> = emptyList(),
+    filteredPitchRecords: List<PitchRecord> = emptyList(),
+    myTeamPlayers: List<Player> = emptyList(),
+    chartFilterKey: String = "",
     modifier: Modifier = Modifier
 ) {
     var battingMetric by rememberSaveable { mutableStateOf(BattingChartMetric.AVG) }
@@ -437,6 +444,36 @@ fun StatsChartsTab(
         // 8. 打順別（1〜9番）生産性
         if (snapshot.battingOrderStats.isNotEmpty()) {
             BattingOrderProductivityCard(stats = snapshot.battingOrderStats)
+        }
+
+        // 9. 打球方向スプレーチャート（#38）
+        if (filteredPitchRecords.isNotEmpty()) {
+            val myTeamId = snapshot.myTeam?.id
+            val gameMap = remember(filteredGames) { filteredGames.associateBy { it.id } }
+            val myAttackRecords = remember(filteredPitchRecords, gameMap, myTeamId) {
+                if (myTeamId == null) {
+                    filteredPitchRecords
+                } else {
+                    filteredPitchRecords.filter { rec ->
+                        val g = gameMap[rec.gameId] ?: return@filter false
+                        if (rec.isTop) g.visitorTeamId == myTeamId else g.homeTeamId == myTeamId
+                    }
+                }
+            }
+            SprayChartSection(
+                records = myAttackRecords,
+                players = myTeamPlayers,
+                filterKey = chartFilterKey
+            )
+
+            // 10. 状況別スプリット成績（#40）
+            SplitStatsSection(
+                games = filteredGames,
+                records = filteredPitchRecords,
+                myAttackRecords = myAttackRecords,
+                players = myTeamPlayers,
+                myTeamId = myTeamId
+            )
         }
     }
 }

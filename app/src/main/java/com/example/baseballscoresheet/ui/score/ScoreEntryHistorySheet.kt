@@ -58,6 +58,31 @@ internal fun ScoreEntryHistoryAndEditHost(
     var matrixCellRecordsToPick by remember { mutableStateOf<List<PitchRecord>>(emptyList()) }
     var editingPlayRecord by remember { mutableStateOf<PitchRecord?>(null) }
 
+    if (dialogState.showPendingCheckSheet) {
+        PendingPlayCheckBottomSheet(
+            records = state.pitchRecords,
+            allPlayers = state.allPlayers,
+            onSelectRecord = { rec ->
+                dialogState.showPendingCheckSheet = false
+                editingPlayRecord = rec
+            },
+            onClearPending = { rec ->
+                vm.updatePitchRecordDetails(
+                    record = rec,
+                    selectedFielders = extractFielderNumbers(rec.playSequence),
+                    memo = rec.memo,
+                    isPending = false
+                )
+                Toast.makeText(context, "保留（?）を解除しました", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { dialogState.showPendingCheckSheet = false },
+            onFinishGame = {
+                dialogState.showPendingCheckSheet = false
+                dialogState.showFinishGameConfirm = true
+            }
+        )
+    }
+
     if (dialogState.showHistorySheet) {
         LaunchedEffect(dialogState.showHistorySheet) {
             historyMatrixIsTop = live.isTop

@@ -453,7 +453,11 @@ fun ScoreEntryScreen(
                                 },
                                 onClick = {
                                     dialogState.showOverflowMenu = false
-                                    dialogState.showFinishGameConfirm = true
+                                    if (shouldShowFinishPendingConfirm(state.pitchRecords)) {
+                                        dialogState.showFinishPendingConfirm = true
+                                    } else {
+                                        dialogState.showFinishGameConfirm = true
+                                    }
                                 }
                             )
                         }
@@ -502,6 +506,27 @@ fun ScoreEntryScreen(
             val isBottomPitcherActive = if (putHomeFirst) !live.isTop else live.isTop
 
             // 対戦ステータスカード（BSO ＋ 投球数両チーム2本/打者/次打者3人：入力ボタンの直上で視認性確保）
+            var prevHalfPitcher by remember { mutableStateOf<Triple<Int, Boolean, Pair<Long, String>>?>(null) }
+            LaunchedEffect(live.inning, live.isTop, state.currentPitcher?.id, state.currentPitcher?.name) {
+                val curPitcherId = state.currentPitcher?.id ?: -1L
+                val curPitcherName = state.currentPitcher?.name ?: "投手"
+                val prev = prevHalfPitcher
+                if (prev != null && (prev.first != live.inning || prev.second != live.isTop)) {
+                    if (PitcherConditionPrefs.isChangeSummaryEnabled(context)) {
+                        val summary = formatInningChangeSummary(
+                            records = state.pitchRecords,
+                            inning = prev.first,
+                            isTop = prev.second,
+                            pitcherId = prev.third.first,
+                            pitcherName = prev.third.second
+                        )
+                        if (summary != null) {
+                            Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                prevHalfPitcher = Triple(live.inning, live.isTop, curPitcherId to curPitcherName)
+            }
             ClampFontScale(maxFontScale = 1.15f) {
                 MatchupStatusCard(
                     state = state,
@@ -519,6 +544,7 @@ fun ScoreEntryScreen(
                         if (p != null) dialogState.editingPlayerTarget = p to "現在の投手" else dialogState.showQuickPitcherSelect = true
                     },
                     onPitchLimitClick = { dialogState.showLocalSettingsDialog = true },
+                    onPitchConditionClick = { dialogState.showPitchConditionSheet = true },
                     onBatterClick = {
                         state.currentBatter?.let { dialogState.editingPlayerTarget = it to "${state.currentBattingOrderNumber}番打者" }
                     },

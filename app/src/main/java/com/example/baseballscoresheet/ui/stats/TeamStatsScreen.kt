@@ -161,9 +161,35 @@ fun TeamStatsScreen(
     val scope = rememberCoroutineScope()
     val viewModel = remember(repository) { TeamStatsViewModel(repository, scope) }
     val uiState by viewModel.uiState.collectAsState()
+    val allGames by repository.games.collectAsState()
+    val allPitchRecords by repository.pitchRecords.collectAsState()
+    val myTeamId = uiState.snapshot.myTeam?.id
+    val currentSeason = remember(uiState.myTeamSeasons) {
+        uiState.myTeamSeasons.firstOrNull { it.isCurrent } ?: uiState.myTeamSeasons.firstOrNull()
+    }
+    val filteredScoreGames = remember(allGames, myTeamId, uiState.filter, currentSeason) {
+        filterScoreGamesForStats(
+            games = allGames,
+            myTeamId = myTeamId,
+            filter = uiState.filter,
+            currentSeason = currentSeason
+        )
+    }
+    val filteredScoreGameIds = remember(filteredScoreGames) {
+        filteredScoreGames.map { it.id }.toSet()
+    }
+    val filteredScoreRecords = remember(allPitchRecords, filteredScoreGameIds) {
+        allPitchRecords.filter { it.gameId in filteredScoreGameIds }
+    }
+    val chartFilterKey = remember(uiState.filter) {
+        "${uiState.filter.period.name}_${uiState.filter.customStartDate}_${uiState.filter.customEndDate}_${uiState.filter.tournamentName}_${uiState.filter.divisionId}_${uiState.filter.recentGamesLimit}_${uiState.filter.gameType.name}"
+    }
 
     TeamStatsScreenContent(
         uiState = uiState,
+        filteredScoreGames = filteredScoreGames,
+        filteredScoreRecords = filteredScoreRecords,
+        chartFilterKey = chartFilterKey,
         onPeriodSelected = viewModel::setPeriod,
         onCustomDateApplied = viewModel::setCustomDateRange,
         onRecentGamesLimitSelected = viewModel::setRecentGamesLimit,
@@ -202,6 +228,9 @@ fun TeamStatsScreen(
 @Composable
 private fun TeamStatsScreenContent(
     uiState: TeamStatsUiState,
+    filteredScoreGames: List<Game> = emptyList(),
+    filteredScoreRecords: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
+    chartFilterKey: String = "",
     onPeriodSelected: (StatsPeriodFilter) -> Unit,
     onCustomDateApplied: (String, String) -> Unit,
     onRecentGamesLimitSelected: (Int?) -> Unit = {},
@@ -682,7 +711,11 @@ private fun TeamStatsScreenContent(
                         pitcherQualificationLabel = uiState.pitcherQualification.activeLabel(
                             snapshot.filteredGameCount,
                             uiState.qualifiedInningsFactor
-                        )
+                        ),
+                        filteredGames = filteredScoreGames,
+                        filteredPitchRecords = filteredScoreRecords,
+                        myTeamPlayers = uiState.myPlayers,
+                        chartFilterKey = chartFilterKey
                     )
                     4 -> TeamGrowthQuestTab(
                         summary = uiState.teamGrowthSummary,
