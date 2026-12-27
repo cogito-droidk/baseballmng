@@ -1,8 +1,9 @@
 package com.example.baseballscoresheet.ui.stats
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +44,8 @@ import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 
 /**
  * 統計画面（グラフタブ）に表示する状況別スプリット成績セクション。
+ * グラフタブでは初期折りたたみのアコーディオンカードとして表示する（1A: 案1）。
+ * 個人分析は打撃成績タブの個人詳細ダイアログから直接開く（1B: 案B）。
  */
 @Composable
 fun SplitStatsSection(
@@ -52,140 +54,176 @@ fun SplitStatsSection(
     myAttackRecords: List<PitchRecord>,
     players: List<Player>,
     myTeamId: Long?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialPlayerId: Long? = null,
+    initiallyExpanded: Boolean = false,
+    showAccordionHeader: Boolean = true,
+    battingOnly: Boolean = false
 ) {
     val context = LocalContext.current
-    var mode by rememberSaveable { mutableIntStateOf(0) } // 0=個人打撃, 1=チーム戦術
-    var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
-
-    val availablePlayers = remember(myAttackRecords, players) {
-        val ids = myAttackRecords.map { it.batterId }.toSet()
-        players.filter { it.id in ids }.sortedBy { it.defaultUniformNumber }
+    var expanded by rememberSaveable(showAccordionHeader, initiallyExpanded) {
+        mutableStateOf(if (showAccordionHeader) initiallyExpanded else true)
     }
+    var mode by rememberSaveable { mutableIntStateOf(0) } // 0=チーム打撃, 1=チーム戦術
 
-    val battingSplits = remember(myAttackRecords, selectedPlayerId) {
-        calculateBattingSplits(myAttackRecords, playerId = selectedPlayerId)
+    val battingSplits = remember(myAttackRecords, initialPlayerId) {
+        calculateBattingSplits(myAttackRecords, playerId = initialPlayerId)
     }
     val tacticalSplits = remember(games, records, myTeamId) {
         calculateTeamTacticalSplits(games, records, myTeamId)
     }
 
-    val selectedName = remember(selectedPlayerId, availablePlayers) {
-        selectedPlayerId?.let { id -> availablePlayers.find { it.id == id }?.name } ?: "チーム全体"
+    val targetName = remember(initialPlayerId, players) {
+        initialPlayerId?.let { id -> players.find { it.id == id }?.name } ?: "チーム全体"
+    }
+    val summaryHint = remember(battingSplits, tacticalSplits) {
+        val twoOut = tacticalSplits.twoOutRunRatePercent?.let { "$it%" } ?: "-"
+        "得点圏 ${battingSplits.risp.avgText} / 2死得点 $twoOut"
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SectionLabel(title = "状況別スプリット成績")
-            TextButton(
-                onClick = {
-                    val bitmap = renderSplitStatsBitmap(
-                        title = "状況別スプリット成績",
-                        subtitle = if (mode == 0) "個人打撃：$selectedName" else "チーム戦術",
-                        battingSplits = battingSplits,
-                        tactical = tacticalSplits,
-                        isTeamMode = mode == 1
-                    )
-                    val shared = try {
-                        ShareFileHelper.shareBitmap(
-                            context = context,
-                            bitmap = bitmap,
-                            fileName = ShareFormatUtils.buildExportFileName(
-                                prefix = "split_stats",
-                                timestamp = System.currentTimeMillis().toString(),
-                                extension = "png"
-                            ),
-                            chooserTitle = "スプリット成績を共有",
-                            cacheSubDir = "shared_stats"
-                        )
-                    } finally {
-                        bitmap.recycle()
-                    }
-                    if (!shared) {
-                        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            ) {
-                Text("PNG共有", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-
-        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = mode == 0,
-                        onClick = { mode = 0 },
-                        label = { Text("個人打撃") }
-                    )
-                    FilterChip(
-                        selected = mode == 1,
-                        onClick = { mode = 1 },
-                        label = { Text("チーム戦術") }
-                    )
-                }
-
-                if (mode == 0) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    FlatSectionCard(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (showAccordionHeader) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = AppSpacing.md, vertical = AppSpacing.md),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        FilterChip(
-                            selected = selectedPlayerId == null,
-                            onClick = { selectedPlayerId = null },
-                            label = { Text("チーム全体") }
+                        Text(
+                            text = "状況別スプリット成績",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
                         )
-                        availablePlayers.forEach { p ->
-                            FilterChip(
-                                selected = selectedPlayerId == p.id,
-                                onClick = { selectedPlayerId = p.id },
-                                label = { Text(p.name) }
+                        Text(
+                            text = summaryHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = if (expanded) "閉じる ▴" else "開く ▾",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = AppSpacing.md,
+                            end = AppSpacing.md,
+                            bottom = AppSpacing.md,
+                            top = if (showAccordionHeader) 0.dp else AppSpacing.md
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!battingOnly) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = mode == 0,
+                                    onClick = { mode = 0 },
+                                    label = { Text("チーム打撃") }
+                                )
+                                FilterChip(
+                                    selected = mode == 1,
+                                    onClick = { mode = 1 },
+                                    label = { Text("チーム戦術") }
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "$targetName の状況別打撃",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
                             )
+                        }
+                        TextButton(
+                            onClick = {
+                                val effectiveTeamMode = !battingOnly && mode == 1
+                                val bitmap = renderSplitStatsBitmap(
+                                    title = "状況別スプリット成績",
+                                    subtitle = if (!effectiveTeamMode) "打撃：$targetName" else "チーム戦術",
+                                    battingSplits = battingSplits,
+                                    tactical = tacticalSplits,
+                                    isTeamMode = effectiveTeamMode
+                                )
+                                val shared = try {
+                                    ShareFileHelper.shareBitmap(
+                                        context = context,
+                                        bitmap = bitmap,
+                                        fileName = ShareFormatUtils.buildExportFileName(
+                                            prefix = "split_stats",
+                                            timestamp = System.currentTimeMillis().toString(),
+                                            extension = "png"
+                                        ),
+                                        chooserTitle = "スプリット成績を共有",
+                                        cacheSubDir = "shared_stats"
+                                    )
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                                if (!shared) {
+                                    Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) {
+                            Text("PNG共有", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 
-                    Text(
-                        text = "走者状況別",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    battingSplits.runnerRows.forEach { row ->
-                        BattingSplitBarRow(row = row)
-                    }
-
-                    Text(
-                        text = "アウトカウント別",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                    battingSplits.outRows.forEach { row ->
-                        BattingSplitBarRow(row = row)
-                    }
-                } else {
-                    TacticalSummaryCard(tactical = tacticalSplits)
-                    if (tacticalSplits.inningSplits.isNotEmpty()) {
+                    if (battingOnly || mode == 0) {
+                        if (!battingOnly && initialPlayerId == null) {
+                            Text(
+                                text = "※ 個人別のスプリット成績は「打撃成績」タブの各選手詳細から見られます",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            text = "イニング別 得失点",
+                            text = "走者状況別",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        battingSplits.runnerRows.forEach { row ->
+                            BattingSplitBarRow(row = row)
+                        }
+
+                        Text(
+                            text = "アウトカウント別",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 4.dp)
                         )
-                        InningSplitBarChart(points = tacticalSplits.inningSplits)
+                        battingSplits.outRows.forEach { row ->
+                            BattingSplitBarRow(row = row)
+                        }
+                    } else {
+                        TacticalSummaryCard(tactical = tacticalSplits)
+                        if (tacticalSplits.inningSplits.isNotEmpty()) {
+                            Text(
+                                text = "イニング別 得失点",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            InningSplitBarChart(points = tacticalSplits.inningSplits)
+                        }
                     }
                 }
             }
