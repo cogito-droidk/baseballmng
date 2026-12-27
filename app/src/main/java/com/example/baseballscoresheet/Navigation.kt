@@ -152,9 +152,6 @@ fun MainNavigation(repository: DataRepository) {
               }
               backStack.add(GameDetail(gameId, fromGameFinished = true))
             },
-            onStartTraining = { scenarioId ->
-              backStack.add(ScoreTraining(scenarioId))
-            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )

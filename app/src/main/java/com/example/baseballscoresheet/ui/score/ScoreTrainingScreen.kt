@@ -966,7 +966,7 @@ private fun TrainingCompletedSummaryView(
             onClick = onBackToGame,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
-            Text("スコア入力画面に戻る")
+            Text("スコア記録一覧に戻る")
         }
     }
 }

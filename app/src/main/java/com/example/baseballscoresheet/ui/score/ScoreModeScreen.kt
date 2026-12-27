@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -30,6 +31,7 @@ import androidx.navigation3.runtime.NavKey
 import com.example.baseballscoresheet.GameDetail
 import com.example.baseballscoresheet.GameSetup
 import com.example.baseballscoresheet.ScoreEntry
+import com.example.baseballscoresheet.ScoreTraining
 import com.example.baseballscoresheet.TeamManager
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Game
@@ -131,6 +133,20 @@ fun ScoreModeScreen(
 
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
     var gameToEditRoster by remember { mutableStateOf<Game?>(null) }
+    var showTrainingSelectSheet by remember { mutableStateOf(false) }
+
+    if (showTrainingSelectSheet) {
+        ScoreTrainingSelectSheet(
+            completedScenarioIds = remember(showTrainingSelectSheet) {
+                ScoreTrainingProgressStore.loadCompletedIds(context)
+            },
+            onSelectScenario = { scenarioId ->
+                showTrainingSelectSheet = false
+                onItemClick(ScoreTraining(scenarioId))
+            },
+            onDismiss = { showTrainingSelectSheet = false }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -142,6 +158,21 @@ fun ScoreModeScreen(
                     }
                 },
                 actions = {
+                    FilledTonalButton(
+                        onClick = { showTrainingSelectSheet = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .height(34.dp)
+                    ) {
+                        Text(
+                            text = "練習",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                     IconButton(onClick = { onItemClick(TeamManager) }) {
                         Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "チーム・メンバー管理")
                     }
