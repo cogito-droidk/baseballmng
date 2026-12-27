@@ -85,7 +85,8 @@ fun ScoreEntryScreen(
     onNavigateToPositionEdit: (Boolean) -> Unit,
     onGameFinished: (Long) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onStartTraining: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
@@ -171,6 +172,19 @@ fun ScoreEntryScreen(
     }
 
     var showExitConfirmDialog by remember { mutableStateOf(false) }
+    var showTrainingSelectSheet by remember { mutableStateOf(false) }
+    if (showTrainingSelectSheet && onStartTraining != null) {
+        ScoreTrainingSelectSheet(
+            completedScenarioIds = remember(showTrainingSelectSheet) {
+                ScoreTrainingProgressStore.loadCompletedIds(context)
+            },
+            onSelectScenario = { scenarioId ->
+                showTrainingSelectSheet = false
+                onStartTraining(scenarioId)
+            },
+            onDismiss = { showTrainingSelectSheet = false }
+        )
+    }
 
     // 音量ボタンによる投球カウントショートカット（ダイアログ表示中・試合終了時は自動無効）
     val canUseVolumeKey = appSettings.scoreVolumeKeyEnabled &&
@@ -369,6 +383,16 @@ fun ScoreEntryScreen(
                             expanded = dialogState.showOverflowMenu,
                             onDismissRequest = { dialogState.showOverflowMenu = false }
                         ) {
+                            if (onStartTraining != null) {
+                                DropdownMenuItem(
+                                    text = { Text("スコア入力トレーニング（全5試合）", fontWeight = FontWeight.Bold) },
+                                    onClick = {
+                                        dialogState.showOverflowMenu = false
+                                        showTrainingSelectSheet = true
+                                    }
+                                )
+                                HorizontalDivider()
+                            }
                             DropdownMenuItem(
                                 text = {
                                     Text(

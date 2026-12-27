@@ -17,6 +17,7 @@ import com.example.baseballscoresheet.ui.setup.LineupPlanListScreen
 import com.example.baseballscoresheet.ui.setup.LineupSimulatorScreen
 import com.example.baseballscoresheet.ui.score.ScoreEntryScreen
 import com.example.baseballscoresheet.ui.score.ScoreModeScreen
+import com.example.baseballscoresheet.ui.score.ScoreTrainingScreen
 import com.example.baseballscoresheet.ui.score.PositionEditScreen
 import com.example.baseballscoresheet.ui.detail.GameDetailScreen
 import com.example.baseballscoresheet.ui.umpire.UmpireModeScreen
@@ -150,6 +151,9 @@ fun MainNavigation(repository: DataRepository) {
                 backStack.removeLastOrNull()
               }
               backStack.add(GameDetail(gameId, fromGameFinished = true))
+            },
+            onStartTraining = { scenarioId ->
+              backStack.add(ScoreTraining(scenarioId))
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -384,6 +388,21 @@ fun MainNavigation(repository: DataRepository) {
         // 初心者向け野球ルール図解
         entry<RuleGuide> {
           BaseballRuleGuideScreen(
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // スコア入力トレーニング（完全サンドボックス）
+        entry<ScoreTraining> { key ->
+          ScoreTrainingScreen(
+            scenarioId = key.scenarioId,
+            onNavigateToRuleGuide = { backStack.add(RuleGuide) },
+            onSwitchScenario = { nextScenarioId ->
+              if (backStack.lastOrNull() is ScoreTraining) {
+                backStack.removeLastOrNull()
+              }
+              backStack.add(ScoreTraining(nextScenarioId))
+            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
