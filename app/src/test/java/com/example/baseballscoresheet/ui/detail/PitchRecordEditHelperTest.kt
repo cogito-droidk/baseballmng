@@ -1252,4 +1252,171 @@ class PitchRecordEditHelperTest {
         assertEquals(live.visitorTotalRuns, sheet.inningColumnStats.values.sumOf { it.runs })
         assertEquals(live.visitorTeamStats.leftOnBase, sheet.rows.sumOf { it.stats.leftOnBase })
     }
+
+    @Test
+    fun applyPlayResultEdit_runnerOutAndAdvanceBidirectionalToggle_syncsIsOutOutCountAndCause() {
+        val pickoffOut = sampleRecord(
+            pitchResult = "走塁イベント",
+            eventType = PitchRecord.EVENT_RUNNER,
+            playResultType = "アウト",
+            playResultDetail = "牽制死"
+        ).copy(
+            outsBefore = 1,
+            outsRecorded = 1,
+            runnerStatusBefore = "100",
+            runnerStatusAfter = "000",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 1, toBase = 1, isOut = true, outCount = 2, cause = "PO")
+            )
+        )
+
+        val editedToSteal = PitchRecordEditHelper.applyPlayResultEdit(
+            record = pickoffOut,
+            newDetail = "盗塁",
+            fielderInvolved = null,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val stealMv = editedToSteal.runnerMovements.single()
+        assertFalse(stealMv.isOut)
+        assertNull(stealMv.outCount)
+        assertEquals(2, stealMv.toBase)
+        assertEquals("010", editedToSteal.runnerStatusAfter)
+
+        val revertedToPickoff = PitchRecordEditHelper.applyPlayResultEdit(
+            record = editedToSteal,
+            newDetail = "牽制死",
+            fielderInvolved = null,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        val outMv = revertedToPickoff.runnerMovements.single()
+        assertTrue(outMv.isOut)
+        assertEquals(2, outMv.outCount)
+        assertEquals("000", revertedToPickoff.runnerStatusAfter)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_pushOnDouble_hasNoDuplicatePlayerIdsOrDuplicateBases() {
+        val r1 = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 1L, inning = 1, isTop = true, batterId = 101L, battingOrder = 1,
+            runnerStatusBefore = "000", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 101L, fromBase = 0, toBase = 1, isOut = false))
+        )
+        val r2 = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "二塁打"
+        ).copy(
+            id = 2L, inning = 1, isTop = true, batterId = 102L, battingOrder = 2,
+            runnerStatusBefore = "100", runnerStatusAfter = "010",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 102L, fromBase = 0, toBase = 2, isOut = false),
+                RunnerMovement(playerId = 101L, fromBase = 1, toBase = 2, isOut = false) // 衝突して押し出しになる
+            )
+        )
+        val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(r1, r2),
+            inning = 1,
+            isTop = true,
+            editedRecordId = 2L
+        )
+        val updatedR2 = normalized.first { it.id == 2L }
+        val playerIds = updatedR2.runnerMovements.map { it.playerId }
+        val occupiedBases = updatedR2.runnerMovements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }
+        assertEquals(playerIds.size, playerIds.toSet().size)
+        assertEquals(occupiedBases.size, occupiedBases.toSet().size)
+        assertEquals("011", updatedR2.runnerStatusAfter)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEdit_prunesOrphanHomeRunScore_andMatchesAllThreeEngines() {
+        val r1 = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 1L, inning = 1, isTop = true, batterId = 1001L, battingOrder = 1,
+            runsScored = 0, rbi = 0,
+            runnerStatusBefore = "000", runnerStatusAfter = "100",
+            runnerMovements = listOf(RunnerMovement(playerId = 1001L, fromBase = 0, toBase = 1, isOut = false))
+        )
+        val r2 = sampleRecord(
+            playResultType = "安打",
+            playResultDetail = "単打"
+        ).copy(
+            id = 2L, inning = 1, isTop = true, batterId = 1002L, battingOrder = 2,
+            runsScored = 1, rbi = 1, // 孤立 toBase==4 のせいで水増しされていた値
+            runnerStatusBefore = "100", runnerStatusAfter = "110",
+            runnerMovements = listOf(
+                RunnerMovement(playerId = 1002L, fromBase = 0, toBase = 1, isOut = false),
+                RunnerMovement(playerId = 1001L, fromBase = 1, toBase = 2, isOut = false),
+                RunnerMovement(playerId = 9999L, fromBase = 3, toBase = 4, isOut = false) // 存在しない3塁走者の孤立生還
+            )
+        )
+        val r3Change = sampleRecord(
+            pitchResult = "チェンジ",
+            eventType = PitchRecord.EVENT_INNING_CHANGE,
+            playResultType = "その他",
+            playResultDetail = "攻守交代"
+        ).copy(
+            id = 3L, inning = 1, isTop = false, batterId = 0L, pitcherId = 0L,
+            runnerStatusBefore = "110", runnerStatusAfter = "000",
+            runnerMovements = emptyList()
+        )
+        val normalizedMap = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+            allRecords = listOf(r1, r2),
+            inning = 1,
+            isTop = true,
+            editedRecordId = 1L
+        ).associateBy { it.id }
+        val finalRecords = listOf(r1, r2).map { normalizedMap[it.id] ?: it } + r3Change
+        val updatedR2 = finalRecords.first { it.id == 2L }
+        assertEquals(0, updatedR2.runsScored)
+        assertEquals(0, updatedR2.rbi)
+        assertEquals("110", updatedR2.runnerStatusAfter)
+
+        val vTeam = com.example.baseballscoresheet.data.Team(id = 1L, name = "V", abbreviation = "V", isMyTeam = true)
+        val hTeam = com.example.baseballscoresheet.data.Team(id = 2L, name = "H", abbreviation = "H", isMyTeam = false)
+        val vPlayers = (1..9).map {
+            com.example.baseballscoresheet.data.Player(id = 1000L + it, teamId = 1L, name = "V$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打")
+        }
+        val hPlayers = (1..9).map {
+            com.example.baseballscoresheet.data.Player(id = 2000L + it, teamId = 2L, name = "H$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打")
+        }
+        val game = com.example.baseballscoresheet.data.Game(
+            id = 1L, date = "2026-10-01", homeTeamId = 2L, visitorTeamId = 1L, location = "", memo = "", isFinished = true
+        )
+        val lineups = vPlayers.mapIndexed { idx, p ->
+            com.example.baseballscoresheet.data.GameLineup(1L, p.id, 1L, idx + 1, "セカンド", true)
+        } + hPlayers.mapIndexed { idx, p ->
+            com.example.baseballscoresheet.data.GameLineup(1L, p.id, 2L, idx + 1, "ピッチャー", true)
+        }
+        val live = com.example.baseballscoresheet.ui.score.GameStateReducer.reduceGameState(game, lineups, finalRecords)
+        val sheet = com.example.baseballscoresheet.ui.score.GameStateReducer.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam, homeTeam = hTeam,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = finalRecords
+        )
+        val stats = com.example.baseballscoresheet.data.StatsCalculator.calculate(
+            teams = listOf(vTeam, hTeam),
+            players = vPlayers + hPlayers,
+            games = listOf(game),
+            pitchRecords = finalRecords,
+            filter = com.example.baseballscoresheet.data.StatsFilterConfig(
+                period = com.example.baseballscoresheet.data.StatsPeriodFilter.ALL
+            )
+        )
+        assertEquals(0, live.visitorTotalRuns)
+        assertEquals(0, sheet.inningColumnStats.values.sumOf { it.runs })
+        assertEquals(0, stats.record.runsScored)
+        assertEquals(2, live.visitorTeamStats.leftOnBase)
+        assertEquals(2, sheet.rows.sumOf { it.stats.leftOnBase })
+    }
 }

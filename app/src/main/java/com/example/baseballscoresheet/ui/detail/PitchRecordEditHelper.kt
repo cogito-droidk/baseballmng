@@ -444,8 +444,21 @@ object PitchRecordEditHelper {
                 isOut = true,
                 secondaryErrorFielder = updatedSecondaryErrorFielder
             )
+            val isTargetAdvance = newDetail in editableRunnerAdvanceDetails
+            val isTargetOut = newDetail in editableRunnerOutDetails
             val runnerMovementsSynced = record.runnerMovements.map { m ->
                 var updated = when {
+                    isTargetAdvance && m.isOut -> {
+                        val safeToBase = if (m.toBase > m.fromBase) m.toBase else (m.fromBase + 1).coerceIn(1, 4)
+                        m.copy(isOut = false, outCount = null, toBase = safeToBase, cause = advanceCause)
+                    }
+                    isTargetOut && !m.isOut && (m.toBase > m.fromBase || (m.playerId == batterId && m.fromBase in 1..3)) -> {
+                        m.copy(
+                            isOut = true,
+                            outCount = (record.outsBefore + 1).coerceAtMost(3),
+                            cause = outCause
+                        )
+                    }
                     m.isOut -> m.copy(cause = outCause)
                     m.toBase > m.fromBase -> m.copy(cause = advanceCause)
                     newDetail == "挟殺エラー" && m.playerId == batterId && m.toBase >= m.fromBase ->
@@ -457,7 +470,19 @@ object PitchRecordEditHelper {
                 }
                 updated
             }
-            runnerMovementsSynced to record.runnerStatusAfter
+            val syncedStatusAfter = if (runnerMovementsSynced != record.runnerMovements && runnerMovementsSynced.isNotEmpty()) {
+                val b1 = record.runnerStatusBefore.getOrNull(0) == '1'
+                val b2 = record.runnerStatusBefore.getOrNull(1) == '1'
+                val b3 = record.runnerStatusBefore.getOrNull(2) == '1'
+                val movedFrom = runnerMovementsSynced.filter { it.fromBase in 1..3 }.map { it.fromBase }.toSet()
+                val has1 = runnerMovementsSynced.any { !it.isOut && it.toBase == 1 } || (b1 && 1 !in movedFrom)
+                val has2 = runnerMovementsSynced.any { !it.isOut && it.toBase == 2 } || (b2 && 2 !in movedFrom)
+                val has3 = runnerMovementsSynced.any { !it.isOut && it.toBase == 3 } || (b3 && 3 !in movedFrom)
+                "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
+            } else {
+                record.runnerStatusAfter
+            }
+            runnerMovementsSynced to syncedStatusAfter
         }
 
         // 併殺打 / 三重殺への編集時に必要アウト数へ満たない場合は先頭走者からアウトへ更新
@@ -643,53 +668,78 @@ object PitchRecordEditHelper {
             }
 
             val isTiebreakSetup = rec.playResultDetail == "タイブレーク配置"
-            val cleanedMovements = if (!isTiebreakSetup && remappedMovements.isNotEmpty()) {
+            val filteredMovements = if (!isTiebreakSetup && remappedMovements.isNotEmpty()) {
                 remappedMovements.filter { mv ->
-                    if (mv.fromBase in 1..3) {
-                        baseRunners[mv.fromBase] == mv.playerId
-                    } else {
-                        true
+                    when (mv.fromBase) {
+                        in 1..3 -> baseRunners[mv.fromBase] == mv.playerId
+                        0 -> mv.playerId > 0L
+                        else -> false
                     }
                 }
             } else {
                 remappedMovements
             }
+            // 同一 playerId が重複している場合は1走者1件へ正規化（後続優先）
+            val cleanedMovements = if (!isTiebreakSetup && filteredMovements.size > 1) {
+                val dedup = LinkedHashMap<Long, RunnerMovement>()
+                val anonymous = mutableListOf<RunnerMovement>()
+                for (mv in filteredMovements) {
+                    if (mv.playerId > 0L) dedup[mv.playerId] = mv else anonymous.add(mv)
+                }
+                dedup.values.toList() + anonymous
+            } else {
+                filteredMovements
+            }
 
             val nextRunners = baseRunners.copyOf()
-            val extraPushMovements = mutableListOf<RunnerMovement>()
-            if (cleanedMovements.isNotEmpty()) {
+            var pushedAny = false
+            val finalMovements = if (cleanedMovements.isNotEmpty()) {
                 if (isTiebreakSetup) {
                     for (mv in cleanedMovements) {
                         if (!mv.isOut && mv.toBase in 1..3) {
                             nextRunners[mv.toBase] = mv.playerId
                         }
                     }
+                    cleanedMovements
                 } else {
+                    val normalizedByPlayer = LinkedHashMap<Long, RunnerMovement>()
+                    val anonymousMovements = mutableListOf<RunnerMovement>()
+                    for (mv in cleanedMovements) {
+                        if (mv.playerId > 0L) normalizedByPlayer[mv.playerId] = mv else anonymousMovements.add(mv)
+                    }
                     // まず動く元塁を空ける
                     for (mv in cleanedMovements) {
                         if (mv.fromBase in 1..3 && nextRunners[mv.fromBase] == mv.playerId) {
                             nextRunners[mv.fromBase] = null
                         }
                     }
-                    // 既存走者との衝突を押し出し解決しながら着塁させる（先の塁の移動から適用）
+                    // 既存走者との衝突をインプレースで押し出し解決（重複追記しない）
                     val pushCause = cleanedMovements.firstOrNull { !it.isOut && it.fromBase == 0 }?.cause.orEmpty()
                     fun placeRunnerWithPush(base: Int, playerId: Long) {
                         if (base !in 1..3) return
                         val occupant = nextRunners[base]
                         if (occupant != null && occupant != playerId) {
+                            pushedAny = true
                             val nextBase = base + 1
                             if (nextBase in 1..3) {
                                 placeRunnerWithPush(nextBase, occupant)
                             }
-                            extraPushMovements.add(
-                                RunnerMovement(
+                            val existing = normalizedByPlayer[occupant]
+                            if (existing != null) {
+                                normalizedByPlayer[occupant] = existing.copy(
+                                    toBase = nextBase,
+                                    isOut = false,
+                                    outCount = null
+                                )
+                            } else {
+                                normalizedByPlayer[occupant] = RunnerMovement(
                                     playerId = occupant,
                                     fromBase = base,
                                     toBase = nextBase,
                                     isOut = false,
                                     cause = pushCause
                                 )
-                            )
+                            }
                         }
                         nextRunners[base] = playerId
                     }
@@ -699,23 +749,35 @@ object PitchRecordEditHelper {
                         .forEach { mv ->
                             placeRunnerWithPush(mv.toBase, mv.playerId)
                         }
+                    normalizedByPlayer.values.toList() + anonymousMovements
                 }
-            }
-
-            val finalMovements = if (extraPushMovements.isNotEmpty()) {
-                cleanedMovements + extraPushMovements
             } else {
                 cleanedMovements
             }
 
+            // アウト走者の outCount を currentOuts から連番で再採番
+            var runningOutSeq = currentOuts
+            val outRenumberedMovements = if (!isTiebreakSetup && finalMovements.any { it.isOut }) {
+                finalMovements.map { mv ->
+                    if (mv.isOut) {
+                        runningOutSeq = (runningOutSeq + 1).coerceAtMost(3)
+                        if (mv.outCount != runningOutSeq) mv.copy(outCount = runningOutSeq) else mv
+                    } else {
+                        mv
+                    }
+                }
+            } else {
+                finalMovements
+            }
+
             val nextStatus = when {
-                isTiebreakSetup -> if (finalMovements.isNotEmpty()) runnersToStatus(nextRunners) else rec.runnerStatusAfter.ifBlank { currentStatus }
-                finalMovements.isNotEmpty() -> runnersToStatus(nextRunners)
+                isTiebreakSetup -> if (outRenumberedMovements.isNotEmpty()) runnersToStatus(nextRunners) else rec.runnerStatusAfter.ifBlank { currentStatus }
+                outRenumberedMovements.isNotEmpty() -> runnersToStatus(nextRunners)
                 else -> currentStatus
             }
 
-            val movementsWerePruned = !isTiebreakSetup && cleanedMovements.size != remappedMovements.size
-            val movementsChanged = movementsWerePruned || extraPushMovements.isNotEmpty()
+            val movementsWerePruned = !isTiebreakSetup && filteredMovements.size != remappedMovements.size
+            val movementsChanged = movementsWerePruned || pushedAny || outRenumberedMovements != remappedMovements
             val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER || rec.pitchResult == "走塁イベント"
             val isOrphanedRunnerEvent = isRunnerEvent && !isTiebreakSetup &&
                 remappedMovements.isNotEmpty() && cleanedMovements.isEmpty()
@@ -724,35 +786,37 @@ object PitchRecordEditHelper {
                 val tiebreakOuts = if (rec.outsBefore >= 1 || rec.memo.contains("一死")) 1 else 0
                 maxOf(currentOuts, rec.outsBefore, tiebreakOuts)
             } else {
-                val outsInPlay = if (movementsWerePruned) {
-                    finalMovements.count { it.isOut }
+                val outsInPlay = if (movementsWerePruned || outRenumberedMovements.isNotEmpty()) {
+                    outRenumberedMovements.count { it.isOut }
                 } else {
-                    rec.outsRecorded?.coerceAtLeast(0)
-                        ?: if (finalMovements.isNotEmpty()) finalMovements.count { it.isOut } else 0
+                    rec.outsRecorded?.coerceAtLeast(0) ?: 0
                 }
                 (currentOuts + outsInPlay).coerceAtMost(3)
             }
 
-            val updatedRunsScored = if (movementsChanged) {
-                finalMovements.count { !it.isOut && it.toBase == 4 }
-            } else {
-                rec.runsScored
+            val updatedRunsScored = when {
+                isTiebreakSetup -> rec.runsScored
+                isOrphanedRunnerEvent -> 0
+                outRenumberedMovements.isNotEmpty() -> outRenumberedMovements.count { !it.isOut && it.toBase == 4 }
+                else -> rec.runsScored
             }
-            val updatedRbi = if (movementsChanged) {
-                resolveEditedRbi(
-                    record = rec,
-                    isRunnerEvent = isRunnerEvent,
-                    updatedPlayResultType = rec.playResultType,
-                    updatedDetail = rec.playResultDetail,
-                    updatedMovements = finalMovements,
-                    updatedRunsScored = updatedRunsScored,
-                    updatedIsEarnedRun = rec.isEarnedRun
-                )
-            } else {
-                rec.rbi
+            val updatedRbi = when {
+                isTiebreakSetup -> rec.rbi
+                isOrphanedRunnerEvent -> 0
+                movementsChanged || updatedRunsScored != rec.runsScored || rec.rbi > updatedRunsScored ->
+                    resolveEditedRbi(
+                        record = rec,
+                        isRunnerEvent = isRunnerEvent,
+                        updatedPlayResultType = rec.playResultType,
+                        updatedDetail = rec.playResultDetail,
+                        updatedMovements = outRenumberedMovements,
+                        updatedRunsScored = updatedRunsScored,
+                        updatedIsEarnedRun = rec.isEarnedRun
+                    )
+                else -> rec.rbi
             }
             val updatedOutsRecorded = if (movementsWerePruned) {
-                finalMovements.count { it.isOut }
+                outRenumberedMovements.count { it.isOut }
             } else {
                 rec.outsRecorded
             }
@@ -761,7 +825,7 @@ object PitchRecordEditHelper {
                 outsBefore = if (isTiebreakSetup) rec.outsBefore else currentOuts,
                 runnerStatusBefore = if (isTiebreakSetup) rec.runnerStatusBefore else currentStatus,
                 runnerStatusAfter = nextStatus,
-                runnerMovements = finalMovements,
+                runnerMovements = outRenumberedMovements,
                 runsScored = updatedRunsScored,
                 rbi = updatedRbi,
                 outsRecorded = updatedOutsRecorded,
