@@ -443,4 +443,47 @@ class ReleaseQualityGuardTest {
             .map { it.name }
         assertTrue("Use NumberStepperRow instead of custom -/+ steppers: $hits", hits.isEmpty())
     }
+
+    @Test
+    fun uiCode_doesNotBlockSheetHiddenOrDisableBack() {
+        val dismissOnSwipeFalseRegex = Regex("""\bdismissOnSwipe\s*=\s*false\b""")
+        val confirmValueChangeHiddenRegex = Regex(
+            """\bconfirmValueChange\s*=\s*\{[^}]*SheetValue\.Hidden""",
+            setOf(RegexOption.DOT_MATCHES_ALL)
+        )
+        val uiFiles = productionKotlinFiles()
+            .filter { it.path.replace('\\', '/').contains("/ui/") }
+        val violations = mutableListOf<String>()
+        uiFiles.forEach { file ->
+            val withoutLineComments = file.readLines()
+                .joinToString("\n") { it.substringBefore("//") }
+            if (dismissOnSwipeFalseRegex.containsMatchIn(withoutLineComments)) {
+                violations.add("${file.name}: dismissOnSwipe = false")
+            }
+            if (confirmValueChangeHiddenRegex.containsMatchIn(withoutLineComments)) {
+                violations.add("${file.name}: confirmValueChange references SheetValue.Hidden")
+            }
+        }
+        assertTrue(
+            "Bottom sheet must not block SheetValue.Hidden or disable back via dismissOnSwipe = false: $violations",
+            violations.isEmpty()
+        )
+    }
+
+    @Test
+    fun editAndEntryScreens_doNotInstantiateTeamStatsViewModel() {
+        val vmCallRegex = Regex("""\bTeamStatsViewModel\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name.endsWith("EditScreen.kt") || it.name.endsWith("EntryScreen.kt") }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { vmCallRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "*EditScreen.kt / *EntryScreen.kt must not instantiate TeamStatsViewModel directly (use lightweight loader): $hits",
+            hits.isEmpty()
+        )
+    }
 }

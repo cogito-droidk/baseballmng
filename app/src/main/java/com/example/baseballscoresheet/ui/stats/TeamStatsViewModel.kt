@@ -761,104 +761,25 @@ class TeamStatsViewModel(
         newOpponentAbbr: String = "",
         endReason: String = "",
         editGameId: Long? = null
-    ): Boolean {
-        val myTeam = uiState.value.snapshot.myTeam ?: return false
-        val normalizedDate = SeasonLogic.normalizeDateOrNull(date) ?: return false
-        if (pitcherLines.any { it.earnedRuns != null && it.earnedRuns > it.runsAllowed }) {
-            return false
-        }
-        val nowId = System.currentTimeMillis()
-        val trimmedAbbr = newOpponentAbbr.trim()
-        val resolvedOpponentId = if (opponentTeamId != null && opponentTeamId > 0L) {
-            if (trimmedAbbr.isNotEmpty()) {
-                val existing = repository.teams.first().firstOrNull { it.id == opponentTeamId }
-                if (existing != null && existing.abbreviation != trimmedAbbr) {
-                    repository.insertTeam(existing.copy(abbreviation = trimmedAbbr))
-                }
-            }
-            opponentTeamId
-        } else {
-            val name = newOpponentName.trim().ifEmpty { "対戦相手" }
-            val existing = repository.teams.first().firstOrNull { !it.isMyTeam && it.name == name }
-            if (existing != null) {
-                if (trimmedAbbr.isNotEmpty() && existing.abbreviation != trimmedAbbr) {
-                    repository.insertTeam(existing.copy(abbreviation = trimmedAbbr))
-                }
-                existing.id
-            } else {
-                val abbr = trimmedAbbr.ifEmpty { name.take(3) }
-                val newTeam = Team(
-                    id = nowId,
-                    name = name,
-                    abbreviation = abbr,
-                    isMyTeam = false,
-                    isHiddenFromPicker = false
-                )
-                repository.insertTeam(newTeam)
-                newTeam.id
-            }
-        }
-
-        val existingGame = if (editGameId != null && editGameId > 0L) {
-            repository.games.first().firstOrNull { it.id == editGameId && !it.isScoreSheetGame }
-        } else {
-            null
-        }
-        val preservedSourceLabel = existingGame?.manualStats?.sourceLabel?.ifBlank { "manual" } ?: "manual"
-        val filteredBatters = batterLines.filter {
-            it.pa > 0 || it.ab > 0 || it.hits > 0 || it.rbi > 0 || it.runs > 0 ||
-                it.stolenBases > 0 || it.walks > 0 || it.hbp > 0 || it.strikeouts > 0 ||
-                it.sacHits > 0 || it.sacFlies > 0
-        }
-        val filteredPitchers = pitcherLines.filter {
-            it.outsRecorded > 0 || it.pitchCount > 0 || it.hitsAllowed > 0 || it.runsAllowed > 0 ||
-                (it.earnedRuns ?: 0) > 0 || it.walks > 0 || it.hbp > 0 || it.strikeouts > 0
-        }
-        val baseManualStats = existingGame?.manualStats ?: ManualGameStats(
-            myTeamScore = 0,
-            opponentScore = 0
-        )
-        val clearOutcomeOverrides = baseManualStats.gameCountOverride == 1
-        val updatedManualStats = baseManualStats.copy(
-            myTeamScore = myTeamScore.coerceAtLeast(0),
-            opponentScore = opponentScore.coerceAtLeast(0),
-            batterLines = filteredBatters,
-            pitcherLines = filteredPitchers,
-            sourceLabel = preservedSourceLabel,
-            winsOverride = if (clearOutcomeOverrides) null else baseManualStats.winsOverride,
-            lossesOverride = if (clearOutcomeOverrides) null else baseManualStats.lossesOverride,
-            drawsOverride = if (clearOutcomeOverrides) null else baseManualStats.drawsOverride
-        )
-
-        val isMyTeamVisitor = existingGame != null && existingGame.visitorTeamId == myTeam.id
-        val finalHomeTeamId = if (isMyTeamVisitor) resolvedOpponentId else myTeam.id
-        val finalVisitorTeamId = if (isMyTeamVisitor) myTeam.id else resolvedOpponentId
-
-        val game = (existingGame ?: Game(
-            id = nowId + 1L,
-            date = normalizedDate,
-            homeTeamId = finalHomeTeamId,
-            visitorTeamId = finalVisitorTeamId,
-            location = location.trim(),
-            memo = memo.trim(),
-            isFinished = true
-        )).copy(
-            date = normalizedDate,
-            homeTeamId = finalHomeTeamId,
-            visitorTeamId = finalVisitorTeamId,
-            location = location.trim(),
-            memo = memo.trim(),
-            tournamentName = tournamentName.trim(),
-            isFinished = true,
-            isTeeBall = gameType == StatsGameTypeFilter.TEE_BALL,
-            isTossBall = gameType == StatsGameTypeFilter.TOSS_BALL,
-            divisionId = divisionId,
-            endReason = endReason.trim(),
-            manualStats = updatedManualStats
-        )
-        repository.insertGame(game)
-        return true
-    }
+    ): Boolean = saveManualGameToRepository(
+        repository = repository,
+        myTeam = uiState.value.snapshot.myTeam,
+        date = date,
+        opponentTeamId = opponentTeamId,
+        newOpponentName = newOpponentName,
+        myTeamScore = myTeamScore,
+        opponentScore = opponentScore,
+        gameType = gameType,
+        tournamentName = tournamentName,
+        location = location,
+        memo = memo,
+        batterLines = batterLines,
+        pitcherLines = pitcherLines,
+        divisionId = divisionId,
+        newOpponentAbbr = newOpponentAbbr,
+        endReason = endReason,
+        editGameId = editGameId
+    )
 
     fun parseCsv(
         rawText: String,
