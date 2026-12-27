@@ -315,6 +315,11 @@ internal fun handleSimulatorPlayerTap(
                 val subIdx = if (l1.isStarter) idx2 else idx1
                 val starter = simulatorLineups[starterIdx]
                 val sub = simulatorLineups[subIdx]
+                if (sub.position == "休み") {
+                    Toast.makeText(context, "欠席（休み）の選手は交代出場できません", Toast.LENGTH_SHORT).show()
+                    onSelectionChange(null, false)
+                    return
+                }
                 simulatorLineups[subIdx] = sub.copy(
                     battingOrder = starter.battingOrder,
                     position = starter.position,
@@ -409,6 +414,11 @@ internal fun handleSimulatorPositionTap(
             onPlayerTapped(simulatorLineups[existingAtPosIdx].playerId, true)
         } else {
             val selected = simulatorLineups[idx]
+            if (selected.position == "休み") {
+                Toast.makeText(context, "欠席（休み）の選手は配置できません", Toast.LENGTH_SHORT).show()
+                onSelectionChange(null, false)
+                return
+            }
             var newOrder = selected.battingOrder
             if (newOrder == 0 && !(!isTeeBall && !isTossBall && useDH && posName == "ピッチャー")) {
                 for (o in 1..maxBattingOrder) {
@@ -505,14 +515,12 @@ internal fun applyUseDhChange(
         if (pitcherIdx != -1) {
             val pitcher = simulatorLineups[pitcherIdx]
             if (pitcher.battingOrder == 0) {
-                var vacantOrder = 9
-                for (o in 1..9) {
-                    if (simulatorLineups.none { it.isStarter && it.battingOrder == o }) {
-                        vacantOrder = o
-                        break
-                    }
+                val vacantOrder = (1..9).firstOrNull { o ->
+                    simulatorLineups.none { it.isStarter && it.battingOrder == o }
                 }
-                simulatorLineups[pitcherIdx] = pitcher.copy(battingOrder = vacantOrder)
+                if (vacantOrder != null) {
+                    simulatorLineups[pitcherIdx] = pitcher.copy(battingOrder = vacantOrder)
+                }
             }
         }
     }

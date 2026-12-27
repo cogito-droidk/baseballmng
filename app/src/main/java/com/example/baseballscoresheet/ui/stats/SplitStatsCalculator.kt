@@ -127,7 +127,7 @@ private fun buildSplitRow(label: String, records: List<PitchRecord>): BattingSpl
         val isSacHit = detail in PlayClassification.SAC_HIT_DETAILS
         val isSacFly = detail in PlayClassification.SAC_FLY_DETAILS
         val isInterference = PlayClassification.isInterference(rec)
-        val isHit = detail in PlayClassification.HIT_DETAILS
+        val isHit = PlayClassification.isHit(rec)
 
         when {
             isWalkOrHbp -> walksAndHbp++
@@ -277,7 +277,7 @@ fun calculateTeamTacticalSplits(
 private fun didBatterReachBase(record: PitchRecord): Boolean {
     val detail = record.playResultDetail.orEmpty()
     val effType = PlayClassification.effectivePlayResultType(record)
-    return detail in PlayClassification.HIT_DETAILS ||
+    return PlayClassification.isHit(record) ||
         detail in PlayClassification.WALK_AND_HBP_DETAILS ||
         PlayClassification.isInterference(record) ||
         effType == "エラー" ||
@@ -296,7 +296,7 @@ fun renderSplitStatsBitmap(
     isTeamMode: Boolean
 ): Bitmap {
     val width = 1080
-    val height = 980
+    val height = if (isTeamMode) maxOf(980, 560 + tactical.inningSplits.size * 66) else 980
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)

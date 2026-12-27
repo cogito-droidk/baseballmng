@@ -103,10 +103,7 @@ fun filterScoreGamesForStats(
             filter.tournamentName.isBlank() || game.tournamentName.trim() == filter.tournamentName.trim()
         }
         .filter { game ->
-            startDate == null || game.date >= startDate
-        }
-        .filter { game ->
-            endDate == null || game.date <= endDate
+            SeasonLogic.isDateInBounds(game.date, startDate, endDate)
         }
         .toList()
 
@@ -141,17 +138,12 @@ private fun resolveDateRange(
                 String.format(Locale.US, "%04d-%02d-%02d", py, pm, lastDay)
         }
         StatsPeriodFilter.THIS_FISCAL_YEAR -> {
-            val sm = currentSeason?.startYearMonth?.takeIf { it.isNotBlank() }
-            val em = currentSeason?.endYearMonth?.takeIf { it.isNotBlank() }
-            if (sm != null && em != null) {
-                "$sm-01" to "$em-31"
-            } else {
-                val fyStart = if (month >= 4) year else year - 1
-                "$fyStart-04-01" to "${fyStart + 1}-03-31"
-            }
+            SeasonLogic.resolveFiscalYearDateBounds(currentSeason, now)
         }
         StatsPeriodFilter.CUSTOM -> {
-            filter.customStartDate.ifBlank { null } to filter.customEndDate.ifBlank { null }
+            val s = SeasonLogic.normalizeDateOrNull(filter.customStartDate) ?: filter.customStartDate.ifBlank { null }
+            val e = SeasonLogic.normalizeDateOrNull(filter.customEndDate) ?: filter.customEndDate.ifBlank { null }
+            s to e
         }
     }
 }
@@ -245,8 +237,7 @@ private fun toSprayPoint(record: PitchRecord): SprayPoint? {
 private fun classifySprayResult(detail: String): SprayBallResult = when (detail) {
     "本塁打", "ランニング本塁打" -> SprayBallResult.HOME_RUN
     "二塁打", "エンタイトル二塁打", "三塁打" -> SprayBallResult.EXTRA_BASE
-    "単打" -> SprayBallResult.SINGLE
-    else -> SprayBallResult.OUT
+    else -> SprayBallResult.SINGLE
 }
 
 private fun resolveSprayZone(fielder: Int): SprayZone = when (fielder) {

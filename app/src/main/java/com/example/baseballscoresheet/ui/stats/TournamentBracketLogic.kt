@@ -38,7 +38,8 @@ object TournamentBracketLogic {
         bracketSize: Int,
         seedTeamIds: List<String> = emptyList()
     ): List<BoardMatchResult> {
-        val size = normalizeBracketSize(bracketSize)
+        require(teams.size <= 32) { "トーナメント表は最大32チームまで対応しています (${teams.size})" }
+        val size = normalizeBracketSize(maxOf(bracketSize, teams.size))
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()
 

@@ -474,4 +474,14 @@ class ChouseisanCsvImporterTest {
         assertTrue(result.events[2].hasExplicitDate)
         assertEquals("2024-02-29", result.events[2].date)
     }
+
+    @Test
+    fun parseStatusSymbol_doesNotMisclassifyPositiveParticipationWordsAsAbsent() {
+        assertEquals(AttendanceStatus.PRESENT, ChouseisanCsvImporter.parseStatusSymbol("参加できます"))
+        assertEquals(AttendanceStatus.PRESENT, ChouseisanCsvImporter.parseStatusSymbol("出席出来ます"))
+        assertEquals(AttendanceStatus.PRESENT, ChouseisanCsvImporter.parseStatusSymbol("参加(遅刻なし)"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加できません"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席出来ない"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加なし"))
+    }
 }

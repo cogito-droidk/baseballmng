@@ -164,8 +164,13 @@ object RetroactiveSubstitutionValidator {
                     .orEmpty()
                 val outsRecorded = PlayClassification.computeOutsRecorded(rec)
                 if (posNum != null && seq.isNotEmpty()) {
-                    if (seq.last() == posNum && outsRecorded > 0) putouts += 1
-                    assists += seq.dropLast(1).count { it == posNum }
+                    if (outsRecorded >= 2 && seq.size >= outsRecorded) {
+                        putouts += seq.takeLast(outsRecorded).count { it == posNum }
+                        assists += seq.dropLast(outsRecorded).count { it == posNum }
+                    } else {
+                        if (seq.last() == posNum && outsRecorded > 0) putouts += 1
+                        assists += seq.dropLast(1).count { it == posNum }
+                    }
                 } else if (posNum != null && rec.fielderInvolved == posNum && outsRecorded > 0) {
                     putouts += 1
                 }

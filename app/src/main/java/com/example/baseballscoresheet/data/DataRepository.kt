@@ -12,6 +12,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -379,7 +380,22 @@ class DefaultDataRepository(
 
     // --- チーム・選手・コーチ・シーズン・部門 ---
     override suspend fun insertTeam(team: Team) = afterInit { teamStore.insertTeam(team) }
-    override suspend fun deleteTeam(teamId: Long) = afterInit { teamStore.deleteTeam(teamId) }
+    private val importGameMutex = kotlinx.coroutines.sync.Mutex()
+
+    override suspend fun deleteTeam(teamId: Long) = afterInit {
+        // チーム削除前に紐づく計画・出欠の孤立参照をクリーンアップ
+        val orphanPlanIds = gameStore.lineupPlans.value.filter { it.teamId == teamId }.map { it.id }
+        orphanPlanIds.forEach { gameStore.deleteLineupPlan(it) }
+        val orphanPracticeIds = practiceStore.practicePlans.value.filter { it.teamId == teamId }.map { it.id }
+        orphanPracticeIds.forEach { practiceStore.deletePracticePlan(it) }
+        val orphanAttendanceIds = attendanceStore.attendanceRecords.value
+            .filter { it.teamId == teamId }
+            .map { it.id }
+        orphanAttendanceIds.forEach { recordId ->
+            attendanceStore.deleteAttendanceRecord(recordId)
+        }
+        teamStore.deleteTeam(teamId)
+    }
     override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
     override suspend fun deletePlayer(playerId: Long) = afterInit { teamStore.deletePlayer(playerId) }
     override suspend fun setMyTeam(teamId: Long) = afterInit { teamStore.setMyTeam(teamId) }
@@ -541,6 +557,7 @@ class DefaultDataRepository(
 
     override suspend fun importGameData(jsonString: String): Boolean = afterInit {
         withContext(ioDispatcher) {
+            importGameMutex.withLock {
             try {
                 val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
                 val targetGameId = data.game.id
@@ -565,6 +582,8 @@ class DefaultDataRepository(
                     teamIdMap[incomingTeam.id] = assignedId
                     newTeams.add(incomingTeam.copy(id = assignedId, isMyTeam = false))
                 }
+                val remappedHomeTeamId = teamIdMap[data.game.homeTeamId] ?: return@withLock false
+                val remappedVisitorTeamId = teamIdMap[data.game.visitorTeamId] ?: return@withLock false
                 if (newTeams.isNotEmpty()) {
                     teamStore.insertTeamsBatch(newTeams)
                 }
@@ -576,6 +595,7 @@ class DefaultDataRepository(
                 val playerIdMap = mutableMapOf<Long, Long>()
                 val newPlayers = mutableListOf<Player>()
                 for (incomingPlayer in incomingPlayers) {
+                    val mappedTeamId = teamIdMap[incomingPlayer.teamId] ?: continue
                     val assignedId = if (incomingPlayer.id in usedPlayerIds) {
                         nextPlayerId += 1L
                         while (nextPlayerId in usedPlayerIds) nextPlayerId++
@@ -585,14 +605,13 @@ class DefaultDataRepository(
                     }
                     usedPlayerIds.add(assignedId)
                     playerIdMap[incomingPlayer.id] = assignedId
-                    val mappedTeamId = teamIdMap[incomingPlayer.teamId] ?: incomingPlayer.teamId
                     newPlayers.add(incomingPlayer.copy(id = assignedId, teamId = mappedTeamId))
                 }
                 if (newPlayers.isNotEmpty()) {
                     teamStore.insertPlayersBatch(newPlayers)
                 }
 
-                val existingGameIds = gameStore.games.value.map { it.id }.toSet()
+                val existingGameIds = (gameStore.games.value.map { it.id } + gameStore.lineupPlans.value.map { it.id }).toSet()
                 val newGameId = if (targetGameId in existingGameIds) {
                     maxOf(existingGameIds.maxOrNull() ?: 0L, targetGameId) + 1L
                 } else {
@@ -600,31 +619,33 @@ class DefaultDataRepository(
                 }
                 val remappedManualStats = data.game.manualStats?.let { ms ->
                     ms.copy(
-                        batterLines = ms.batterLines.map { line ->
-                            line.copy(playerId = playerIdMap[line.playerId] ?: line.playerId)
+                        batterLines = ms.batterLines.mapNotNull { line ->
+                            playerIdMap[line.playerId]?.let { line.copy(playerId = it) }
                         },
-                        pitcherLines = ms.pitcherLines.map { line ->
-                            line.copy(playerId = playerIdMap[line.playerId] ?: line.playerId)
+                        pitcherLines = ms.pitcherLines.mapNotNull { line ->
+                            playerIdMap[line.playerId]?.let { line.copy(playerId = it) }
                         }
                     )
                 }
                 val remappedGame = data.game.copy(
                     id = newGameId,
-                    homeTeamId = teamIdMap[data.game.homeTeamId] ?: data.game.homeTeamId,
-                    visitorTeamId = teamIdMap[data.game.visitorTeamId] ?: data.game.visitorTeamId,
+                    homeTeamId = remappedHomeTeamId,
+                    visitorTeamId = remappedVisitorTeamId,
                     seasonId = null,
                     divisionId = null,
                     manualStats = remappedManualStats
                 )
 
-                // 対象試合IDに一致するデータのみ抽出し、FK をすべて張り替えてから保存
+                // 対象試合IDに一致するデータのみ抽出し、FK をすべて張り替えてから保存（未マップ生IDはスキップ）
                 val scopedLineups = data.lineups
                     .filter { it.gameId == targetGameId }
-                    .map { lineup ->
+                    .mapNotNull { lineup ->
+                        val mappedTeamId = teamIdMap[lineup.teamId] ?: return@mapNotNull null
+                        val mappedPlayerId = playerIdMap[lineup.playerId] ?: return@mapNotNull null
                         lineup.copy(
                             gameId = newGameId,
-                            teamId = teamIdMap[lineup.teamId] ?: lineup.teamId,
-                            playerId = playerIdMap[lineup.playerId] ?: lineup.playerId
+                            teamId = mappedTeamId,
+                            playerId = mappedPlayerId
                         )
                     }
                 val existingPitchIds = gameStore.pitchRecords.value.map { it.id }.toSet()
@@ -643,11 +664,15 @@ class DefaultDataRepository(
                     rec.copy(
                         id = assignedId,
                         gameId = newGameId,
-                        batterId = playerIdMap[rec.batterId] ?: rec.batterId,
-                        pitcherId = playerIdMap[rec.pitcherId] ?: rec.pitcherId,
-                        subNewPlayerId = rec.subNewPlayerId?.let { playerIdMap[it] ?: it },
-                        runnerMovements = rec.runnerMovements.map { mv ->
-                            mv.copy(playerId = playerIdMap[mv.playerId] ?: mv.playerId)
+                        batterId = if (rec.batterId > 0L) (playerIdMap[rec.batterId] ?: 0L) else rec.batterId,
+                        pitcherId = if (rec.pitcherId > 0L) (playerIdMap[rec.pitcherId] ?: 0L) else rec.pitcherId,
+                        subNewPlayerId = rec.subNewPlayerId?.let { if (it > 0L) playerIdMap[it] else null },
+                        runnerMovements = rec.runnerMovements.mapNotNull { mv ->
+                            if (mv.playerId > 0L) {
+                                playerIdMap[mv.playerId]?.let { mv.copy(playerId = it) }
+                            } else {
+                                mv
+                            }
                         }
                     )
                 }
@@ -655,7 +680,10 @@ class DefaultDataRepository(
                 val rawSubstitutions = data.substitutions.filter { it.gameId == targetGameId }
                 val usedSubIds = existingSubIds.toMutableSet()
                 var nextSubId = maxOf(existingSubIds.maxOrNull() ?: 0L, rawSubstitutions.maxOfOrNull { it.id } ?: 0L)
-                val scopedSubstitutions = rawSubstitutions.map { sub ->
+                val scopedSubstitutions = rawSubstitutions.mapNotNull { sub ->
+                    val mappedTeamId = teamIdMap[sub.teamId] ?: return@mapNotNull null
+                    val mappedOutId = if (sub.outPlayerId > 0L) (playerIdMap[sub.outPlayerId] ?: return@mapNotNull null) else sub.outPlayerId
+                    val mappedInId = if (sub.inPlayerId > 0L) (playerIdMap[sub.inPlayerId] ?: return@mapNotNull null) else sub.inPlayerId
                     val assignedId = if (sub.id in usedSubIds) {
                         nextSubId += 1L
                         while (nextSubId in usedSubIds) nextSubId++
@@ -667,9 +695,9 @@ class DefaultDataRepository(
                     sub.copy(
                         id = assignedId,
                         gameId = newGameId,
-                        teamId = teamIdMap[sub.teamId] ?: sub.teamId,
-                        outPlayerId = playerIdMap[sub.outPlayerId] ?: sub.outPlayerId,
-                        inPlayerId = playerIdMap[sub.inPlayerId] ?: sub.inPlayerId
+                        teamId = mappedTeamId,
+                        outPlayerId = mappedOutId,
+                        inPlayerId = mappedInId
                     )
                 }
 
@@ -685,6 +713,7 @@ class DefaultDataRepository(
                 true
             } catch (_: Exception) {
                 false
+            }
             }
         }
     }

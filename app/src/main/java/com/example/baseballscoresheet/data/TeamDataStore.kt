@@ -835,6 +835,13 @@ internal class TeamDataStore(
         teamDivisions: List<TeamDivision>
     ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
+            val prevTeams = _teams.value
+            val prevPlayers = _players.value
+            val prevCoaches = _coaches.value
+            val prevSeasons = _teamSeasons.value
+            val prevSeasonPlayers = _seasonPlayers.value
+            val prevSeasonCoaches = _seasonCoaches.value
+            val prevDivisions = _teamDivisions.value
             val ok = store.writeList(teamsFile, teams) &&
                 store.writeList(playersFile, players) &&
                 store.writeList(coachesFile, coaches) &&
@@ -850,6 +857,14 @@ internal class TeamDataStore(
                 _seasonPlayers.value = seasonPlayers
                 _seasonCoaches.value = seasonCoaches
                 _teamDivisions.value = teamDivisions
+            } else {
+                store.writeList(teamsFile, prevTeams)
+                store.writeList(playersFile, prevPlayers)
+                store.writeList(coachesFile, prevCoaches)
+                store.writeList(teamSeasonsFile, prevSeasons)
+                store.writeList(seasonPlayersFile, prevSeasonPlayers)
+                store.writeList(seasonCoachesFile, prevSeasonCoaches)
+                store.writeList(teamDivisionsFile, prevDivisions)
             }
             ok
         }

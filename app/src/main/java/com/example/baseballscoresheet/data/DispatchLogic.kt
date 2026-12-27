@@ -137,6 +137,7 @@ object DispatchLogic {
                 (participatingPlayerIds == null || id in participatingPlayerIds) &&
                     id !in alreadyPlacedOrSelfIds
             }
+            .take(vehicle.normalCapacity.coerceAtLeast(0))
 
         return VehicleAssignment(
             vehicleId = vehicle.id,

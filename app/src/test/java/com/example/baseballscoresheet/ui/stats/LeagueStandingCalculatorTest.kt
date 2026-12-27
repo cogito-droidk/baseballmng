@@ -184,4 +184,31 @@ class LeagueStandingCalculatorTest {
         )
         assertEquals(listOf(11L), candidates.map { it.gameId })
     }
+
+    @Test
+    fun syncAllMatchingGames_leagueUsesForfeitStatusForTieLottery() {
+        val myTeam = BoardTeam(id = "a", name = "自チーム", shortName = "自", isMyTeam = true)
+        val oppTeam = BoardTeam(id = "b", name = "相手", shortName = "相", isMyTeam = false)
+        val board = TournamentBoard(
+            id = "league1",
+            title = "リーグ",
+            tournamentName = "春季リーグ",
+            type = TournamentBoardType.LEAGUE,
+            teams = listOf(myTeam, oppTeam),
+            matches = listOf(BoardMatchResult(id = "m1", teamAId = "a", teamBId = "b"))
+        )
+        val candidate = BoardGameCandidate(
+            gameId = 100L,
+            date = "2026-05-01",
+            tournamentName = "春季リーグ",
+            opponentTeamId = 2L,
+            opponentName = "相手",
+            myScore = 3,
+            opponentScore = 3,
+            endReason = "抽選勝ち"
+        )
+        val (synced, count) = LeagueStandingCalculator.syncAllMatchingGames(board, listOf(candidate))
+        assertEquals(1, count)
+        assertEquals(BoardMatchStatus.FORFEIT_A, synced.matches.single().status)
+    }
 }

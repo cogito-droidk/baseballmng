@@ -67,12 +67,17 @@ internal class UmpireDataStore(
 
     suspend fun replaceFromBackup(state: UmpireSavedState?, histories: List<UmpireGameHistory>): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
+            val prevState = _umpireState.value
+            val prevHistories = _umpireHistories.value
             val sorted = histories.sortedByDescending { it.recordedAt }
             val ok = store.writeObject(umpireStateFile, state) &&
                 store.writeList(umpireHistoriesFile, sorted)
             if (ok) {
                 _umpireState.value = state
                 _umpireHistories.value = sorted
+            } else {
+                store.writeObject(umpireStateFile, prevState)
+                store.writeList(umpireHistoriesFile, prevHistories)
             }
             ok
         }

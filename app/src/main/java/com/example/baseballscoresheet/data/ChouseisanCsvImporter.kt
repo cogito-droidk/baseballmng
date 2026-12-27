@@ -636,8 +636,10 @@ object ChouseisanCsvImporter {
             return AttendanceStatus.ABSENT
         }
         if (t.startsWith("参加") || t.startsWith("出席")) {
-            val hasNegation = listOf("不可", "でき", "出来", "NG", "ng", "欠", "×", "✕", "✖", "なし", "無理")
-                .any { t.contains(it) }
+            val hasNegation = listOf(
+                "不可", "できない", "できません", "できぬ", "出来ません", "出来ない", "出来ず",
+                "NG", "ng", "欠", "×", "✕", "✖", "参加なし", "出席なし", "不参加", "無理"
+            ).any { t.contains(it) }
             if (hasNegation) return AttendanceStatus.ABSENT
             val hasUndecided = listOf("未定", "保留", "調整", "？", "?", "△")
                 .any { t.contains(it) }
