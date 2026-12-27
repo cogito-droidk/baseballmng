@@ -388,12 +388,11 @@ class DefaultDataRepository(
         orphanPlanIds.forEach { gameStore.deleteLineupPlan(it) }
         val orphanPracticeIds = practiceStore.practicePlans.value.filter { it.teamId == teamId }.map { it.id }
         orphanPracticeIds.forEach { practiceStore.deletePracticePlan(it) }
-        val orphanAttendanceDates = attendanceStore.attendanceRecords.value
+        val orphanAttendanceIds = attendanceStore.attendanceRecords.value
             .filter { it.teamId == teamId }
-            .map { it.date }
-            .distinct()
-        orphanAttendanceDates.forEach { date ->
-            attendanceStore.deleteAttendanceRecord(date, teamId)
+            .map { it.id }
+        orphanAttendanceIds.forEach { recordId ->
+            attendanceStore.deleteAttendanceRecord(recordId)
         }
         teamStore.deleteTeam(teamId)
     }

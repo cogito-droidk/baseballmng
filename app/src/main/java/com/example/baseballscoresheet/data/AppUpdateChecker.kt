@@ -215,7 +215,8 @@ object AppUpdateChecker {
                 return@withContext AppUpdateCheckResult.Failed
             }
 
-            val body = readBoundedUtf8(connection) ?: return@withContext AppUpdateCheckResult.Failed
+            val activeConnection = connection ?: return@withContext AppUpdateCheckResult.Failed
+            val body = readBoundedUtf8(activeConnection) ?: return@withContext AppUpdateCheckResult.Failed
             val payload = json.decodeFromString<AppUpdatePayload>(body)
             val latestVersion = payload.latestVersion.trim()
             if (parseSemVer(latestVersion) == null) {
