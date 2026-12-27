@@ -1207,13 +1207,23 @@ class PitchRecordEditHelperTest {
             outsRecorded = 0,
             runnerMovements = listOf(RunnerMovement(playerId = 1002L, fromBase = 0, toBase = 1, isOut = false, cause = "K"))
         )
+        val r3Change = sampleRecord(
+            pitchResult = "チェンジ",
+            eventType = PitchRecord.EVENT_INNING_CHANGE,
+            playResultType = "その他",
+            playResultDetail = "攻守交代"
+        ).copy(
+            id = 3L, inning = 1, isTop = false, batterId = 0L, pitcherId = 0L,
+            runnerStatusBefore = "110", runnerStatusAfter = "000",
+            runnerMovements = emptyList()
+        )
         val normalizedMap = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
             allRecords = listOf(r1, r2),
             inning = 1,
             isTop = true,
             editedRecordId = 2L
         ).associateBy { it.id }
-        val finalRecords = listOf(r1, r2).map { normalizedMap[it.id] ?: it }
+        val finalRecords = listOf(r1, r2).map { normalizedMap[it.id] ?: it } + r3Change
         val updatedR2 = finalRecords.first { it.id == 2L }
         assertEquals("110", updatedR2.runnerStatusAfter)
         assertTrue(updatedR2.runnerMovements.any { it.playerId == 1001L && it.fromBase == 1 && it.toBase == 2 })
