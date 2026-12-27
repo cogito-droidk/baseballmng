@@ -540,18 +540,9 @@ class RetroactiveSubstitutionTest {
         val fielderA = 104L
         val fielderB = 105L
         val fielderC = 106L
-        val customLineups = listOf(
-            GameLineup(gameId, homeTeamId, fielderA, 1, "ショート", true),
-            GameLineup(gameId, homeTeamId, fielderB, 0, "控え", false),
-            GameLineup(gameId, homeTeamId, fielderC, 0, "控え", false)
-        )
         val records = listOf(
-            pitch(1L, 2, pitcherA, outsRecorded = 1).copy(
-                fieldersAtTime = mapOf(6 to fielderA)
-            ),
-            pitch(2L, 2, pitcherA, outsRecorded = 1).copy(
-                fieldersAtTime = mapOf(6 to fielderA)
-            )
+            pitch(1L, 2, pitcherA, outsRecorded = 1),
+            pitch(2L, 2, pitcherA, outsRecorded = 1)
         )
         // 同イニングにマーカー無しの非投手守備交代がある場合、順序が不明なため誤停止しない
         val subs = listOf(
@@ -580,7 +571,7 @@ class RetroactiveSubstitutionTest {
             newPlayerId = fielderB,
             position = "ショート"
         )
-        val scope = RetroactiveSubstitutionEngine.resolveTargetScope(req, records, subs, customLineups)
+        val scope = RetroactiveSubstitutionEngine.resolveTargetScope(req, records, subs)
         assertEquals(listOf(1L, 2L), scope.targetRecords.map { it.id })
     }
 }

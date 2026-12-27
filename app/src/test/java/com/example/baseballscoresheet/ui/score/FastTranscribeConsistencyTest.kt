@@ -503,7 +503,7 @@ class FastTranscribeConsistencyTest {
             recordId = 100L,
             subId = 200L,
             game = game,
-            lineups = lineups,
+            lineups = initialLineups,
             liveState = live,
             subType = FastTranscribeSubstitutionType.PITCHER,
             teamId = homeTeam.id,
