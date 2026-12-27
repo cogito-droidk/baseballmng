@@ -58,6 +58,7 @@ data class RetroactiveApplyResult(
     val updatedSubstitutions: List<GameSubstitution>,
     val affectedRecordIds: Set<Long>,
     val autoStoppedAtRecordId: Long? = null,
+    val reachesLatestDefensePlay: Boolean = false,
     val insertedSubstitution: GameSubstitution? = null,
     val snapshot: RetroactiveSnapshot
 )
@@ -330,11 +331,27 @@ object RetroactiveSubstitutionEngine {
         val updatedSubs = (gameSubs + insertedSub)
             .sortedWith(compareBy<GameSubstitution>({ it.inning }, { it.id }))
 
+        val latestDefensePlayId = gameRecords
+            .filter {
+                it.isTop == request.isTopDefense &&
+                    it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                    it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                    it.pitchResult != "チェンジ" &&
+                    it.pitchResult != "選手交代"
+            }
+            .maxByOrNull { it.id }
+            ?.id
+        val reachesLatest = latestDefensePlayId != null &&
+            scope.autoStoppedAtRecord == null &&
+            scope.autoStoppedAtSub == null &&
+            scope.targetRecords.any { it.id == latestDefensePlayId }
+
         return RetroactiveApplyResult(
             updatedRecords = updatedRecords,
             updatedSubstitutions = updatedSubs,
             affectedRecordIds = affectedIds,
             autoStoppedAtRecordId = scope.autoStoppedAtRecord?.id,
+            reachesLatestDefensePlay = reachesLatest,
             insertedSubstitution = insertedSub,
             snapshot = snapshot
         )

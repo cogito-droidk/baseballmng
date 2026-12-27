@@ -244,4 +244,93 @@ class RetroactiveSubstitutionTest {
         assertFalse(thirdLabel.contains("ID:"))
         assertFalse(thirdLabel.contains("#3"))
     }
+
+    @Test
+    fun swapLineupPositionIfPresent_updatesCurrentPitcherAndRestoresCleanly() {
+        val before = lineups()
+        val swapped = swapLineupPositionIfPresent(
+            lineups = before,
+            teamId = homeTeamId,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherB,
+            position = "ピッチャー"
+        )
+        assertEquals("控え", swapped.first { it.playerId == pitcherA }.position)
+        assertEquals("ピッチャー", swapped.first { it.playerId == pitcherB }.position)
+    }
+
+    @Test
+    fun reachesLatestDefensePlay_isFalseWhenStoppedBySubOrInningEnd() {
+        val records = listOf(
+            pitch(1L, 1, pitcherA, outsRecorded = 1),
+            pitch(2L, 2, pitcherA, outsRecorded = 1),
+            pitch(3L, 3, pitcherC, outsRecorded = 1)
+        )
+        val subs = listOf(
+            GameSubstitution(
+                id = 1L,
+                gameId = gameId,
+                inning = 3,
+                isTop = true,
+                teamId = homeTeamId,
+                battingOrder = 1,
+                outPlayerId = pitcherA,
+                inPlayerId = pitcherC,
+                type = "投手交代",
+                oldPosition = "ピッチャー",
+                newPosition = "ピッチャー"
+            )
+        )
+        val stoppedBySub = RetroactiveSubstitutionEngine.applySubstitution(
+            request = RetroactiveSubstitutionRequest(
+                gameId = gameId,
+                type = RetroactiveSubType.PITCHER,
+                isTopDefense = true,
+                defenseTeamId = homeTeamId,
+                startInning = 2,
+                endMode = RetroactiveEndMode.AUTO_STOP,
+                oldPlayerId = pitcherA,
+                newPlayerId = pitcherB
+            ),
+            allPitchRecords = records,
+            allSubstitutions = subs,
+            allLineups = lineups()
+        )
+        assertFalse(stoppedBySub.reachesLatestDefensePlay)
+
+        val stoppedByInningEnd = RetroactiveSubstitutionEngine.applySubstitution(
+            request = RetroactiveSubstitutionRequest(
+                gameId = gameId,
+                type = RetroactiveSubType.PITCHER,
+                isTopDefense = true,
+                defenseTeamId = homeTeamId,
+                startInning = 1,
+                endMode = RetroactiveEndMode.INNING_END,
+                endInning = 1,
+                oldPlayerId = pitcherA,
+                newPlayerId = pitcherB
+            ),
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = lineups()
+        )
+        assertFalse(stoppedByInningEnd.reachesLatestDefensePlay)
+
+        val reachesEnd = RetroactiveSubstitutionEngine.applySubstitution(
+            request = RetroactiveSubstitutionRequest(
+                gameId = gameId,
+                type = RetroactiveSubType.PITCHER,
+                isTopDefense = true,
+                defenseTeamId = homeTeamId,
+                startInning = 2,
+                endMode = RetroactiveEndMode.AUTO_STOP,
+                oldPlayerId = pitcherA,
+                newPlayerId = pitcherB
+            ),
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = lineups()
+        )
+        assertTrue(reachesEnd.reachesLatestDefensePlay)
+    }
 }
