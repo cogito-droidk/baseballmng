@@ -114,8 +114,10 @@ class PitchingResponsibilityTracker {
 
         // 1. タイブレーク配置（走者は非自責、一死満塁配置時はアウト数1）
         if (isRunnerEvent && PlayClassification.isTieBreakerRecord(record)) {
+            val isLegacyTieBreakDetail = detail == "タイブレーク配置"
             record.runnerMovements.forEach { mv ->
-                if (mv.playerId > 0L && PlayClassification.isTieBreakerRunnerMovement(mv)) {
+                val isTbRunner = isLegacyTieBreakDetail || PlayClassification.isTieBreakerRunnerMovement(mv)
+                if (mv.playerId > 0L && isTbRunner) {
                     unearnedRunnerIds.add(mv.playerId)
                     if (record.pitcherId > 0L) {
                         runnerPitcherId[mv.playerId] = record.pitcherId
