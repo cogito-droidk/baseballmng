@@ -297,7 +297,7 @@ class DispatchLogicTest {
             selfArrivalPlayerIds = emptyList(),
             playersById = emptyMap(),
             vehiclesById = mapOf(1L to v1, 2L to v2),
-            mode = AutoAssignMode.BALANCED
+            mode = DispatchLogic.AutoAssignMode.GRADE_BALANCED_RANDOM
         )
         assertEquals(false, res.assignments[0].hasLuggage)
         assertEquals(listOf(10L), res.assignments[0].playerIds)

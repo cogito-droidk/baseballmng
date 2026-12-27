@@ -190,8 +190,8 @@ class CustomMetricEvaluatorTest {
 
     @Test
     fun validate_rejectsConstantZeroDivisionExpressions() {
-        assertTrue(CustomMetricEvaluator.validate("1 / (0)") != null)
-        assertTrue(CustomMetricEvaluator.validate("1 / -0") != null)
-        assertTrue(CustomMetricEvaluator.validate("1 / (1 - 1)") != null)
+        assertNotNull(CustomMetricEvaluator.validate("1 / (0)", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("1 / -0", CustomMetricTarget.BATTER))
+        assertNotNull(CustomMetricEvaluator.validate("1 / (1 - 1)", CustomMetricTarget.BATTER))
     }
 }
