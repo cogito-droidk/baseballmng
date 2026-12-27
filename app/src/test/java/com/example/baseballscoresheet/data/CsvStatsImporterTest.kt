@@ -318,7 +318,7 @@ class CsvStatsImporterTest {
         """.trimIndent()
         val parsed = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, emptyList())
         assertEquals(2, parsed.batterRows.size)
-        assertEquals(1, parsed.batterRows[0].hits)
-        assertEquals(2, parsed.batterRows[1].hits)
+        assertEquals(1, parsed.batterRows[0].line.hits)
+        assertEquals(2, parsed.batterRows[1].line.hits)
     }
 }
