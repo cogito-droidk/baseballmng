@@ -218,6 +218,7 @@ class RandomizedGameConsistencyTest {
                                     )
                                 )
                             }
+                            balls = 3
                             continue
                         }
 

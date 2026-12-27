@@ -1022,14 +1022,20 @@ class Fuzzing100GamesConsistencyTest {
                         }
                     }
 
+                    // --- 通常のランダム打席生成（ボール・ストライク・ファウル含む） ---
+                    var balls = 0
+                    var strikes = 0
+                    var pitchNum = 0
+
                     // 超過カウント投球（審判カウント誤りで続行）
                     if (profile == ScenarioProfile.OVER_COUNT_AND_LOTTERY && !injectedOverCount) {
                         injectedOverCount = true
                         repeat(4) { idx ->
+                            pitchNum++
                             records.add(
                                 PitchRecord(
                                     id = nextId++, gameId = game.id, inning = inning, isTop = isTop,
-                                    batterId = batterId, pitcherId = currentPitcher, pitchNumberInAtBat = idx + 1,
+                                    batterId = batterId, pitcherId = currentPitcher, pitchNumberInAtBat = pitchNum,
                                     pitchResult = "ボール", outsBefore = outs,
                                     runnerStatusBefore = beforeBits, runnerStatusAfter = beforeBits,
                                     eventType = PitchRecord.EVENT_PITCH, battingOrder = orderNum,
@@ -1038,12 +1044,9 @@ class Fuzzing100GamesConsistencyTest {
                                 )
                             )
                         }
+                        balls = 3
                     }
 
-                    // --- 通常のランダム打席生成（ボール・ストライク・ファウル含む） ---
-                    var balls = 0
-                    var strikes = 0
-                    var pitchNum = 0
                     while (balls < 3 && strikes < 2 && rng.nextInt(100) < 42) {
                         val pr = when (rng.nextInt(3)) {
                             0 -> { balls++; "ボール" }
