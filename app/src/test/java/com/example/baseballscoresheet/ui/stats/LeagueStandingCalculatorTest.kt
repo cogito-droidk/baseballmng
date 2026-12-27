@@ -187,13 +187,13 @@ class LeagueStandingCalculatorTest {
 
     @Test
     fun syncAllMatchingGames_leagueUsesForfeitStatusForTieLottery() {
-        val myTeam = BoardTeam(id = "a", name = "自チーム", isMyTeam = true)
-        val oppTeam = BoardTeam(id = "b", name = "相手", isMyTeam = false)
+        val myTeam = BoardTeam(id = "a", name = "自チーム", shortName = "自", isMyTeam = true)
+        val oppTeam = BoardTeam(id = "b", name = "相手", shortName = "相", isMyTeam = false)
         val board = TournamentBoard(
             id = "league1",
-            name = "リーグ",
+            title = "リーグ",
             tournamentName = "春季リーグ",
-            format = BoardFormat.LEAGUE,
+            type = TournamentBoardType.LEAGUE,
             teams = listOf(myTeam, oppTeam),
             matches = listOf(BoardMatchResult(id = "m1", teamAId = "a", teamBId = "b"))
         )
@@ -201,10 +201,10 @@ class LeagueStandingCalculatorTest {
             gameId = 100L,
             date = "2026-05-01",
             tournamentName = "春季リーグ",
+            opponentTeamId = 2L,
             opponentName = "相手",
             myScore = 3,
             opponentScore = 3,
-            isHome = true,
             endReason = "抽選勝ち"
         )
         val (synced, count) = LeagueStandingCalculator.syncAllMatchingGames(board, listOf(candidate))

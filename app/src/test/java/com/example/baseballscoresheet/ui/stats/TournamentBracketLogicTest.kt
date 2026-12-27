@@ -126,7 +126,7 @@ class TournamentBracketLogicTest {
 
     @Test
     fun buildInitialBracketMatches_autoExpandsBracketSizeWhenTeamsExceedRequestedSize() {
-        val teams = (1..6).map { BoardTeam(id = "t$it", name = "T$it") }
+        val teams = (1..6).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
         val matches = TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 4)
         // 4 -> 8 に自動拡張され、1回戦4試合＋準決勝2試合＋決勝1試合 = 7試合
         assertEquals(7, matches.size)
@@ -136,7 +136,7 @@ class TournamentBracketLogicTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun buildInitialBracketMatches_rejectsMoreThan32Teams() {
-        val teams = (1..33).map { BoardTeam(id = "t$it", name = "T$it") }
+        val teams = (1..33).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
         TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 32)
     }
 }
