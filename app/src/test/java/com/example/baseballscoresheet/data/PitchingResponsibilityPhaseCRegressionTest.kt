@@ -472,7 +472,6 @@ class PitchingResponsibilityPhaseCRegressionTest {
     @Test
     fun onPinchRunner_earnedRunAndHomeRunAfterUnearnedAdvance() {
         val tracker = PitchingResponsibilityTracker()
-        tracker.startHalfInning()
         // 1番打者が単打出塁（自責）→ 捕逸で二塁進塁（unearnedAdvance）→ 2番本塁打で生還
         val single = rec(
             id = 1L, gameId = 200L, inning = 1, batterId = oppPlayers[0].id, pitcherId = pitcherA,
@@ -480,7 +479,7 @@ class PitchingResponsibilityPhaseCRegressionTest {
             runnerStatusBefore = "000", runnerStatusAfter = "100",
             runnerMovements = listOf(RunnerMovement(oppPlayers[0].id, 0, 1, isOut = false))
         )
-        tracker.processPlay(single, "安打", "単打", true, listOf(oppPlayers[0].id, null, null), emptyList())
+        tracker.processPlay(single, runnersAfter = Triple(oppPlayers[0].id, null, null))
 
         val pb = rec(
             id = 2L, gameId = 200L, inning = 1, batterId = oppPlayers[1].id, pitcherId = pitcherA,
@@ -489,7 +488,7 @@ class PitchingResponsibilityPhaseCRegressionTest {
             runnerStatusBefore = "100", runnerStatusAfter = "010",
             runnerMovements = listOf(RunnerMovement(oppPlayers[0].id, 1, 2, isOut = false, cause = "PB"))
         )
-        tracker.processPlay(pb, "その他", "捕逸", false, listOf(null, oppPlayers[0].id, null), emptyList())
+        tracker.processPlay(pb, runnersAfter = Triple(null, oppPlayers[0].id, null))
 
         // 代走（自責状態の引き継ぎ）
         tracker.onPinchRunner(base = 2, newRunnerId = oppPlayers[2].id, fallbackReplacedId = oppPlayers[0].id)
@@ -505,7 +504,7 @@ class PitchingResponsibilityPhaseCRegressionTest {
                 RunnerMovement(oppPlayers[1].id, 0, 4, isOut = false)
             )
         )
-        val res = tracker.processPlay(hr, "安打", "本塁打", true, listOf(null, null, null), emptyList())
+        val res = tracker.processPlay(hr, runnersAfter = Triple(null, null, null))
         assertEquals(2, res.runAttributions.sumOf { it.earnedRuns })
     }
 }
