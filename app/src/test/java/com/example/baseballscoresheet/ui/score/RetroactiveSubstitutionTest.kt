@@ -498,4 +498,40 @@ class RetroactiveSubstitutionTest {
         assertEquals(beforeSnap, stack?.single()?.retroactiveSnapshot)
         assertEquals(afterSnap, stack?.single()?.retroactiveAfterSnapshot)
     }
+
+    @Test
+    fun resolveTargetScope_stopsAtSameInningNoMarkerPitcherSwitch() {
+        val records = listOf(
+            pitch(1L, 2, pitcherA, outsRecorded = 1),
+            pitch(2L, 2, pitcherC, outsRecorded = 1)
+        )
+        val subs = listOf(
+            GameSubstitution(
+                id = 1L,
+                gameId = gameId,
+                inning = 2,
+                isTop = true,
+                teamId = homeTeamId,
+                battingOrder = 1,
+                outPlayerId = pitcherA,
+                inPlayerId = pitcherC,
+                type = "投手交代",
+                oldPosition = "ピッチャー",
+                newPosition = "ピッチャー"
+            )
+        )
+        val req = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.PITCHER,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherB
+        )
+        val result = RetroactiveSubstitutionEngine.applySubstitution(req, records, subs, lineups())
+        assertEquals(listOf(pitcherB, pitcherC), result.updatedRecords.map { it.pitcherId })
+        assertFalse(result.reachesLatestDefensePlay)
+    }
 }

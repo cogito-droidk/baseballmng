@@ -503,4 +503,11 @@ class ScoreSheetRendererLayoutTest {
             ScorebookConfig.resetToDefault()
         }
     }
+
+    @Test
+    fun computePitchSymbolGrid_capsColumnsToPreventHorizontalOverlap() {
+        val narrow = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 24, availH = 12f, colWidth = 6.0f)
+        assertTrue(narrow.columns <= 2)
+        assertTrue(6.0f / narrow.columns >= 2.2f)
+    }
 }

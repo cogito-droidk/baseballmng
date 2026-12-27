@@ -393,4 +393,21 @@ class LineupSubstitutionLogicTest {
             colonName
         )
     }
+
+    @Test
+    fun parseSubStepAssignments_stripsTrailingOrderTagBeforeSplitting() {
+        val parsed = LineupSubstitutionLogic.parseSubStepAssignments(
+            "交代: 山田 (遊→控) ➡ 佐藤 (控→遊) (3番)"
+        )
+        assertEquals(2, parsed.size)
+        assertEquals("山田", parsed[0].playerName)
+        assertEquals("佐藤", parsed[1].playerName)
+        assertEquals(3, parsed[1].targetBattingOrder)
+    }
+
+    @Test
+    fun inningSortValueAndNumber_extractOnlyFirstNumericToken() {
+        assertEquals(3, LineupSubstitutionLogic.inningNumber("3回表(2)"))
+        assertEquals(3.5, LineupSubstitutionLogic.inningSortValue("3回裏(2)"), 0.0001)
+    }
 }

@@ -554,10 +554,16 @@ object PitchRecordEditHelper {
             updatedIsEarnedRun = isEarnedRun,
             requestedRbi = rbi
         )
+        val updatedIsPitchCounted = when {
+            newDetail == "申告敬遠" -> false
+            record.playResultDetail == "申告敬遠" && newDetail != "申告敬遠" -> true
+            else -> record.isPitchCounted
+        }
         return record.copy(
             eventType = updatedEventType,
             pitchResult = updatedPitchResult,
             pitchSubType = updatedPitchSubType,
+            isPitchCounted = updatedIsPitchCounted,
             playResultType = resolvedType,
             playResultDetail = newDetail,
             fielderInvolved = fielderInvolved,

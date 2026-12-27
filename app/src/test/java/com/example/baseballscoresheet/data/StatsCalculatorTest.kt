@@ -2059,4 +2059,21 @@ class StatsCalculatorTest {
         assertEquals("2026-09-10", p.lastAppearanceDate)
         assertEquals(3, p.lastAppearancePitches)
     }
+
+    @Test
+    fun inningTrends_includesExtraInningsPastNine() {
+        val g = Game(id = 900L, date = "2026-09-15", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id, location = "G", memo = "", isFinished = true)
+        val records = listOf(
+            PitchRecord(id = 1L, gameId = g.id, inning = 10, isTop = false, batterId = batter1.id, pitcherId = 99L, pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打", runsScored = 2, runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT)
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1),
+            games = listOf(g),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val tenth = snap.inningTrends.firstOrNull { it.inning == 10 }
+        assertEquals(2.0, tenth?.avgRunsScored ?: -1.0, 0.001)
+    }
 }

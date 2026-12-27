@@ -413,17 +413,19 @@ object LineupOcrParser {
 
     internal fun parseBattingOrder(raw: String): Int? {
         val normalized = normalizeWidth(raw)
-            .replace("番", "")
-            .replace(".", "")
+            .trim()
+            .removeSuffix("番")
+            .removeSuffix(".")
             .trim()
         val circledMap = mapOf(
             "①" to 1, "②" to 2, "③" to 3, "④" to 4, "⑤" to 5,
             "⑥" to 6, "⑦" to 7, "⑧" to 8, "⑨" to 9, "⑩" to 10,
-            "⑪" to 11, "⑫" to 12, "⑬" to 13, "⑭" to 14, "⑮" to 15
+            "⑪" to 11, "⑫" to 12, "⑬" to 13, "⑭" to 14, "⑮" to 15,
+            "⑯" to 16, "⑰" to 17, "⑱" to 18, "⑲" to 19, "⑳" to 20
         )
         circledMap[normalized]?.let { return it }
         val num = normalized.toIntOrNull() ?: return null
-        return if (num in 1..15) num else null
+        return if (num in 1..20) num else null
     }
 
     internal fun parseUniformNumber(raw: String): Int? {
@@ -461,11 +463,15 @@ object LineupOcrParser {
                 }
             }
         }
-        if (cleaned.startsWith("DH") || cleaned == "指" || cleaned == "指名打者") {
+        if (cleaned == "DH" || cleaned == "指" || cleaned == "指名打者") {
             return "ＤＨ"
         }
         if (cleaned == "EH" || cleaned == "EP") {
             return "ＥＨ"
+        }
+        val nonPositionNoise = listOf("打", "側", "ランナー", "走者", "ベンチ")
+        if (nonPositionNoise.any { cleaned.contains(it) }) {
+            return ""
         }
         // Tボール・トスボール複合守備を通常の部分一致より先に判定する
         return when {
@@ -476,9 +482,9 @@ object LineupOcrParser {
             cleaned.contains("第2遊撃手") || cleaned == "二遊" || cleaned == "遊2" -> "第2遊撃手"
             cleaned == "投" || cleaned.contains("投手") || cleaned.contains("ピッチャー") || cleaned == "P" -> "ピッチャー"
             cleaned == "捕" || cleaned.contains("捕手") || cleaned.contains("キャッチャー") || cleaned == "C" -> "キャッチャー"
-            cleaned == "一" || cleaned.contains("一塁") || cleaned.contains("1塁") || cleaned.contains("ファースト") || cleaned == "1B" -> "ファースト"
-            cleaned == "二" || cleaned.contains("二塁") || cleaned.contains("2塁") || cleaned.contains("セカンド") || cleaned == "2B" -> "セカンド"
-            cleaned == "三" || cleaned.contains("三塁") || cleaned.contains("3塁") || cleaned.contains("サード") || cleaned == "3B" -> "サード"
+            cleaned == "一" || cleaned == "一塁" || cleaned == "一塁手" || cleaned == "1塁" || cleaned == "1塁手" || cleaned.contains("ファースト") || cleaned == "1B" -> "ファースト"
+            cleaned == "二" || cleaned == "二塁" || cleaned == "二塁手" || cleaned == "2塁" || cleaned == "2塁手" || cleaned.contains("セカンド") || cleaned == "2B" -> "セカンド"
+            cleaned == "三" || cleaned == "三塁" || cleaned == "三塁手" || cleaned == "3塁" || cleaned == "3塁手" || cleaned.contains("サード") || cleaned == "3B" -> "サード"
             cleaned == "遊" || cleaned.contains("遊撃") || cleaned.contains("ショート") || cleaned == "SS" -> "ショート"
             cleaned == "左" || cleaned.contains("左翼") || cleaned.contains("レフト") || cleaned == "LF" -> "レフト"
             cleaned == "中" || cleaned.contains("中堅") || cleaned.contains("センター") || cleaned == "CF" -> "センター"

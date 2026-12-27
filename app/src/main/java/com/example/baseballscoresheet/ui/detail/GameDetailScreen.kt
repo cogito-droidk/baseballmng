@@ -1197,10 +1197,7 @@ fun GameDetailScreen(
                                     val target = pitchRecords.find { it.id == recordId }
                                     val deleteIds = mutableSetOf(recordId)
                                     if (target != null &&
-                                        target.eventType != PitchRecord.EVENT_PITCH &&
-                                        target.eventType != PitchRecord.EVENT_RUNNER &&
-                                        target.eventType != PitchRecord.EVENT_INNING_CHANGE &&
-                                        target.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                                        PlayClassification.isPlateAppearance(target) &&
                                         target.batterId > 0L
                                     ) {
                                         // 確定打席の削除時は、同一打席に属する直前の未完了 EVENT_PITCH も一括削除してカウント・球数の孤立を防ぐ

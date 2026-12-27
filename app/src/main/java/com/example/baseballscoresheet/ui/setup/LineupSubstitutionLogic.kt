@@ -42,8 +42,10 @@ data class PlayerInningRow(
 
 object LineupSubstitutionLogic {
 
+    private val firstNumberRegex = Regex("""\d+""")
+
     fun inningSortValue(inningStr: String): Double {
-        val base = inningStr.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0
+        val base = firstNumberRegex.find(inningStr)?.value?.toDoubleOrNull() ?: 0.0
         return when {
             inningStr.contains("裏") -> base + 0.5
             else -> base
@@ -52,7 +54,7 @@ object LineupSubstitutionLogic {
 
     fun inningNumber(inningStr: String): Int? {
         if (inningStr == "スタメン") return null
-        return inningStr.filter { it.isDigit() }.toIntOrNull()
+        return firstNumberRegex.find(inningStr)?.value?.toIntOrNull()
     }
 
     /**
@@ -70,28 +72,31 @@ object LineupSubstitutionLogic {
             return s
         }
 
-        // 形式1: "山田(兄) (遊→投)" のように選手名内の括弧も保持できるようセグメント分割＋末尾括弧抽出
+        // 形式1: "山田(兄) (遊→投)" のように選手名内の括弧も保持できるよう末尾の (N番) タグを除去してから分割
+        val trailingOrderTagRegex = Regex("""\s*\((\d+)番\)\s*$""")
+        val descriptionOrderTag = trailingOrderTagRegex.find(description)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val bodyWithoutOrderTag = description.replace(trailingOrderTagRegex, "").trim()
         val trailingBracketRegex = Regex("""^(.*?)\s*\(([^→\)]*)→\s*([^)\s]+)\)\s*$""")
-        val segments = description.split(Regex("""[➡↔]"""))
+        val segments = bodyWithoutOrderTag.split(Regex("""[➡↔]"""))
         for (segment in segments) {
             val match = trailingBracketRegex.matchEntire(segment.trim()) ?: continue
             val name = cleanName(match.groupValues[1])
             val fromPos = match.groupValues[2].trim()
             val toPos = match.groupValues[3].trim()
             if (name.isNotEmpty() && toPos.isNotEmpty()) {
-                results.add(SubAssignment(name, fromPos, toPos))
+                results.add(SubAssignment(name, fromPos, toPos, targetBattingOrder = descriptionOrderTag))
             }
         }
 
         if (results.isEmpty()) {
             // 形式2: "山田 太郎: 投 → 遊"
             val regexColon = Regex("""([^\s:]+(?:\s+[^\s:]+)*)\s*:\s*([^→]+)→\s*([^\s\(\)]+)""")
-            for (match in regexColon.findAll(description)) {
+            for (match in regexColon.findAll(bodyWithoutOrderTag)) {
                 val name = cleanName(match.groupValues[1])
                 val fromPos = match.groupValues[2].trim()
                 val toPos = match.groupValues[3].trim()
                 if (name.isNotEmpty() && toPos.isNotEmpty()) {
-                    results.add(SubAssignment(name, fromPos, toPos))
+                    results.add(SubAssignment(name, fromPos, toPos, targetBattingOrder = descriptionOrderTag))
                 }
             }
         }
@@ -168,11 +173,29 @@ object LineupSubstitutionLogic {
                 }
             }
 
-            // 退いた選手と入った選手の打順を引き継ぐ
-            val pairCount = minOf(outAssignments.size, inAssignments.size)
-            for (i in 0 until pairCount) {
-                val (outP, outNewPos) = outAssignments[i]
-                val (inP, inNewPos, explicitOrder) = inAssignments[i]
+            // 退いた選手と入った選手の打順を引き継ぐ（explicitOrder 指定のある入場選手を先に該当打順の退場選手とペアリング）
+            val remainingOuts = outAssignments.toMutableList()
+            val remainingIns = inAssignments.toMutableList()
+            val paired = mutableListOf<Pair<Pair<Player, String>, Triple<Player, String, Int?>>>()
+
+            val explicitIns = remainingIns.filter { it.third != null }
+            for (inEntry in explicitIns) {
+                val order = inEntry.third ?: continue
+                val outIdx = remainingOuts.indexOfFirst { (outP, _) -> effectiveMap[outP.id]?.battingOrder == order }
+                if (outIdx >= 0) {
+                    val outEntry = remainingOuts.removeAt(outIdx)
+                    remainingIns.remove(inEntry)
+                    paired.add(outEntry to inEntry)
+                }
+            }
+            val fallbackPairCount = minOf(remainingOuts.size, remainingIns.size)
+            repeat(fallbackPairCount) {
+                paired.add(remainingOuts.removeAt(0) to remainingIns.removeAt(0))
+            }
+
+            for ((outEntry, inEntry) in paired) {
+                val (outP, outNewPos) = outEntry
+                val (inP, inNewPos, explicitOrder) = inEntry
 
                 val outLineup = effectiveMap[outP.id]
                 val inheritedOrder = explicitOrder ?: outLineup?.battingOrder ?: 0
@@ -205,8 +228,7 @@ object LineupSubstitutionLogic {
             }
 
             // ペアにならなかった退いた選手
-            for (i in pairCount until outAssignments.size) {
-                val (outP, outNewPos) = outAssignments[i]
+            for ((outP, outNewPos) in remainingOuts) {
                 effectiveMap[outP.id] = (effectiveMap[outP.id] ?: GameLineup(
                     gameId = simGameId,
                     playerId = outP.id,
@@ -222,8 +244,7 @@ object LineupSubstitutionLogic {
             }
 
             // ペアにならなかった入る選手（空き枠投入時も対象打順を保持）
-            for (i in pairCount until inAssignments.size) {
-                val (inP, inNewPos, explicitOrder) = inAssignments[i]
+            for ((inP, inNewPos, explicitOrder) in remainingIns) {
                 val existingOrder = effectiveMap[inP.id]?.battingOrder ?: 0
                 val restoredOrder = explicitOrder ?: existingOrder
                 effectiveMap[inP.id] = (effectiveMap[inP.id] ?: GameLineup(

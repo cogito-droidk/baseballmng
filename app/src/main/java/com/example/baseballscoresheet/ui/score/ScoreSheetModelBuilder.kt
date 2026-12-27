@@ -171,12 +171,13 @@ internal object ScoreSheetModelBuilder {
             // このシートの攻撃側のイベントのみ処理
             if (record.isTop != isTop) continue
 
-            // イニングが変わった場合
-            if (record.inning > currentInning) {
+            // イニングが変わった場合（異常値ガードで最大30回までクランプ）
+            val safeRecordInning = record.inning.coerceIn(1, 30)
+            if (safeRecordInning > currentInning) {
                 flushPendingPitches()
                 finalizeInningLob()
-                currentCol += (record.inning - currentInning)
-                currentInning = record.inning
+                currentCol += (safeRecordInning - currentInning)
+                currentInning = safeRecordInning
                 ordersSeenInCol.clear()
                 outsInHalf = 0
                 inningPitchCount = 0
@@ -512,7 +513,7 @@ internal object ScoreSheetModelBuilder {
                 inningPitchCount++
                 pendingAtBatPitches++
             }
-            if (evType == PitchRecord.EVENT_PITCH) {
+            if (evType == PitchRecord.EVENT_PITCH && record.playResultDetail != "申告敬遠") {
                 val sym = when (record.pitchResult) {
                     "ボール" -> symbols.ball
                     "ストライク" -> {
