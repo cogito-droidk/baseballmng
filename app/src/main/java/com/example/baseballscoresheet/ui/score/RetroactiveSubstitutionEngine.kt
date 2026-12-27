@@ -121,29 +121,28 @@ object RetroactiveSubstitutionEngine {
         val selected = mutableListOf<PitchRecord>()
 
         for (rec in candidateTail) {
+            var shouldStop = false
             // イニング末モード時の上限チェック
             if (request.endMode == RetroactiveEndMode.INNING_END) {
                 val limitInning = request.endInning ?: request.startInning
-                if (rec.inning > limitInning) break
+                if (rec.inning > limitInning) {
+                    shouldStop = true
+                }
             }
 
             // 次の公式交代（PitchRecord または GameSubstitution）で自動停止
-            if (request.endMode == RetroactiveEndMode.AUTO_STOP) {
-                if (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") {
-                    if (rec.id != firstRecord.id && isMatchingOfficialSubRecord(rec, request.type)) {
-                        stoppedRecord = rec
-                        break
-                    }
-                }
-                if (nextOfficialSub != null) {
-                    val reachedSub = rec.inning >= nextOfficialSub.inning && rec.id != firstRecord.id
-                    if (reachedSub) {
-                        stoppedSub = nextOfficialSub
-                        break
-                    }
+            if (!shouldStop && request.endMode == RetroactiveEndMode.AUTO_STOP && rec.id != firstRecord.id) {
+                val isSubEvent = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
+                if (isSubEvent && isMatchingOfficialSubRecord(rec, request.type)) {
+                    stoppedRecord = rec
+                    shouldStop = true
+                } else if (nextOfficialSub != null && rec.inning >= nextOfficialSub.inning) {
+                    stoppedSub = nextOfficialSub
+                    shouldStop = true
                 }
             }
 
+            if (shouldStop) break
             selected.add(rec)
         }
 
