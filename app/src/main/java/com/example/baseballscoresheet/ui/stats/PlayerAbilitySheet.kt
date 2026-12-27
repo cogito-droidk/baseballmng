@@ -245,7 +245,14 @@ private fun AbilityOverviewSection(
         // 6角形レーダーチャートカード
         FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(AppSpacing.lg)) {
-                PlayerAbilityRadarChart(radar = profile.radar)
+                val radarProgress = com.example.baseballscoresheet.ui.components.rememberEnterProgress(
+                    key = profile.player.id,
+                    durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_RADAR_MS
+                )
+                PlayerAbilityRadarChart(
+                    radar = profile.radar,
+                    animationProgress = radarProgress
+                )
             }
         }
 

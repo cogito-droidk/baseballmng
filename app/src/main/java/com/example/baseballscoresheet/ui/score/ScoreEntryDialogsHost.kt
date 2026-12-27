@@ -60,6 +60,8 @@ internal class ScoreEntryDialogHostState {
     var showPitchConditionSheet by mutableStateOf(false)
     var showChangeConfirm by mutableStateOf(false)
     var showTieBreakerDialog by mutableStateOf(false)
+    var isRegulationTiePrompt by mutableStateOf(false)
+    var promptedTieBreakerInnings by mutableStateOf<Set<Int>>(emptySet())
     var showRosterEditDialog by mutableStateOf(false)
     var editingPlayerTarget by mutableStateOf<Pair<Player, String>?>(null)
     var showSubstitutionMenuSheet by mutableStateOf(false)
@@ -679,50 +681,82 @@ private fun GameControlDialogsHost(
         )
     }
 
+    // 規定イニング裏終了・同点時のタイブレーク案内シート自動表示（#51）
+    androidx.compose.runtime.LaunchedEffect(
+        live.inning,
+        live.isTop,
+        live.outs,
+        live.runner1,
+        live.runner2,
+        live.runner3,
+        live.visitorTotalRuns,
+        live.homeTotalRuns,
+        maxInnings,
+        game.isFinished,
+        state.pitchRecords.size
+    ) {
+        if (!game.isFinished && !dialogState.hasAnyModalOpen) {
+            val currentHalfRecords = state.pitchRecords.filter { it.inning == live.inning && it.isTop == live.isTop }
+            val shouldPrompt = TieBreakerGuideLogic.shouldAutoPromptRegulationTie(
+                inning = live.inning,
+                isTop = live.isTop,
+                outs = live.outs,
+                hasAnyRunner = live.runner1 != null || live.runner2 != null || live.runner3 != null,
+                visitorRuns = live.visitorTotalRuns,
+                homeRuns = live.homeTotalRuns,
+                maxInnings = maxInnings,
+                alreadyPromptedInnings = dialogState.promptedTieBreakerInnings,
+                pitchRecordsInCurrentHalf = currentHalfRecords
+            )
+            if (shouldPrompt) {
+                dialogState.promptedTieBreakerInnings = dialogState.promptedTieBreakerInnings + live.inning
+                dialogState.isRegulationTiePrompt = true
+                dialogState.showTieBreakerDialog = true
+            }
+        }
+    }
+
     if (dialogState.showTieBreakerDialog) {
-        AlertDialog(
-            onDismissRequest = { dialogState.showTieBreakerDialog = false },
-            title = { Text("タイブレーク開始（走者配置）") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "${live.inning}回${if (live.isTop) "表" else "裏"}のタイブレーク配置を選択してください。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TieBreakerMode.entries.forEach { mode ->
-                        OutlinedButton(
-                            onClick = {
-                                vm.startTieBreaker(mode)
-                                dialogState.showTieBreakerDialog = false
-                                Toast.makeText(context, "タイブレーク（${mode.memoLabel}）を配置しました", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = mode.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
+        val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
+        val activeOrder = remember(state.lineups, attackTeamId) {
+            GameStateReducer.getTeamOrder(state.lineups, attackTeamId)
+        }
+        val currentBatterIndex = if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex
+        val wasRegulationPrompt = dialogState.isRegulationTiePrompt
+        TieBreakerStartSheet(
+            inning = live.inning,
+            isTop = live.isTop,
+            visitorAbbr = visitorAbbr,
+            homeAbbr = homeAbbr,
+            visitorRuns = live.visitorTotalRuns,
+            homeRuns = live.homeTotalRuns,
+            tournamentDefault = game.tieBreakerDefault,
+            activeOrder = activeOrder,
+            players = state.players,
+            currentBatterIndex = currentBatterIndex,
+            isRegulationTiePrompt = wasRegulationPrompt,
+            onStartTieBreaker = { preset, customStartIdx, customInitialOuts ->
+                vm.startTieBreakerPreset(
+                    preset = preset,
+                    customStartBatterIndex = customStartIdx,
+                    customInitialOuts = customInitialOuts
+                )
+                dialogState.showTieBreakerDialog = false
+                dialogState.isRegulationTiePrompt = false
+                Toast.makeText(context, "タイブレーク（${preset.memoLabel}）を配置しました", Toast.LENGTH_SHORT).show()
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { dialogState.showTieBreakerDialog = false }) { Text("キャンセル") }
+            onContinueNormalExtra = {
+                dialogState.showTieBreakerDialog = false
+                dialogState.isRegulationTiePrompt = false
+            },
+            onFinishGame = {
+                dialogState.showTieBreakerDialog = false
+                dialogState.isRegulationTiePrompt = false
+                dialogState.showFinishGameConfirm = true
+            },
+            onDismiss = {
+                dialogState.showTieBreakerDialog = false
+                dialogState.isRegulationTiePrompt = false
             }
         )
     }

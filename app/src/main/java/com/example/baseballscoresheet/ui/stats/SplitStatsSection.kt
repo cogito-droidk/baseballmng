@@ -232,9 +232,16 @@ fun SplitStatsSection(
 }
 
 @Composable
-private fun BattingSplitBarRow(row: BattingSplitRow) {
+private fun BattingSplitBarRow(
+    row: BattingSplitRow,
+    animationProgress: Float = 1f
+) {
     val barColor = MaterialTheme.colorScheme.primary
-    val fraction = (row.avg ?: 0.0).coerceIn(0.0, 1.0).toFloat()
+    val oneShot = com.example.baseballscoresheet.ui.components.rememberOneShotProgress(
+        playKey = "split_bar_${row.label}",
+        durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_SPLIT_CHART_MS
+    )
+    val fraction = ((row.avg ?: 0.0).coerceIn(0.0, 1.0).toFloat() * oneShot * animationProgress.coerceIn(0f, 1f))
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -351,8 +358,15 @@ private fun TacticalMetricTile(
 }
 
 @Composable
-private fun InningSplitBarChart(points: List<InningSplitPoint>) {
+private fun InningSplitBarChart(
+    points: List<InningSplitPoint>,
+    animationProgress: Float = 1f
+) {
     val maxRuns = points.maxOfOrNull { maxOf(it.runsScored, it.runsAllowed) }?.coerceAtLeast(1) ?: 1
+    val oneShot = com.example.baseballscoresheet.ui.components.rememberOneShotProgress(
+        playKey = "split_inning_chart",
+        durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_SPLIT_CHART_MS
+    ) * animationProgress.coerceIn(0f, 1f)
     val scoreColor = MaterialTheme.colorScheme.primary
     val allowColor = MaterialTheme.colorScheme.error
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -372,8 +386,8 @@ private fun InningSplitBarChart(points: List<InningSplitPoint>) {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    SplitDualBar(pt.runsScored.toFloat() / maxRuns, scoreColor)
-                    SplitDualBar(pt.runsAllowed.toFloat() / maxRuns, allowColor)
+                    SplitDualBar((pt.runsScored.toFloat() / maxRuns) * oneShot, scoreColor)
+                    SplitDualBar((pt.runsAllowed.toFloat() / maxRuns) * oneShot, allowColor)
                 }
                 Text(
                     text = "得${pt.runsScored}/失${pt.runsAllowed}",
