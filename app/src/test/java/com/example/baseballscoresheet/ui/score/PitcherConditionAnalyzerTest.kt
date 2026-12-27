@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,5 +103,29 @@ class PitcherConditionAnalyzerTest {
             "3回表 鈴木: この回 3球 / S率 33% / 四球 1",
             formatInningChangeSummary(records, inning = 3, isTop = true, pitcherId = 100L, pitcherName = "鈴木")
         )
+    }
+
+    @Test
+    fun buildInningChangeBanner_handlesMultiplePitchersInOrder() {
+        val players = listOf(
+            Player(id = 100L, teamId = 1L, name = "鈴木", kana = "すずき", defaultUniformNumber = 1, throwBat = "右投右打"),
+            Player(id = 200L, teamId = 1L, name = "佐藤", kana = "さとう", defaultUniformNumber = 2, throwBat = "左投左打")
+        )
+        val records = listOf(
+            pitch(1, inning = 3, isTop = true, pitcherId = 100L, result = "ストライク"),
+            pitch(2, inning = 3, isTop = true, pitcherId = 100L, result = "ボール"),
+            pitch(3, inning = 3, isTop = true, pitcherId = 200L, result = "ボール", playType = "四死球", detail = "四球"),
+            pitch(4, inning = 3, isTop = true, pitcherId = 200L, result = "インプレイ", playType = "安打", detail = "単打").copy(runsScored = 1)
+        )
+        val banner = buildInningChangeBanner(records, players, inning = 3, isTop = true)
+        assertEquals(4, banner?.totalPitches)
+        assertEquals(50, banner?.strikeRatePercent)
+        assertEquals(1, banner?.walksOrHbp)
+        assertEquals(1, banner?.runsAllowed)
+        assertEquals(2, banner?.pitcherLines?.size)
+        assertEquals("3回表終了：計 4球 / S率 50% / 四死 1 / 失点 1", banner?.headerText)
+        assertEquals("・鈴木：2球 / S率 50% / 四死 0", banner?.pitcherLines?.get(0)?.lineText)
+        assertEquals("・佐藤：2球 / S率 50% / 四死 1", banner?.pitcherLines?.get(1)?.lineText)
+        assertEquals(null, buildInningChangeBanner(emptyList(), players, inning = 3, isTop = true))
     }
 }

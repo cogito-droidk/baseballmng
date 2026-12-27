@@ -506,27 +506,6 @@ fun ScoreEntryScreen(
             val isBottomPitcherActive = if (putHomeFirst) !live.isTop else live.isTop
 
             // 対戦ステータスカード（BSO ＋ 投球数両チーム2本/打者/次打者3人：入力ボタンの直上で視認性確保）
-            var prevHalfPitcher by remember { mutableStateOf<Triple<Int, Boolean, Pair<Long, String>>?>(null) }
-            LaunchedEffect(live.inning, live.isTop, state.currentPitcher?.id, state.currentPitcher?.name) {
-                val curPitcherId = state.currentPitcher?.id ?: -1L
-                val curPitcherName = state.currentPitcher?.name ?: "投手"
-                val prev = prevHalfPitcher
-                if (prev != null && (prev.first != live.inning || prev.second != live.isTop)) {
-                    if (PitcherConditionPrefs.isChangeSummaryEnabled(context)) {
-                        val summary = formatInningChangeSummary(
-                            records = state.pitchRecords,
-                            inning = prev.first,
-                            isTop = prev.second,
-                            pitcherId = prev.third.first,
-                            pitcherName = prev.third.second
-                        )
-                        if (summary != null) {
-                            Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-                prevHalfPitcher = Triple(live.inning, live.isTop, curPitcherId to curPitcherName)
-            }
             ClampFontScale(maxFontScale = 1.15f) {
                 MatchupStatusCard(
                     state = state,
@@ -947,6 +926,25 @@ fun ScoreEntryScreen(
             }
         }
 
+        // 攻守交代時の上部オーバーレイバナー状態（通常レイアウトを押し下げず最前面に表示）
+        var prevHalf by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
+        var activeChangeBanner by remember { mutableStateOf<InningChangeBannerData?>(null) }
+        var bannerDetailPitcher by remember { mutableStateOf<Pair<Long, String>?>(null) }
+        LaunchedEffect(live.inning, live.isTop) {
+            val prev = prevHalf
+            if (prev != null && (prev.first != live.inning || prev.second != live.isTop)) {
+                if (PitcherConditionPrefs.isChangeSummaryEnabled(context)) {
+                    activeChangeBanner = buildInningChangeBanner(
+                        records = state.pitchRecords,
+                        allPlayers = state.allPlayers,
+                        inning = prev.first,
+                        isTop = prev.second
+                    )
+                }
+            }
+            prevHalf = live.inning to live.isTop
+        }
+
         // 1画面完結コックピット（見るゾーンを上〜中段、BSO＋操作ゾーンを下部に集約）
         BoxWithConstraints(
             modifier = Modifier
@@ -1032,6 +1030,27 @@ fun ScoreEntryScreen(
                     }
                 }
             }
+
+            InningChangeSummaryOverlayBanner(
+                data = activeChangeBanner,
+                onTapDetail = {
+                    activeChangeBanner?.primaryPitcher?.let { p ->
+                        bannerDetailPitcher = p.pitcherId to p.pitcherName
+                    }
+                },
+                onDismiss = { activeChangeBanner = null },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+
+        bannerDetailPitcher?.let { (pid, pname) ->
+            PitcherConditionBottomSheet(
+                records = state.pitchRecords,
+                pitcherId = pid,
+                pitcherName = pname,
+                pitchLimitMax = pitchLimitMax,
+                onDismiss = { bannerDetailPitcher = null }
+            )
         }
     }
 

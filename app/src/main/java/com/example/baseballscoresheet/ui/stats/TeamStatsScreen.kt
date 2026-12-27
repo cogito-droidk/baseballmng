@@ -953,6 +953,18 @@ private fun TeamStatsScreenContent(
 
     selectedBatterDetail?.let { batter ->
         val profile = uiState.playerAbilityProfiles[batter.playerId]
+        val myTeamId = uiState.snapshot.myTeam?.id
+        val gameMap = remember(filteredScoreGames) { filteredScoreGames.associateBy { it.id } }
+        val myAttackScoreRecords = remember(filteredScoreRecords, gameMap, myTeamId) {
+            if (myTeamId == null) {
+                filteredScoreRecords
+            } else {
+                filteredScoreRecords.filter { rec ->
+                    val g = gameMap[rec.gameId] ?: return@filter false
+                    if (rec.isTop) g.visitorTeamId == myTeamId else g.homeTeamId == myTeamId
+                }
+            }
+        }
         BatterDetailDialog(
             batter = batter,
             customMetrics = uiState.customMetrics.filter { it.target == CustomMetricTarget.BATTER },
@@ -966,6 +978,9 @@ private fun TeamStatsScreenContent(
             } else {
                 null
             },
+            myAttackRecords = myAttackScoreRecords,
+            players = uiState.myPlayers,
+            filterKey = chartFilterKey,
             onDismiss = { selectedBatterDetail = null }
         )
     }

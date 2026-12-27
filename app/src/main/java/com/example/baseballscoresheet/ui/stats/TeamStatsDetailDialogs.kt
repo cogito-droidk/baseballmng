@@ -12,11 +12,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,8 +35,10 @@ import com.example.baseballscoresheet.data.BatterTrendSummary
 import com.example.baseballscoresheet.data.CustomMetricEvaluator
 import com.example.baseballscoresheet.data.CustomStatsMetric
 import com.example.baseballscoresheet.data.OpponentRecordSummary
+import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PitcherStats
 import com.example.baseballscoresheet.data.PitcherTrendSummary
+import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PlayerAbilityProfile
 import com.example.baseballscoresheet.data.StatsFormatter
 import com.example.baseballscoresheet.theme.AppSpacing
@@ -108,15 +116,66 @@ internal fun BatterDetailDialog(
     trendSummary: BatterTrendSummary? = null,
     abilityProfile: PlayerAbilityProfile? = null,
     onOpenAbilityCard: (() -> Unit)? = null,
+    myAttackRecords: List<PitchRecord> = emptyList(),
+    players: List<Player> = emptyList(),
+    filterKey: String = "",
     onDismiss: () -> Unit
 ) {
     val badge = if (batter.uniformNumber >= 0) "#${batter.uniformNumber} " else ""
+    var selectedTab by rememberSaveable(batter.playerId) { mutableIntStateOf(0) } // 0=基本, 1=打球方向, 2=スプリット
+    val showAnalysisTabs = myAttackRecords.isNotEmpty()
     AppFormBottomSheet(
         title = "$badge${batter.playerName}（打撃詳細）",
         onDismiss = onDismiss,
         dismissText = "閉じる"
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+            if (showAnalysisTabs) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = AppSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        label = { Text("基本成績") }
+                    )
+                    FilterChip(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        label = { Text("打球方向") }
+                    )
+                    FilterChip(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        label = { Text("スプリット") }
+                    )
+                }
+            }
+            if (showAnalysisTabs && selectedTab == 1) {
+                SprayChartSection(
+                    records = myAttackRecords,
+                    players = players,
+                    filterKey = filterKey,
+                    initialPlayerId = batter.playerId,
+                    initiallyExpanded = true,
+                    showAccordionHeader = false
+                )
+            } else if (showAnalysisTabs && selectedTab == 2) {
+                SplitStatsSection(
+                    games = emptyList(),
+                    records = emptyList(),
+                    myAttackRecords = myAttackRecords,
+                    players = players,
+                    myTeamId = null,
+                    initialPlayerId = batter.playerId,
+                    initiallyExpanded = true,
+                    showAccordionHeader = false,
+                    battingOnly = true
+                )
+            } else {
             if (abilityProfile != null && onOpenAbilityCard != null) {
                 OutlinedButton(
                     onClick = onOpenAbilityCard,
@@ -293,6 +352,7 @@ internal fun BatterDetailDialog(
                     val v = CustomMetricEvaluator.evaluateBatter(m.formula, batter)
                     DetailLine(m.name, CustomMetricEvaluator.formatValue(v, m.format))
                 }
+            }
             }
         }
     }
