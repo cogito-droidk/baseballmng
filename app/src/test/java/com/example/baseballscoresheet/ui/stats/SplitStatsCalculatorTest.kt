@@ -101,4 +101,16 @@ class SplitStatsCalculatorTest {
         assertEquals(100, tactical.visitorWinRatePercent)
         assertEquals(0, tactical.homeWinRatePercent)
     }
+
+    @Test
+    fun calculateBattingSplits_excludesEmptyAndShortRunnerStatusFromRunnersOn() {
+        val records = listOf(
+            pa(1, gameId = 1L, inning = 1, isTop = true, outsBefore = 0, type = "安打", detail = "単打", runnersBefore = ""),
+            pa(2, gameId = 1L, inning = 1, isTop = true, outsBefore = 0, type = "安打", detail = "単打", runnersBefore = "00"),
+            pa(3, gameId = 1L, inning = 1, isTop = true, outsBefore = 0, type = "安打", detail = "単打", runnersBefore = "100")
+        )
+        val splits = calculateBattingSplits(records)
+        assertEquals(1, splits.runnersOn.pa)
+        assertEquals(0, splits.basesEmpty.pa)
+    }
 }

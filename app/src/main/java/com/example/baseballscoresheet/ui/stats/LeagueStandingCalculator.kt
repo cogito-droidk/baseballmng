@@ -75,23 +75,82 @@ object LeagueStandingCalculator {
             }
         }
 
-        val sorted = statsMap.values.sortedWith { x, y ->
-            // 1. 勝点
-            if (x.points != y.points) return@sortedWith y.points.compareTo(x.points)
-            // 2. 勝率
-            val wx = if (x.wins + x.losses > 0) x.wins.toDouble() / (x.wins + x.losses) else 0.0
-            val wy = if (y.wins + y.losses > 0) y.wins.toDouble() / (y.wins + y.losses) else 0.0
-            if (wx != wy) return@sortedWith wy.compareTo(wx)
-            // 3. 得失点差
-            val dx = x.runsFor - x.runsAgainst
-            val dy = y.runsFor - y.runsAgainst
-            if (dx != dy) return@sortedWith dy.compareTo(dx)
-            // 4. 直接対決
-            val xy = h2h[x.team.id to y.team.id] ?: 0
-            val yx = h2h[y.team.id to x.team.id] ?: 0
-            if (xy != yx) return@sortedWith yx.compareTo(xy)
-            // 5. 登録順
-            x.originalOrder.compareTo(y.originalOrder)
+        // 勝点・勝率・得失点差でグループ化し、推移律を満たすタイブレークを適用する
+        fun winRate(s: MutableTeamStat): Double =
+            if (s.wins + s.losses > 0) s.wins.toDouble() / (s.wins + s.losses) else 0.0
+
+        val sortedGroups = statsMap.values
+            .groupBy { Triple(it.points, winRate(it), it.runsFor - it.runsAgainst) }
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Triple<Int, Double, Int>, List<MutableTeamStat>>> { it.key.first }
+                    .thenByDescending { it.key.second }
+                    .thenByDescending { it.key.third }
+            )
+
+        val sorted = sortedGroups.flatMap { (_, group) ->
+            when {
+                group.size <= 1 -> group
+                group.size == 2 -> {
+                    val x = group[0]
+                    val y = group[1]
+                    val xy = h2h[x.team.id to y.team.id] ?: 0
+                    val yx = h2h[y.team.id to x.team.id] ?: 0
+                    when {
+                        xy > yx -> listOf(x, y)
+                        yx > xy -> listOf(y, x)
+                        else -> group.sortedBy { it.originalOrder }
+                    }
+                }
+                else -> {
+                    // 3チーム以上の同率はグループ内ミニリーグ勝点→得失点差のスカラー値で比較
+                    val groupIds = group.map { it.team.id }.toSet()
+                    val miniPoints = groupIds.associateWith { 0 }.toMutableMap()
+                    val miniDiff = groupIds.associateWith { 0 }.toMutableMap()
+                    board.matches.forEach { m ->
+                        if (!m.isPlayed) return@forEach
+                        val aId = m.teamAId ?: return@forEach
+                        val bId = m.teamBId ?: return@forEach
+                        if (aId !in groupIds || bId !in groupIds) return@forEach
+                        when (m.status) {
+                            BoardMatchStatus.UNPLAYED -> Unit
+                            BoardMatchStatus.FORFEIT_A -> {
+                                miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
+                                miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
+                            }
+                            BoardMatchStatus.FORFEIT_B -> {
+                                miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
+                                miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
+                            }
+                            BoardMatchStatus.FINAL -> {
+                                val a = m.scoreA ?: return@forEach
+                                val b = m.scoreB ?: return@forEach
+                                miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
+                                miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
+                                when {
+                                    a > b -> {
+                                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
+                                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
+                                    }
+                                    b > a -> {
+                                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
+                                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
+                                    }
+                                    else -> {
+                                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.drawPoints
+                                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.drawPoints
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    group.sortedWith(
+                        compareByDescending<MutableTeamStat> { miniPoints[it.team.id] ?: 0 }
+                            .thenByDescending { miniDiff[it.team.id] ?: 0 }
+                            .thenBy { it.originalOrder }
+                    )
+                }
+            }
         }
 
         return sorted.mapIndexed { idx, s ->
@@ -148,6 +207,33 @@ object LeagueStandingCalculator {
         candidates: List<BoardGameCandidate>
     ): Pair<TournamentBoard, Int> {
         var syncedCount = 0
+        if (board.type == TournamentBoardType.BRACKET) {
+            var currentBoard = board
+            val rounds = currentBoard.matches.map { it.round }.distinct().sorted()
+            for (round in rounds) {
+                val updatedMatches = currentBoard.matches.map { m ->
+                    if (m.round != round || m.isPlayed || m.isSeedBye) return@map m
+                    val a = currentBoard.teamById(m.teamAId)
+                    val b = currentBoard.teamById(m.teamBId)
+                    val latest = TournamentBoardHelpers
+                        .matchCandidatesForPair(currentBoard.tournamentName, a, b, candidates)
+                        .firstOrNull() ?: return@map m
+
+                    syncedCount += 1
+                    val aIsMy = a?.isMyTeam == true
+                    m.copy(
+                        scoreA = if (aIsMy) latest.myScore else latest.opponentScore,
+                        scoreB = if (aIsMy) latest.opponentScore else latest.myScore,
+                        status = BoardMatchStatus.FINAL,
+                        linkedGameId = latest.gameId
+                    )
+                }
+                currentBoard = TournamentBracketLogic.propagateBracketResults(
+                    currentBoard.copy(matches = updatedMatches)
+                )
+            }
+            return currentBoard to syncedCount
+        }
         val updatedMatches = board.matches.map { m ->
             if (m.isPlayed || m.isSeedBye) return@map m
             val a = board.teamById(m.teamAId)
@@ -165,12 +251,6 @@ object LeagueStandingCalculator {
                 linkedGameId = latest.gameId
             )
         }
-        val nextBoard = board.copy(matches = updatedMatches)
-        val propagated = if (nextBoard.type == TournamentBoardType.BRACKET) {
-            TournamentBracketLogic.propagateBracketResults(nextBoard)
-        } else {
-            nextBoard
-        }
-        return propagated to syncedCount
+        return board.copy(matches = updatedMatches) to syncedCount
     }
 }

@@ -79,14 +79,17 @@ private fun formatBattingRate(rate: Double?): String {
     return if (formatted.startsWith("0.")) formatted.substring(1) else formatted
 }
 
+private fun isValidRunnerStatus(status: String): Boolean =
+    status.length >= 3 && (0..2).all { status[it] == '0' || status[it] == '1' }
+
 private fun isRunnerOnSecondOrThird(status: String): Boolean =
-    status.length >= 3 && (status[1] == '1' || status[2] == '1')
+    isValidRunnerStatus(status) && (status[1] == '1' || status[2] == '1')
 
 private fun isBasesEmpty(status: String): Boolean =
-    status.length >= 3 && status[0] == '0' && status[1] == '0' && status[2] == '0'
+    isValidRunnerStatus(status) && status[0] == '0' && status[1] == '0' && status[2] == '0'
 
 private fun isBasesLoaded(status: String): Boolean =
-    status.length >= 3 && status[0] == '1' && status[1] == '1' && status[2] == '1'
+    isValidRunnerStatus(status) && status[0] == '1' && status[1] == '1' && status[2] == '1'
 
 /**
  * 個人（またはチーム全体）の打撃スプリット成績を算出する純粋関数。
@@ -104,7 +107,7 @@ fun calculateBattingSplits(
     return BattingSplitSummary(
         risp = buildSplitRow("得点圏", paRecords.filter { isRunnerOnSecondOrThird(it.runnerStatusBefore) }),
         basesEmpty = buildSplitRow("走者なし", paRecords.filter { isBasesEmpty(it.runnerStatusBefore) }),
-        runnersOn = buildSplitRow("走者あり", paRecords.filter { !isBasesEmpty(it.runnerStatusBefore) }),
+        runnersOn = buildSplitRow("走者あり", paRecords.filter { isValidRunnerStatus(it.runnerStatusBefore) && !isBasesEmpty(it.runnerStatusBefore) }),
         basesLoaded = buildSplitRow("満塁", paRecords.filter { isBasesLoaded(it.runnerStatusBefore) }),
         zeroOuts = buildSplitRow("0死", paRecords.filter { it.outsBefore == 0 }),
         oneOut = buildSplitRow("1死", paRecords.filter { it.outsBefore == 1 }),

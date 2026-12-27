@@ -63,7 +63,11 @@ object TournamentRuleLogic {
             ?.coerceIn(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES, duration)
         val maxPitch = config.pitchLimitMax.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
         val rawWarning = config.pitchLimitWarning.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
-        val warningPitch = if (maxPitch > 0 && rawWarning > maxPitch) maxPitch else rawWarning
+        val warningPitch = when {
+            maxPitch == 0 -> 0
+            rawWarning > maxPitch -> maxPitch
+            else -> rawWarning
+        }
         val runsLimit = config.effectiveChangeRuleRunsLimit
             ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
 

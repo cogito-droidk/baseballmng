@@ -205,10 +205,10 @@ internal fun GameSetupRulesSection(
                     valueText = if (ruleState.pitchLimitMax > 0) "${ruleState.pitchLimitMax}球" else "なし",
                     onDecrement = {
                         val nextMax = (ruleState.pitchLimitMax - 5).coerceAtLeast(0)
-                        val adjustedWarning = if (nextMax in 1 until ruleState.pitchLimitWarning) {
-                            nextMax
-                        } else {
-                            ruleState.pitchLimitWarning
+                        val adjustedWarning = when {
+                            nextMax == 0 -> 0
+                            nextMax < ruleState.pitchLimitWarning -> nextMax
+                            else -> ruleState.pitchLimitWarning
                         }
                         onRuleStateChange(
                             ruleState.copy(

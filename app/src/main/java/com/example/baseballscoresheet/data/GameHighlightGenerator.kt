@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.data
 
+import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
+import com.example.baseballscoresheet.ui.components.GameResultBadgeType
 import com.example.baseballscoresheet.ui.score.BatterGameStats
 import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.LiveGameState
@@ -175,7 +177,8 @@ object GameHighlightGenerator {
                 homeAbbr = homeAbbr,
                 privacyMode = options.privacyMode,
                 myTeamOnly = effectiveMyTeamOnly,
-                myTeamIsVisitor = myTeamIsVisitor
+                myTeamIsVisitor = myTeamIsVisitor,
+                myTeamIsHome = myTeamIsHome
             )
         } else {
             emptyList()
@@ -305,8 +308,20 @@ object GameHighlightGenerator {
         val myIsVisitor = visitorTeam?.isMyTeam == true
         val myIsHome = homeTeam?.isMyTeam == true
         val reason = game.endReason.trim()
-        if (reason == "抽選勝ち" || reason == "抽選負け") {
-            return if (reason == "抽選勝ち") "✨ 抽選勝利！" else "試合終了（抽選負け）"
+        if (!myIsVisitor && !myIsHome) {
+            return when {
+                totalVisitor == totalHome -> "🤝 引き分け"
+                totalVisitor > totalHome -> "✨ $visitorName 勝利"
+                else -> "✨ $homeName 勝利"
+            }
+        }
+        val myIsBoth = myIsVisitor && myIsHome
+        val myScore = if (myIsVisitor) totalVisitor else totalHome
+        val oppScore = if (myIsVisitor) totalHome else totalVisitor
+        val outcome = GameOutcomeBadgeLogic.resolveOutcome(myScore, oppScore, reason)
+        val isLotteryResult = reason == "抽選勝ち" || reason == "抽選負け"
+        if (totalVisitor == totalHome && !myIsBoth && isLotteryResult) {
+            return if (outcome == GameResultBadgeType.WIN) "✨ 抽選勝利！" else "試合終了（抽選負け）"
         }
         if (totalVisitor == totalHome) {
             return "🤝 引き分け"
@@ -398,7 +413,8 @@ object GameHighlightGenerator {
         homeAbbr: String,
         privacyMode: PlayerNamePrivacyMode,
         myTeamOnly: Boolean,
-        myTeamIsVisitor: Boolean
+        myTeamIsVisitor: Boolean,
+        myTeamIsHome: Boolean
     ): List<HighlightKeyMoment> {
         val candidates = mutableListOf<HighlightKeyMoment>()
         val lastScoringRecordId = sortedRecords.lastOrNull { it.runsScored > 0 }?.id
@@ -408,7 +424,7 @@ object GameHighlightGenerator {
         var seq = 0
 
         for (rec in sortedRecords) {
-            val isOffenseMyTeam = if (rec.isTop) myTeamIsVisitor else !myTeamIsVisitor
+            val isOffenseMyTeam = if (rec.isTop) myTeamIsVisitor else myTeamIsHome
             val teamLabel = if (rec.isTop) visitorAbbr else homeAbbr
             val halfLabel = "${rec.inning}回${if (rec.isTop) "表" else "裏"}"
             val batter = playerMap[rec.batterId]
@@ -554,11 +570,9 @@ object GameHighlightGenerator {
         myTeamIsHome: Boolean
     ): List<String> {
         val playerMap = allPlayers.associateBy { it.id }
-        val targetTeamId = when {
-            !myTeamOnly -> null
-            myTeamIsVisitor -> visitorTeamId
-            myTeamIsHome -> homeTeamId
-            else -> null
+        val targetTeamIds = buildSet {
+            if (!myTeamOnly || myTeamIsVisitor) add(visitorTeamId)
+            if (!myTeamOnly || myTeamIsHome) add(homeTeamId)
         }
 
         data class ScoredBatter(
@@ -569,7 +583,7 @@ object GameHighlightGenerator {
 
         val eligible = liveState.batterStatsMap.values.mapNotNull { st ->
             val player = playerMap[st.playerId] ?: return@mapNotNull null
-            if (targetTeamId != null && player.teamId != targetTeamId) return@mapNotNull null
+            if (myTeamOnly && player.teamId !in targetTeamIds) return@mapNotNull null
             val impact = st.homeRuns * 6 + st.triples * 3 + st.doubles * 2 +
                 st.hits * 2 + st.rbi * 2 + st.stolenBases * 2
             val isNotable = st.homeRuns > 0 || st.hits >= 2 || st.rbi >= 2 ||

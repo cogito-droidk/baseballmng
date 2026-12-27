@@ -643,7 +643,9 @@ private fun TournamentRuleEditSheet(
                 valueText = if (pitchLimitMax > 0) "${pitchLimitMax}球" else "なし",
                 onDecrement = {
                     pitchLimitMax = (pitchLimitMax - 5).coerceAtLeast(0)
-                    if (pitchLimitMax in 1 until pitchLimitWarning) {
+                    if (pitchLimitMax == 0) {
+                        pitchLimitWarning = 0
+                    } else if (pitchLimitMax < pitchLimitWarning) {
                         pitchLimitWarning = pitchLimitMax
                     }
                 },

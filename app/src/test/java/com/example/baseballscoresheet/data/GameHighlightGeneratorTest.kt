@@ -414,4 +414,26 @@ class GameHighlightGeneratorTest {
         assertTrue(result.fullText.contains("山田 太郎"))
         assertTrue(result.fullText.contains("鈴木一郎"))
     }
+
+    @Test
+    fun generate_nonTieGameWithLotteryReason_usesScoreOutcome() {
+        val liveState = LiveGameState(
+            inning = 5,
+            isTop = false,
+            visitorTeamStats = TeamBoxStats(runs = 4, hits = 6),
+            homeTeamStats = TeamBoxStats(runs = 2, hits = 4)
+        )
+        val result = GameHighlightGenerator.generate(
+            game = baseGame(isFinished = true).copy(endReason = "抽選負け"),
+            visitorTeam = myTeam,
+            homeTeam = opponentTeam,
+            liveState = liveState,
+            pitchRecords = emptyList(),
+            allPlayers = emptyList(),
+            visitorPitchers = emptyList(),
+            homePitchers = emptyList()
+        )
+        assertTrue(result.fullText.contains("勝利！"))
+        assertFalse(result.fullText.contains("試合終了（抽選負け）"))
+    }
 }

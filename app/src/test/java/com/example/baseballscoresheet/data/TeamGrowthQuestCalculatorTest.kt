@@ -467,4 +467,43 @@ class TeamGrowthQuestCalculatorTest {
         assertFalse(soQuest?.isCompleted == true)
         assertEquals(10, soQuest?.remaining)
     }
+
+    @Test
+    fun nonTieGameWithLotteryReason_usesScoreDifferenceForOutcome() {
+        val game = Game(
+            id = 50L,
+            date = "2026-06-01",
+            homeTeamId = myTeam.id,
+            visitorTeamId = oppTeam.id,
+            location = "G",
+            memo = "",
+            isFinished = true,
+            endReason = "抽選負け"
+        )
+        val records = listOf(
+            hitPitchRecord(1L, 50L, batterId = 1L, detail = "本塁打", runsScored = 3),
+            hitPitchRecord(2L, 50L, batterId = 100L, detail = "単打", runsScored = 1, isTop = true)
+        )
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val teams = listOf(myTeam, oppTeam)
+        val players = listOf(samplePlayer(1L, "選手1"))
+        val snapshot = StatsCalculator.calculate(
+            teams = teams,
+            players = players,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = filter
+        )
+        val summary = TeamGrowthQuestCalculator.calculate(
+            teams = teams,
+            players = players,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = filter,
+            snapshot = snapshot,
+            referenceDate = refCalendar()
+        )
+        assertEquals(1, summary.growthTimeline.single().wins)
+        assertEquals(0, summary.growthTimeline.single().losses)
+    }
 }

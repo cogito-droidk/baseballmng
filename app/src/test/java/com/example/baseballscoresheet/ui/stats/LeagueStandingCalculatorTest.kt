@@ -128,4 +128,60 @@ class LeagueStandingCalculatorTest {
         assertEquals(2, matched?.scoreB)
         assertEquals(101L, matched?.linkedGameId)
     }
+
+    @Test
+    fun calculateStandings_threeWayTie_isDeterministicAndUsesMiniLeagueDiff() {
+        val teams = listOf(
+            BoardTeam(id = "a", name = "A", shortName = "A"),
+            BoardTeam(id = "b", name = "B", shortName = "B"),
+            BoardTeam(id = "c", name = "C", shortName = "C")
+        )
+        // 三すくみ: A>B(5-4), B>C(6-5), C>A(4-3) 全チーム勝点3・勝率0.5・得失0
+        val matches = listOf(
+            BoardMatchResult(id = "ab", teamAId = "a", teamBId = "b", scoreA = 5, scoreB = 4, status = BoardMatchStatus.FINAL),
+            BoardMatchResult(id = "bc", teamAId = "b", teamBId = "c", scoreA = 6, scoreB = 5, status = BoardMatchStatus.FINAL),
+            BoardMatchResult(id = "ca", teamAId = "c", teamBId = "a", scoreA = 4, scoreB = 3, status = BoardMatchStatus.FINAL)
+        )
+        val board1 = TournamentBoard("t1", "三すくみ", "", TournamentBoardType.LEAGUE, teams = teams, matches = matches)
+        val board2 = board1.copy(teams = listOf(teams[2], teams[0], teams[1]))
+        val r1 = LeagueStandingCalculator.calculateStandings(board1)
+        val r2 = LeagueStandingCalculator.calculateStandings(board2)
+        assertEquals(listOf(1, 2, 3), r1.map { it.rank })
+        assertEquals(listOf(1, 2, 3), r2.map { it.rank })
+        // 全同条件なら登録順に従う
+        assertEquals(listOf("a", "b", "c"), r1.map { it.team.id })
+        assertEquals(listOf("c", "a", "b"), r2.map { it.team.id })
+    }
+
+    @Test
+    fun buildGameCandidates_excludesInProgressGamesWithoutManualStats() {
+        val myTeam = com.example.baseballscoresheet.data.Team(1L, "自チーム", "自", isMyTeam = true)
+        val oppTeam = com.example.baseballscoresheet.data.Team(2L, "相手", "相", isMyTeam = false)
+        val inProgress = com.example.baseballscoresheet.data.Game(
+            id = 10L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L,
+            location = "G", memo = "", isFinished = false
+        )
+        val finished = inProgress.copy(id = 11L, isFinished = true)
+        val records = listOf(
+            com.example.baseballscoresheet.data.PitchRecord(
+                id = 1L, gameId = 10L, inning = 1, isTop = false, batterId = 10L, pitcherId = 20L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打",
+                playResultDetail = "単打", runsScored = 2, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT
+            ),
+            com.example.baseballscoresheet.data.PitchRecord(
+                id = 2L, gameId = 11L, inning = 1, isTop = false, batterId = 10L, pitcherId = 20L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打",
+                playResultDetail = "単打", runsScored = 3, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT
+            )
+        )
+        val candidates = TournamentBoardHelpers.buildGameCandidates(
+            games = listOf(inProgress, finished),
+            teams = listOf(myTeam, oppTeam),
+            pitchRecords = records,
+            myTeamId = 1L
+        )
+        assertEquals(listOf(11L), candidates.map { it.gameId })
+    }
 }
