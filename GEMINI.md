@@ -58,6 +58,10 @@ UIデザインの詳細原則は `DESIGN.md` に従うほか、実装時は以�
 - **数値フォーマット**: `String.format` を使う場合は必ず `Locale.US` を明示する。成績の率表記（打率・出塁率など）は `StatsFormatter` を使用する。
 - **Null安全性**: 安全でない `!!`（非null強制）の新規追加を禁止し、エルビス演算子（`?:`）や `let` などで安全に扱う。
 - **レイアウト検証・スクショ規約**: UI変更時は `DESIGN.md` 第5章の `360dp × 800dp` / `412dp × 915dp` 基準と、Pages スクショ撮影規約（幅 `640px` PNG）を参照すること。
+- **ボトムシートの戻る操作保証**: `AppFormBottomSheet`（および `ModalBottomSheet`）で `SheetValue.Hidden` を `confirmValueChange` でブロックしてシステム「戻る」を無効化しない。未保存確認は `onDismiss` 側で処理する。
+- **可変長フォームの遅延描画**: 選手行・明細行など可変長の繰り返し入力カードを含む画面では `Column + verticalScroll` を使わず、`LazyColumn`（安定 `key` 付き）を使う。
+- **編集画面の軽量読み込み**: `*EditScreen` / `*EntryScreen` で一覧・集計用の重いViewModel（`TeamStatsViewModel` 等）を `remember` で新規生成しない。必要最小限のデータのみ取得し、読み込み完了前はフォーム描画と未保存判定をガードする（可能なら `AppEditScreenScaffold` を使用する）。
+- **シートからの画面遷移**: ボトムシート内から別画面へ遷移する場合は、シート閉鎖と画面遷移アニメーションを同一フレームで競合させない。
 
 ---
 

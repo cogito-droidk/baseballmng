@@ -132,6 +132,8 @@ import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.components.SectionLabel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class BatterColumnPreset(val label: String) {
@@ -260,6 +262,7 @@ private fun TeamStatsScreenContent(
     var manualGameToDelete by remember { mutableStateOf<Game?>(null) }
 
     val context = LocalContext.current
+    val uiScope = rememberCoroutineScope()
     val createCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -795,7 +798,10 @@ private fun TeamStatsScreenContent(
             },
             onEditGame = { game ->
                 showManualGamesDialog = false
-                onNavigateToManualEdit(game.id)
+                uiScope.launch {
+                    delay(180L)
+                    onNavigateToManualEdit(game.id)
+                }
             },
             onDismiss = { showManualGamesDialog = false }
         )

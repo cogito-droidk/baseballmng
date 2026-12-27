@@ -466,8 +466,7 @@ private fun TournamentRuleEditSheet(
         onDismiss = requestDismiss,
         confirmText = "保存",
         confirmEnabled = tournamentName.isNotBlank(),
-        onConfirm = { onSave(draftConfig) },
-        dismissOnSwipe = false
+        onConfirm = { onSave(draftConfig) }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
