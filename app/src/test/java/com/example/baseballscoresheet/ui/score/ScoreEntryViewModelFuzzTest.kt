@@ -141,7 +141,11 @@ class ScoreEntryViewModelFuzzTest {
         val hasRunners = r1 != null || r2 != null || r3 != null
 
         // 0. タイブレーク開始（2回以降イニング先頭・0死走者なし時）
-        if (live.inning >= 2 && live.outs == 0 && !hasRunners && rng.nextInt(100) < 10) {
+        val isHalfInningStart = state.pitchRecords.none {
+            it.inning == live.inning && it.isTop == live.isTop &&
+                (PlayClassification.isPlateAppearance(it) || it.playResultDetail == "タイブレーク配置")
+        }
+        if (live.inning >= 2 && live.outs == 0 && !hasRunners && isHalfInningStart && rng.nextInt(100) < 10) {
             vm.startTieBreaker(TieBreakerMode.NO_OUT_FIRST_SECOND)
             return
         }
