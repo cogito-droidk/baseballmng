@@ -423,4 +423,19 @@ class SeasonLogicTest {
         assertEquals("OB", SeasonLogic.advanceCoachLabel("6年父"))
         assertEquals("6年父", SeasonLogic.advanceCoachLabel("5年父・6年父"))
     }
+
+    @Test
+    fun resolveMemberForSeason_matchesSeasonNullAndUnregisteredRules() {
+        val player = Player(1L, 1L, "選手", "", 1, "右投右打", isActive = true)
+        val sp = SeasonPlayer(seasonId = 10L, playerId = 1L, uniformNumber = 10, isActive = true)
+        assertTrue(SeasonLogic.resolvePlayerForSeason(player, seasonId = null, seasonPlayer = null).isActive)
+        assertFalse(SeasonLogic.resolvePlayerForSeason(player, seasonId = 10L, seasonPlayer = null).isActive)
+        assertTrue(SeasonLogic.resolvePlayerForSeason(player, seasonId = 10L, seasonPlayer = sp).isActive)
+
+        val coach = Coach(10L, 1L, "指導者", "コーチ", isActive = true)
+        val sc = SeasonCoach(seasonId = 10L, coachId = 10L, isActive = true)
+        assertTrue(SeasonLogic.resolveCoachForSeason(coach, seasonId = null, seasonCoach = null).isActive)
+        assertFalse(SeasonLogic.resolveCoachForSeason(coach, seasonId = 10L, seasonCoach = null).isActive)
+        assertTrue(SeasonLogic.resolveCoachForSeason(coach, seasonId = 10L, seasonCoach = sc).isActive)
+    }
 }

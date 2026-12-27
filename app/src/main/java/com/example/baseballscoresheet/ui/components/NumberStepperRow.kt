@@ -68,6 +68,11 @@ fun NumberStepperRow(
     }
 }
 
+fun stepClampedValue(value: Int, delta: Int, min: Int, max: Int): Int {
+    if (min > max) return min
+    return (value.toLong() + delta.toLong()).coerceIn(min.toLong(), max.toLong()).toInt()
+}
+
 /**
  * 最小/最大値・ステップ幅・単位ラベル付きの簡易版。[onValueChange] は常に範囲内の値で呼ばれる。
  */
@@ -86,8 +91,8 @@ fun NumberStepperRow(
 ) {
     NumberStepperRow(
         valueText = "$value$unit",
-        onDecrement = { onValueChange((value - step).coerceAtLeast(min)) },
-        onIncrement = { onValueChange((value + step).coerceAtMost(max)) },
+        onDecrement = { onValueChange(stepClampedValue(value, -step, min, max)) },
+        onIncrement = { onValueChange(stepClampedValue(value, step, min, max)) },
         modifier = modifier,
         enabled = enabled,
         canDecrement = value > min,

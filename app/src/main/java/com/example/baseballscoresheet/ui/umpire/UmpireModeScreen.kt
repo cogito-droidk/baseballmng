@@ -55,6 +55,9 @@ import com.example.baseballscoresheet.ui.components.ResponsiveWindowPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
@@ -68,12 +71,31 @@ internal fun UmpireSavedState.isInitialState(): Boolean {
         balls == 0 &&
         outs == 0 &&
         inning == 1 &&
+        isTopInning &&
         totalVisitorPitch == 0 &&
         totalHomePitch == 0 &&
         visitorScore == 0 &&
         homeScore == 0 &&
         startTimeHour == null &&
         quickMemos.isEmpty()
+}
+
+internal fun computeUmpireRemainingMinutes(
+    startHour: Int,
+    startMinute: Int,
+    currentHour: Int,
+    currentMinute: Int,
+    durationMinutes: Int
+): Int {
+    val startTotal = startHour * 60 + startMinute
+    val currentTotal = currentHour * 60 + currentMinute
+    val elapsedMinutes = if (currentTotal < startTotal) {
+        val diff = startTotal - currentTotal
+        if (diff <= 12 * 60) -diff else (24 * 60 - diff)
+    } else {
+        currentTotal - startTotal
+    }
+    return durationMinutes - elapsedMinutes
 }
 
 @Composable
@@ -152,7 +174,7 @@ fun UmpireModeScreen(
             tts = null
             ttsReady = false
             if (toRelease != null) {
-                scope.launch(Dispatchers.IO) {
+                CoroutineScope(Dispatchers.IO).launch {
                     try {
                         toRelease.stop()
                         toRelease.shutdown()
@@ -636,13 +658,13 @@ private fun UmpireTimerAndInningMonitor(
             val currentHour = calendar.get(Calendar.HOUR_OF_DAY)
             val currentMinute = calendar.get(Calendar.MINUTE)
 
-            val startTotal = startHour * 60 + startMinute
-            val endTotal = startTotal + viewModel.durationMinutes
-            val currentTotal = currentHour * 60 + currentMinute
-
-            val adjustedCurrentTotal = if (currentTotal < startTotal) currentTotal + (24 * 60) else currentTotal
-
-            val rawRemainingMinutes = endTotal - adjustedCurrentTotal
+            val rawRemainingMinutes = computeUmpireRemainingMinutes(
+                startHour = startHour,
+                startMinute = startMinute,
+                currentHour = currentHour,
+                currentMinute = currentMinute,
+                durationMinutes = viewModel.durationMinutes
+            )
             currentOnRemainingChanged(rawRemainingMinutes.coerceAtLeast(0))
             val remainingMinutesValue = rawRemainingMinutes
 
@@ -698,6 +720,8 @@ private fun UmpireVolumeKeyEffect(
     var upClickCount by remember { mutableIntStateOf(0) }
     var downClickCount by remember { mutableIntStateOf(0) }
     val handler = remember { Handler(Looper.getMainLooper()) }
+    var upRunnable by remember { mutableStateOf<Runnable?>(null) }
+    var downRunnable by remember { mutableStateOf<Runnable?>(null) }
 
     val currentHandleStrike by rememberUpdatedState(onStrike)
     val currentHandleBall by rememberUpdatedState(onBall)
@@ -717,7 +741,8 @@ private fun UmpireVolumeKeyEffect(
                             isUpLongPressed = false
                         } else if (event.repeatCount > 12 && !isUpLongPressed) {
                             isUpLongPressed = true
-                            handler.removeCallbacksAndMessages(null)
+                            upRunnable?.let { handler.removeCallbacks(it) }
+                            upRunnable = null
                             upClickCount = 0
                             val warningLimit = viewModel.handleOut()
                             haptics.vibrateOut()
@@ -731,7 +756,8 @@ private fun UmpireVolumeKeyEffect(
                             isDownLongPressed = false
                         } else if (event.repeatCount > 12 && !isDownLongPressed) {
                             isDownLongPressed = true
-                            handler.removeCallbacksAndMessages(null)
+                            downRunnable?.let { handler.removeCallbacks(it) }
+                            downRunnable = null
                             downClickCount = 0
                             val warningLimit = viewModel.handleNextBatter()
                             haptics.vibrateNextBatter()
@@ -746,29 +772,35 @@ private fun UmpireVolumeKeyEffect(
                         val duration = System.currentTimeMillis() - upKeyDownTime
                         if (duration < 600 && !isUpLongPressed) {
                             upClickCount++
-                            handler.removeCallbacksAndMessages(null)
+                            upRunnable?.let { handler.removeCallbacks(it) }
                             val currentClickCount = upClickCount
-                            handler.postDelayed({
+                            val runnable = Runnable {
                                 if (currentClickCount == 1) {
                                     currentHandleStrike()
                                 } else if (currentClickCount >= 2) {
                                     currentHandleFoul()
                                 }
                                 upClickCount = 0
-                            }, 250)
+                                upRunnable = null
+                            }
+                            upRunnable = runnable
+                            handler.postDelayed(runnable, 250)
                         }
                     } else if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
                         val duration = System.currentTimeMillis() - downKeyDownTime
                         if (duration < 600 && !isDownLongPressed) {
                             downClickCount++
-                            handler.removeCallbacksAndMessages(null)
+                            downRunnable?.let { handler.removeCallbacks(it) }
                             val currentClickCount = downClickCount
-                            handler.postDelayed({
+                            val runnable = Runnable {
                                 if (currentClickCount == 1) {
                                     currentHandleBall()
                                 }
                                 downClickCount = 0
-                            }, 250)
+                                downRunnable = null
+                            }
+                            downRunnable = runnable
+                            handler.postDelayed(runnable, 250)
                         }
                     }
                     true
@@ -778,7 +810,10 @@ private fun UmpireVolumeKeyEffect(
             }
         }
         onDispose {
-            handler.removeCallbacksAndMessages(null)
+            upRunnable?.let { handler.removeCallbacks(it) }
+            downRunnable?.let { handler.removeCallbacks(it) }
+            upRunnable = null
+            downRunnable = null
             mainActivity?.volumeKeyListener = null
         }
     }

@@ -106,19 +106,31 @@ fun UmpireQuickMemoSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var editingMemo by remember { mutableStateOf<GameQuickMemo?>(null) }
+    var editingMemoId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editingMemo = remember(memos, editingMemoId) {
+        editingMemoId?.let { id -> memos.find { it.id == id } }
+    }
     var selectedTag by rememberSaveable { mutableStateOf(UMPIRE_QUICK_MEMO_TAGS.first()) }
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedPlayerName by rememberSaveable { mutableStateOf("") }
     var noteInput by rememberSaveable { mutableStateOf("") }
     var selectedFilter by rememberSaveable { mutableStateOf("すべて") }
 
+    val dynamicFilters = remember(memos) {
+        (QUICK_MEMO_FILTERS + memos.map { it.tag }).distinct()
+    }
+    androidx.compose.runtime.LaunchedEffect(dynamicFilters) {
+        if (selectedFilter !in dynamicFilters) {
+            selectedFilter = "すべて"
+        }
+    }
+
     val filteredMemos = remember(memos, selectedFilter) {
         if (selectedFilter == "すべて") memos else memos.filter { it.tag == selectedFilter }
     }
 
     fun resetInput() {
-        editingMemo = null
+        editingMemoId = null
         selectedTag = UMPIRE_QUICK_MEMO_TAGS.first()
         selectedPlayerId = null
         selectedPlayerName = ""
@@ -297,9 +309,6 @@ fun UmpireQuickMemoSheet(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
-                    val dynamicFilters = remember(memos) {
-                        (QUICK_MEMO_FILTERS + memos.map { it.tag }).distinct()
-                    }
                     dynamicFilters.forEach { filter ->
                         val count = if (filter == "すべて") memos.size else memos.count { it.tag == filter }
                         FilterChip(
@@ -365,7 +374,7 @@ fun UmpireQuickMemoSheet(
                                 }
                                 IconButton(
                                     onClick = {
-                                        editingMemo = memo
+                                        editingMemoId = memo.id
                                         selectedTag = memo.tag
                                         selectedPlayerId = memo.playerId
                                         selectedPlayerName = memo.playerName

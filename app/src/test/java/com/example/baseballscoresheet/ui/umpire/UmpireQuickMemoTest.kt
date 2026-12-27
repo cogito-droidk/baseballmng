@@ -91,4 +91,27 @@ class UmpireQuickMemoTest {
         assertEquals(1, decoded!!.umpireState?.quickMemos?.size)
         assertEquals(1, decoded.umpireHistories.first().quickMemos.size)
     }
+
+    @Test
+    fun undoAndRestoreUndo_doNotRemoveQuickMemos() {
+        val vm = UmpireViewModel()
+        vm.handleOut()
+        assertEquals(1, vm.outs)
+
+        val memo = vm.addQuickMemo(tag = "好プレー", note = "好送球", nowMillis = 1000L)
+        assertEquals(1, vm.quickMemos.size)
+
+        vm.undo()
+        assertEquals(0, vm.outs)
+        assertEquals(listOf(memo), vm.quickMemos)
+
+        // 保存・復元後の undo でもメモが消えないこと
+        vm.handleOut()
+        val saved = vm.exportSavedState()
+        val restored = UmpireViewModel()
+        restored.restoreState(saved)
+        restored.undo()
+        assertEquals(0, restored.outs)
+        assertEquals(listOf(memo), restored.quickMemos)
+    }
 }

@@ -104,15 +104,8 @@ fun TeamManagerScreen(
 
     val players = remember(allPlayers, teamId, selectedSeason?.id, seasonPlayerMap) {
         val base = allPlayers.filter { it.teamId == teamId && !it.isTemporary }
-        val resolved = if (selectedSeason == null) {
-            base
-        } else {
-            base.map { p ->
-                val sp = seasonPlayerMap[p.id]
-                if (sp != null) p.withSeason(sp)
-                else p.copy(isActive = false, excludeFromDefaultPractice = true)
-            }
-        }
+        val sid = selectedSeason?.id
+        val resolved = base.map { p -> SeasonLogic.resolvePlayerForSeason(p, sid, seasonPlayerMap[p.id]) }
         resolved.sortedWith(
             compareBy<Player>(
                 { !it.isActive },
@@ -126,15 +119,8 @@ fun TeamManagerScreen(
     }
     val coaches = remember(allCoaches, teamId, selectedSeason?.id, seasonCoachMap) {
         val base = allCoaches.filter { it.teamId == teamId }
-        val resolved = if (selectedSeason == null) {
-            base
-        } else {
-            base.map { c ->
-                val sc = seasonCoachMap[c.id]
-                if (sc != null) c.withSeason(sc)
-                else c.copy(isActive = false, excludeFromDefaultPractice = true)
-            }
-        }
+        val sid = selectedSeason?.id
+        val resolved = base.map { c -> SeasonLogic.resolveCoachForSeason(c, sid, seasonCoachMap[c.id]) }
         resolved.sortedWith(
             compareBy<Coach>(
                 { !it.isActive },
