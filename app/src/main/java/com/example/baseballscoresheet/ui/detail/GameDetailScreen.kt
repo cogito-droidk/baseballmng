@@ -1207,7 +1207,7 @@ fun GameDetailScreen(
                                         for (prev in precedingInHalf) {
                                             when (prev.eventType) {
                                                 PitchRecord.EVENT_PITCH -> {
-                                                    if (prev.batterId == target.batterId) {
+                                                    if (prev.batterId == target.batterId && !PlayClassification.isPlateAppearance(prev)) {
                                                         deleteIds.add(prev.id)
                                                     } else {
                                                         break

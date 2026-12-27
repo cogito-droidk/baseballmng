@@ -257,4 +257,10 @@ class LineupOcrParserTest {
         assertEquals("ＤＨ", LineupOcrParser.normalizePosition("DH"))
         assertEquals("セカンド", LineupOcrParser.normalizePosition("二塁手"))
     }
+
+    @Test
+    fun normalizePosition_requiresDigitAndKanjiAgreement() {
+        assertEquals("", LineupOcrParser.normalizePosition("1 捕"))
+        assertEquals("ピッチャー", LineupOcrParser.normalizePosition("1 投"))
+    }
 }

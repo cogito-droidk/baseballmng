@@ -86,7 +86,7 @@ fun filterScoreGamesForStats(
     val (startDate, endDate) = resolveDateRange(filter, currentSeason, nowCalendar)
     val baseFiltered = games
         .asSequence()
-        .filter { it.isScoreSheetGame }
+        .filter { it.isScoreSheetGame && it.isFinished }
         .filter { game ->
             if (myTeamId == null) true
             else game.homeTeamId == myTeamId || game.visitorTeamId == myTeamId
@@ -215,8 +215,8 @@ private fun toSprayPoint(record: PitchRecord): SprayPoint? {
         return null
     }
 
-    val result = classifySprayResult(detail)
-    val isHit = result != SprayBallResult.OUT
+    val isHit = PlayClassification.isHit(record)
+    val result = if (isHit) classifySprayResult(detail) else SprayBallResult.OUT
     val zone = resolveSprayZone(fielder)
 
     val (baseAngleDeg, baseDist) = resolveBasePolar(fielder, result, record.hitLocation)

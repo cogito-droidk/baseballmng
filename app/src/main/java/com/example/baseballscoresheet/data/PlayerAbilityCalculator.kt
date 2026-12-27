@@ -58,7 +58,8 @@ object PlayerAbilityCalculator {
         var assists: Int = 0,
         var outfieldAssists: Int = 0,
         var doublePlays: Int = 0,
-        var caughtStealingAssists: Int = 0
+        var caughtStealingAssists: Int = 0,
+        var catcherPassedBalls: Int = 0
     )
 
     fun calculateAll(
@@ -127,7 +128,7 @@ object PlayerAbilityCalculator {
                 game.manualStats.pitcherLines.forEach { pLine ->
                     accMap[pLine.playerId]?.let { acc ->
                         acc.participatedGameIds.add(game.id)
-                        registerPosition(acc, game.id, 1)
+                        acc.positionsPlayed.add("ピッチャー")
                     }
                 }
                 continue
@@ -179,7 +180,7 @@ object PlayerAbilityCalculator {
                 defensiveErrors = acc.defensiveErrors, errorlessGames = errorlessGames,
                 maxErrorlessStreak = errorlessStreak, assists = acc.assists, outfieldAssists = acc.outfieldAssists,
                 doublePlays = acc.doublePlays, catcherGames = acc.catcherGameIds.size,
-                caughtStealingAssists = acc.caughtStealingAssists, attendanceCount = presentCount,
+                caughtStealingAssists = acc.caughtStealingAssists, catcherPassedBalls = acc.catcherPassedBalls, attendanceCount = presentCount,
                 attendanceTotalEvents = totalEvents, attendanceRate = attendanceRate,
                 isRisingTrend = player.id in risingPlayerIds, seasonGamesTotal = seasonGamesTotal
             )
@@ -284,7 +285,7 @@ object PlayerAbilityCalculator {
                         bAcc.walkOffHits++
                     }
                     if (rec.batterId in pinchHittersPending) bAcc.pinchHits++
-                    if (rec.isBuntHit || rec.fielderInvolved in 1..6) bAcc.infieldHits++
+                    if (rec.isBuntHit || (rec.playResultDetail == "単打" && rec.fielderInvolved in 1..6)) bAcc.infieldHits++
                     rec.fielderInvolved?.let { fielder ->
                         val isLeftBat = playerMap[rec.batterId]?.throwBat?.contains("左打") == true
                         when (fielder) {
@@ -392,6 +393,9 @@ object PlayerAbilityCalculator {
         if (isCaughtStealing) {
             fielders[2]?.let { catcherId -> accMap[catcherId]?.let { it.caughtStealingAssists++ } }
         }
+        if (PlayClassification.isPassedBallRecord(rec)) {
+            fielders[2]?.let { catcherId -> accMap[catcherId]?.let { it.catcherPassedBalls++ } }
+        }
     }
 
     /**
@@ -482,7 +486,10 @@ object PlayerAbilityCalculator {
     fun evaluateBadges(input: PlayerAbilityInput): List<EvaluatedSpecialBadge> {
         return PlayerAbilityCatalog.allBadges.map { def ->
             val rawValue = def.evaluator(input)
-            val currentValue = if (rawValue.isFinite()) rawValue else 0.0
+            if (!rawValue.isFinite()) {
+                return@map EvaluatedSpecialBadge(def, isUnlocked = false, currentValue = 0.0, progressRatio = 0f, nextHint = null)
+            }
+            val currentValue = rawValue
             val meetsSample = def.minSampleEvaluator?.invoke(input) ?: true
             val isUnlocked = meetsSample && if (def.lowerIsBetter) {
                 currentValue <= def.targetValue
@@ -507,7 +514,10 @@ object PlayerAbilityCalculator {
     fun evaluateNegativeBadges(input: PlayerAbilityInput): List<EvaluatedSpecialBadge> {
         return PlayerAbilityCatalog.negativeBadges.map { def ->
             val rawValue = def.evaluator(input)
-            val currentValue = if (rawValue.isFinite()) rawValue else 0.0
+            if (!rawValue.isFinite()) {
+                return@map EvaluatedSpecialBadge(def, isUnlocked = false, currentValue = 0.0, progressRatio = 0f, nextHint = null)
+            }
+            val currentValue = rawValue
             val meetsSample = def.minSampleEvaluator?.invoke(input) ?: true
             val isTriggered = meetsSample && if (def.lowerIsBetter) {
                 currentValue <= def.targetValue
@@ -545,7 +555,11 @@ object PlayerAbilityCalculator {
         return when {
             def.unit == "%" -> "あと${ceil(remaining * 100.0).toInt().coerceAtLeast(1)}%で『${def.name}』！"
             def.targetValue < 2.0 && def.unit.isEmpty() -> {
-                val diffText = String.format(Locale.US, ".%03d", (remaining * 1000.0).roundToInt().coerceAtLeast(1))
+                val diffText = if (remaining >= 1.0) {
+                    String.format(Locale.US, "%.3f", remaining)
+                } else {
+                    String.format(Locale.US, ".%03d", (remaining * 1000.0).roundToInt().coerceIn(1, 999))
+                }
                 "あと${diffText}で『${def.name}』！"
             }
             def.targetValue == def.targetValue.roundToInt().toDouble() -> {

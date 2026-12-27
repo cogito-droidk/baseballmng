@@ -113,4 +113,17 @@ class SplitStatsCalculatorTest {
         assertEquals(1, splits.runnersOn.pa)
         assertEquals(0, splits.basesEmpty.pa)
     }
+
+    @Test
+    fun calculateTeamTacticalSplits_excludesIntrasquadGames() {
+        val intrasquad = Game(
+            id = 50L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 1L,
+            location = "G", memo = "", isFinished = true
+        )
+        val rec = pa(1, gameId = 50L, inning = 1, isTop = true, outsBefore = 0, type = "安打", detail = "本塁打", runsScored = 3)
+        val tactical = calculateTeamTacticalSplits(listOf(intrasquad), listOf(rec), myTeamId = 1L)
+        assertEquals(0, tactical.totalRunsScored)
+        assertEquals(0, tactical.visitorGames)
+        assertEquals(0, tactical.homeGames)
+    }
 }

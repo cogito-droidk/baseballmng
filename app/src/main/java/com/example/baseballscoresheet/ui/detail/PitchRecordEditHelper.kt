@@ -646,9 +646,12 @@ object PitchRecordEditHelper {
             }
 
             val nextStatus = if (cleanedMovements.isNotEmpty()) {
-                val has1 = cleanedMovements.any { !it.isOut && it.toBase == 1 }
-                val has2 = cleanedMovements.any { !it.isOut && it.toBase == 2 }
-                val has3 = cleanedMovements.any { !it.isOut && it.toBase == 3 }
+                val has1 = cleanedMovements.any { !it.isOut && it.toBase == 1 } ||
+                    (currentStatus.getOrNull(0) == '1' && cleanedMovements.none { it.fromBase == 1 })
+                val has2 = cleanedMovements.any { !it.isOut && it.toBase == 2 } ||
+                    (currentStatus.getOrNull(1) == '1' && cleanedMovements.none { it.fromBase == 2 })
+                val has3 = cleanedMovements.any { !it.isOut && it.toBase == 3 } ||
+                    (currentStatus.getOrNull(2) == '1' && cleanedMovements.none { it.fromBase == 3 })
                 "${if (has1) '1' else '0'}${if (has2) '1' else '0'}${if (has3) '1' else '0'}"
             } else {
                 if (remappedMovements.isNotEmpty() && !isTiebreakSetup) currentStatus

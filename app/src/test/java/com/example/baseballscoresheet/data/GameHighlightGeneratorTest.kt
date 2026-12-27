@@ -436,4 +436,26 @@ class GameHighlightGeneratorTest {
         assertTrue(result.fullText.contains("勝利！"))
         assertFalse(result.fullText.contains("試合終了（抽選負け）"))
     }
+
+    @Test
+    fun generate_intrasquadGame_usesNeutralResultLabel() {
+        val liveState = LiveGameState(
+            inning = 5,
+            isTop = false,
+            visitorTeamStats = TeamBoxStats(runs = 3, hits = 5),
+            homeTeamStats = TeamBoxStats(runs = 1, hits = 3)
+        )
+        val result = GameHighlightGenerator.generate(
+            game = baseGame(isFinished = true),
+            visitorTeam = myTeam,
+            homeTeam = myTeam,
+            liveState = liveState,
+            pitchRecords = emptyList(),
+            allPlayers = emptyList(),
+            visitorPitchers = emptyList(),
+            homePitchers = emptyList()
+        )
+        assertTrue(result.fullText.contains("試合終了（先攻 3 - 1 後攻）"))
+        assertFalse(result.fullText.contains("敗戦"))
+    }
 }

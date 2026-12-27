@@ -316,11 +316,18 @@ object GameHighlightGenerator {
             }
         }
         val myIsBoth = myIsVisitor && myIsHome
+        if (myIsBoth) {
+            return when {
+                totalVisitor == totalHome -> "🤝 引き分け（紅白戦）"
+                totalVisitor > totalHome -> "試合終了（先攻 $totalVisitor - $totalHome 後攻）"
+                else -> "試合終了（後攻 $totalHome - $totalVisitor 先攻）"
+            }
+        }
         val myScore = if (myIsVisitor) totalVisitor else totalHome
         val oppScore = if (myIsVisitor) totalHome else totalVisitor
         val outcome = GameOutcomeBadgeLogic.resolveOutcome(myScore, oppScore, reason)
         val isLotteryResult = reason == "抽選勝ち" || reason == "抽選負け"
-        if (totalVisitor == totalHome && !myIsBoth && isLotteryResult) {
+        if (totalVisitor == totalHome && isLotteryResult) {
             return if (outcome == GameResultBadgeType.WIN) "✨ 抽選勝利！" else "試合終了（抽選負け）"
         }
         if (totalVisitor == totalHome) {

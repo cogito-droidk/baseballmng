@@ -623,16 +623,7 @@ object GameStateReducer {
                     pStat.earnedRuns += attr.earnedRuns
                 }
             }
-            val rawOutsGained = if (effectiveRecForTracker.outsRecorded != null ||
-                effectiveRecForTracker.runnerMovements.isNotEmpty() ||
-                effectiveRecForTracker.playResultType != null ||
-                effectiveRecForTracker.playResultDetail != null
-            ) {
-                PlayClassification.computeOutsRecorded(effectiveRecForTracker)
-            } else {
-                (outs - outsBeforeThisEvent).coerceAtLeast(0)
-            }
-            val outsGained = rawOutsGained.coerceAtMost((3 - outsBeforeThisEvent).coerceAtLeast(0))
+            val outsGained = responsibilityResult.outsAdded
             if (outsGained > 0 && record.pitcherId > 0L) {
                 getPitcher(record.pitcherId).outsRecorded += outsGained
             }

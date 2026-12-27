@@ -221,10 +221,18 @@ object LeagueStandingCalculator {
 
                     syncedCount += 1
                     val aIsMy = a?.isMyTeam == true
+                    val isTieLottery = latest.myScore == latest.opponentScore &&
+                        (latest.endReason == "抽選勝ち" || latest.endReason == "抽選負け")
+                    val resolvedStatus = if (isTieLottery) {
+                        val myWon = latest.endReason == "抽選勝ち"
+                        if (aIsMy == myWon) BoardMatchStatus.FORFEIT_A else BoardMatchStatus.FORFEIT_B
+                    } else {
+                        BoardMatchStatus.FINAL
+                    }
                     m.copy(
                         scoreA = if (aIsMy) latest.myScore else latest.opponentScore,
                         scoreB = if (aIsMy) latest.opponentScore else latest.myScore,
-                        status = BoardMatchStatus.FINAL,
+                        status = resolvedStatus,
                         linkedGameId = latest.gameId
                     )
                 }

@@ -75,9 +75,10 @@ class SprayChartCalculatorTest {
     @Test
     fun filterScoreGamesForStats_appliesTournamentAndRecentLimit() {
         val games = listOf(
-            Game(1L, "2026-04-01", 1L, 2L, "", "", tournamentName = "春季大会"),
-            Game(2L, "2026-04-10", 1L, 2L, "", "", tournamentName = "春季大会"),
-            Game(3L, "2026-04-15", 1L, 2L, "", "", tournamentName = "夏大会")
+            Game(1L, "2026-04-01", 1L, 2L, "", "", isFinished = true, tournamentName = "春季大会"),
+            Game(2L, "2026-04-10", 1L, 2L, "", "", isFinished = true, tournamentName = "春季大会"),
+            Game(3L, "2026-04-15", 1L, 2L, "", "", isFinished = true, tournamentName = "夏大会"),
+            Game(4L, "2026-04-20", 1L, 2L, "", "", isFinished = false, tournamentName = "春季大会")
         )
         val filtered = filterScoreGamesForStats(
             games = games,

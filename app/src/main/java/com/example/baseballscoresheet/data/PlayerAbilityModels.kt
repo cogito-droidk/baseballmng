@@ -122,6 +122,7 @@ data class PlayerAbilityInput(
     val doublePlays: Int = 0,
     val catcherGames: Int = 0,
     val caughtStealingAssists: Int = 0,
+    val catcherPassedBalls: Int = 0,
     val attendanceCount: Int = 0,
     val attendanceTotalEvents: Int = 0,
     val attendanceRate: Double = 0.0,

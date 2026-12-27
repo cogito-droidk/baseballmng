@@ -105,7 +105,8 @@ data class BoardGameCandidate(
     val opponentTeamId: Long?,
     val opponentName: String,
     val myScore: Int,
-    val opponentScore: Int
+    val opponentScore: Int,
+    val endReason: String = ""
 )
 
 /**
@@ -177,9 +178,10 @@ object TournamentBoardHelpers {
                 opponentTeamId = oppId,
                 opponentName = oppName,
                 myScore = myScore,
-                opponentScore = oppScore
+                opponentScore = oppScore,
+                endReason = game.endReason.trim()
             )
-        }.sortedByDescending { it.date }
+        }.sortedWith(compareByDescending<BoardGameCandidate> { it.date }.thenByDescending { it.gameId })
     }
 
     /**

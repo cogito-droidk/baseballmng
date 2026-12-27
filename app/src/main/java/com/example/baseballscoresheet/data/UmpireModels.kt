@@ -26,7 +26,8 @@ data class SnapshotSerializable(
     val isVibrationEnabled: Boolean,
     val changeRuleText: String,
     val maxInningReached: Int = 1,
-    val maxIsTopReached: Boolean = true
+    val maxIsTopReached: Boolean = true,
+    val quickMemos: List<GameQuickMemo>? = null
 )
 
 @Serializable
