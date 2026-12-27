@@ -730,7 +730,7 @@ private fun getPositionAtInning(
     return currentPos
 }
 
-private fun buildQuickAddSubStep(
+internal fun buildQuickAddSubStep(
     subModeIndex: Int,
     selectedInning: String,
     teamPlayers: List<Player>,
@@ -755,21 +755,28 @@ private fun buildQuickAddSubStep(
 
             val desc = if (oldP != null) {
                 if (formerDestShort == "控" || formerDestShort == "休") {
-                    "投手交代: ${oldP.name} (投→控) → ${newP.name} ($newPPos→投)"
+                    "投手交代: ${oldP.name} (投→控) ➡ ${newP.name} ($newPPos→投)"
                 } else {
                     val formerPosPlayer = teamPlayers.find { p ->
                         p.id != oldP.id && p.id != newP.id && getPosition(p) == formerDestShort
                     }
                     if (formerPosPlayer != null) {
-                        "投手交代: ${oldP.name} (投→$formerDestShort) → ${newP.name} ($newPPos→投) → ${formerPosPlayer.name} ($formerDestShort→控)"
+                        "投手交代: ${oldP.name} (投→$formerDestShort) ➡ ${newP.name} ($newPPos→投) ➡ ${formerPosPlayer.name} ($formerDestShort→控)"
                     } else {
-                        "投手交代: ${oldP.name} (投→$formerDestShort) → ${newP.name} ($newPPos→投)"
+                        "投手交代: ${oldP.name} (投→$formerDestShort) ➡ ${newP.name} ($newPPos→投)"
                     }
                 }
             } else {
                 "投手交代: ${newP.name} ($newPPos→投)"
             }
-            SubStep(id = stepId, inning = inningLabel, description = desc)
+            SubStep(
+                id = stepId,
+                inning = inningLabel,
+                description = desc,
+                playerId = newP.id,
+                outPlayerId = oldP?.id,
+                inPlayerId = newP.id
+            )
         }
         1 -> {
             val selectedPlayers = selectedRotationPlayerIds.mapNotNull { pid -> teamPlayers.find { it.id == pid } }
@@ -783,7 +790,7 @@ private fun buildQuickAddSubStep(
             val desc = if (selectedPlayers.size == 2) {
                 "守備変更: ${descParts[0]} ↔ ${descParts[1]}"
             } else {
-                "守備ローテーション: " + descParts.joinToString(" → ")
+                "守備ローテーション: " + descParts.joinToString(" ➡ ")
             }
             SubStep(id = stepId, inning = inningLabel, description = desc)
         }
@@ -794,7 +801,10 @@ private fun buildQuickAddSubStep(
             SubStep(
                 id = stepId,
                 inning = inningLabel,
-                description = "交代: ${outP.name} ($outPos→控) → ${subP.name} (控→$outPos)"
+                description = "交代: ${outP.name} ($outPos→控) ➡ ${subP.name} (控→$outPos)",
+                playerId = subP.id,
+                outPlayerId = outP.id,
+                inPlayerId = subP.id
             )
         }
         3 -> {
@@ -807,7 +817,14 @@ private fun buildQuickAddSubStep(
             } else {
                 "${p.name}: $currentPos → $newPosShort"
             }
-            SubStep(id = stepId, inning = inningLabel, description = desc)
+            SubStep(
+                id = stepId,
+                inning = inningLabel,
+                description = desc,
+                playerId = p.id,
+                outPlayerId = if (swapOccupyingPlayer && occupyingPlayer != null) p.id else null,
+                inPlayerId = if (swapOccupyingPlayer && occupyingPlayer != null) occupyingPlayer.id else null
+            )
         }
         else -> null
     }

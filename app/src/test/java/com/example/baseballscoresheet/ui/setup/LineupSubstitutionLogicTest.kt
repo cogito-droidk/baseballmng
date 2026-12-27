@@ -456,4 +456,62 @@ class LineupSubstitutionLogicTest {
         assertEquals(1, p2.battingOrder)
         assertEquals("ショート", p2.position)
     }
+
+    @Test
+    fun buildQuickAddSubStep_roundTripsThroughParseSubStepAssignments() {
+        val players = listOf(
+            Player(id = 1L, teamId = teamId, name = "田中", kana = "", defaultUniformNumber = 1, throwBat = "右投右打"),
+            Player(id = 2L, teamId = teamId, name = "鈴木", kana = "", defaultUniformNumber = 2, throwBat = "右投右打"),
+            Player(id = 3L, teamId = teamId, name = "佐藤", kana = "", defaultUniformNumber = 3, throwBat = "右投右打")
+        )
+        val posMap = mapOf(1L to "投", 2L to "遊", 3L to "控")
+
+        // 投手交代（3人連動）
+        val pitcherStep = requireNotNull(
+            buildQuickAddSubStep(
+                subModeIndex = 0,
+                selectedInning = "3",
+                teamPlayers = players,
+                currentPitcher = players[0],
+                newPitcherId = 2L,
+                formerPitcherDestination = "控え",
+                selectedRotationPlayerIds = emptyList(),
+                selectedPlayerIdForSub = null,
+                selectedNewPosition = "",
+                occupyingPlayer = null,
+                swapOccupyingPlayer = false,
+                getPosition = { posMap[it.id] ?: "控" }
+            )
+        )
+        assertEquals(1L, pitcherStep.outPlayerId)
+        assertEquals(2L, pitcherStep.inPlayerId)
+        val parsedPitcher = LineupSubstitutionLogic.parseSubStepAssignments(pitcherStep.description)
+        assertEquals(2, parsedPitcher.size)
+        assertEquals("田中", parsedPitcher[0].playerName)
+        assertEquals("鈴木", parsedPitcher[1].playerName)
+
+        // 選手交代（控え→守備）
+        val subStep = requireNotNull(
+            buildQuickAddSubStep(
+                subModeIndex = 2,
+                selectedInning = "4",
+                teamPlayers = players,
+                currentPitcher = players[0],
+                newPitcherId = null,
+                formerPitcherDestination = "控え",
+                selectedRotationPlayerIds = listOf(2L),
+                selectedPlayerIdForSub = 3L,
+                selectedNewPosition = "",
+                occupyingPlayer = null,
+                swapOccupyingPlayer = false,
+                getPosition = { posMap[it.id] ?: "控" }
+            )
+        )
+        assertEquals(2L, subStep.outPlayerId)
+        assertEquals(3L, subStep.inPlayerId)
+        val parsedSub = LineupSubstitutionLogic.parseSubStepAssignments(subStep.description)
+        assertEquals(2, parsedSub.size)
+        assertEquals("鈴木", parsedSub[0].playerName)
+        assertEquals("佐藤", parsedSub[1].playerName)
+    }
 }
