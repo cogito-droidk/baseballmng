@@ -486,4 +486,51 @@ class ReleaseQualityGuardTest {
             hits.isEmpty()
         )
     }
+
+    @Test
+    fun productionCode_allPersistentStoresAreRegisteredInBackup() {
+        val backupCoordinatorSrc = text("java/com/example/baseballscoresheet/data/BackupCoordinator.kt")
+        val typeDeclRegex = Regex("""\b(?:class|object)\s+([A-Za-z_][A-Za-z0-9_]*)""")
+
+        // (a) JsonFileStore を使用する全 *DataStore.kt のクラス名が BackupCoordinator.kt で参照されていること
+        val missingJsonStores = productionKotlinFiles()
+            .filter { it.name.endsWith("DataStore.kt") && it.readText().contains("JsonFileStore") }
+            .filter { file ->
+                val className = file.name.removeSuffix(".kt")
+                !Regex("""\b${Regex.escape(className)}\b""").containsMatchIn(backupCoordinatorSrc)
+            }
+            .map { it.name }
+        assertTrue(
+            "DataStore using JsonFileStore is not registered in BackupCoordinator.kt: $missingJsonStores",
+            missingJsonStores.isEmpty()
+        )
+
+        // (b) 端末ローカル専用許可リスト以外の getSharedPreferences( 利用ファイルのクラス/オブジェクト名が BackupCoordinator.kt に含まれること
+        val deviceLocalPrefsAllowlist = setOf(
+            "AppUpdateChecker.kt",
+            "DataRepository.kt",
+            "PracticeUtils.kt",
+            "PitcherConditionAnalyzer.kt",
+            "ScoreTrainingModels.kt"
+        )
+        val missingPrefsStores = productionKotlinFiles()
+            .filter { it.name !in deviceLocalPrefsAllowlist }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { it.contains("getSharedPreferences(") }
+            }
+            .filter { file ->
+                val declaredTypes = typeDeclRegex.findAll(file.readText()).map { it.groupValues[1] }.toList()
+                val candidates = (declaredTypes + file.name.removeSuffix(".kt")).distinct()
+                candidates.none { typeName ->
+                    Regex("""\b${Regex.escape(typeName)}\b""").containsMatchIn(backupCoordinatorSrc)
+                }
+            }
+            .map { it.name }
+        assertTrue(
+            "SharedPreferences store is not registered in BackupCoordinator.kt (or add to deviceLocalPrefsAllowlist if device-local only): $missingPrefsStores",
+            missingPrefsStores.isEmpty()
+        )
+    }
 }
