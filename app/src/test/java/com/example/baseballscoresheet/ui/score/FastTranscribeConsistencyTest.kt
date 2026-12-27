@@ -324,4 +324,175 @@ class FastTranscribeConsistencyTest {
         assertEquals(1, adjusted.outsRecorded)
         assertEquals(0, adjusted.rbi)
     }
+
+    @Test
+    fun doublePlay_withOneOutBasesLoaded_hasNoBaseCollisionAndMatchesAllCalculators() {
+        val r1Id = visitorPlayers[0].id
+        val r2Id = visitorPlayers[1].id
+        val r3Id = visitorPlayers[2].id
+        val batterId = visitorPlayers[3].id
+        val live = LiveGameState(inning = 1, isTop = true, outs = 1, runner1 = r1Id, runner2 = r2Id, runner3 = r3Id)
+
+        val dpRec = FastTranscribeEngine.buildAtBatRecord(
+            id = 10L, gameId = game.id, liveState = live,
+            batterId = batterId, pitcherId = homePlayers[0].id,
+            battingOrder = 4, kind = FastTranscribeAtBatKind.DOUBLE_PLAY, direction = FastTranscribeDirection.SS
+        )
+        val safeDests = dpRec.runnerMovements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }
+        assertEquals(safeDests.size, safeDests.toSet().size)
+        assertEquals(2, dpRec.runnerMovements.count { it.isOut })
+        assertEquals(0, dpRec.runsScored)
+
+        val setupRecords = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true, batterId = r3Id, pitcherId = homePlayers[0].id,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+                runnerMovements = listOf(RunnerMovement(r3Id, 0, 1))
+            ),
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true, batterId = r2Id, pitcherId = homePlayers[0].id,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "100", runnerStatusAfter = "110", eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2,
+                runnerMovements = listOf(RunnerMovement(r3Id, 1, 2), RunnerMovement(r2Id, 0, 1))
+            ),
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = true, batterId = r1Id, pitcherId = homePlayers[0].id,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "110", runnerStatusAfter = "111", eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 3,
+                runnerMovements = listOf(RunnerMovement(r3Id, 2, 3), RunnerMovement(r2Id, 1, 2), RunnerMovement(r1Id, 0, 1))
+            ),
+            PitchRecord(
+                id = 4L, gameId = game.id, inning = 1, isTop = true, batterId = visitorPlayers[4].id, pitcherId = homePlayers[0].id,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                outsBefore = 0, outsRecorded = 1,
+                runnerStatusBefore = "111", runnerStatusAfter = "111", eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 4,
+                runnerMovements = listOf(RunnerMovement(visitorPlayers[4].id, 0, 0, isOut = true, outCount = 1))
+            ),
+            dpRec.copy(id = 5L)
+        )
+        val reduced = GameStateReducer.reduceGameState(game, initialLineups, setupRecords)
+        val sheet = ScoreSheetModelBuilder.buildScoreSheetModel(true, game, visitorTeam, homeTeam, initialLineups, allPlayers, setupRecords)
+        val stats = StatsCalculator.calculate(
+            teams = listOf(homeTeam, visitorTeam),
+            players = allPlayers,
+            games = listOf(game),
+            pitchRecords = setupRecords,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        assertEquals(reduced.visitorTotalRuns, sheet.inningColumnStats.values.sumOf { it.runs })
+        assertEquals(reduced.visitorTeamStats.leftOnBase, sheet.rows.sumOf { it.stats.leftOnBase })
+        assertEquals(3, stats.pitchers.first { it.playerId == homePlayers[0].id }.outsRecorded)
+    }
+
+    @Test
+    fun steal_withOccupiedNextBase_isBlockedToPreventOverlap() {
+        val live = LiveGameState(
+            inning = 1, isTop = true, outs = 0,
+            runner1 = visitorPlayers[0].id,
+            runner2 = visitorPlayers[1].id
+        )
+        val blocked = FastTranscribeEngine.buildRunnerEventRecord(
+            id = 1L, gameId = game.id, liveState = live,
+            pitcherId = homePlayers[0].id, currentBattingOrder = 3,
+            eventKind = FastTranscribeRunnerEventKind.STEAL,
+            targetBase = 1
+        )
+        assertNull(blocked)
+    }
+
+    @Test
+    fun buildSubstitution_pinchRunnerSetsSubBase_andSupportsUnregisteredBenchAndPositionSwap() {
+        val runner1Id = visitorPlayers[0].id
+        val subBenchId = visitorPlayers[9].id
+        val live = LiveGameState(inning = 1, isTop = true, outs = 0, runner1 = runner1Id)
+
+        // PR 交代で subBase=1 が設定される
+        val prResult = FastTranscribeEngine.buildSubstitution(
+            recordId = 10L, subId = 11L, game = game, lineups = initialLineups, liveState = live,
+            subType = FastTranscribeSubstitutionType.PINCH_RUNNER,
+            teamId = visitorTeam.id, outPlayerId = runner1Id, inPlayerId = subBenchId
+        )
+        assertNotNull(prResult)
+        assertEquals(1, prResult?.record?.subBase)
+        assertEquals(subBenchId, prResult?.record?.subNewPlayerId)
+
+        // GameLineup 未登録の控え選手への交代で新規 GameLineup が追加される
+        val unregisteredId = 999L
+        val unregResult = FastTranscribeEngine.buildSubstitution(
+            recordId = 12L, subId = 13L, game = game, lineups = initialLineups, liveState = live,
+            subType = FastTranscribeSubstitutionType.PINCH_HITTER,
+            teamId = visitorTeam.id, outPlayerId = visitorPlayers[2].id, inPlayerId = unregisteredId
+        )
+        assertNotNull(unregResult)
+        val addedLineup = unregResult?.updatedLineups?.find { it.playerId == unregisteredId }
+        assertNotNull(addedLineup)
+        assertEquals(3, addedLineup?.battingOrder)
+
+        // 出場中選手同士の守備交換で打順スロットが維持される
+        val p1 = homePlayers[0].id
+        val p2 = homePlayers[1].id
+        val swapResult = FastTranscribeEngine.buildSubstitution(
+            recordId = 14L, subId = 15L, game = game, lineups = initialLineups, liveState = live,
+            subType = FastTranscribeSubstitutionType.DEFENSE,
+            teamId = homeTeam.id, outPlayerId = p1, inPlayerId = p2
+        )
+        assertNotNull(swapResult)
+        val swapped1 = swapResult?.updatedLineups?.first { it.playerId == p1 }
+        val swapped2 = swapResult?.updatedLineups?.first { it.playerId == p2 }
+        assertEquals(1, swapped1?.battingOrder)
+        assertEquals(2, swapped2?.battingOrder)
+        assertEquals("キャッチャー", swapped1?.position)
+        assertEquals("ピッチャー", swapped2?.position)
+    }
+
+    @Test
+    fun adjustPreviousAtBat_homeTagOutRejectedWhenAlreadyThreeOuts() {
+        val live2Outs = LiveGameState(inning = 1, isTop = true, outs = 2, runner3 = visitorPlayers[0].id)
+        val flyOut = FastTranscribeEngine.buildAtBatRecord(
+            id = 1L, gameId = game.id, liveState = live2Outs,
+            batterId = visitorPlayers[1].id, pitcherId = homePlayers[0].id,
+            battingOrder = 2, kind = FastTranscribeAtBatKind.FLY_OUT, direction = FastTranscribeDirection.CF
+        )
+        val adjusted = FastTranscribeEngine.adjustPreviousAtBatRecord(flyOut, FastTranscribeAdvanceAdjustKind.HOME_TAG_OUT)
+        assertNull(adjusted)
+    }
+
+    @Test
+    fun pitchSupplementRecords_doNotPolluteStrikeRateOrNextBatterTrackedPitches() {
+        val pitcherId = homePlayers[0].id
+        val batter1Id = visitorPlayers[0].id
+        val batter2Id = visitorPlayers[1].id
+        val realPitch1 = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true, batterId = batter1Id, pitcherId = pitcherId,
+            pitchNumberInAtBat = 1, pitchResult = "ストライク", playResultType = "アウト", playResultDetail = "見逃し三振",
+            outsBefore = 0, outsRecorded = 1, runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(batter1Id, 0, 0, isOut = true, outCount = 1))
+        )
+        val supplements = FastTranscribeEngine.buildPitchSupplementRecords(
+            startId = 2L, gameId = game.id, inning = 1, isTop = true,
+            pitcherId = pitcherId, targetPitchCount = 6, existingCountedPitches = 1
+        )
+        val realPitch2 = PitchRecord(
+            id = 20L, gameId = game.id, inning = 1, isTop = true, batterId = batter2Id, pitcherId = pitcherId,
+            pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            outsBefore = 1, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "100",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2,
+            runnerMovements = listOf(RunnerMovement(batter2Id, 0, 1))
+        )
+        val allRecords = listOf(realPitch1) + supplements + listOf(realPitch2)
+        val stats = StatsCalculator.calculate(
+            teams = listOf(homeTeam, visitorTeam),
+            players = allPlayers,
+            games = listOf(game),
+            pitchRecords = allRecords,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val pStats = stats.pitchers.first { it.playerId == pitcherId }
+        assertEquals(7, pStats.pitchCount)
+        assertEquals(2, pStats.trackedPitches)
+        assertEquals(2, pStats.strikePitches)
+        assertEquals(1.0, pStats.strikeRate ?: 0.0, 0.0001)
+    }
 }

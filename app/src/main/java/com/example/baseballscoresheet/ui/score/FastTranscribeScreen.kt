@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Refresh
 import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -86,6 +88,7 @@ fun FastTranscribeScreen(
 ) {
     val context = LocalContext.current
     val vm: FastTranscribeViewModel = viewModel(
+        key = "fast_transcribe_$gameId",
         factory = FastTranscribeViewModel.Factory(repository, gameId)
     )
     val state by vm.uiState.collectAsState()
@@ -94,6 +97,8 @@ fun FastTranscribeScreen(
     var selectedRunnerBase by remember { mutableStateOf<Int?>(null) }
     var showSubstitutionSheet by remember { mutableStateOf(false) }
     var showPitchSupplementSheet by remember { mutableStateOf(false) }
+    var showFinishConfirmDialog by remember { mutableStateOf(false) }
+    var isFinishing by remember { mutableStateOf(false) }
     var editingRecord by remember { mutableStateOf<PitchRecord?>(null) }
     var showGridTop by remember { mutableStateOf(true) }
 
@@ -147,12 +152,8 @@ fun FastTranscribeScreen(
                         )
                     }
                     IconButton(
-                        onClick = {
-                            vm.finishGame { id ->
-                                Toast.makeText(context, "試合を終了しました", Toast.LENGTH_SHORT).show()
-                                onGameFinished(id)
-                            }
-                        }
+                        onClick = { showFinishConfirmDialog = true },
+                        enabled = !isFinishing
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Check,
@@ -325,9 +326,12 @@ fun FastTranscribeScreen(
         FastTranscribeSubstitutionSheet(
             state = state,
             onDismiss = { showSubstitutionSheet = false },
-            onApply = { subType, teamId, outId, inId, newPos ->
-                vm.applySubstitution(subType, teamId, outId, inId, newPos)
-                Toast.makeText(context, "${subType.label}を挿入しました", Toast.LENGTH_SHORT).show()
+            onApply = { subType, teamId, outId, inId, newPos, subBase ->
+                vm.applySubstitution(subType, teamId, outId, inId, newPos, subBase) { ok ->
+                    if (ok) {
+                        Toast.makeText(context, "${subType.label}を挿入しました", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         )
     }
@@ -337,8 +341,39 @@ fun FastTranscribeScreen(
             state = state,
             onDismiss = { showPitchSupplementSheet = false },
             onApply = { mode, pitcherId, inning, isTop, targetPitches ->
-                vm.applyPitchSupplement(mode, pitcherId, inning, isTop, targetPitches)
-                Toast.makeText(context, "投球数を補完しました", Toast.LENGTH_SHORT).show()
+                vm.applyPitchSupplement(mode, pitcherId, inning, isTop, targetPitches) { added ->
+                    if (added > 0) {
+                        Toast.makeText(context, "投球数を+${added}球補完しました", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showFinishConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showFinishConfirmDialog = false },
+            title = { Text("試合を終了しますか？") },
+            text = { Text("転記を完了して試合結果画面へ移動します。") },
+            confirmButton = {
+                TextButton(
+                    enabled = !isFinishing,
+                    onClick = {
+                        isFinishing = true
+                        showFinishConfirmDialog = false
+                        vm.finishGame { id ->
+                            Toast.makeText(context, "試合を終了しました", Toast.LENGTH_SHORT).show()
+                            onGameFinished(id)
+                        }
+                    }
+                ) {
+                    Text("終了する")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFinishConfirmDialog = false }) {
+                    Text("キャンセル")
+                }
             }
         )
     }

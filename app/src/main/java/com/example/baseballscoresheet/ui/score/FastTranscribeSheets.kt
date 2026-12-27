@@ -55,7 +55,8 @@ internal fun FastTranscribeSubstitutionSheet(
         teamId: Long,
         outPlayerId: Long,
         inPlayerId: Long,
-        newPosition: String?
+        newPosition: String?,
+        subBase: Int?
     ) -> Unit
 ) {
     var selectedType by remember { mutableStateOf<FastTranscribeSubstitutionType?>(null) }
@@ -74,11 +75,21 @@ internal fun FastTranscribeSubstitutionSheet(
     val teamLineups = remember(state.lineups, targetTeamId) {
         state.lineups.filter { it.teamId == targetTeamId }
     }
-    val activePlayers = remember(teamLineups, state.allPlayers) {
-        teamLineups
+    val activePlayers = remember(teamLineups, state.allPlayers, selectedType, state.liveState) {
+        val baseList = teamLineups
             .filter { it.battingOrder > 0 }
             .sortedBy { it.battingOrder }
             .mapNotNull { l -> state.allPlayers.find { it.id == l.playerId }?.let { l to it } }
+        if (selectedType == FastTranscribeSubstitutionType.PINCH_RUNNER) {
+            val runnerIds = setOfNotNull(
+                state.liveState.runner1,
+                state.liveState.runner2,
+                state.liveState.runner3
+            )
+            baseList.filter { (_, p) -> p.id in runnerIds }
+        } else {
+            baseList
+        }
     }
     val benchPlayers = remember(teamLineups, state.allPlayers, targetTeamId) {
         val activeIds = teamLineups.filter { it.battingOrder > 0 }.map { it.playerId }.toSet()
@@ -98,12 +109,23 @@ internal fun FastTranscribeSubstitutionSheet(
             val type = selectedType ?: return@AppFormBottomSheet
             val outId = selectedOutPlayerId ?: return@AppFormBottomSheet
             val inId = selectedInPlayerId ?: return@AppFormBottomSheet
+            val resolvedSubBase = if (type == FastTranscribeSubstitutionType.PINCH_RUNNER) {
+                when (outId) {
+                    state.liveState.runner1 -> 1
+                    state.liveState.runner2 -> 2
+                    state.liveState.runner3 -> 3
+                    else -> null
+                }
+            } else {
+                null
+            }
             onApply(
                 type,
                 targetTeamId,
                 outId,
                 inId,
-                if (type == FastTranscribeSubstitutionType.DEFENSE) selectedPosition else null
+                if (type == FastTranscribeSubstitutionType.DEFENSE) selectedPosition else null,
+                resolvedSubBase
             )
             onDismiss()
         }

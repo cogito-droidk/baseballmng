@@ -275,14 +275,16 @@ object GameStateReducer {
                 continue
             }
 
-            // 投手投球数・ストライク/ボール集計
+            // 投手投球数・ストライク/ボール集計（投球数補完レコードは総球数のみ加算）
             if (isCountedPitch(record) && record.pitcherId > 0L) {
                 val pStat = getPitcher(record.pitcherId)
                 pStat.pitchCount++
-                when (record.pitchResult) {
-                    "ボール" -> pStat.balls++
-                    "ストライク", "ファウル", "インプレイ" -> pStat.strikes++
-                    else -> pStat.balls++
+                if (!PlayClassification.isPitchSupplementRecord(record)) {
+                    when (record.pitchResult) {
+                        "ボール" -> pStat.balls++
+                        "ストライク", "ファウル", "インプレイ" -> pStat.strikes++
+                        else -> pStat.balls++
+                    }
                 }
             }
 
