@@ -304,7 +304,7 @@ class PracticeUtilsTest {
 
     @Test
     fun findActivePracticeItem_handlesOvernightWrapPastMidnight() {
-        val items = listOf(PracticeItem(id = 1L, title = "夜間整理", durationMinutes = 90))
+        val items = listOf(PracticeItem(id = "1", title = "夜間整理", durationMinutes = 90))
         val status = findActivePracticeItem(
             planDate = "2026-06-01",
             startTime = "23:30",
