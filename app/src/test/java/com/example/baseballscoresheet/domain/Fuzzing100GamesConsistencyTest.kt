@@ -1422,7 +1422,7 @@ class Fuzzing100GamesConsistencyTest {
                 "power" to radar.power,
                 "speed" to radar.speed,
                 "eye" to radar.eye,
-                "pitching" to radar.pitching,
+                "pitchingOrContribution" to radar.pitchingOrContribution,
                 "defense" to radar.defense
             )
             for ((axisName, value) in axes) {
