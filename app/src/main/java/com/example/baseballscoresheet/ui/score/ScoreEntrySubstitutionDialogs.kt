@@ -9,7 +9,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
-import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.DirectionsRun
+import com.example.baseballscoresheet.ui.icons.outlined.History
 import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import androidx.compose.material3.*
@@ -308,7 +309,7 @@ internal fun SubstitutionMenuBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.SportsBaseball,
+                            imageVector = BaseballBatIcon,
                             contentDescription = null,
                             tint = if (currentBatter != null) {
                                 MaterialTheme.colorScheme.primary
@@ -353,30 +354,58 @@ internal fun SubstitutionMenuBottomSheet(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.md),
+                            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                     ) {
-                        Text(
-                            text = "代走を出す",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (runners.isEmpty()) {
-                            Text(
-                                text = "現在出塁中の走者はいません",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.DirectionsRun,
+                                contentDescription = null,
+                                tint = if (runners.isNotEmpty()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                },
+                                modifier = Modifier.size(22.dp)
                             )
-                        } else {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                ) {
+                                    Text(
+                                        text = "代走を出す",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (runners.isNotEmpty()) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        }
+                                    )
+                                    NeutralTag(text = "攻撃")
+                                }
+                                if (runners.isEmpty()) {
+                                    Text(
+                                        text = "現在出塁中の走者はいません",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
+                        if (runners.isNotEmpty()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
@@ -485,7 +514,7 @@ internal fun SubstitutionMenuBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.SwapHoriz,
+                            imageVector = BaseballGloveIcon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
@@ -534,7 +563,7 @@ internal fun SubstitutionMenuBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Undo,
+                            imageVector = Icons.Outlined.History,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)

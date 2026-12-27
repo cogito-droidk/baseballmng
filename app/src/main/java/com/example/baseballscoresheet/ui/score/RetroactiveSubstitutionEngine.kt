@@ -154,7 +154,8 @@ object RetroactiveSubstitutionEngine {
         val halfLabel = if (request.isTopDefense) "表" else "裏"
         val insertionLabel = if (playRecords.isNotEmpty()) {
             val head = playRecords.first()
-            "${head.inning}回${halfLabel}（ID:${head.id}）の先頭"
+            val batterOrderInInning = computeBatterOrdinalInHalf(sortedRecords, head)
+            "${head.inning}回${halfLabel} ${batterOrderInInning}人目（${head.pitchNumberInAtBat}球目）の先頭"
         } else {
             "${request.startInning}回${halfLabel}"
         }
@@ -165,6 +166,52 @@ object RetroactiveSubstitutionEngine {
             autoStoppedAtSub = stoppedSub,
             insertionPointLabel = insertionLabel
         )
+    }
+
+    /**
+     * 指定レコードが該当イニング表裏で「何人目の打者」かを返す（1始まり）。
+     */
+    fun computeBatterOrdinalInHalf(
+        allGameRecords: List<PitchRecord>,
+        target: PitchRecord
+    ): Int {
+        val halfPlays = allGameRecords
+            .filter {
+                it.inning == target.inning &&
+                    it.isTop == target.isTop &&
+                    it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                    it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                    it.pitchResult != "チェンジ" &&
+                    it.pitchResult != "選手交代"
+            }
+            .sortedBy { it.id }
+
+        var ordinal = 1
+        var prevBatterId: Long? = null
+        var prevWasAtBatEnd = false
+        for (rec in halfPlays) {
+            if (prevBatterId != null && (rec.batterId != prevBatterId || prevWasAtBatEnd)) {
+                ordinal += 1
+            }
+            if (rec.id == target.id) return ordinal
+            prevBatterId = rec.batterId
+            prevWasAtBatEnd = PlayClassification.isPlateAppearance(rec)
+        }
+        return ordinal
+    }
+
+    /**
+     * UI表示用の人間が読めるラベル（例: 「2人目 佐藤（3球目・ゴロ）」）。
+     */
+    fun formatRecordChoiceLabel(
+        allGameRecords: List<PitchRecord>,
+        record: PitchRecord,
+        playerMap: Map<Long, Player>
+    ): String {
+        val ordinal = computeBatterOrdinalInHalf(allGameRecords, record)
+        val batterName = playerMap[record.batterId]?.name ?: "打者"
+        val resultText = record.playResultDetail ?: record.pitchResult
+        return "${ordinal}人目 $batterName（${record.pitchNumberInAtBat}球目・$resultText）"
     }
 
     private fun isMatchingOfficialSubRecord(rec: PitchRecord, type: RetroactiveSubType): Boolean {

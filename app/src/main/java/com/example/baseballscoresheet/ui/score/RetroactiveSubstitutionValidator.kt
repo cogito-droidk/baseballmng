@@ -75,7 +75,8 @@ object RetroactiveSubstitutionValidator {
         val collisionNotice = when {
             scope.autoStoppedAtRecord != null -> {
                 val r = scope.autoStoppedAtRecord
-                "次の公式交代（${r.inning}回${if (r.isTop) "表" else "裏"} ID:${r.id}）の手前で自動停止します。"
+                val ordinal = RetroactiveSubstitutionEngine.computeBatterOrdinalInHalf(allPitchRecords, r)
+                "次の公式交代（${r.inning}回${if (r.isTop) "表" else "裏"} ${ordinal}人目前）の手前で自動停止します。"
             }
             scope.autoStoppedAtSub != null -> {
                 val s = scope.autoStoppedAtSub
