@@ -36,21 +36,9 @@ class ScoreEntryViewModel(
         const val MAX_UNDO_STEPS = 20
     }
 
-    private data class UndoEntry(
-        val record: PitchRecord,
-        val previousRecord: PitchRecord? = null,
-        val companionRecord: PitchRecord? = null,
-        val lineupsBefore: List<GameLineup>? = null,
-        val lineupsAfter: List<GameLineup>? = null,
-        val addedSubstitutions: List<GameSubstitution> = emptyList(),
-        val normalizedBefore: List<PitchRecord> = emptyList(),
-        val normalizedAfter: List<PitchRecord> = emptyList(),
-        val retroactiveSnapshot: RetroactiveSnapshot? = null
-    )
-
     private var lastRecordTimestamp = 0L
-    private val _undoStack = MutableStateFlow<List<UndoEntry>>(emptyList())
-    private val _redoStack = MutableStateFlow<List<UndoEntry>>(emptyList())
+    private val _undoStack = MutableStateFlow<List<ScoreUndoEntry>>(emptyList())
+    private val _redoStack = MutableStateFlow<List<ScoreUndoEntry>>(emptyList())
     private var hasUserActionOccurred = false
     private val _undoRemaining = MutableStateFlow(
         repository.pitchRecords.value.count { it.gameId == gameId }.coerceAtMost(MAX_UNDO_STEPS)
@@ -98,7 +86,7 @@ class ScoreEntryViewModel(
     ) {
         hasUserActionOccurred = true
         clearRedoStack()
-        val entry = UndoEntry(
+        val entry = ScoreUndoEntry(
             record = record,
             companionRecord = companionRecord,
             lineupsBefore = lineupsBefore,
@@ -145,7 +133,7 @@ class ScoreEntryViewModel(
         }
         hasUserActionOccurred = true
         clearRedoStack()
-        val entry = UndoEntry(
+        val entry = ScoreUndoEntry(
             record = finalAfter,
             previousRecord = before,
             normalizedBefore = normalizedBefore,
@@ -172,8 +160,8 @@ class ScoreEntryViewModel(
         allSubstitutions: List<GameSubstitution>,
         allPitchRecords: List<PitchRecord>,
         presets: List<GamePreset>,
-        undoStack: List<UndoEntry>,
-        redoStack: List<UndoEntry>,
+        undoStack: List<ScoreUndoEntry>,
+        redoStack: List<ScoreUndoEntry>,
         undoRemaining: Int
     ): ScoreEntryUiState {
         val game = games.find { it.id == gameId }
@@ -289,9 +277,9 @@ class ScoreEntryViewModel(
         @Suppress("UNCHECKED_CAST")
         val presets = values[6] as List<GamePreset>
         @Suppress("UNCHECKED_CAST")
-        val undoStack = values[7] as List<UndoEntry>
+        val undoStack = values[7] as List<ScoreUndoEntry>
         @Suppress("UNCHECKED_CAST")
-        val redoStack = values[8] as List<UndoEntry>
+        val redoStack = values[8] as List<ScoreUndoEntry>
         val undoRemaining = values[9] as Int
 
         buildUiStateSnapshot(
@@ -1208,18 +1196,17 @@ class ScoreEntryViewModel(
     fun applyRetroactiveSubstitution(
         request: RetroactiveSubstitutionRequest,
         onComplete: (RetroactiveApplyResult) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val result = executeRetroactiveSubstitution(repository, request)
-                val marker = result.updatedRecords.lastOrNull() ?: result.snapshot.pitchRecordsBefore.lastOrNull()
-                if (result.affectedRecordIds.isNotEmpty() && marker != null) {
-                    hasUserActionOccurred = true
-                    _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
-                    _undoStack.update { (it + UndoEntry(record = marker, retroactiveSnapshot = result.snapshot)).takeLast(MAX_UNDO_STEPS) }
-                }
-                onComplete(result)
+    ) = viewModelScope.launch {
+        recordMutex.withLock {
+            val outcome = executeRetroactiveSubstitutionWithAfterSnapshot(repository, request)
+            val nextUndo = applyRetroactiveSubstitutionOutcome(outcome, _undoStack.value, MAX_UNDO_STEPS)
+            if (nextUndo != null) {
+                hasUserActionOccurred = true
+                clearRedoStack()
+                _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
+                _undoStack.value = nextUndo
             }
+            onComplete(outcome.result)
         }
     }
 
@@ -1230,18 +1217,20 @@ class ScoreEntryViewModel(
         viewModelScope.launch {
             recordMutex.withLock {
                 if (_undoRemaining.value <= 0) return@withLock
-                val retro = _undoStack.value.lastOrNull()?.retroactiveSnapshot
-                if (retro != null) {
+                val topRetro = _undoStack.value.lastOrNull()?.takeIf { it.retroactiveSnapshot != null }
+                val retro = topRetro?.retroactiveSnapshot
+                if (topRetro != null && retro != null) {
                     _undoStack.update { it.dropLast(1) }
                     hasUserActionOccurred = true
                     _undoRemaining.update { (it - 1).coerceAtLeast(0) }
+                    _redoStack.update { (it + topRetro).takeLast(MAX_UNDO_STEPS) }
                     restoreRetroactiveSnapshot(repository, retro)
                     return@withLock
                 }
 
                 val topEditEntry = _undoStack.value.lastOrNull()?.takeIf { it.previousRecord != null }
                 if (topEditEntry != null) {
-                    var poppedEdit: UndoEntry? = null
+                    var poppedEdit: ScoreUndoEntry? = null
                     _undoStack.update { stack ->
                         val lastEntry = stack.lastOrNull()
                         if (lastEntry != null && lastEntry.previousRecord != null) {
@@ -1261,7 +1250,7 @@ class ScoreEntryViewModel(
                     return@withLock
                 }
 
-                var poppedEntry: UndoEntry? = null
+                var poppedEntry: ScoreUndoEntry? = null
                 _undoStack.update { stack ->
                     val lastEntry = stack.lastOrNull()
                     if (lastEntry != null && lastEntry.previousRecord == null) {
@@ -1282,7 +1271,7 @@ class ScoreEntryViewModel(
                         it.previousRecord == null && it.record.id == last.id
                     }
                     if (alreadyUndone) return@withLock
-                    UndoEntry(record = last)
+                    ScoreUndoEntry(record = last)
                 }
                 hasUserActionOccurred = true
                 _undoRemaining.update { (it - 1).coerceAtLeast(0) }
@@ -1307,7 +1296,7 @@ class ScoreEntryViewModel(
     fun redoLastRecord() {
         viewModelScope.launch {
             recordMutex.withLock {
-                var entryToRestore: UndoEntry? = null
+                var entryToRestore: ScoreUndoEntry? = null
                 _redoStack.update { stack ->
                     if (stack.isEmpty()) {
                         stack
@@ -1320,6 +1309,11 @@ class ScoreEntryViewModel(
                 hasUserActionOccurred = true
                 _undoStack.update { (it + restored).takeLast(MAX_UNDO_STEPS) }
                 _undoRemaining.update { (it + 1).coerceAtMost(MAX_UNDO_STEPS) }
+                val retroAfter = restored.retroactiveAfterSnapshot
+                if (retroAfter != null) {
+                    restoreRetroactiveSnapshot(repository, retroAfter)
+                    return@withLock
+                }
                 if (restored.previousRecord != null) {
                     repository.insertPitchRecord(restored.record)
                     restored.normalizedAfter.forEach { repository.insertPitchRecord(it) }
@@ -1915,36 +1909,20 @@ class ScoreEntryViewModel(
      * durationMinutes が変更され startTime が設定済みの場合は scheduledEndTime も同一更新で再計算する。
      */
     fun updateLocalRules(
-        maxInnings: Int? = null,
-        durationMinutes: Int? = null,
-        changeRule5RunsEnabled: Boolean? = null,
-        changeRuleRunsLimit: Int? = null,
-        clearChangeRuleRunsLimit: Boolean = false,
-        batterAroundChangeEnabled: Boolean? = null,
-        pitchLimitWarning: Int? = null,
-        pitchLimitMax: Int? = null,
-        scheduledEndTime: String? = null
-    ) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val latestGame = repository.games.value.find { it.id == gameId }
-                    ?: uiState.value.game
-                    ?: return@withLock
-                repository.insertGame(
-                    applyLocalRulesToGame(
-                        latestGame = latestGame,
-                        maxInnings = maxInnings,
-                        durationMinutes = durationMinutes,
-                        changeRule5RunsEnabled = changeRule5RunsEnabled,
-                        changeRuleRunsLimit = changeRuleRunsLimit,
-                        clearChangeRuleRunsLimit = clearChangeRuleRunsLimit,
-                        batterAroundChangeEnabled = batterAroundChangeEnabled,
-                        pitchLimitWarning = pitchLimitWarning,
-                        pitchLimitMax = pitchLimitMax,
-                        scheduledEndTime = scheduledEndTime
-                    )
+        maxInnings: Int? = null, durationMinutes: Int? = null,
+        changeRule5RunsEnabled: Boolean? = null, changeRuleRunsLimit: Int? = null,
+        clearChangeRuleRunsLimit: Boolean = false, batterAroundChangeEnabled: Boolean? = null,
+        pitchLimitWarning: Int? = null, pitchLimitMax: Int? = null, scheduledEndTime: String? = null
+    ) = viewModelScope.launch {
+        recordMutex.withLock {
+            val latestGame = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+            repository.insertGame(
+                applyLocalRulesToGame(
+                    latestGame, maxInnings, durationMinutes, changeRule5RunsEnabled,
+                    changeRuleRunsLimit, clearChangeRuleRunsLimit, batterAroundChangeEnabled,
+                    pitchLimitWarning, pitchLimitMax, scheduledEndTime
                 )
-            }
+            )
         }
     }
 

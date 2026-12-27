@@ -73,10 +73,8 @@ data class PitcherConditionSnapshot(
     val byInning: List<InningPitchCount>
 )
 
-private val STRIKE_PITCH_RESULTS = setOf("ストライク", "ファウル", "インプレイ")
-
 fun isStrikePitchResult(record: PitchRecord): Boolean =
-    record.pitchResult in STRIKE_PITCH_RESULTS
+    PlayClassification.isStrikePitchResult(record)
 
 /**
  * 既存投球履歴から指定投手のコンディション指標を算出する純粋関数。
@@ -98,7 +96,26 @@ fun analyzePitcherCondition(
     val totalBalls = totalPitches - totalStrikes
     val strikeRate = if (totalPitches > 0) ((totalStrikes * 100.0) / totalPitches).roundToInt() else null
 
-    val firstPitches = countedPitches.filter { it.pitchNumberInAtBat == 1 }
+    val firstPitches = mutableListOf<PitchRecord>()
+    var currentAtBatKey: Triple<Int, Boolean, Long>? = null
+    var firstPitchTrackedForAtBat = false
+    for (rec in pitcherRecords) {
+        val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER || rec.pitchResult == "走塁イベント"
+        val isFoulFlyDropError = isRunnerEvent && rec.playResultDetail == "ファウル落球エラー"
+        val atBatKey = Triple(rec.inning, rec.isTop, rec.batterId)
+        if (atBatKey != currentAtBatKey && (!isRunnerEvent || isFoulFlyDropError)) {
+            currentAtBatKey = atBatKey
+            firstPitchTrackedForAtBat = false
+        }
+        if (PlayClassification.isEligibleFirstPitch(rec) && !firstPitchTrackedForAtBat) {
+            firstPitches.add(rec)
+            firstPitchTrackedForAtBat = true
+        }
+        if (PlayClassification.isPlateAppearance(rec)) {
+            currentAtBatKey = null
+            firstPitchTrackedForAtBat = false
+        }
+    }
     val firstPitchCount = firstPitches.size
     val firstPitchStrikes = firstPitches.count { isStrikePitchResult(it) }
     val firstPitchStrikeRate =

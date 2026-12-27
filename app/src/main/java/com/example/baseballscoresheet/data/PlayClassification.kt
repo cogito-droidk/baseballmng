@@ -81,6 +81,28 @@ object PlayClassification {
         "牽制"
     )
 
+    private val STRIKE_PITCH_RESULTS: Set<String> = setOf(
+        "ストライク",
+        "ファウル",
+        "インプレイ"
+    )
+
+    /**
+     * 投球結果がストライク（見逃し/空振り/ファウル/インプレイ）に該当するか判定する。
+     */
+    fun isStrikePitchResult(record: PitchRecord): Boolean =
+        record.pitchResult in STRIKE_PITCH_RESULTS
+
+    /**
+     * 初球ストライク率の分母となる「有効な1球目」かどうかを判定する。
+     * EVENT_RUNNER は「ファウル落球エラー」を除き除外する。
+     */
+    fun isEligibleFirstPitch(record: PitchRecord): Boolean {
+        if (!isCountedPitch(record) || record.pitchNumberInAtBat != 1) return false
+        val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
+        return !isRunnerEvent || record.playResultDetail == "ファウル落球エラー"
+    }
+
     /**
      * このレコードが1打席（PA）の完了を表すかどうかを判定する。
      * 走塁イベント・選手交代・チェンジ・牽制は常に false。

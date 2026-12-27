@@ -44,6 +44,48 @@ internal fun buildFoulFlyDropErrorRecord(
     )
 }
 
+internal data class ScoreUndoEntry(
+    val record: PitchRecord,
+    val previousRecord: PitchRecord? = null,
+    val companionRecord: PitchRecord? = null,
+    val lineupsBefore: List<com.example.baseballscoresheet.data.GameLineup>? = null,
+    val lineupsAfter: List<com.example.baseballscoresheet.data.GameLineup>? = null,
+    val addedSubstitutions: List<com.example.baseballscoresheet.data.GameSubstitution> = emptyList(),
+    val normalizedBefore: List<PitchRecord> = emptyList(),
+    val normalizedAfter: List<PitchRecord> = emptyList(),
+    val retroactiveSnapshot: RetroactiveSnapshot? = null,
+    val retroactiveAfterSnapshot: RetroactiveSnapshot? = null
+)
+
+internal data class RetroactiveExecutionOutcome(
+    val result: RetroactiveApplyResult,
+    val marker: PitchRecord?,
+    val afterSnapshot: RetroactiveSnapshot?
+)
+
+internal suspend fun executeRetroactiveSubstitutionWithAfterSnapshot(
+    repository: DataRepository,
+    request: RetroactiveSubstitutionRequest
+): RetroactiveExecutionOutcome {
+    val result = executeRetroactiveSubstitution(repository, request)
+    val marker = result.updatedRecords.lastOrNull() ?: result.snapshot.pitchRecordsBefore.lastOrNull()
+    val afterSnapshot = if (result.affectedRecordIds.isNotEmpty() && marker != null) {
+        RetroactiveSnapshot(
+            gameId = request.gameId,
+            pitchRecordsBefore = result.updatedRecords,
+            substitutionsBefore = result.updatedSubstitutions,
+            lineupsBefore = repository.lineups.value.filter { it.gameId == request.gameId }
+        )
+    } else {
+        null
+    }
+    return RetroactiveExecutionOutcome(
+        result = result,
+        marker = marker,
+        afterSnapshot = afterSnapshot
+    )
+}
+
 internal suspend fun executeRetroactiveSubstitution(
     repository: DataRepository,
     request: RetroactiveSubstitutionRequest
@@ -102,6 +144,21 @@ internal fun swapLineupPositionIfPresent(
 private fun com.example.baseballscoresheet.data.GameLineup.idEquals(
     other: com.example.baseballscoresheet.data.GameLineup
 ): Boolean = gameId == other.gameId && teamId == other.teamId && playerId == other.playerId
+
+internal fun applyRetroactiveSubstitutionOutcome(
+    outcome: RetroactiveExecutionOutcome,
+    currentUndoStack: List<ScoreUndoEntry>,
+    maxUndoSteps: Int
+): List<ScoreUndoEntry>? {
+    val marker = outcome.marker ?: return null
+    val afterSnapshot = outcome.afterSnapshot ?: return null
+    if (outcome.result.affectedRecordIds.isEmpty()) return null
+    return (currentUndoStack + ScoreUndoEntry(
+        record = marker,
+        retroactiveSnapshot = outcome.result.snapshot,
+        retroactiveAfterSnapshot = afterSnapshot
+    )).takeLast(maxUndoSteps)
+}
 
 internal suspend fun restoreRetroactiveSnapshot(
     repository: DataRepository,

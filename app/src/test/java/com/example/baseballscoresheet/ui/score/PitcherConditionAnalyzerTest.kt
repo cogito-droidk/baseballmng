@@ -1,7 +1,12 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.StatsCalculator
+import com.example.baseballscoresheet.data.StatsFilterConfig
+import com.example.baseballscoresheet.data.StatsPeriodFilter
+import com.example.baseballscoresheet.data.Team
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,5 +132,41 @@ class PitcherConditionAnalyzerTest {
         assertEquals("・鈴木：2球 / S率 50% / 四死 0", banner?.pitcherLines?.get(0)?.lineText)
         assertEquals("・佐藤：2球 / S率 50% / 四死 1", banner?.pitcherLines?.get(1)?.lineText)
         assertEquals(null, buildInningChangeBanner(emptyList(), players, inning = 3, isTop = true))
+    }
+
+    @Test
+    fun firstPitchStrikeRate_matchesStatsCalculatorWhenFirstPitchHasStealEvent() {
+        val myTeam = Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)
+        val pitcher = Player(id = 100L, teamId = 1L, name = "鈴木", kana = "すずき", defaultUniformNumber = 1, throwBat = "右投右打")
+        val batter = Player(id = 10L, teamId = 2L, name = "相手打者", kana = "あいて", defaultUniformNumber = 2, throwBat = "右投右打")
+        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "市民球場", memo = "", isFinished = true)
+
+        val records = listOf(
+            // 1球目の同時盗塁（EVENT_RUNNER）: 初球S率の分母・分子から除外される
+            pitch(1, pitchNumber = 1, result = "ボール").copy(
+                eventType = PitchRecord.EVENT_RUNNER,
+                playResultType = "その他",
+                playResultDetail = "盗塁"
+            ),
+            // 実際の初球ストライク（1球目）
+            pitch(2, pitchNumber = 1, result = "ストライク", playType = null, detail = null),
+            // 2球目打席完了（インプレイ）
+            pitch(3, pitchNumber = 2, result = "インプレイ", playType = "アウト", detail = "ゴロ").copy(outsRecorded = 1)
+        )
+
+        val snap = analyzePitcherCondition(records, pitcherId = 100L, pitcherName = "鈴木")
+        val stats = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(pitcher, batter),
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        ).pitchers.first { it.playerId == 100L }
+
+        val statsFirstPitchRate = ((stats.firstPitchStrikes * 100.0) / stats.trackedBattersFaced).toInt()
+        assertEquals(stats.trackedBattersFaced, snap.firstPitchCount)
+        assertEquals(stats.firstPitchStrikes, snap.firstPitchStrikeCount)
+        assertEquals(statsFirstPitchRate, snap.firstPitchStrikeRatePercent)
     }
 }
