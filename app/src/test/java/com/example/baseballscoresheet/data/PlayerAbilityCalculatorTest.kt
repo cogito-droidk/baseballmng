@@ -415,8 +415,8 @@ class PlayerAbilityCalculatorTest {
 
     @Test
     fun calculate_doesNotDoubleCountAssistsWhenPlayAndRunnerSequencesOverlap() {
-        val myTeam = Team(id = 1L, name = "自チーム", shortName = "自", isMyTeam = true)
-        val oppTeam = Team(id = 2L, name = "相手チーム", shortName = "相", isMyTeam = false)
+        val myTeam = Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)
         val ss = samplePlayer(id = 10L, name = "遊撃")
         val first = samplePlayer(id = 11L, name = "一塁")
         val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
