@@ -198,12 +198,16 @@ internal class TeamDataStore(
                 store.writeList(teamDivisionsFile, currentDivisions)
             }
 
+            // 紐づく配車データ（車両・年度別車両・配車計画）をカスケード削除
+            dispatchStore.deleteByTeam(teamId)
+
             // 自チーム削除時は不在状態を防ぐ
             if (deletedWasMyTeam || _teams.value.none { it.isMyTeam }) {
                 if (_teams.value.isNotEmpty()) {
                     setMyTeamLocked(_teams.value.first().id)
                 } else {
-                    val defaultTeam = Team(1L, "マイチーム", "マイチーム", isMyTeam = true)
+                    val nextTeamId = ((_teams.value.maxOfOrNull { it.id } ?: 0L).coerceAtLeast(teamId)) + 1L
+                    val defaultTeam = Team(nextTeamId, "マイチーム", "マイチーム", isMyTeam = true)
                     insertTeamLocked(defaultTeam)
                 }
             }
@@ -244,6 +248,7 @@ internal class TeamDataStore(
                 _seasonPlayers.value = currentSeasonPlayers
                 store.writeList(seasonPlayersFile, currentSeasonPlayers)
             }
+            dispatchStore.removePlayerReference(playerId)
         }
     }
 

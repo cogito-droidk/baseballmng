@@ -572,11 +572,16 @@ fun findActivePracticeItem(
     items.forEachIndexed { index, item ->
         val duration = calculatePracticeItemDurationMinutes(item)
         val itemEndMinute = cursorMinute + duration
-        if (duration > 0 && currentMinuteOfDay in cursorMinute until itemEndMinute) {
-            return ActivePracticeItemStatus(
-                itemIndex = index,
-                remainingMinutes = (itemEndMinute - currentMinuteOfDay).coerceAtLeast(1)
-            )
+        if (duration > 0) {
+            val matchesSameDay = currentMinuteOfDay in cursorMinute until itemEndMinute
+            val matchesWrappedNextDay = itemEndMinute >= 1440 && (currentMinuteOfDay + 1440) in cursorMinute until itemEndMinute
+            if (matchesSameDay || matchesWrappedNextDay) {
+                val effectiveNow = if (matchesWrappedNextDay) currentMinuteOfDay + 1440 else currentMinuteOfDay
+                return ActivePracticeItemStatus(
+                    itemIndex = index,
+                    remainingMinutes = (itemEndMinute - effectiveNow).coerceAtLeast(1)
+                )
+            }
         }
         cursorMinute = itemEndMinute
     }

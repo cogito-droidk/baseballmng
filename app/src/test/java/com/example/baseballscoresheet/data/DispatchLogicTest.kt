@@ -274,4 +274,33 @@ class DispatchLogicTest {
         )
         assertEquals(listOf(2L), eligibleDiv1.map { it.id })
     }
+
+    @Test
+    fun createAssignmentForVehicle_distinguishesNullAndEmptyParticipatingPlayers() {
+        val vehicle = TeamVehicle(id = 1L, teamId = 1L, name = "A号車", familyPlayerIds = listOf(10L, 11L), canCarryLuggage = false)
+        val noFilter = DispatchLogic.createAssignmentForVehicle(vehicle, emptyMap(), participatingPlayerIds = null, alreadyPlacedOrSelfIds = emptySet())
+        val zeroParticipants = DispatchLogic.createAssignmentForVehicle(vehicle, emptyMap(), participatingPlayerIds = emptySet(), alreadyPlacedOrSelfIds = emptySet())
+        assertEquals(listOf(10L, 11L), noFilter.playerIds)
+        assertEquals(emptyList<Long>(), zeroParticipants.playerIds)
+    }
+
+    @Test
+    fun autoAssignPlayers_sanitizesDuplicateGhostAndLuggageOnNoLuggageVehicle() {
+        val v1 = TeamVehicle(id = 1L, teamId = 1L, name = "A", normalCapacity = 4, canCarryLuggage = false)
+        val v2 = TeamVehicle(id = 2L, teamId = 1L, name = "B", normalCapacity = 4, canCarryLuggage = true)
+        val res = DispatchLogic.autoAssignPlayers(
+            assignments = listOf(
+                VehicleAssignment(vehicleId = 1L, vehicleName = "A", hasLuggage = true, playerIds = listOf(10L, 999L)),
+                VehicleAssignment(vehicleId = 2L, vehicleName = "B", hasLuggage = false, playerIds = listOf(10L))
+            ),
+            participatingPlayerIds = listOf(10L),
+            selfArrivalPlayerIds = emptyList(),
+            playersById = emptyMap(),
+            vehiclesById = mapOf(1L to v1, 2L to v2),
+            mode = DispatchLogic.AutoAssignMode.GRADE_BALANCED_RANDOM
+        )
+        assertEquals(false, res.assignments[0].hasLuggage)
+        assertEquals(listOf(10L), res.assignments[0].playerIds)
+        assertEquals(emptyList<Long>(), res.assignments[1].playerIds)
+    }
 }

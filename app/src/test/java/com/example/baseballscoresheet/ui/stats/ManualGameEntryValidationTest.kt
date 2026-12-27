@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
 import com.example.baseballscoresheet.data.ManualBatterLine
+import com.example.baseballscoresheet.data.ManualPitcherLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,5 +59,15 @@ class ManualGameEntryValidationTest {
 
         val corrected = autoCorrectManualBatterLines(listOf(line))
         assertEquals(5, corrected.single().pa)
+    }
+
+    @Test
+    fun isValidManualLines_rejectsNegativeAndInconsistentValues() {
+        assertEquals(false, isValidManualBatterLine(ManualBatterLine(playerId = 1L, pa = -1)))
+        assertEquals(false, isValidManualBatterLine(ManualBatterLine(playerId = 1L, pa = 1, singles = 2)))
+        assertEquals(true, isValidManualBatterLine(ManualBatterLine(playerId = 1L, pa = 3, singles = 1, doubles = 1, walks = 1)))
+        assertEquals(false, isValidManualPitcherLine(ManualPitcherLine(playerId = 1L, runsAllowed = 1, earnedRuns = 2)))
+        assertEquals(false, isValidManualPitcherLine(ManualPitcherLine(playerId = 1L, outsRecorded = -1)))
+        assertEquals(true, isValidManualPitcherLine(ManualPitcherLine(playerId = 1L, outsRecorded = 3, runsAllowed = 2, earnedRuns = 1)))
     }
 }

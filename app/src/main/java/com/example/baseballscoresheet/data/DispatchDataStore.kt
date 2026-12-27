@@ -89,6 +89,66 @@ internal class DispatchDataStore(
                 _seasonVehicles.value = remainingSv
                 store.writeList(seasonVehiclesFile, remainingSv)
             }
+
+            // 既存配車計画の vehicleId 参照もクリアして孤立を防ぐ
+            val updatedPlans = _dispatchPlans.value.map { plan ->
+                val newAssignments = plan.assignments.map { a ->
+                    if (a.vehicleId == vehicleId) a.copy(vehicleId = null) else a
+                }
+                if (newAssignments != plan.assignments) plan.copy(assignments = newAssignments) else plan
+            }
+            if (updatedPlans != _dispatchPlans.value) {
+                _dispatchPlans.value = updatedPlans
+                store.writeList(dispatchPlansFile, updatedPlans)
+            }
+        }
+    }
+
+    suspend fun deleteByTeam(teamId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            val removedVehicleIds = _vehicles.value.filter { it.teamId == teamId }.map { it.id }.toSet()
+            val remainingVehicles = _vehicles.value.filterNot { it.teamId == teamId }
+            if (remainingVehicles.size != _vehicles.value.size) {
+                _vehicles.value = remainingVehicles
+                store.writeList(vehiclesFile, remainingVehicles)
+            }
+            val remainingSv = _seasonVehicles.value.filterNot { it.vehicleId in removedVehicleIds }
+            if (remainingSv.size != _seasonVehicles.value.size) {
+                _seasonVehicles.value = remainingSv
+                store.writeList(seasonVehiclesFile, remainingSv)
+            }
+            val remainingPlans = _dispatchPlans.value.filterNot { it.teamId == teamId }
+            if (remainingPlans.size != _dispatchPlans.value.size) {
+                _dispatchPlans.value = remainingPlans
+                store.writeList(dispatchPlansFile, remainingPlans)
+            }
+        }
+    }
+
+    suspend fun removePlayerReference(playerId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            val updatedVehicles = _vehicles.value.map { v ->
+                if (playerId in v.familyPlayerIds) v.copy(familyPlayerIds = v.familyPlayerIds.filterNot { it == playerId }) else v
+            }
+            if (updatedVehicles != _vehicles.value) {
+                _vehicles.value = updatedVehicles
+                store.writeList(vehiclesFile, updatedVehicles)
+            }
+            val updatedPlans = _dispatchPlans.value.map { plan ->
+                val nextSelf = plan.selfArrivalPlayerIds.filterNot { it == playerId }
+                val nextAssignments = plan.assignments.map { a ->
+                    if (playerId in a.playerIds) a.copy(playerIds = a.playerIds.filterNot { it == playerId }) else a
+                }
+                if (nextSelf != plan.selfArrivalPlayerIds || nextAssignments != plan.assignments) {
+                    plan.copy(selfArrivalPlayerIds = nextSelf, assignments = nextAssignments)
+                } else {
+                    plan
+                }
+            }
+            if (updatedPlans != _dispatchPlans.value) {
+                _dispatchPlans.value = updatedPlans
+                store.writeList(dispatchPlansFile, updatedPlans)
+            }
         }
     }
 

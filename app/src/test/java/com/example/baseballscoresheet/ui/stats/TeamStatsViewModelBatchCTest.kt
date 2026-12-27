@@ -167,8 +167,8 @@ class TeamStatsViewModelBatchCTest {
     fun saveManualGame_retainsBattersAndPitchersWithNonZeroDetailStats() = runBlocking {
         val (repo, vm, scope) = setupRepoAndVm("batch_c_manual_filter")
         try {
-            val batterWalkOnly = ManualBatterLine(playerId = 1L, pa = 0, walks = 1)
-            val batterSacHitOnly = ManualBatterLine(playerId = 2L, pa = 0, sacHits = 1)
+            val batterWalkOnly = ManualBatterLine(playerId = 1L, pa = 1, walks = 1)
+            val batterSacHitOnly = ManualBatterLine(playerId = 2L, pa = 1, sacHits = 1)
             val batterEmpty = ManualBatterLine(playerId = 3L)
 
             val pitcherWalkOnly = ManualPitcherLine(playerId = 10L, outsRecorded = 0, pitchCount = 0, walks = 1)

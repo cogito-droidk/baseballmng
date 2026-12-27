@@ -9,9 +9,9 @@ UI・ビジュアル基準は `DESIGN.md`、早稲田式スコアブックの記
 - **アプリ概要**: 単体端末完結の少年野球管理 Android アプリ（Kotlin / Jetpack Compose / Material 3）。
 - **ビルド・検証コマンド（Windows PowerShell）**:
   - 必ず `.\gradlew.bat` を使用する。
-  - 中間確認（コンパイルチェック）:
+  - ローカル必須検証（Detekt・本体/テストコンパイル）:
     ```powershell
-    .\gradlew.bat :app:compileDebugKotlin
+    .\gradlew.bat :app:detekt :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
     ```
   - 対象を絞った高速ユニットテスト実行:
     ```powershell

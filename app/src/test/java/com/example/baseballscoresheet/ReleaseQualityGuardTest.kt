@@ -489,23 +489,39 @@ class ReleaseQualityGuardTest {
 
     @Test
     fun productionCode_allPersistentStoresAreRegisteredInBackup() {
-        val backupCoordinatorSrc = text("java/com/example/baseballscoresheet/data/BackupCoordinator.kt")
-        val typeDeclRegex = Regex("""\b(?:class|object)\s+([A-Za-z_][A-Za-z0-9_]*)""")
+        val rawCoordinator = text("java/com/example/baseballscoresheet/data/BackupCoordinator.kt")
+        val blockCommentRegex = Regex("""/\*.*?\*/""", setOf(RegexOption.DOT_MATCHES_ALL))
+        val backupCoordinatorSrc = rawCoordinator
+            .replace(blockCommentRegex, "")
+            .lines()
+            .joinToString("\n") { it.substringBefore("//") }
 
-        // (a) JsonFileStore を使用する全 *DataStore.kt のクラス名が BackupCoordinator.kt で参照されていること
+        val topLevelTypeRegex = Regex("""^(?:internal\s+|private\s+|public\s+)?(?:class|object)\s+([A-Za-z_][A-Za-z0-9_]*)""", RegexOption.MULTILINE)
+        val jsonStoreAllowlist = setOf("JsonFileStore.kt", "DataRepository.kt")
+
+        // (a) JsonFileStore を使用する全プロダクションファイルのクラス名が BackupCoordinator.kt コード本体で参照されていること
         val missingJsonStores = productionKotlinFiles()
-            .filter { it.name.endsWith("DataStore.kt") && it.readText().contains("JsonFileStore") }
+            .filter { it.name !in jsonStoreAllowlist }
             .filter { file ->
-                val className = file.name.removeSuffix(".kt")
-                !Regex("""\b${Regex.escape(className)}\b""").containsMatchIn(backupCoordinatorSrc)
+                val stripped = file.readText().replace(blockCommentRegex, "")
+                    .lines().joinToString("\n") { it.substringBefore("//") }
+                stripped.contains("JsonFileStore")
+            }
+            .filter { file ->
+                val fileType = file.name.removeSuffix(".kt")
+                val topLevelTypes = topLevelTypeRegex.findAll(file.readText()).map { it.groupValues[1] }.toList()
+                val candidates = (listOf(fileType) + topLevelTypes.filter { it == fileType }).distinct()
+                candidates.none { className ->
+                    Regex("""\b${Regex.escape(className)}\b""").containsMatchIn(backupCoordinatorSrc)
+                }
             }
             .map { it.name }
         assertTrue(
-            "DataStore using JsonFileStore is not registered in BackupCoordinator.kt: $missingJsonStores",
+            "Store using JsonFileStore is not registered in BackupCoordinator.kt: $missingJsonStores",
             missingJsonStores.isEmpty()
         )
 
-        // (b) 端末ローカル専用許可リスト以外の getSharedPreferences( 利用ファイルのクラス/オブジェクト名が BackupCoordinator.kt に含まれること
+        // (b) 端末ローカル専用許可リスト以外の SharedPreferences 利用ファイルのトップレベル型名が BackupCoordinator.kt コード本体に含まれること
         val deviceLocalPrefsAllowlist = setOf(
             "AppUpdateChecker.kt",
             "DataRepository.kt",
@@ -513,16 +529,18 @@ class ReleaseQualityGuardTest {
             "PitcherConditionAnalyzer.kt",
             "ScoreTrainingModels.kt"
         )
+        val prefsApiRegex = Regex("""\b(?:getSharedPreferences|getPreferences|getDefaultSharedPreferences)\s*\(""")
         val missingPrefsStores = productionKotlinFiles()
             .filter { it.name !in deviceLocalPrefsAllowlist }
             .filter { file ->
-                file.readLines()
-                    .map { it.substringBefore("//") }
-                    .any { it.contains("getSharedPreferences(") }
+                val stripped = file.readText().replace(blockCommentRegex, "")
+                    .lines().joinToString("\n") { it.substringBefore("//") }
+                prefsApiRegex.containsMatchIn(stripped)
             }
             .filter { file ->
-                val declaredTypes = typeDeclRegex.findAll(file.readText()).map { it.groupValues[1] }.toList()
-                val candidates = (declaredTypes + file.name.removeSuffix(".kt")).distinct()
+                val fileType = file.name.removeSuffix(".kt")
+                val topLevelTypes = topLevelTypeRegex.findAll(file.readText()).map { it.groupValues[1] }.toList()
+                val candidates = (listOf(fileType) + topLevelTypes.filter { it == fileType }).distinct()
                 candidates.none { typeName ->
                     Regex("""\b${Regex.escape(typeName)}\b""").containsMatchIn(backupCoordinatorSrc)
                 }

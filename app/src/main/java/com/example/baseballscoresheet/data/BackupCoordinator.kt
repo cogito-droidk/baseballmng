@@ -113,8 +113,13 @@ internal class BackupCoordinator(
         appSettings = settingsStore.appSettings.value
     )
 
-    private suspend fun restoreSnapshot(snapshot: FullStoreSnapshot) {
-        runCatching {
+    private suspend fun restoreSnapshot(snapshot: FullStoreSnapshot): List<String> {
+        val failed = mutableListOf<String>()
+        suspend fun attempt(name: String, block: suspend () -> Boolean) {
+            val ok = runCatching { block() }.getOrDefault(false)
+            if (!ok) failed.add(name)
+        }
+        attempt("teamStore") {
             teamStore.replaceRosterFromBackup(
                 teams = snapshot.teams,
                 players = snapshot.players,
@@ -125,7 +130,7 @@ internal class BackupCoordinator(
                 teamDivisions = snapshot.teamDivisions
             )
         }
-        runCatching {
+        attempt("gameStore") {
             gameStore.replaceGamesFromBackup(
                 games = snapshot.games,
                 pitchRecords = snapshot.pitchRecords,
@@ -133,38 +138,39 @@ internal class BackupCoordinator(
                 presets = snapshot.presets
             )
         }
-        runCatching { gameStore.replaceLineupPlansFromBackup(snapshot.lineupPlans) }
-        runCatching { gameStore.replaceLineupsFromBackup(snapshot.lineups) }
-        runCatching { gameStore.replacePlanLineupsFromBackup(snapshot.planLineups) }
-        runCatching {
+        attempt("lineupPlans") { gameStore.replaceLineupPlansFromBackup(snapshot.lineupPlans) }
+        attempt("lineups") { gameStore.replaceLineupsFromBackup(snapshot.lineups) }
+        attempt("planLineups") { gameStore.replacePlanLineupsFromBackup(snapshot.planLineups) }
+        attempt("practiceStore") {
             practiceStore.replacePracticeFromBackup(
                 practicePlans = snapshot.practicePlans,
                 practicePresets = snapshot.practicePresets,
                 rotationStationTemplates = snapshot.rotationStationTemplates
             )
         }
-        runCatching { practiceStore.replaceDrillNotesFromBackup(snapshot.drillNotes) }
-        runCatching {
+        attempt("drillNotes") { practiceStore.replaceDrillNotesFromBackup(snapshot.drillNotes) }
+        attempt("umpireStore") {
             umpireStore.replaceFromBackup(
                 state = snapshot.umpireState,
                 histories = snapshot.umpireHistories
             )
         }
-        runCatching {
+        attempt("attendanceStore") {
             attendanceStore.replaceFromBackup(
                 records = snapshot.attendanceRecords,
                 aliases = snapshot.attendanceImportAliases
             )
         }
-        runCatching {
+        attempt("dispatchStore") {
             dispatchStore.replaceFromBackup(
                 vehicles = snapshot.vehicles,
                 seasonVehicles = snapshot.seasonVehicles,
                 dispatchPlans = snapshot.dispatchPlans
             )
         }
-        runCatching { tournamentBoardSaver(snapshot.tournamentBoards) }
-        runCatching { settingsStore.replaceFromBackup(snapshot.appSettings) }
+        attempt("TournamentBoardStore") { tournamentBoardSaver(snapshot.tournamentBoards) }
+        attempt("settingsStore") { settingsStore.replaceFromBackup(snapshot.appSettings) }
+        return failed
     }
 
     suspend fun exportSelectedData(categories: Set<BackupCategory>): String = withContext(ioDispatcher) {
@@ -235,8 +241,12 @@ internal class BackupCoordinator(
         }
         lastImportError = null
         val snapshot = captureSnapshot()
-        fun failWithRollback(reason: String): Boolean {
-            lastImportError = reason
+        fun failWithRollback(reason: String, rollbackFailures: List<String> = emptyList()): Boolean {
+            lastImportError = if (rollbackFailures.isEmpty()) {
+                reason
+            } else {
+                "$reason（ロールバック失敗: ${rollbackFailures.joinToString(", ")}）"
+            }
             return false
         }
         try {
@@ -295,10 +305,13 @@ internal class BackupCoordinator(
                     restoreSnapshot(snapshot)
                     return@withContext failWithRollback("試合オーダーの書き込みに失敗しました")
                 }
-                val okBoards = tournamentBoardSaver(backup.tournamentBoards)
-                if (!okBoards) {
-                    restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("大会表データの書き込みに失敗しました")
+                val importedBoards = backup.tournamentBoards
+                if (importedBoards != null) {
+                    val okBoards = tournamentBoardSaver(importedBoards)
+                    if (!okBoards) {
+                        val rollbackFailures = restoreSnapshot(snapshot)
+                        return@withContext failWithRollback("大会表データの書き込みに失敗しました", rollbackFailures)
+                    }
                 }
             }
 
@@ -385,8 +398,8 @@ internal class BackupCoordinator(
             }
             true
         } catch (e: Exception) {
-            restoreSnapshot(snapshot)
-            failWithRollback(e.message ?: "バックアップ復元に失敗しました")
+            val rollbackFailures = restoreSnapshot(snapshot)
+            failWithRollback(e.message ?: "バックアップ復元に失敗しました", rollbackFailures)
         }
     }
 }

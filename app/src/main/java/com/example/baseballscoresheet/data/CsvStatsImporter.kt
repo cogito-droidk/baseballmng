@@ -368,18 +368,23 @@ object CsvStatsImporter {
             val doubles = parseIntOrZero(cols.getOrNull(idxDoubles), warnings, label, "二塁打")
             val triples = parseIntOrZero(cols.getOrNull(idxTriples), warnings, label, "三塁打")
             val hr = parseIntOrZero(cols.getOrNull(idxHr), warnings, label, "本塁打")
-            val extraBaseHits = doubles + triples + hr
+            val extraBaseHitsLong = doubles.toLong() + triples.toLong() + hr.toLong()
+            val extraBaseHits = extraBaseHitsLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             val singlesCell = cols.getOrNull(idxSingles)
             var hitsConsistencyError: String? = null
+            if (extraBaseHitsLong > Int.MAX_VALUE.toLong()) {
+                hitsConsistencyError = "長打合計が上限を超えています"
+                warnings.add("${label}: $hitsConsistencyError")
+            }
             val singles = if (idxSingles >= 0 && !singlesCell.isNullOrBlank()) {
                 parseIntOrZero(singlesCell, warnings, label, "単打")
             } else {
                 val totalHits = parseIntOrZero(cols.getOrNull(idxHits), warnings, label, "安打")
-                if (idxHits >= 0 && totalHits < extraBaseHits) {
-                    hitsConsistencyError = "安打($totalHits)が長打合計($extraBaseHits)を下回っています"
+                if (idxHits >= 0 && totalHits.toLong() < extraBaseHitsLong) {
+                    hitsConsistencyError = "安打($totalHits)が長打合計($extraBaseHitsLong)を下回っています"
                     warnings.add("${label}: $hitsConsistencyError")
                 }
-                (totalHits - extraBaseHits).coerceAtLeast(0)
+                (totalHits.toLong() - extraBaseHitsLong).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
             }
 
             val walks: Int
@@ -405,15 +410,15 @@ object CsvStatsImporter {
                 idxPa >= 0 && !rawPaCell.isNullOrBlank() -> parseIntOrZero(rawPaCell, warnings, label, "打席")
                 idxAb >= 0 && !rawAbCell.isNullOrBlank() -> {
                     val abVal = parseIntOrZero(rawAbCell, warnings, label, "打数")
-                    abVal + walks + hbp + sacHits + sacFlies
+                    (abVal.toLong() + walks + hbp + sacHits + sacFlies).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 }
                 else -> 0
             }
 
-            val totalHitsComputed = singles + extraBaseHits
-            val requiredPa = walks + hbp + sacHits + sacFlies + totalHitsComputed + strikeouts
-            val paConsistencyError = if (pa < requiredPa) {
-                val msg = "打席($pa)が安打・四死球・犠打・犠飛・三振の合計($requiredPa)を下回っています"
+            val totalHitsComputedLong = singles.toLong() + extraBaseHitsLong
+            val requiredPaLong = walks.toLong() + hbp + sacHits + sacFlies + totalHitsComputedLong + strikeouts
+            val paConsistencyError = if (pa.toLong() < requiredPaLong) {
+                val msg = "打席($pa)が安打・四死球・犠打・犠飛・三振の合計($requiredPaLong)を下回っています"
                 warnings.add("${label}: $msg")
                 msg
             } else {
@@ -673,7 +678,8 @@ object CsvStatsImporter {
             val num = m.groupValues[2].toIntOrNull() ?: return null
             val den = m.groupValues[3].toIntOrNull() ?: return null
             if (den != 3 || num !in 1..2) return null
-            return whole * 3 + num
+            val outs = whole.toLong() * 3L + num.toLong()
+            return if (outs <= Int.MAX_VALUE.toLong()) outs.toInt() else null
         }
         FRACTION_ONLY_INNINGS_REGEX.matchEntire(text)?.let { m ->
             val num = m.groupValues[1].toIntOrNull() ?: return null
@@ -693,7 +699,8 @@ object CsvStatsImporter {
             fracPart == "2" || fracPart == "66" || fracPart == "67" || fracPart == "666" || fracPart == "667" -> 2
             else -> return null
         }
-        return whole * 3 + frac
+        val outs = whole.toLong() * 3L + frac.toLong()
+        return if (outs <= Int.MAX_VALUE.toLong()) outs.toInt() else null
     }
 
     internal fun parseInningsToOuts(raw: String?): Int = parseInningsToOutsOrNull(raw) ?: 0
@@ -813,11 +820,18 @@ object CsvStatsImporter {
             val c = line[i]
             when {
                 c == '"' -> {
-                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
-                        sb.append('"')
-                        i++
+                    if (inQuotes) {
+                        if (i + 1 < line.length && line[i + 1] == '"') {
+                            sb.append('"')
+                            i++
+                        } else {
+                            inQuotes = false
+                        }
+                    } else if (sb.all { it.isWhitespace() }) {
+                        sb.clear()
+                        inQuotes = true
                     } else {
-                        inQuotes = !inQuotes
+                        sb.append(c)
                     }
                 }
                 c == delimiter && !inQuotes -> {
@@ -939,7 +953,14 @@ object CsvStatsImporter {
         fieldLabel: String? = null
     ): Int {
         val cleaned = raw?.trim()?.replace(",", "").orEmpty()
-        val value = cleaned.toIntOrNull() ?: return 0
+        if (cleaned.isEmpty()) return 0
+        val value = cleaned.toIntOrNull()
+        if (value == null) {
+            if (warnings != null && rowLabel != null && fieldLabel != null) {
+                warnings.add("${rowLabel}: ${fieldLabel}に非数値($cleaned)が指定されたため0として処理しました。")
+            }
+            return 0
+        }
         if (value < 0) {
             if (warnings != null && rowLabel != null && fieldLabel != null) {
                 warnings.add("${rowLabel}: ${fieldLabel}に負数($value)が指定されたため0として処理しました。")
