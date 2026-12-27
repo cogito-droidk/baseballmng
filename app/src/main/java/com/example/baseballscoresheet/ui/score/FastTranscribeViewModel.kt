@@ -64,7 +64,10 @@ class FastTranscribeViewModel(
     @Synchronized
     private fun nextUniqueId(): Long {
         val now = System.currentTimeMillis()
-        lastId = if (now > lastId) now else lastId + 1
+        val maxPitchId = repository.pitchRecords.value.maxOfOrNull { it.id } ?: 0L
+        val maxSubId = repository.substitutions.value.maxOfOrNull { it.id } ?: 0L
+        val floor = maxOf(lastId, now, maxPitchId, maxSubId)
+        lastId = floor + 1L
         return lastId
     }
 
@@ -162,6 +165,7 @@ class FastTranscribeViewModel(
             recordMutex.withLock {
                 val state = uiState.value
                 val game = state.game ?: return@withLock
+                if (game.isFinished) return@withLock
                 val batterId = state.currentBatter?.id ?: -1L
                 val pitcherId = state.currentPitcher?.id ?: -1L
                 val rec = FastTranscribeEngine.buildAtBatRecord(
@@ -190,6 +194,7 @@ class FastTranscribeViewModel(
             recordMutex.withLock {
                 val state = uiState.value
                 val game = state.game ?: return@withLock
+                if (game.isFinished) return@withLock
                 val pitcherId = state.currentPitcher?.id ?: -1L
                 val rec = FastTranscribeEngine.buildRunnerEventRecord(
                     id = nextUniqueId(),
@@ -227,12 +232,16 @@ class FastTranscribeViewModel(
         teamId: Long,
         outPlayerId: Long,
         inPlayerId: Long,
-        newPosition: String? = null
+        newPosition: String? = null,
+        subBase: Int? = null,
+        onResult: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
+            var applied = false
             recordMutex.withLock {
                 val state = uiState.value
                 val game = state.game ?: return@withLock
+                if (game.isFinished) return@withLock
                 val beforeLineups = state.lineups
                 val result = FastTranscribeEngine.buildSubstitution(
                     recordId = nextUniqueId(),
@@ -244,7 +253,8 @@ class FastTranscribeViewModel(
                     teamId = teamId,
                     outPlayerId = outPlayerId,
                     inPlayerId = inPlayerId,
-                    newPosition = newPosition
+                    newPosition = newPosition,
+                    subBase = subBase
                 ) ?: return@withLock
 
                 repository.insertTeamLineups(
@@ -263,7 +273,9 @@ class FastTranscribeViewModel(
                     )).takeLast(30)
                 }
                 _lastLog.value = formatRecordSummary(result.record, state.allPlayers, includeInning = true)
+                applied = true
             }
+            onResult(applied)
         }
     }
 
@@ -272,13 +284,19 @@ class FastTranscribeViewModel(
         pitcherId: Long,
         inning: Int,
         isTop: Boolean,
-        targetPitchCount: Int
+        targetPitchCount: Int,
+        onResult: (Int) -> Unit = {}
     ) {
-        if (mode == FastTranscribePitchSupplementMode.OMIT || pitcherId <= 0L) return
+        if (mode == FastTranscribePitchSupplementMode.OMIT || pitcherId <= 0L) {
+            onResult(0)
+            return
+        }
         viewModelScope.launch {
+            var addedCount = 0
             recordMutex.withLock {
                 val state = uiState.value
                 val game = state.game ?: return@withLock
+                if (game.isFinished) return@withLock
                 val existingCounted = state.pitchRecords.count { rec ->
                     rec.pitcherId == pitcherId &&
                         PlayClassification.isCountedPitch(rec) &&
@@ -300,8 +318,10 @@ class FastTranscribeViewModel(
                 _undoStack.update {
                     (it + FastTranscribeUndoEntry(insertedRecords = supplements)).takeLast(30)
                 }
+                addedCount = supplements.size
                 _lastLog.value = "投球数補完: +${supplements.size}球（計 ${existingCounted + supplements.size}球）"
             }
+            onResult(addedCount)
         }
     }
 
@@ -334,6 +354,8 @@ class FastTranscribeViewModel(
                 val finalAfter = normalized.find { it.id == updated.id } ?: updated
                 repository.insertPitchRecord(finalAfter)
                 normalized.filter { it.id != finalAfter.id }.forEach { repository.insertPitchRecord(it) }
+                // 過去セル編集後は直前 Undo スナップショットとの不整合を防ぐため Undo スタックをリセット
+                _undoStack.value = emptyList()
                 _lastLog.value = "修正保存: ${formatRecordSummary(finalAfter, uiState.value.allPlayers, includeInning = true)}"
             }
         }
@@ -374,11 +396,32 @@ class FastTranscribeViewModel(
         }
     }
 
+    private var isFinishingGame = false
+
     fun finishGame(onFinished: (Long) -> Unit) {
         viewModelScope.launch {
-            val game = uiState.value.game ?: return@launch
-            repository.insertGame(game.copy(isFinished = true))
-            onFinished(game.id)
+            var finishedId: Long? = null
+            recordMutex.withLock {
+                if (isFinishingGame) return@withLock
+                val game = uiState.value.game ?: return@withLock
+                if (game.isFinished) {
+                    finishedId = game.id
+                    return@withLock
+                }
+                isFinishingGame = true
+                val resolvedEndTime = game.endTime.ifBlank {
+                    val cal = java.util.Calendar.getInstance()
+                    String.format(
+                        java.util.Locale.US,
+                        "%02d:%02d",
+                        cal.get(java.util.Calendar.HOUR_OF_DAY),
+                        cal.get(java.util.Calendar.MINUTE)
+                    )
+                }
+                repository.insertGame(game.copy(isFinished = true, endTime = resolvedEndTime))
+                finishedId = game.id
+            }
+            finishedId?.let(onFinished)
         }
     }
 

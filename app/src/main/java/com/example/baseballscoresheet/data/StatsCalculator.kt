@@ -731,27 +731,34 @@ object StatsCalculator {
                             pitchersAppearedInGame.add(rec.pitcherId)
                         }
                         if (isPitchCountedInEvent) {
-                            val isStrikePitch = PlayClassification.isStrikePitchResult(rec)
-                            val isFoulFlyDropErrorFirstPitch = isRunnerEvent &&
-                                rec.playResultDetail == "ファウル落球エラー" &&
-                                rec.pitchNumberInAtBat == 1
-                            val countFirstPitch = PlayClassification.isEligibleFirstPitch(rec) &&
-                                !firstPitchTrackedForAtBat
-                            if (countFirstPitch) {
-                                firstPitchTrackedForAtBat = true
-                                if (isFoulFlyDropErrorFirstPitch) {
-                                    currentAtBatKey = atBatKey
+                            val isSupplement = PlayClassification.isPitchSupplementRecord(rec)
+                            if (isSupplement) {
+                                updatePitcherTargets(rec.pitcherId) { pAcc ->
+                                    pAcc.pitchCount++
                                 }
-                            }
-                            updatePitcherTargets(rec.pitcherId) { pAcc ->
-                                pAcc.pitchCount++
-                                pAcc.trackedPitches++
-                                if (isStrikePitch) {
-                                    pAcc.strikePitches++
-                                }
+                            } else {
+                                val isStrikePitch = PlayClassification.isStrikePitchResult(rec)
+                                val isFoulFlyDropErrorFirstPitch = isRunnerEvent &&
+                                    rec.playResultDetail == "ファウル落球エラー" &&
+                                    rec.pitchNumberInAtBat == 1
+                                val countFirstPitch = PlayClassification.isEligibleFirstPitch(rec) &&
+                                    !firstPitchTrackedForAtBat
                                 if (countFirstPitch) {
-                                    pAcc.trackedBattersFaced++
-                                    if (isStrikePitch) pAcc.firstPitchStrikes++
+                                    firstPitchTrackedForAtBat = true
+                                    if (isFoulFlyDropErrorFirstPitch) {
+                                        currentAtBatKey = atBatKey
+                                    }
+                                }
+                                updatePitcherTargets(rec.pitcherId) { pAcc ->
+                                    pAcc.pitchCount++
+                                    pAcc.trackedPitches++
+                                    if (isStrikePitch) {
+                                        pAcc.strikePitches++
+                                    }
+                                    if (countFirstPitch) {
+                                        pAcc.trackedBattersFaced++
+                                        if (isStrikePitch) pAcc.firstPitchStrikes++
+                                    }
                                 }
                             }
                         }
@@ -805,8 +812,8 @@ object StatsCalculator {
                         }
                     }
 
-                    // 打者の投球数カウント
-                    if (isPitchCountedInEvent) {
+                    // 打者の投球数カウント（投球数補完レコードは次打者汚染防止のため除外）
+                    if (isPitchCountedInEvent && !PlayClassification.isPitchSupplementRecord(rec)) {
                         currentAtBatPitches++
                     }
 

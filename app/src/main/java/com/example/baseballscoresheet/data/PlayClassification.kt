@@ -170,6 +170,11 @@ object PlayClassification {
         }
     }
 
+    const val PITCH_SUPPLEMENT_DETAIL = "投球数補完"
+
+    fun isPitchSupplementRecord(record: PitchRecord): Boolean =
+        record.playResultDetail == PITCH_SUPPLEMENT_DETAIL
+
     /**
      * このプレーで記録されたアウト数を算出する。
      * 優先順位: outsRecorded（明示値） > runnerMovements のアウト数 > playResultDetail / playResultType からの推定。

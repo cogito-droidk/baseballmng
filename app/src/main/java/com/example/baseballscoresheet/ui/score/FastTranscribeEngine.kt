@@ -415,6 +415,7 @@ object FastTranscribeEngine {
         val advancedBases = mutableSetOf<Int>()
         when (eventKind) {
             FastTranscribeRunnerEventKind.STEAL -> {
+                if (chosenBase < 3 && runnerByBase[chosenBase + 1] != null) return null
                 val next = (chosenBase + 1).coerceAtMost(4)
                 when (chosenBase) {
                     1 -> r1Dest = next
@@ -589,6 +590,7 @@ object FastTranscribeEngine {
             }
 
             FastTranscribeAdvanceAdjustKind.HOME_TAG_OUT -> {
+                if (record.outsBefore + movements.count { it.isOut } >= 3) return null
                 // 生還した走者（打者以外を優先）または3塁走者を本塁タッチアウトにする
                 val scoredIdx = movements.indices
                     .filter { !movements[it].isOut && movements[it].toBase == 4 }
@@ -643,10 +645,12 @@ object FastTranscribeEngine {
         teamId: Long,
         outPlayerId: Long,
         inPlayerId: Long,
-        newPosition: String? = null
+        newPosition: String? = null,
+        subBase: Int? = null
     ): FastTranscribeSubstitutionResult? {
         val outLineup = lineups.find { it.gameId == game.id && it.teamId == teamId && it.playerId == outPlayerId }
             ?: return null
+        val inLineup = lineups.find { it.gameId == game.id && it.teamId == teamId && it.playerId == inPlayerId }
         val resolvedNewPos = when (subType) {
             FastTranscribeSubstitutionType.PITCHER -> "ピッチャー"
             FastTranscribeSubstitutionType.DEFENSE -> newPosition?.takeIf { it.isNotBlank() } ?: outLineup.position
@@ -654,22 +658,60 @@ object FastTranscribeEngine {
             FastTranscribeSubstitutionType.PINCH_RUNNER -> outLineup.position
         }
 
-        val updatedLineups = lineups.map { item ->
-            if (item.gameId != game.id || item.teamId != teamId) {
-                item
-            } else {
-                when (item.playerId) {
-                    outPlayerId -> item.copy(
-                        battingOrder = 0,
-                        position = "控え"
-                    )
-                    inPlayerId -> item.copy(
-                        battingOrder = outLineup.battingOrder,
-                        position = resolvedNewPos
-                    )
-                    else -> item
+        val updatedLineups = if (inLineup != null && inLineup.battingOrder > 0 && inPlayerId != outPlayerId) {
+            // 出場中選手同士の守備位置交換（打順スロットは維持）
+            lineups.map { item ->
+                if (item.gameId != game.id || item.teamId != teamId) {
+                    item
+                } else {
+                    when (item.playerId) {
+                        outPlayerId -> item.copy(position = inLineup.position)
+                        inPlayerId -> item.copy(position = outLineup.position)
+                        else -> item
+                    }
                 }
             }
+        } else {
+            val mapped = lineups.map { item ->
+                if (item.gameId != game.id || item.teamId != teamId) {
+                    item
+                } else {
+                    when (item.playerId) {
+                        outPlayerId -> item.copy(
+                            battingOrder = 0,
+                            position = "控え"
+                        )
+                        inPlayerId -> item.copy(
+                            battingOrder = outLineup.battingOrder,
+                            position = resolvedNewPos
+                        )
+                        else -> item
+                    }
+                }
+            }
+            if (inLineup == null) {
+                mapped + GameLineup(
+                    gameId = game.id,
+                    playerId = inPlayerId,
+                    teamId = teamId,
+                    battingOrder = outLineup.battingOrder,
+                    position = resolvedNewPos,
+                    isStarter = false
+                )
+            } else {
+                mapped
+            }
+        }
+
+        val resolvedSubBase = if (subType == FastTranscribeSubstitutionType.PINCH_RUNNER) {
+            subBase?.takeIf { it in 1..3 } ?: when (outPlayerId) {
+                liveState.runner1 -> 1
+                liveState.runner2 -> 2
+                liveState.runner3 -> 3
+                else -> null
+            }
+        } else {
+            null
         }
 
         val substitution = GameSubstitution(
@@ -715,6 +757,7 @@ object FastTranscribeEngine {
             runnerStatusAfter = status,
             eventType = PitchRecord.EVENT_SUBSTITUTION,
             battingOrder = outLineup.battingOrder,
+            subBase = resolvedSubBase,
             subNewPlayerId = inPlayerId,
             isPitchCounted = false,
             memo = memoText
@@ -893,7 +936,7 @@ object FastTranscribeEngine {
             FastTranscribeAtBatKind.DOUBLE_PLAY -> StandardDestinations(
                 batterDest = 0,
                 r1Dest = if (r1) 0 else null,
-                r2Dest = if (r2) 3 else null,
+                r2Dest = if (r2) (if (r3 && liveState.outs > 0) 2 else 3) else null,
                 r3Dest = if (r3) (if (liveState.outs == 0) 4 else 3) else null
             )
 
@@ -911,12 +954,32 @@ object FastTranscribeEngine {
                 r3Dest = if (r3) 4 else null
             )
 
-            FastTranscribeAtBatKind.FIELDERS_CHOICE -> StandardDestinations(
-                batterDest = 1,
-                r1Dest = if (r1) 2 else null,
-                r2Dest = if (r2) 3 else null,
-                r3Dest = if (r3) 4 else null
-            )
+            FastTranscribeAtBatKind.FIELDERS_CHOICE -> when {
+                r3 -> StandardDestinations(
+                    batterDest = 1,
+                    r1Dest = if (r1) 2 else null,
+                    r2Dest = if (r2) 3 else null,
+                    r3Dest = 0
+                )
+                r2 -> StandardDestinations(
+                    batterDest = 1,
+                    r1Dest = if (r1) 2 else null,
+                    r2Dest = 0,
+                    r3Dest = null
+                )
+                r1 -> StandardDestinations(
+                    batterDest = 1,
+                    r1Dest = 0,
+                    r2Dest = null,
+                    r3Dest = null
+                )
+                else -> StandardDestinations(
+                    batterDest = 1,
+                    r1Dest = null,
+                    r2Dest = null,
+                    r3Dest = null
+                )
+            }
         }
     }
 
