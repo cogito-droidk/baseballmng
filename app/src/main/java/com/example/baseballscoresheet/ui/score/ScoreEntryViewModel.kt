@@ -44,7 +44,8 @@ class ScoreEntryViewModel(
         val lineupsAfter: List<GameLineup>? = null,
         val addedSubstitutions: List<GameSubstitution> = emptyList(),
         val normalizedBefore: List<PitchRecord> = emptyList(),
-        val normalizedAfter: List<PitchRecord> = emptyList()
+        val normalizedAfter: List<PitchRecord> = emptyList(),
+        val retroactiveSnapshot: RetroactiveSnapshot? = null
     )
 
     private var lastRecordTimestamp = 0L
@@ -1204,6 +1205,22 @@ class ScoreEntryViewModel(
         }
     }
 
+    fun applyRetroactiveSubstitution(
+        request: RetroactiveSubstitutionRequest,
+        onComplete: (RetroactiveApplyResult) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val result = executeRetroactiveSubstitution(repository, request)
+                val marker = result.updatedRecords.lastOrNull() ?: result.snapshot.pitchRecordsBefore.lastOrNull()
+                if (result.affectedRecordIds.isNotEmpty() && marker != null) {
+                    _undoStack.update { (it + UndoEntry(record = marker, retroactiveSnapshot = result.snapshot)).takeLast(MAX_UNDO_STEPS) }
+                }
+                onComplete(result)
+            }
+        }
+    }
+
     /**
      * 1プレイ戻す（Undo）
      */
@@ -1211,6 +1228,15 @@ class ScoreEntryViewModel(
         viewModelScope.launch {
             recordMutex.withLock {
                 if (_undoRemaining.value <= 0) return@withLock
+                val retro = _undoStack.value.lastOrNull()?.retroactiveSnapshot
+                if (retro != null) {
+                    _undoStack.update { it.dropLast(1) }
+                    hasUserActionOccurred = true
+                    _undoRemaining.update { (it - 1).coerceAtLeast(0) }
+                    restoreRetroactiveSnapshot(repository, retro)
+                    return@withLock
+                }
+
                 val topEditEntry = _undoStack.value.lastOrNull()?.takeIf { it.previousRecord != null }
                 if (topEditEntry != null) {
                     var poppedEdit: UndoEntry? = null
@@ -1928,34 +1954,14 @@ class ScoreEntryViewModel(
             recordMutex.withLock {
                 val state = currentSnapshot()
                 val live = state.liveState
-                val pitcherId = state.currentPitcher?.id ?: -1L
-                val batterId = state.currentBatter?.id ?: -1L
                 val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                val validFielder = errorFielder.takeIf { it in 1..9 } ?: 2
-                val record = PitchRecord(
+                val record = buildFoulFlyDropErrorRecord(
                     id = nextUniqueId(),
                     gameId = gameId,
-                    inning = live.inning,
-                    isTop = live.isTop,
-                    batterId = batterId,
-                    pitcherId = pitcherId,
-                    pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
-                    pitchResult = "ファウル",
-                    playResultType = "エラー",
-                    playResultDetail = "ファウル落球エラー",
-                    fielderInvolved = validFielder,
-                    outsBefore = live.outs,
-                    rbi = 0,
-                    runsScored = 0,
-                    runnerStatusBefore = statusBits,
-                    runnerStatusAfter = statusBits,
-                    eventType = PitchRecord.EVENT_RUNNER,
-                    battingOrder = state.currentBattingOrderNumber,
-                    runnerMovements = emptyList(),
-                    isPitchCounted = true,
-                    errorFielder = validFielder,
-                    isEarnedRun = false,
-                    memo = memo.trim()
+                    state = state,
+                    errorFielder = errorFielder,
+                    statusBits = statusBits,
+                    memo = memo
                 )
                 insertPitchRecordAndClearRedoUnlocked(record)
             }

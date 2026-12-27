@@ -42,6 +42,16 @@ interface DataRepository {
     suspend fun insertSubstitution(substitution: GameSubstitution)
     suspend fun insertSubstitutions(substitutions: List<GameSubstitution>)
     suspend fun deleteSubstitutions(substitutionIds: List<Long>)
+    suspend fun replaceGamePitchAndSubs(
+        gameId: Long,
+        pitchRecords: List<PitchRecord>,
+        substitutions: List<GameSubstitution>
+    ) {
+        clearPitchRecordsForGame(gameId)
+        pitchRecords.forEach { insertPitchRecord(it) }
+        deleteSubstitutions(this.substitutions.value.filter { it.gameId == gameId }.map { it.id })
+        insertSubstitutions(substitutions)
+    }
     suspend fun deleteLastPitchRecord(gameId: Long) // Undo用
     suspend fun deletePitchRecord(recordId: Long) // 任意の記録を削除（事後修正用）
     suspend fun clearPitchRecordsForGame(gameId: Long)
@@ -473,6 +483,13 @@ class DefaultDataRepository(
     override suspend fun insertSubstitution(substitution: GameSubstitution) = afterInitUnit { gameStore.insertSubstitution(substitution) }
     override suspend fun insertSubstitutions(substitutions: List<GameSubstitution>) = afterInitUnit { gameStore.insertSubstitutions(substitutions) }
     override suspend fun deleteSubstitutions(substitutionIds: List<Long>) = afterInit { gameStore.deleteSubstitutions(substitutionIds) }
+    override suspend fun replaceGamePitchAndSubs(
+        gameId: Long,
+        pitchRecords: List<PitchRecord>,
+        substitutions: List<GameSubstitution>
+    ) = afterInitUnit {
+        gameStore.replaceGamePitchAndSubs(gameId, pitchRecords, substitutions)
+    }
     override suspend fun deleteLastPitchRecord(gameId: Long) = afterInit { gameStore.deleteLastPitchRecord(gameId) }
     override suspend fun deletePitchRecord(recordId: Long) = afterInit { gameStore.deletePitchRecord(recordId) }
     override suspend fun clearPitchRecordsForGame(gameId: Long) = afterInit { gameStore.clearPitchRecordsForGame(gameId) }

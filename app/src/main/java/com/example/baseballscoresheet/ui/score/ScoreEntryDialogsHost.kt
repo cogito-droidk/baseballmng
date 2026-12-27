@@ -69,6 +69,7 @@ internal class ScoreEntryDialogHostState {
     var showWalkoffDialog by mutableStateOf(false)
     var walkoffDismissed by mutableStateOf(false)
     var showAssistSettingsSheet by mutableStateOf(false)
+    var showRetroactiveSubSheet by mutableStateOf(false)
 
     val hasAnyModalOpen: Boolean
         get() = listOf(
@@ -95,7 +96,8 @@ internal class ScoreEntryDialogHostState {
             showQuickBatterSelect,
             quickRunnerSelectBase != null,
             showWalkoffDialog,
-            showAssistSettingsSheet
+            showAssistSettingsSheet,
+            showRetroactiveSubSheet
         ).any { it }
 
     fun openPlaySheet(
@@ -457,7 +459,37 @@ private fun SubstitutionAndPlayerDialogsHost(
             onSelectPinchRunner = { base -> dialogState.quickRunnerSelectBase = base },
             onSelectPitcherChange = { dialogState.showQuickPitcherSelect = true },
             onOpenDefensePositionEdit = { onNavigateToPositionEdit(live.isTop) },
+            onOpenRetroactiveSub = { dialogState.showRetroactiveSubSheet = true },
             onDismiss = { dialogState.showSubstitutionMenuSheet = false }
+        )
+    }
+
+    if (dialogState.showRetroactiveSubSheet) {
+        val defenseTeamId = if (live.isTop) game.homeTeamId else game.visitorTeamId
+        val defenseTeamName = (if (live.isTop) state.homeTeam else state.visitorTeam)?.name ?: "守備側"
+        RetroactiveSubstitutionSheet(
+            gameId = game.id,
+            defenseTeamId = defenseTeamId,
+            defenseTeamName = defenseTeamName,
+            isTopDefense = live.isTop,
+            allPitchRecords = state.pitchRecords,
+            allSubstitutions = state.substitutions,
+            allLineups = state.lineups,
+            teamPlayers = state.gameRosterForTeam(defenseTeamId),
+            allPlayers = state.allPlayers,
+            onApply = { req ->
+                dialogState.showRetroactiveSubSheet = false
+                vm.applyRetroactiveSubstitution(req) { result ->
+                    if (result.affectedRecordIds.isNotEmpty()) {
+                        Toast.makeText(
+                            context,
+                            "${result.affectedRecordIds.size}件の記録を遡及修正しました（Undoで元に戻せます）",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { dialogState.showRetroactiveSubSheet = false }
         )
     }
 
