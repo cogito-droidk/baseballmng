@@ -226,4 +226,22 @@ class RetroactiveSubstitutionTest {
         assertTrue(badgeBench.contains("控"))
         assertTrue(badgeBench.contains("#11"))
     }
+
+    @Test
+    fun formatRecordChoiceLabel_showsHumanReadableBatterOrderAndPitchNumber() {
+        val records = listOf(
+            pitch(1L, 2, pitcherA, pitchResult = "ストライク", playResultType = null, playResultDetail = null, outsRecorded = 0).copy(eventType = PitchRecord.EVENT_PITCH),
+            pitch(2L, 2, pitcherA, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ", outsRecorded = 1).copy(pitchNumberInAtBat = 2),
+            pitch(3L, 2, pitcherA, pitchResult = "ボール", playResultType = null, playResultDetail = null, outsRecorded = 0).copy(pitchNumberInAtBat = 1, eventType = PitchRecord.EVENT_PITCH)
+        )
+        val playerMap = players().associateBy { it.id }
+        val firstLabel = RetroactiveSubstitutionEngine.formatRecordChoiceLabel(records, records[0], playerMap)
+        val thirdLabel = RetroactiveSubstitutionEngine.formatRecordChoiceLabel(records, records[2], playerMap)
+        assertTrue(firstLabel.contains("1人目"))
+        assertTrue(firstLabel.contains("打者1"))
+        assertTrue(firstLabel.contains("1球目"))
+        assertTrue(thirdLabel.contains("2人目"))
+        assertFalse(thirdLabel.contains("ID:"))
+        assertFalse(thirdLabel.contains("#3"))
+    }
 }

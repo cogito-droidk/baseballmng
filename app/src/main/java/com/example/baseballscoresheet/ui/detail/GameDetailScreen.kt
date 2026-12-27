@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
-import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
+import com.example.baseballscoresheet.ui.icons.outlined.History
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -542,7 +542,7 @@ fun GameDetailScreen(
                 actions = {
                     TermHelpIconButton(initialTab = TermHelpTab.SYMBOLS)
                     IconButton(onClick = { showRetroactiveSubSheet = true }) {
-                        Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "交代忘れを一括修正")
+                        Icon(Icons.Outlined.History, contentDescription = "交代忘れを一括修正")
                     }
                     IconButton(onClick = {
                         if (game.isFinished) {

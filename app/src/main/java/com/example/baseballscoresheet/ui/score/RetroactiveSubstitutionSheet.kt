@@ -159,8 +159,9 @@ fun RetroactiveSubstitutionSheet(
             it.inning == startInning &&
                 it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
                 it.pitchResult != "選手交代"
-        }.take(18)
+        }.take(24)
     }
+    val playerMap = remember(allPlayers) { allPlayers.associateBy { it.id } }
 
     AppFormBottomSheet(
         title = "交代忘れを一括修正（過去へ遡及）",
@@ -241,17 +242,21 @@ fun RetroactiveSubstitutionSheet(
                 }
 
                 if (startMode == RetroactiveStartMode.FROM_RECORD && startRecordCandidates.isNotEmpty()) {
-                    Text("開始打席を選択", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("開始打席・投球を選択", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         startRecordCandidates.forEach { rec ->
-                            val label = rec.playResultDetail ?: rec.pitchResult
+                            val label = RetroactiveSubstitutionEngine.formatRecordChoiceLabel(
+                                allGameRecords = gameRecords,
+                                record = rec,
+                                playerMap = playerMap
+                            )
                             FilterChip(
                                 selected = startRecordId == rec.id,
                                 onClick = { startRecordId = rec.id },
-                                label = { Text("#${rec.id} $label", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
