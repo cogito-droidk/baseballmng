@@ -5,6 +5,7 @@ import com.example.baseballscoresheet.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -180,7 +181,7 @@ object AppUpdateChecker {
 
         var connection: HttpURLConnection? = null
         try {
-            val allowedHost = runCatching { URL(checkUrl).host.lowercase() }.getOrNull()
+            val allowedHost = runCatching { URL(checkUrl).host.lowercase(Locale.ROOT) }.getOrNull()
                 ?: return@withContext AppUpdateCheckResult.Failed
             var currentUrl = checkUrl
             var statusCode = -1
@@ -204,7 +205,7 @@ object AppUpdateChecker {
                 if (redirectCount >= 3) return@withContext AppUpdateCheckResult.Failed
                 val location = connection.getHeaderField("Location") ?: return@withContext AppUpdateCheckResult.Failed
                 val nextUrl = URL(URL(currentUrl), location)
-                val nextHost = nextUrl.host.lowercase()
+                val nextHost = nextUrl.host.lowercase(Locale.ROOT)
                 val isAllowedHost = nextHost == allowedHost || nextHost == "github.com" || nextHost == "raw.githubusercontent.com"
                 if (nextUrl.protocol != "https" || !isAllowedHost) {
                     return@withContext AppUpdateCheckResult.Failed
@@ -281,6 +282,10 @@ object AppUpdateChecker {
     private fun parseSemVer(raw: String): SemVer? {
         val trimmed = raw.trim().replaceFirst(Regex("^[vV]"), "")
         val withoutBuild = trimmed.substringBefore('+')
+        if (trimmed.contains('+')) {
+            val buildMeta = trimmed.substringAfter('+')
+            if (buildMeta.isBlank() || !preReleaseRegex.matches(buildMeta)) return null
+        }
         val corePart = withoutBuild.substringBefore('-')
         val preRelease = if (withoutBuild.contains('-')) {
             withoutBuild.substringAfter('-').takeIf { it.isNotBlank() && preReleaseRegex.matches(it) } ?: return null
@@ -289,7 +294,12 @@ object AppUpdateChecker {
         }
         val parts = corePart.split(".")
         if (parts.size !in 2..3) return null
-        if (parts.any { it.isEmpty() || !it.all { ch -> ch in '0'..'9' } }) return null
+        val hasInvalidPart = parts.any { part ->
+            val allDigits = part.isNotEmpty() && part.all { ch -> ch in '0'..'9' }
+            val hasLeadingZero = part.length > 1 && part.startsWith('0')
+            !allDigits || hasLeadingZero
+        }
+        if (hasInvalidPart) return null
         val major = parts[0].toIntOrNull() ?: return null
         val minor = parts[1].toIntOrNull() ?: return null
         val patch = if (parts.size == 3) (parts[2].toIntOrNull() ?: return null) else 0

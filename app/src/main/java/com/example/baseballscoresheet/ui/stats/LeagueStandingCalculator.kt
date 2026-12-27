@@ -43,11 +43,23 @@ object LeagueStandingCalculator {
                 BoardMatchStatus.FORFEIT_A -> {
                     statA.played += 1; statA.wins += 1; statA.points += rule.winPoints
                     statB.played += 1; statB.losses += 1; statB.points += rule.lossPoints
+                    val a = m.scoreA
+                    val b = m.scoreB
+                    if (a != null && b != null) {
+                        statA.runsFor += a; statA.runsAgainst += b
+                        statB.runsFor += b; statB.runsAgainst += a
+                    }
                     h2h[statA.team.id to statB.team.id] = (h2h[statA.team.id to statB.team.id] ?: 0) + 1
                 }
                 BoardMatchStatus.FORFEIT_B -> {
                     statB.played += 1; statB.wins += 1; statB.points += rule.winPoints
                     statA.played += 1; statA.losses += 1; statA.points += rule.lossPoints
+                    val a = m.scoreA
+                    val b = m.scoreB
+                    if (a != null && b != null) {
+                        statA.runsFor += a; statA.runsAgainst += b
+                        statB.runsFor += b; statB.runsAgainst += a
+                    }
                     h2h[statB.team.id to statA.team.id] = (h2h[statB.team.id to statA.team.id] ?: 0) + 1
                 }
                 BoardMatchStatus.FINAL -> {
@@ -117,10 +129,22 @@ object LeagueStandingCalculator {
                             BoardMatchStatus.FORFEIT_A -> {
                                 miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
                                 miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
+                                val a = m.scoreA
+                                val b = m.scoreB
+                                if (a != null && b != null) {
+                                    miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
+                                    miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
+                                }
                             }
                             BoardMatchStatus.FORFEIT_B -> {
                                 miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
                                 miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
+                                val a = m.scoreA
+                                val b = m.scoreB
+                                if (a != null && b != null) {
+                                    miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
+                                    miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
+                                }
                             }
                             BoardMatchStatus.FINAL -> {
                                 val a = m.scoreA ?: return@forEach
