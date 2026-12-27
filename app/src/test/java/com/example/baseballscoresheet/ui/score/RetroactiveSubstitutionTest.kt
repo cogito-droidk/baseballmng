@@ -534,4 +534,44 @@ class RetroactiveSubstitutionTest {
         assertEquals(listOf(pitcherB, pitcherC), result.updatedRecords.map { it.pitcherId })
         assertFalse(result.reachesLatestDefensePlay)
     }
+
+    @Test
+    fun resolveTargetScope_nonPitcherDefenseWithoutMarkerDoesNotFalselyStopSameInning() {
+        val fielderA = 104L
+        val fielderB = 105L
+        val fielderC = 106L
+        val records = listOf(
+            pitch(1L, 2, pitcherA, outsRecorded = 1),
+            pitch(2L, 2, pitcherA, outsRecorded = 1)
+        )
+        // 同イニングにマーカー無しの非投手守備交代がある場合、順序が不明なため誤停止しない
+        val subs = listOf(
+            GameSubstitution(
+                id = 1L,
+                gameId = gameId,
+                inning = 2,
+                isTop = true,
+                teamId = homeTeamId,
+                battingOrder = 1,
+                outPlayerId = fielderA,
+                inPlayerId = fielderC,
+                type = "守備交代",
+                oldPosition = "ショート",
+                newPosition = "ショート"
+            )
+        )
+        val req = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.DEFENSE,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = fielderA,
+            newPlayerId = fielderB,
+            position = "ショート"
+        )
+        val scope = RetroactiveSubstitutionEngine.resolveTargetScope(req, records, subs)
+        assertEquals(listOf(1L, 2L), scope.targetRecords.map { it.id })
+    }
 }
