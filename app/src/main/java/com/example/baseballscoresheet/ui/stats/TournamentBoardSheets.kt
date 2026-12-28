@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -42,26 +42,27 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
@@ -78,6 +79,7 @@ private data class BoardDraftSnapshot(
     val title: String,
     val pointRule: PointRule,
     val bracketSize: Int,
+    val seasonId: Long?,
     val teamIds: List<String>,
     val seedTeamIds: List<String>,
     val shortNames: Map<String, String>
@@ -95,11 +97,16 @@ fun TournamentBoardCreateSheet(
     savedTournaments: List<String>,
     onCreate: (TournamentBoard) -> Unit,
     onDismiss: () -> Unit,
-    initialBoard: TournamentBoard? = null
+    initialBoard: TournamentBoard? = null,
+    seasons: List<TeamSeason> = emptyList(),
+    defaultSeasonId: Long? = null
 ) {
     val isEditing = initialBoard != null
     var boardType by remember(initialBoard?.id) {
         mutableStateOf(initialBoard?.type ?: TournamentBoardType.LEAGUE)
+    }
+    var selectedSeasonId by remember(initialBoard?.id, defaultSeasonId) {
+        mutableStateOf(if (initialBoard != null) initialBoard.seasonId else defaultSeasonId)
     }
     var tournamentName by remember(initialBoard?.id) {
         mutableStateOf(initialBoard?.tournamentName ?: "")
@@ -234,6 +241,7 @@ fun TournamentBoardCreateSheet(
         title = title,
         pointRule = pointRule,
         bracketSize = bracketSize,
+        seasonId = selectedSeasonId,
         teamIds = assembledTeams.map { it.id },
         seedTeamIds = seedTeamIds.filter { id -> assembledTeams.any { it.id == id } },
         shortNames = assembledTeams.associate { it.id to it.shortName }
@@ -314,7 +322,8 @@ fun TournamentBoardCreateSheet(
             teams = assembledTeams,
             seedTeamIds = seedTeamIds.filter { id -> assembledTeams.any { it.id == id } },
             matches = mergedMatches,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            seasonId = selectedSeasonId
         )
         onCreate(
             if (board.type == TournamentBoardType.BRACKET) {
@@ -380,6 +389,28 @@ fun TournamentBoardCreateSheet(
                         onClick = { boardType = t; validationError = null },
                         label = { Text(t.label) }
                     )
+                }
+            }
+
+            // 年度設定（成績画面の年度フィルタと連動）
+            if (seasons.isNotEmpty()) {
+                Text("年度（任意）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedSeasonId == null,
+                        onClick = { selectedSeasonId = null },
+                        label = { Text("年度指定なし", maxLines = 1) }
+                    )
+                    seasons.forEach { season ->
+                        FilterChip(
+                            selected = selectedSeasonId == season.id,
+                            onClick = { selectedSeasonId = season.id },
+                            label = { Text(season.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
                 }
             }
 
@@ -567,26 +598,24 @@ fun TournamentBoardCreateSheet(
                 }
             }
 
-            // 略称編集・シード設定・並び替え（ドラッグ中は順序固定・挿入インジケータ表示＋上下矢印）
+            // 略称編集・シード設定・並び替え（打順変更 BattingOrderList と同一の固定スロット＋リアルタイム入替）
             if (assembledTeams.isNotEmpty()) {
-                var draggedTeamId by remember { mutableStateOf<String?>(null) }
-                var dropTargetIndex by remember { mutableStateOf<Int?>(null) }
-                val rowCentersPx = remember { mutableStateMapOf<String, Float>() }
+                var draggedSlot by remember { mutableStateOf<Int?>(null) }
+                var dragOffsetY by remember { mutableFloatStateOf(0f) }
+                var rowHeightPx by remember { mutableFloatStateOf(110f) }
                 val latestTeams = rememberUpdatedState(assembledTeams)
-                val teamIds = remember(assembledTeams) { assembledTeams.map { it.id } }
 
-                LaunchedEffect(boardType, teamIds) {
-                    if (boardType != TournamentBoardType.BRACKET || (draggedTeamId != null && draggedTeamId !in teamIds)) {
-                        draggedTeamId = null
-                        dropTargetIndex = null
+                LaunchedEffect(boardType, assembledTeams.size) {
+                    if (boardType != TournamentBoardType.BRACKET || (draggedSlot != null && draggedSlot !in assembledTeams.indices)) {
+                        draggedSlot = null
+                        dragOffsetY = 0f
                     }
-                    rowCentersPx.keys.retainAll(teamIds.toSet())
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = if (boardType == TournamentBoardType.BRACKET) {
-                            "並び順・シード・略称（上から順に対戦）"
+                            "対戦ペア・並び順・略称（上から順に対戦）"
                         } else {
                             "略称（ヘッダ表示用・2〜4文字）"
                         },
@@ -595,247 +624,279 @@ fun TournamentBoardCreateSheet(
                     )
                     if (boardType == TournamentBoardType.BRACKET) {
                         Text(
-                            text = "左のハンドルをドラッグして移動先を選び離すと確定します。上下矢印で1つずつ入れ替えできます（1番と2番、3番と4番…が対戦）。",
+                            text = "ハンドルをドラッグまたは↑↓で入れ替え。「シード」ONのチームは1回戦免除（2回戦から登場）になります。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    val draggedFromIndex = draggedTeamId?.let { id -> assembledTeams.indexOfFirst { it.id == id } } ?: -1
 
-                    assembledTeams.forEachIndexed { index, team ->
-                        key(team.id) {
-                            val isDragging = draggedTeamId == team.id
-                            val showIndicatorBefore = boardType == TournamentBoardType.BRACKET &&
-                                draggedTeamId != null &&
-                                dropTargetIndex == index &&
-                                draggedFromIndex > index
-                            val showIndicatorAfter = boardType == TournamentBoardType.BRACKET &&
-                                draggedTeamId != null &&
-                                dropTargetIndex == index &&
-                                draggedFromIndex in 0 until index
+                    for (slotIdx in 0 until assembledTeams.size) {
+                        val team = assembledTeams[slotIdx]
+                        val isDragging = boardType == TournamentBoardType.BRACKET && draggedSlot == slotIdx
+                        val isSeed = team.id in seedTeamIds
 
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                        if (boardType == TournamentBoardType.BRACKET && slotIdx % 2 == 0) {
+                            val matchNumber = slotIdx / 2 + 1
+                            val opp = assembledTeams.getOrNull(slotIdx + 1)
+                            val oppIsSeed = opp != null && opp.id in seedTeamIds
+                            val pairHeaderLabel = when {
+                                isSeed -> "第${matchNumber}試合枠：シード（1回戦免除・2回戦から）"
+                                opp == null -> "第${matchNumber}試合枠：${team.shortName}（相手未定）"
+                                oppIsSeed -> "第${matchNumber}試合枠：${team.shortName} / ${opp.shortName}（シードあり）"
+                                else -> "第${matchNumber}試合：${team.shortName} vs ${opp.shortName}"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = if (slotIdx > 0) 6.dp else 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (showIndicatorBefore) {
-                                    HorizontalDivider(
-                                        thickness = 2.5.dp,
-                                        color = MaterialTheme.colorScheme.primary
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isSeed || oppIsSeed) {
+                                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    }
+                                ) {
+                                    Text(
+                                        text = pairHeaderLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSeed || oppIsSeed) {
+                                            MaterialTheme.colorScheme.onTertiaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isDragging) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    border = BorderStroke(
-                                        width = if (isDragging) 1.5.dp else 1.dp,
-                                        color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .onGloballyPositioned { coords ->
-                                            rowCentersPx[team.id] = coords.positionInRoot().y + coords.size.height / 2f
-                                        }
+                                HorizontalDivider(modifier = Modifier.weight(1f))
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isDragging) {
+                                MaterialTheme.colorScheme.surface
+                            } else if (isSeed && boardType == TournamentBoardType.BRACKET) {
+                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.2f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (isDragging) 2.5.dp else 1.dp,
+                                color = when {
+                                    isDragging -> MaterialTheme.colorScheme.primary
+                                    isSeed && boardType == TournamentBoardType.BRACKET -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 10f else 0f)
+                                .graphicsLayer {
+                                    if (isDragging) {
+                                        translationY = dragOffsetY
+                                        scaleX = 1.02f
+                                        scaleY = 1.02f
+                                        shadowElevation = 14f
+                                    }
+                                }
+                                .onSizeChanged { size ->
+                                    if (size.height > 0) rowHeightPx = size.height.toFloat()
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                // 1段目：ハンドル ＋ ↑↓ ＋ 番号 ＋ チーム名 ＋ 解除ボタン
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        // 1段目：ドラッグハンドル ＋ ↑↓ ＋ 番号 ＋ チーム名 ＋ 解除ボタン
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            if (boardType == TournamentBoardType.BRACKET) {
-                                                var handleRootY by remember { mutableFloatStateOf(0f) }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(width = 28.dp, height = 36.dp)
-                                                        .onGloballyPositioned { coords ->
-                                                            handleRootY = coords.positionInRoot().y
-                                                        }
-                                                        .pointerInput(team.id) {
-                                                            var startPointerRootY = 0f
-                                                            var cumulativeDragY = 0f
-                                                            try {
-                                                                detectDragGestures(
-                                                                    onDragStart = { startOffset ->
-                                                                        val curIdx = latestTeams.value.indexOfFirst { it.id == team.id }
-                                                                        if (curIdx >= 0) {
-                                                                            startPointerRootY = handleRootY + startOffset.y
-                                                                            cumulativeDragY = 0f
-                                                                            draggedTeamId = team.id
-                                                                            dropTargetIndex = curIdx
-                                                                        }
-                                                                    },
-                                                                    onDragEnd = {
-                                                                        if (draggedTeamId == team.id) {
-                                                                            val fromIdx = latestTeams.value.indexOfFirst { it.id == team.id }
-                                                                            val targetIdx = dropTargetIndex
-                                                                            if (fromIdx >= 0 && targetIdx != null && fromIdx != targetIdx) {
-                                                                                moveTeamToIndex(team.id, targetIdx)
-                                                                            }
-                                                                            draggedTeamId = null
-                                                                            dropTargetIndex = null
-                                                                        }
-                                                                    },
-                                                                    onDragCancel = {
-                                                                        if (draggedTeamId == team.id) {
-                                                                            draggedTeamId = null
-                                                                            dropTargetIndex = null
-                                                                        }
-                                                                    },
-                                                                    onDrag = { change, dragAmount ->
-                                                                        change.consume()
-                                                                        if (draggedTeamId != team.id) return@detectDragGestures
-                                                                        cumulativeDragY += dragAmount.y
-                                                                        val pointerRootY = startPointerRootY + cumulativeDragY
-                                                                        val teams = latestTeams.value
-                                                                        if (teams.isNotEmpty()) {
-                                                                            val nearestIdx = teams.indices.minByOrNull { i ->
-                                                                                val center = rowCentersPx[teams[i].id] ?: pointerRootY
-                                                                                kotlin.math.abs(pointerRootY - center)
-                                                                            } ?: 0
-                                                                            dropTargetIndex = nearestIdx.coerceIn(0, teams.lastIndex)
-                                                                        }
-                                                                    }
-                                                                )
-                                                            } finally {
-                                                                if (draggedTeamId == team.id) {
-                                                                    draggedTeamId = null
-                                                                    dropTargetIndex = null
+                                    if (boardType == TournamentBoardType.BRACKET) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 24.dp, height = 28.dp)
+                                                .pointerInput(boardType, assembledTeams.size, moveTeamToIndex) {
+                                                    var currentIdx = slotIdx
+                                                    try {
+                                                        detectDragGestures(
+                                                            onDragStart = {
+                                                                currentIdx = slotIdx
+                                                                draggedSlot = currentIdx
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDragEnd = {
+                                                                draggedSlot = null
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                draggedSlot = null
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                dragOffsetY += dragAmount.y
+                                                                val stepPx = (rowHeightPx + 8f).coerceAtLeast(64f)
+                                                                val threshold = stepPx * 0.55f
+                                                                val teamsSnapshot = latestTeams.value
+                                                                if (dragOffsetY > threshold && currentIdx < teamsSnapshot.lastIndex) {
+                                                                    moveTeamToIndex(teamsSnapshot[currentIdx].id, currentIdx + 1)
+                                                                    currentIdx += 1
+                                                                    draggedSlot = currentIdx
+                                                                    dragOffsetY -= stepPx
+                                                                } else if (dragOffsetY < -threshold && currentIdx > 0) {
+                                                                    moveTeamToIndex(teamsSnapshot[currentIdx].id, currentIdx - 1)
+                                                                    currentIdx -= 1
+                                                                    draggedSlot = currentIdx
+                                                                    dragOffsetY += stepPx
                                                                 }
                                                             }
-                                                        },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.DragHandle,
-                                                        contentDescription = "ドラッグして並び替え",
-                                                        modifier = Modifier.size(20.dp),
-                                                        tint = if (isDragging) {
-                                                            MaterialTheme.colorScheme.primary
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    } finally {
+                                                        if (draggedSlot == currentIdx) {
+                                                            draggedSlot = null
+                                                            dragOffsetY = 0f
                                                         }
-                                                    )
-                                                }
-                                                Column(
-                                                    verticalArrangement = Arrangement.Center,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier.width(24.dp)
-                                                ) {
-                                                    IconButton(
-                                                        onClick = { moveTeam(team.id, -1) },
-                                                        enabled = index > 0,
-                                                        modifier = Modifier.size(22.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.KeyboardArrowUp,
-                                                            contentDescription = "上へ",
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
                                                     }
-                                                    IconButton(
-                                                        onClick = { moveTeam(team.id, 1) },
-                                                        enabled = index < assembledTeams.lastIndex,
-                                                        modifier = Modifier.size(22.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                                                            contentDescription = "下へ",
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DragHandle,
+                                                contentDescription = "ドラッグして並び替え",
+                                                modifier = Modifier.size(18.dp),
+                                                tint = if (isDragging) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
                                                 }
-                                                Text(
-                                                    text = "${index + 1}",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.widthIn(min = 18.dp)
+                                            )
+                                        }
+                                        Column(
+                                            verticalArrangement = Arrangement.Center,
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.width(20.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { moveTeam(team.id, -1) },
+                                                enabled = slotIdx > 0,
+                                                modifier = Modifier.size(16.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.KeyboardArrowUp,
+                                                    contentDescription = "上へ",
+                                                    modifier = Modifier.size(14.dp)
                                                 )
                                             }
-                                            Text(
-                                                text = if (team.isMyTeam) "${team.name}（自）" else team.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (!team.isMyTeam) {
-                                                IconButton(
-                                                    onClick = {
-                                                        if (team.linkedTeamId != null) {
-                                                            selectedMasterOpponentIds.remove(team.linkedTeamId)
-                                                        } else {
-                                                            manualTeams.removeAll { it.id == team.id }
-                                                        }
-                                                        seedTeamIds.remove(team.id)
-                                                        teamOrderIds.remove(team.id)
-                                                        validationError = null
-                                                    },
-                                                    modifier = Modifier.size(28.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Close,
-                                                        contentDescription = "${team.name}を外す",
-                                                        modifier = Modifier.size(16.dp),
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
+                                            IconButton(
+                                                onClick = { moveTeam(team.id, 1) },
+                                                enabled = slotIdx < assembledTeams.lastIndex,
+                                                modifier = Modifier.size(16.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                                    contentDescription = "下へ",
+                                                    modifier = Modifier.size(14.dp)
+                                                )
                                             }
                                         }
-
-                                        // 2段目：シードチェックボックス ＋ 省略名入力欄（全角3〜4文字対応）
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            if (boardType == TournamentBoardType.BRACKET) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Checkbox(
-                                                        checked = team.id in seedTeamIds,
-                                                        onCheckedChange = { checked ->
-                                                            if (checked && team.id !in seedTeamIds) {
-                                                                seedTeamIds.add(team.id)
-                                                            } else if (!checked) {
-                                                                seedTeamIds.remove(team.id)
-                                                            }
-                                                        }
-                                                    )
-                                                    Text("シード", style = MaterialTheme.typography.labelMedium)
+                                        Text(
+                                            text = "${slotIdx + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.widthIn(min = 14.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (team.isMyTeam) "${team.name}（自）" else team.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (!team.isMyTeam) {
+                                        IconButton(
+                                            onClick = {
+                                                if (team.linkedTeamId != null) {
+                                                    selectedMasterOpponentIds.remove(team.linkedTeamId)
+                                                } else {
+                                                    manualTeams.removeAll { it.id == team.id }
                                                 }
-                                            }
-                                            Spacer(modifier = Modifier.weight(1f))
-                                            OutlinedTextField(
-                                                value = shortNameOverrides.value[team.id] ?: team.shortName,
-                                                onValueChange = { v ->
-                                                    shortNameOverrides.value = shortNameOverrides.value + (team.id to v.take(4))
-                                                },
-                                                label = { Text("略称") },
-                                                singleLine = true,
-                                                shape = AppInputFieldShape,
-                                                modifier = Modifier
-                                                    .widthIn(min = 104.dp)
-                                                    .width(120.dp)
+                                                seedTeamIds.remove(team.id)
+                                                teamOrderIds.remove(team.id)
+                                                validationError = null
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "${team.name}を外す",
+                                                modifier = Modifier.size(15.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
                                 }
-                                if (showIndicatorAfter) {
-                                    HorizontalDivider(
-                                        thickness = 2.5.dp,
-                                        color = MaterialTheme.colorScheme.primary
+
+                                // 2段目：シードトグルチップ ＋ スリムな略称入力欄
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (boardType == TournamentBoardType.BRACKET) {
+                                        FilterChip(
+                                            selected = isSeed,
+                                            onClick = {
+                                                if (isSeed) {
+                                                    seedTeamIds.remove(team.id)
+                                                } else {
+                                                    seedTeamIds.add(team.id)
+                                                }
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = if (isSeed) "1回戦免除" else "シード",
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            modifier = Modifier.height(28.dp)
+                                        )
+                                        if (isSeed) {
+                                            Text(
+                                                text = "2回戦から登場",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    OutlinedTextField(
+                                        value = shortNameOverrides.value[team.id] ?: team.shortName,
+                                        onValueChange = { v ->
+                                            shortNameOverrides.value = shortNameOverrides.value + (team.id to v.take(4))
+                                        },
+                                        label = { Text("略称", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        shape = AppInputFieldShape,
+                                        modifier = Modifier
+                                            .widthIn(min = 100.dp)
+                                            .width(108.dp)
                                     )
                                 }
                             }

@@ -89,7 +89,8 @@ data class TournamentBoard(
     val teams: List<BoardTeam> = emptyList(),
     val seedTeamIds: List<String> = emptyList(),
     val matches: List<BoardMatchResult> = emptyList(),
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val seasonId: Long? = null
 ) {
     fun teamById(teamId: String?): BoardTeam? =
         if (teamId == null) null else teams.firstOrNull { it.id == teamId }

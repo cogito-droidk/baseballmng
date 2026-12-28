@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -32,8 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.theme.AppSpacing
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 
 /**
  * トーナメント山組描画 UI（横スクロール対応・各試合枠タップで結果入力）。
@@ -192,26 +189,7 @@ private fun BracketTeamRow(
  * トーナメント表を PNG 画像として書き出して共有する。
  */
 object TournamentBracketImageExporter {
-    fun shareBracketPng(
-        context: Context,
-        board: TournamentBoard
-    ): Boolean {
-        val bitmap = renderBitmap(board)
-        val fileName = ShareFormatUtils.buildExportFileName(
-            prefix = "tournament_bracket",
-            timestamp = System.currentTimeMillis().toString(),
-            extension = "png"
-        )
-        return ShareFileHelper.shareBitmap(
-            context = context,
-            bitmap = bitmap,
-            fileName = fileName,
-            chooserTitle = "${board.title} トーナメント表を共有",
-            cacheSubDir = "shared_stats"
-        )
-    }
-
-    private fun renderBitmap(board: TournamentBoard): Bitmap {
+    fun renderBitmap(board: TournamentBoard): Bitmap {
         val rounds = TournamentBracketLogic.roundsOf(board)
         val maxRound = rounds.size.coerceAtLeast(1)
         val firstRoundCount = rounds.firstOrNull()?.size ?: 2

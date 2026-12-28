@@ -641,12 +641,23 @@ private fun TeamStatsScreenContent(
             }
 
             if (selectedTab == 5) {
+                val activeSeasonForBoard = uiState.myTeamSeasons.firstOrNull { it.isCurrent }
+                    ?: uiState.myTeamSeasons.firstOrNull()
+                val selectedSeasonIdForBoard = if (uiState.filter.period == StatsPeriodFilter.THIS_FISCAL_YEAR) {
+                    activeSeasonForBoard?.id
+                } else {
+                    null
+                }
                 TournamentBoardTab(
                     myTeam = snapshot.myTeam,
                     allTeams = allTeamsForBoard,
                     allGames = allGamesForBoard,
                     allPitchRecords = allPitchRecordsForBoard,
-                    savedTournaments = savedTournamentsForBoard
+                    savedTournaments = savedTournamentsForBoard,
+                    seasons = uiState.myTeamSeasons,
+                    selectedSeasonId = selectedSeasonIdForBoard,
+                    selectedTournamentFilter = uiState.filter.tournamentName,
+                    selectedTeamIdFilter = snapshot.myTeam?.id
                 )
             } else if (snapshot.myTeam == null) {
                 EmptyStateView(

@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -60,8 +59,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.icons.outlined.ZoomIn
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 import java.util.Locale
 
 /**
@@ -586,27 +583,7 @@ private fun resolveMatrixCell(match: BoardMatchResult?, rowTeamId: String): Matr
  * リーグ星取表＋順位表を PNG 画像として書き出して共有する。
  */
 object LeagueBoardImageExporter {
-    fun shareBoardPng(
-        context: Context,
-        board: TournamentBoard,
-        standings: List<LeagueStandingRow>
-    ): Boolean {
-        val bitmap = renderBitmap(board, standings)
-        val fileName = ShareFormatUtils.buildExportFileName(
-            prefix = "league_standing",
-            timestamp = System.currentTimeMillis().toString(),
-            extension = "png"
-        )
-        return ShareFileHelper.shareBitmap(
-            context = context,
-            bitmap = bitmap,
-            fileName = fileName,
-            chooserTitle = "${board.title} 星取表を共有",
-            cacheSubDir = "shared_stats"
-        )
-    }
-
-    private fun renderBitmap(
+    fun renderBitmap(
         board: TournamentBoard,
         standings: List<LeagueStandingRow>
     ): Bitmap {
