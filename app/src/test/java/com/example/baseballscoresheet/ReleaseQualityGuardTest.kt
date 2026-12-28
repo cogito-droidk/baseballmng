@@ -117,9 +117,7 @@ class ReleaseQualityGuardTest {
             "AttendanceChartsImageExporter.kt",
             "PracticeShareDialog.kt",
             "LineupShareDialog.kt",
-            "UmpireShareDialog.kt",
-            "LeagueStandingView.kt",
-            "TournamentBracketView.kt"
+            "UmpireShareDialog.kt"
         )
         val shareBitmapRegex = Regex("""\bShareFileHelper\.shareBitmap\b""")
         val hits = productionKotlinFiles()
@@ -591,6 +589,48 @@ class ReleaseQualityGuardTest {
         assertTrue(
             "SharedPreferences store is not registered in BackupCoordinator.kt (or add to deviceLocalPrefsAllowlist if device-local only): $missingPrefsStores",
             missingPrefsStores.isEmpty()
+        )
+    }
+
+    @Test
+    fun productionCode_listCardsUseIconButtonInsteadOfTextEditOrDelete() {
+        val allowedDialogFiles = setOf(
+            "DeleteConfirmDialog.kt",
+            "UnsavedChangesDialog.kt"
+        )
+        val textButtonEditDeleteRegex = Regex(
+            """\bTextButton\s*\([^)]*\)\s*\{\s*Text\(\s*"(編集|削除)"""",
+            setOf(RegexOption.DOT_MATCHES_ALL)
+        )
+        val hits = productionKotlinFiles()
+            .filter { it.name !in allowedDialogFiles }
+            .filter { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                textButtonEditDeleteRegex.containsMatchIn(withoutComments)
+            }
+            .map { it.name }
+        assertTrue(
+            "Use IconButton(Icons.Outlined.Edit / Delete) instead of TextButton(\"編集\"/\"削除\") in list cards: $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun appEditScreenScaffoldFiles_mustUseUnsavedChangesDialog() {
+        val scaffoldCallRegex = Regex("""\bAppEditScreenScaffold\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name != "AppEditScreenScaffold.kt" }
+            .filter { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                scaffoldCallRegex.containsMatchIn(withoutComments) &&
+                    !withoutComments.contains("UnsavedChangesDialog")
+            }
+            .map { it.name }
+        assertTrue(
+            "Files using AppEditScreenScaffold must guard unsaved edits with UnsavedChangesDialog: $hits",
+            hits.isEmpty()
         )
     }
 }

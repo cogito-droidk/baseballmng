@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
-import com.example.baseballscoresheet.ui.components.AppToast
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,10 +46,13 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 
 /**
  * 成績画面（TeamStatsScreen）の「大会表」タブ。
@@ -62,7 +66,11 @@ fun TournamentBoardTab(
     allGames: List<Game>,
     allPitchRecords: List<PitchRecord>,
     savedTournaments: List<String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    seasons: List<TeamSeason> = emptyList(),
+    selectedSeasonId: Long? = null,
+    selectedTournamentFilter: String = "",
+    selectedTeamIdFilter: Long? = null
 ) {
     val context = LocalContext.current
     var boards by remember { mutableStateOf(TournamentBoardStore.loadBoards(context)) }
@@ -71,6 +79,38 @@ fun TournamentBoardTab(
     var editingBoard by remember { mutableStateOf<TournamentBoard?>(null) }
     var editingMatch by remember { mutableStateOf<BoardMatchResult?>(null) }
     var boardToDelete by remember { mutableStateOf<TournamentBoard?>(null) }
+    var sharePreview by remember { mutableStateOf<Pair<TournamentBoard, Bitmap>?>(null) }
+    var showAllBoards by rememberSaveable { mutableStateOf(false) }
+
+    val seasonNameById = remember(seasons) {
+        seasons.associate { it.id to it.name }
+    }
+    val hasActiveFilter = selectedSeasonId != null ||
+        selectedTournamentFilter.isNotBlank() ||
+        selectedTeamIdFilter != null
+
+    val displayedBoards = remember(
+        boards,
+        selectedSeasonId,
+        selectedTournamentFilter,
+        selectedTeamIdFilter,
+        showAllBoards
+    ) {
+        if (showAllBoards || !hasActiveFilter) {
+            boards
+        } else {
+            val normTournament = TournamentBoardHelpers.normalizeName(selectedTournamentFilter)
+            boards.filter { board ->
+                val seasonOk = selectedSeasonId == null || board.seasonId == selectedSeasonId
+                val tournamentOk = normTournament.isEmpty() ||
+                    TournamentBoardHelpers.normalizeName(board.tournamentName) == normTournament ||
+                    TournamentBoardHelpers.normalizeName(board.title).contains(normTournament)
+                val teamOk = selectedTeamIdFilter == null ||
+                    board.teams.any { it.linkedTeamId == selectedTeamIdFilter }
+                seasonOk && tournamentOk && teamOk
+            }
+        }
+    }
 
     val opponentTeams = remember(allTeams, myTeam?.id) {
         allTeams.filter { it.isSelectableOpponent }
@@ -110,7 +150,7 @@ fun TournamentBoardTab(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         IconButton(onClick = { selectedBoardId = null }) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "一覧へ戻る")
@@ -124,21 +164,30 @@ fun TournamentBoardTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${activeBoard.type.label} ・ ${activeBoard.teams.size}チーム",
+                                text = buildString {
+                                    append(activeBoard.type.label)
+                                    append(" ・ ${activeBoard.teams.size}チーム")
+                                    activeBoard.seasonId?.let { sId ->
+                                        seasonNameById[sId]?.let { append(" ・ $it") }
+                                    }
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        IconButton(onClick = { editingBoard = activeBoard }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "大会表を編集")
                         }
                         IconButton(
                             onClick = {
-                                val ok = if (activeBoard.type == TournamentBoardType.LEAGUE) {
-                                    LeagueBoardImageExporter.shareBoardPng(context, activeBoard, standings)
+                                val bmp = if (activeBoard.type == TournamentBoardType.LEAGUE) {
+                                    LeagueBoardImageExporter.renderBitmap(activeBoard, standings)
                                 } else {
-                                    TournamentBracketImageExporter.shareBracketPng(context, activeBoard)
+                                    TournamentBracketImageExporter.renderBitmap(activeBoard)
                                 }
-                                if (!ok) {
-                                    AppToast.show("PNG共有に失敗しました")
-                                }
+                                sharePreview = activeBoard to bmp
                             }
                         ) {
                             Icon(Icons.Outlined.Share, contentDescription = "PNG共有")
@@ -224,7 +273,11 @@ fun TournamentBoardTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "作成済みの大会表（${boards.size}）",
+                            text = if (hasActiveFilter && !showAllBoards) {
+                                "大会表（${displayedBoards.size} / ${boards.size}）"
+                            } else {
+                                "作成済みの大会表（${boards.size}）"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -245,7 +298,53 @@ fun TournamentBoardTab(
                     }
                 }
 
-                if (boards.isEmpty()) {
+                if (hasActiveFilter && boards.isNotEmpty()) {
+                    item(key = "filter_status") {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (showAllBoards) {
+                                        "全件表示中（${boards.size}件）"
+                                    } else {
+                                        val parts = buildList {
+                                            selectedSeasonId?.let { seasonNameById[it]?.let { n -> add(n) } }
+                                            if (selectedTournamentFilter.isNotBlank()) add(selectedTournamentFilter)
+                                        }
+                                        val cond = if (parts.isNotEmpty()) parts.joinToString("・") else "選択中チーム"
+                                        "絞り込み：$cond（${displayedBoards.size}件）"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { showAllBoards = !showAllBoards },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        text = if (showAllBoards) "絞り込みに戻す" else "すべて表示",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (displayedBoards.isEmpty()) {
                     item(key = "empty_boards") {
                         Card(
                             shape = RoundedCornerShape(12.dp),
@@ -261,28 +360,41 @@ fun TournamentBoardTab(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "まだ大会表がありません",
+                                    text = if (boards.isEmpty()) "まだ大会表がありません" else "条件に一致する大会表がありません",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "リーグ星取表やトーナメント表を作成して、登録済みの試合結果と連動できます。",
+                                    text = if (boards.isEmpty()) {
+                                        "リーグ星取表やトーナメント表を作成して、登録済みの試合結果と連動できます。"
+                                    } else {
+                                        "年度や大会の絞り込み条件を変更するか、「すべて表示」で全件を確認できます。"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                OutlinedButton(
-                                    onClick = {
-                                        if (myTeam != null) showCreateSheet = true
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("＋ 大会表を作成")
+                                if (boards.isEmpty()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (myTeam != null) showCreateSheet = true
+                                        },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("＋ 大会表を作成")
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { showAllBoards = true },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("すべての大会表を表示")
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
-                    items(boards, key = { it.id }) { board ->
+                    items(displayedBoards, key = { it.id }) { board ->
                         Card(
                             onClick = { selectedBoardId = board.id },
                             shape = RoundedCornerShape(12.dp),
@@ -293,7 +405,7 @@ fun TournamentBoardTab(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -310,6 +422,9 @@ fun TournamentBoardTab(
                                             append(board.type.label)
                                             append(" ・ ")
                                             append("${board.teams.size}チーム")
+                                            board.seasonId?.let { sId ->
+                                                seasonNameById[sId]?.let { append(" ・ $it") }
+                                            }
                                             if (board.tournamentName.isNotBlank()) {
                                                 append(" ・ ")
                                                 append(board.tournamentName)
@@ -321,11 +436,26 @@ fun TournamentBoardTab(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                TextButton(onClick = { editingBoard = board }) {
-                                    Text("編集")
+                                IconButton(
+                                    onClick = { editingBoard = board },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "編集",
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                                TextButton(onClick = { boardToDelete = board }) {
-                                    Text("削除", color = MaterialTheme.colorScheme.error)
+                                IconButton(
+                                    onClick = { boardToDelete = board },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "削除",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -340,6 +470,8 @@ fun TournamentBoardTab(
             myTeam = myTeam,
             opponentTeams = opponentTeams,
             savedTournaments = savedTournaments,
+            seasons = seasons,
+            defaultSeasonId = selectedSeasonId,
             initialBoard = editingBoard,
             onCreate = { saved ->
                 boards = TournamentBoardStore.upsertBoard(context, saved)
@@ -351,6 +483,17 @@ fun TournamentBoardTab(
                 showCreateSheet = false
                 editingBoard = null
             }
+        )
+    }
+
+    sharePreview?.let { (board, bitmap) ->
+        BitmapSharePreviewDialog(
+            title = if (board.type == TournamentBoardType.LEAGUE) "${board.title} 星取表" else "${board.title} トーナメント表",
+            subtitle = "${board.type.label} ・ ${board.teams.size}チーム",
+            bitmap = bitmap,
+            filePrefix = if (board.type == TournamentBoardType.LEAGUE) "league_standing" else "tournament_bracket",
+            chooserTitle = "${board.title} を共有",
+            onDismiss = { sharePreview = null }
         )
     }
 

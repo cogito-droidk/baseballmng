@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -757,7 +756,7 @@ private fun PlayerProfilesDataTab(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         profiles.forEachIndexed { idx, p ->
             val currentPreset = presetOverrides[p.playerId]
             val useAvg = p.source == BatterProfileSource.TEAM_AVERAGE
@@ -773,7 +772,7 @@ private fun PlayerProfilesDataTab(
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -781,8 +780,8 @@ private fun PlayerProfilesDataTab(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -800,44 +799,11 @@ private fun PlayerProfilesDataTab(
                         StatusDotBadge(statusText, statusColor)
                     }
 
-                    // 3打席ドットメーター
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        repeat(threshold) { dotIdx ->
-                            val filled = dotIdx < p.plateAppearances
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            filled && p.plateAppearances >= threshold -> MaterialTheme.colorScheme.primary
-                                            filled -> StrikeAmber
-                                            else -> MaterialTheme.colorScheme.outlineVariant
-                                        }
-                                    )
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        val paText = if (p.plateAppearances >= threshold) {
-                            "通算 ${p.plateAppearances}打席"
-                        } else {
-                            "通算 ${p.plateAppearances} / ${threshold}打席（あと${threshold - p.plateAppearances}打席で実成績）"
-                        }
-                        Text(
-                            text = paText,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
                     SixRateGridRow(profile = p, highlightAverage = useAvg)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         PresetMiniChip("自動", selected = currentPreset == null, modifier = Modifier.weight(1f)) {
                             onPresetChange(p.playerId, null)
@@ -875,28 +841,28 @@ private fun SixRateGridRow(
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         items.forEach { (label, rate) ->
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(5.dp),
                 color = bgColor,
                 border = BorderStroke(0.5.dp, borderColor),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(
-                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                    modifier = Modifier.padding(vertical = 2.dp, horizontal = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = label,
-                        fontSize = 9.sp,
+                        fontSize = 8.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                     Text(
                         text = LineupExpectedRunsSimulator.formatPercent(rate),
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
@@ -919,11 +885,11 @@ private fun StatusDotBadge(
     ) {
         Text(
             text = "● $label",
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             color = color,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
         )
     }
 }
@@ -937,7 +903,7 @@ private fun PresetMiniChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(5.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
@@ -947,12 +913,12 @@ private fun PresetMiniChip(
     ) {
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.padding(vertical = 4.dp)
+            modifier = Modifier.padding(vertical = 2.dp)
         )
     }
 }
