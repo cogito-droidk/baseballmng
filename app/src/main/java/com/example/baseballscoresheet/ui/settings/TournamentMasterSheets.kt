@@ -67,6 +67,8 @@ import com.example.baseballscoresheet.data.TournamentRulePresets
 import com.example.baseballscoresheet.data.TournamentTieBreakerDefault
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 
@@ -95,6 +97,7 @@ internal fun TournamentMasterManageSheet(
     var renamingItem by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var editTarget by remember { mutableStateOf<TournamentRuleEditTarget?>(null) }
+    var tournamentToDelete by remember { mutableStateOf<String?>(null) }
 
     fun submitQuickAdd() {
         val trimmed = inputText.trim()
@@ -221,7 +224,7 @@ internal fun TournamentMasterManageSheet(
                                     hasExistingRule = matchedRule != null
                                 )
                             },
-                            onRemove = { onRemoveTournament(name) }
+                            onRemove = { tournamentToDelete = name }
                         )
                     }
                 }
@@ -248,6 +251,21 @@ internal fun TournamentMasterManageSheet(
             } else {
                 null
             }
+        )
+    }
+
+    tournamentToDelete?.let { targetName ->
+        DeleteConfirmDialog(
+            content = DeleteConfirmContent(
+                title = "大会を削除しますか？",
+                message = "「$targetName」を大会マスタから削除します。過去の試合記録は削除されません。",
+                confirmLabel = "削除"
+            ),
+            onConfirm = {
+                onRemoveTournament(targetName)
+                tournamentToDelete = null
+            },
+            onDismiss = { tournamentToDelete = null }
         )
     }
 }

@@ -106,6 +106,7 @@ object GameOutcomeBadgeLogic {
         pitchRecords: List<PitchRecord>,
         myTeamId: Long?
     ): GameScoreSummary {
+        val isIntrasquad = myTeamId != null && game.homeTeamId == myTeamId && game.visitorTeamId == myTeamId
         val manual = game.manualStats
         if (manual != null) {
             val myScore = manual.myTeamScore.coerceAtLeast(0)
@@ -115,6 +116,8 @@ object GameOutcomeBadgeLogic {
             val homeScore = if (isHome) myScore else oppScore
             val badgeType = if (!game.isFinished) {
                 GameResultBadgeType.IN_PROGRESS
+            } else if (isIntrasquad) {
+                GameResultBadgeType.FINISHED_NEUTRAL
             } else {
                 val hasOverride = manual.winsOverride != null ||
                     manual.lossesOverride != null ||
@@ -134,8 +137,8 @@ object GameOutcomeBadgeLogic {
             return GameScoreSummary(
                 visitorScore = visitorScore,
                 homeScore = homeScore,
-                myTeamScore = myScore,
-                opponentScore = oppScore,
+                myTeamScore = if (isIntrasquad) null else myScore,
+                opponentScore = if (isIntrasquad) null else oppScore,
                 badgeType = badgeType
             )
         }
@@ -153,6 +156,10 @@ object GameOutcomeBadgeLogic {
         val myScore: Int?
         val oppScore: Int?
         when {
+            isIntrasquad -> {
+                myScore = null
+                oppScore = null
+            }
             myTeamId != null && game.homeTeamId == myTeamId -> {
                 myScore = homeScore
                 oppScore = visitorScore
@@ -169,7 +176,7 @@ object GameOutcomeBadgeLogic {
 
         val badgeType = when {
             !game.isFinished -> GameResultBadgeType.IN_PROGRESS
-            myScore == null || oppScore == null -> GameResultBadgeType.FINISHED_NEUTRAL
+            isIntrasquad || myScore == null || oppScore == null -> GameResultBadgeType.FINISHED_NEUTRAL
             else -> resolveOutcome(myScore, oppScore, game.endReason)
         }
 

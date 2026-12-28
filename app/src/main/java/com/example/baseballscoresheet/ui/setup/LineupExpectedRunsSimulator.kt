@@ -1,9 +1,12 @@
 package com.example.baseballscoresheet.ui.setup
 
 import com.example.baseballscoresheet.data.BatterStats
+import com.example.baseballscoresheet.data.BattingSkillEstimator
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.LowerOrderPrior
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
+import com.example.baseballscoresheet.data.WeightedBatterCounts
 import java.util.Locale
 import kotlin.random.Random
 
@@ -100,7 +103,21 @@ data class RawBatterCounts(
     val triples: Int = 0,
     val homeRuns: Int = 0,
     val walksAndHbp: Int = 0,
-    val stolenBases: Int = 0
+    val stolenBases: Int = 0,
+    val weightedPa: Double = pa.toDouble(),
+    val weightedSingles: Double = singles.toDouble(),
+    val weightedDoubles: Double = doubles.toDouble(),
+    val weightedTriples: Double = triples.toDouble(),
+    val weightedHomeRuns: Double = homeRuns.toDouble(),
+    val weightedWalksAndHbp: Double = walksAndHbp.toDouble(),
+    val weightedStolenBases: Double = stolenBases.toDouble(),
+    val lowerOrderWeightedPa: Double = 0.0,
+    val lowerOrderWeightedSingles: Double = 0.0,
+    val lowerOrderWeightedDoubles: Double = 0.0,
+    val lowerOrderWeightedTriples: Double = 0.0,
+    val lowerOrderWeightedHomeRuns: Double = 0.0,
+    val lowerOrderWeightedWalksAndHbp: Double = 0.0,
+    val lowerOrderWeightedStolenBases: Double = 0.0
 )
 
 /**
@@ -114,6 +131,14 @@ data class ExpectedRunsDistribution(
 )
 
 /**
+ * 1イニングの交代ルール設定（大会ルールプリセット連動・手動上書き可）。
+ */
+data class SimulationRules(
+    val runsPerInningLimit: Int? = null,
+    val batterAroundChangeEnabled: Boolean = false
+)
+
+/**
  * 期待得点シミュレーションの集計結果。
  */
 data class ExpectedRunsResult(
@@ -122,8 +147,22 @@ data class ExpectedRunsResult(
     val innings: Int,
     val distribution: ExpectedRunsDistribution,
     val elapsedMillis: Long,
-    val seed: Long
-)
+    val seed: Long,
+    val runsPerInningLimit: Int? = null,
+    val batterAroundChangeEnabled: Boolean = false,
+    val slotContributions: List<Double> = emptyList()
+) {
+    val onePlusRate: Double get() = (distribution.oneToTwo + distribution.threeToFive + distribution.sixPlus).coerceIn(0.0, 1.0)
+    val threePlusRate: Double get() = (distribution.threeToFive + distribution.sixPlus).coerceIn(0.0, 1.0)
+    val sixPlusRate: Double get() = distribution.sixPlus.coerceIn(0.0, 1.0)
+
+    fun matchesCondition(
+        targetInnings: Int,
+        targetRules: SimulationRules
+    ): Boolean = innings == targetInnings &&
+        runsPerInningLimit == targetRules.runsPerInningLimit &&
+        batterAroundChangeEnabled == targetRules.batterAroundChangeEnabled
+}
 
 /**
  * 基準(A)と現在案(B)の比較サマリ。
@@ -133,6 +172,10 @@ data class ExpectedRunsComparison(
     val candidate: ExpectedRunsResult
 ) {
     val diffRuns: Double get() = candidate.averageRuns - baseline.averageRuns
+    val conditionsMatch: Boolean
+        get() = baseline.innings == candidate.innings &&
+            baseline.runsPerInningLimit == candidate.runsPerInningLimit &&
+            baseline.batterAroundChangeEnabled == candidate.batterAroundChangeEnabled
 }
 
 /**
@@ -154,116 +197,35 @@ data class RankedLineupCandidate(
  * - ビットマスクによる塁上表現で 3,000〜5,000 試合試算を 1 秒以内に完了させる。
  */
 object LineupExpectedRunsSimulator {
-    const val DEFAULT_SIMULATIONS = 3000
-    const val HIGH_SIMULATIONS = 5000
+    const val DEFAULT_SIMULATIONS = 10_000
+    const val HIGH_SIMULATIONS = 20_000
     const val DEFAULT_INNINGS = 5
     const val DEFAULT_SEED = 42L
+    const val MAX_PA_PER_INNING = 60
     const val MIN_PA_FOR_PLAYER_PROFILE = 3
+    const val WEIGHT_RECENT_1_TO_10 = BattingSkillEstimator.WEIGHT_RECENT_1_TO_10
+    const val WEIGHT_RECENT_11_TO_20 = BattingSkillEstimator.WEIGHT_RECENT_11_TO_20
+    const val WEIGHT_OLDER = BattingSkillEstimator.WEIGHT_OLDER
+    const val M_ON_BASE = BattingSkillEstimator.M_SIM_ON_BASE
+    const val M_EXTRA_BASE = BattingSkillEstimator.M_SIM_EXTRA_BASE
+    const val M_STEAL = BattingSkillEstimator.M_SIM_STEAL
+    const val MIN_LOWER_ORDER_WEIGHTED_PA = BattingSkillEstimator.MIN_LOWER_ORDER_WEIGHTED_PA
 
     /**
-     * 過去試合の [PitchRecord] 一覧から選手別の打撃集計を抽出する。
-     * `teamId` が指定されている場合は自チームの攻撃イベントのみに絞る。
+     * 過去試合の [PitchRecord] 一覧および CSV/手動試合（`Game.manualStats`）から、
+     * 共通 [BattingSkillEstimator] を用いて時間減衰付き打撃集計を抽出する。
      */
     fun extractBatterCountsFromRecords(
         pitchRecords: List<PitchRecord>,
         games: List<Game>,
         teamId: Long? = null
     ): Map<Long, RawBatterCounts> {
-        val gameMap = games.associateBy { it.id }
-        val mutable = mutableMapOf<Long, MutableRawCounts>()
-
-        for (record in pitchRecords) {
-            processRecordForCounts(record, gameMap, teamId, mutable)
-        }
-
-        // CSV取り込み・手動入力試合（Game.manualStats）の打撃成績も合算する
-        for (game in games) {
-            val manual = game.manualStats
-            val matchesTeam = teamId == null || game.homeTeamId == teamId || game.visitorTeamId == teamId
-            if (manual != null && matchesTeam) {
-                for (line in manual.batterLines) {
-                    val effectivePa = maxOf(line.pa, line.minimumRequiredPa)
-                    if (line.playerId > 0L && (effectivePa > 0 || line.stolenBases > 0)) {
-                        val acc = mutable.getOrPut(line.playerId) { MutableRawCounts(line.playerId) }
-                        acc.pa += effectivePa
-                        acc.singles += line.singles.coerceAtLeast(0)
-                        acc.doubles += line.doubles.coerceAtLeast(0)
-                        acc.triples += line.triples.coerceAtLeast(0)
-                        acc.homeRuns += line.homeRuns.coerceAtLeast(0)
-                        acc.walksAndHbp += line.walks.coerceAtLeast(0) + line.hbp.coerceAtLeast(0)
-                        acc.stolenBases += line.stolenBases.coerceAtLeast(0)
-                    }
-                }
-            }
-        }
-
-        return mutable.mapValues { (_, acc) ->
-            RawBatterCounts(
-                playerId = acc.playerId,
-                pa = acc.pa,
-                singles = acc.singles,
-                doubles = acc.doubles,
-                triples = acc.triples,
-                homeRuns = acc.homeRuns,
-                walksAndHbp = acc.walksAndHbp,
-                stolenBases = acc.stolenBases
-            )
-        }
-    }
-
-    private fun processRecordForCounts(
-        record: PitchRecord,
-        gameMap: Map<Long, Game>,
-        teamId: Long?,
-        mutable: MutableMap<Long, MutableRawCounts>
-    ) {
-        if (teamId != null) {
-            val game = gameMap[record.gameId] ?: return
-            val attackingTeamId = if (record.isTop) game.visitorTeamId else game.homeTeamId
-            if (attackingTeamId != teamId) return
-        }
-
-        recordStealCounts(record, mutable)
-
-        if (!PlayClassification.isPlateAppearance(record)) return
-        val batterId = record.batterId
-        if (batterId <= 0L) return
-
-        val acc = mutable.getOrPut(batterId) { MutableRawCounts(batterId) }
-        acc.pa++
-
-        val detail = record.playResultDetail
-        when {
-            PlayClassification.isHit(record) -> when (detail) {
-                "本塁打", "ランニング本塁打" -> acc.homeRuns++
-                "三塁打" -> acc.triples++
-                "二塁打", "エンタイトル二塁打" -> acc.doubles++
-                else -> acc.singles++
-            }
-            detail in PlayClassification.WALK_AND_HBP_DETAILS -> acc.walksAndHbp++
-        }
-    }
-
-    private fun recordStealCounts(
-        record: PitchRecord,
-        mutable: MutableMap<Long, MutableRawCounts>
-    ) {
-        if (record.runnerMovements.isNotEmpty()) {
-            for (mv in record.runnerMovements) {
-                if (isStealSuccessMovement(mv)) {
-                    mutable.getOrPut(mv.playerId) { MutableRawCounts(mv.playerId) }.stolenBases++
-                }
-            }
-        } else if (record.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS && record.batterId > 0L) {
-            mutable.getOrPut(record.batterId) { MutableRawCounts(record.batterId) }.stolenBases++
-        }
-    }
-
-    private fun isStealSuccessMovement(mv: com.example.baseballscoresheet.data.RunnerMovement): Boolean {
-        if (mv.playerId <= 0L || mv.isOut) return false
-        return mv.cause in PlayClassification.STEAL_EVENT_DETAILS ||
-            mv.cause.contains("盗塁") ||
-            mv.cause == "SB"
+        return BattingSkillEstimator.aggregateFromRecords(
+            pitchRecords = pitchRecords,
+            games = games,
+            teamId = teamId,
+            useTimeDecay = true
+        ).mapValues { (_, w) -> w.toRawBatterCounts() }
     }
 
     /**
@@ -285,54 +247,45 @@ object LineupExpectedRunsSimulator {
     }
 
     /**
-     * チーム平均プロファイルを算出する。総打席数が 0 の場合はバランス型プリセットを返す。
+     * ベイズ平滑化で使用する基準確率 P_基準（下位打線・控え基準）を [BattingSkillEstimator] で算出する。
      */
     fun buildTeamAverageProfile(
         countsMap: Map<Long, RawBatterCounts>,
         teamPlayerIds: Set<Long>? = null
     ): BatterRunProfile {
-        val targetCounts = if (teamPlayerIds != null) {
+        val weightedMap = countsMap.mapValues { (_, c) -> c.toWeightedBatterCounts() }
+        val prior = BattingSkillEstimator.computeLowerOrderPrior(weightedMap, teamPlayerIds)
+        val hasAnyPa = (if (teamPlayerIds != null) {
             countsMap.filterKeys { it in teamPlayerIds }.values
         } else {
             countsMap.values
+        }).any { it.weightedPa > 0.0 }
+        val paLabelCount = if (prior.lowerOrderWeightedPa >= MIN_LOWER_ORDER_WEIGHTED_PA) {
+            prior.lowerOrderWeightedPa.toInt()
+        } else if (hasAnyPa) {
+            countsMap.values.sumOf { it.pa }
+        } else {
+            0
         }
-        val totalPa = targetCounts.sumOf { it.pa }
-        if (totalPa <= 0) {
-            return presetProfile(
-                playerId = -1L,
-                playerName = "チーム平均",
-                plateAppearances = 0,
-                preset = BatterProfilePreset.BALANCED,
-                source = BatterProfileSource.TEAM_AVERAGE
-            )
-        }
-        val singles = targetCounts.sumOf { it.singles }
-        val doubles = targetCounts.sumOf { it.doubles }
-        val triples = targetCounts.sumOf { it.triples }
-        val homeRuns = targetCounts.sumOf { it.homeRuns }
-        val walks = targetCounts.sumOf { it.walksAndHbp }
-        val sb = targetCounts.sumOf { it.stolenBases }
-        val reachCount = (singles + walks).coerceAtLeast(1)
-        val stealRate = (sb.toDouble() / reachCount).coerceIn(0.0, 0.45)
         return normalizeProfile(
             BatterRunProfile(
                 playerId = -1L,
-                playerName = "チーム平均",
-                plateAppearances = totalPa,
-                singleRate = singles.toDouble() / totalPa,
-                doubleRate = doubles.toDouble() / totalPa,
-                tripleRate = triples.toDouble() / totalPa,
-                homeRunRate = homeRuns.toDouble() / totalPa,
-                walkRate = walks.toDouble() / totalPa,
-                stealRate = stealRate,
+                playerName = prior.sourceLabel,
+                plateAppearances = paLabelCount,
+                singleRate = prior.singleRate,
+                doubleRate = prior.doubleRate,
+                tripleRate = prior.tripleRate,
+                homeRunRate = prior.homeRunRate,
+                walkRate = prior.walkRate,
+                stealRate = prior.stealRate,
                 source = BatterProfileSource.TEAM_AVERAGE
             )
         )
     }
 
     /**
-     * 個別選手のシミュレーション用プロファイルを解決する。
-     * 優先度: 手動プリセット > 3打席以上の実成績 > チーム平均値
+     * 個別選手のシミュレーション用プロファイルを [BattingSkillEstimator.smoothRate] で解決する。
+     * 手動プリセット未指定時は 0 打席を含め全選手に連続的なベイズ平滑化を適用する。
      */
     fun resolveBatterProfile(
         playerId: Long,
@@ -351,33 +304,94 @@ object LineupExpectedRunsSimulator {
                 source = BatterProfileSource.PRESET
             )
         }
-        if (counts != null && counts.pa >= minPa) {
-            val pa = counts.pa.toDouble()
-            val reachCount = (counts.singles + counts.walksAndHbp).coerceAtLeast(1)
-            val stealRate = (counts.stolenBases.toDouble() / reachCount).coerceIn(0.0, 0.45)
-            return normalizeProfile(
-                BatterRunProfile(
-                    playerId = playerId,
-                    playerName = playerName,
-                    plateAppearances = counts.pa,
-                    singleRate = counts.singles / pa,
-                    doubleRate = counts.doubles / pa,
-                    tripleRate = counts.triples / pa,
-                    homeRunRate = counts.homeRuns / pa,
-                    walkRate = counts.walksAndHbp / pa,
-                    stealRate = stealRate,
-                    source = BatterProfileSource.PLAYER_STATS
-                )
+        val prior = normalizeProfile(teamAverage)
+        val wPa = counts?.weightedPa ?: 0.0
+        val wS = counts?.weightedSingles ?: 0.0
+        val wD = counts?.weightedDoubles ?: 0.0
+        val wT = counts?.weightedTriples ?: 0.0
+        val wHr = counts?.weightedHomeRuns ?: 0.0
+        val wBb = counts?.weightedWalksAndHbp ?: 0.0
+        val wSb = counts?.weightedStolenBases ?: 0.0
+        val wReach = wS + wBb
+
+        val smoothedSingle = BattingSkillEstimator.smoothRate(wS, wPa, M_ON_BASE, prior.singleRate)
+        val smoothedWalk = BattingSkillEstimator.smoothRate(wBb, wPa, M_ON_BASE, prior.walkRate)
+        val smoothedDouble = BattingSkillEstimator.smoothRate(wD, wPa, M_EXTRA_BASE, prior.doubleRate)
+        val smoothedTriple = BattingSkillEstimator.smoothRate(wT, wPa, M_EXTRA_BASE, prior.tripleRate)
+        val smoothedHr = BattingSkillEstimator.smoothRate(wHr, wPa, M_EXTRA_BASE, prior.homeRunRate)
+        val smoothedSteal = BattingSkillEstimator.smoothRate(wSb, wReach, M_STEAL, prior.stealRate)
+            .coerceIn(0.0, 0.45)
+
+        val rawPa = counts?.pa ?: 0
+        return normalizeProfile(
+            BatterRunProfile(
+                playerId = playerId,
+                playerName = playerName,
+                plateAppearances = rawPa,
+                singleRate = smoothedSingle,
+                doubleRate = smoothedDouble,
+                tripleRate = smoothedTriple,
+                homeRunRate = smoothedHr,
+                walkRate = smoothedWalk,
+                stealRate = smoothedSteal,
+                source = if (rawPa >= minPa) BatterProfileSource.PLAYER_STATS else BatterProfileSource.TEAM_AVERAGE,
+                preset = null
             )
-        }
-        return teamAverage.copy(
-            playerId = playerId,
-            playerName = playerName,
-            plateAppearances = counts?.pa ?: 0,
-            source = BatterProfileSource.TEAM_AVERAGE,
-            preset = null
         )
     }
+
+    private fun WeightedBatterCounts.toRawBatterCounts(): RawBatterCounts = RawBatterCounts(
+        playerId = playerId,
+        pa = rawPa,
+        singles = rawSingles,
+        doubles = rawDoubles,
+        triples = rawTriples,
+        homeRuns = rawHomeRuns,
+        walksAndHbp = rawWalksAndHbp,
+        stolenBases = rawStolenBases,
+        weightedPa = weightedPa,
+        weightedSingles = weightedSingles,
+        weightedDoubles = weightedDoubles,
+        weightedTriples = weightedTriples,
+        weightedHomeRuns = weightedHomeRuns,
+        weightedWalksAndHbp = weightedWalksAndHbp,
+        weightedStolenBases = weightedStolenBases,
+        lowerOrderWeightedPa = lowerOrderWeightedPa,
+        lowerOrderWeightedSingles = lowerOrderWeightedSingles,
+        lowerOrderWeightedDoubles = lowerOrderWeightedDoubles,
+        lowerOrderWeightedTriples = lowerOrderWeightedTriples,
+        lowerOrderWeightedHomeRuns = lowerOrderWeightedHomeRuns,
+        lowerOrderWeightedWalksAndHbp = lowerOrderWeightedWalksAndHbp,
+        lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases
+    )
+
+    private fun RawBatterCounts.toWeightedBatterCounts(): WeightedBatterCounts = WeightedBatterCounts(
+        playerId = playerId,
+        rawPa = pa,
+        rawAb = pa,
+        rawSingles = singles,
+        rawDoubles = doubles,
+        rawTriples = triples,
+        rawHomeRuns = homeRuns,
+        rawWalksAndHbp = walksAndHbp,
+        rawStolenBases = stolenBases,
+        weightedPa = weightedPa,
+        weightedAb = (weightedPa - weightedWalksAndHbp).coerceAtLeast(0.0),
+        weightedSingles = weightedSingles,
+        weightedDoubles = weightedDoubles,
+        weightedTriples = weightedTriples,
+        weightedHomeRuns = weightedHomeRuns,
+        weightedWalksAndHbp = weightedWalksAndHbp,
+        weightedStolenBases = weightedStolenBases,
+        lowerOrderWeightedPa = lowerOrderWeightedPa,
+        lowerOrderWeightedAb = (lowerOrderWeightedPa - lowerOrderWeightedWalksAndHbp).coerceAtLeast(0.0),
+        lowerOrderWeightedSingles = lowerOrderWeightedSingles,
+        lowerOrderWeightedDoubles = lowerOrderWeightedDoubles,
+        lowerOrderWeightedTriples = lowerOrderWeightedTriples,
+        lowerOrderWeightedHomeRuns = lowerOrderWeightedHomeRuns,
+        lowerOrderWeightedWalksAndHbp = lowerOrderWeightedWalksAndHbp,
+        lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases
+    )
 
     fun presetProfile(
         playerId: Long,
@@ -409,7 +423,8 @@ object LineupExpectedRunsSimulator {
         battingOrder: List<BatterRunProfile>,
         innings: Int = DEFAULT_INNINGS,
         simulations: Int = DEFAULT_SIMULATIONS,
-        seed: Long = DEFAULT_SEED
+        seed: Long = DEFAULT_SEED,
+        rules: SimulationRules = SimulationRules()
     ): ExpectedRunsResult {
         val startNanos = System.nanoTime()
         val safeInnings = innings.coerceIn(1, 12)
@@ -422,7 +437,10 @@ object LineupExpectedRunsSimulator {
                 innings = safeInnings,
                 distribution = ExpectedRunsDistribution(1.0, 0.0, 0.0, 0.0),
                 elapsedMillis = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L),
-                seed = seed
+                seed = seed,
+                runsPerInningLimit = rules.runsPerInningLimit,
+                batterAroundChangeEnabled = rules.batterAroundChangeEnabled,
+                slotContributions = emptyList()
             )
         }
 
@@ -454,10 +472,11 @@ object LineupExpectedRunsSimulator {
         var distOneToTwo = 0
         var distThreeToFive = 0
         var distSixPlus = 0
+        val slotRuns = LongArray(size)
 
         val state = SimArrays(cSingle, cDouble, cTriple, cHomeRun, cWalk, stealRates, size)
         for (sim in 0 until safeSimulations) {
-            val gameRuns = simulateGame(state, safeInnings, random)
+            val gameRuns = simulateGame(state, safeInnings, random, rules, slotRuns)
             totalRuns += gameRuns
             when {
                 gameRuns == 0 -> distZero++
@@ -480,39 +499,68 @@ object LineupExpectedRunsSimulator {
                 sixPlus = distSixPlus / denom
             ),
             elapsedMillis = elapsedMillis,
-            seed = seed
+            seed = seed,
+            runsPerInningLimit = rules.runsPerInningLimit,
+            batterAroundChangeEnabled = rules.batterAroundChangeEnabled,
+            slotContributions = slotRuns.map { it.toDouble() / denom }
         )
     }
 
     /**
      * 現在のスタメン候補から様々な打順パターンを2段階試算し、期待得点の上位3つを返す。
-     * - 第1段階: 候補数（120〜300通り）を軽量試算（evalSimulations）で高速評価
-     * - 第2段階: 上位候補（最大6件）を精密試算（finalSimulations）で再評価して安定ランキング化
+     * - [lockedSlotIndices] に含まれるスロットは固定し、残り枠のみを並び替えて探索する。
      */
     fun findBestLineups(
         battingOrder: List<BatterRunProfile>,
         innings: Int = DEFAULT_INNINGS,
-        candidateCount: Int = 120,
-        evalSimulations: Int = 400,
+        candidateCount: Int = 200,
+        evalSimulations: Int = 2_000,
         finalSimulations: Int = DEFAULT_SIMULATIONS,
-        seed: Long = DEFAULT_SEED
+        seed: Long = DEFAULT_SEED,
+        rules: SimulationRules = SimulationRules(),
+        lockedSlotIndices: Set<Int> = emptySet(),
+        onProgress: (phase: String, current: Int, total: Int) -> Unit = { _, _, _ -> }
     ): List<RankedLineupCandidate> {
         if (battingOrder.size < 2) return emptyList()
+        val validLocks = lockedSlotIndices.filter { it in battingOrder.indices }.toSet()
+        val unlockedIndices = battingOrder.indices.filter { it !in validLocks }
         val safeCandidates = candidateCount.coerceIn(10, 500)
-        val safeEval = evalSimulations.coerceIn(100, 2000)
-        val safeFinal = finalSimulations.coerceIn(safeEval, 5000)
+        val safeEval = evalSimulations.coerceIn(100, 5_000)
+        val safeFinal = finalSimulations.coerceIn(safeEval, 20_000)
 
         val currentResult = simulate(
             battingOrder = battingOrder,
             innings = innings,
             simulations = safeFinal,
-            seed = seed
+            seed = seed,
+            rules = rules
         )
         val baselineAvg = currentResult.averageRuns
+
+        if (unlockedIndices.size < 2) {
+            return listOf(
+                RankedLineupCandidate(
+                    rank = 1,
+                    playerIds = battingOrder.map { it.playerId },
+                    averageRuns = currentResult.averageRuns,
+                    diffFromCurrent = 0.0,
+                    result = currentResult,
+                    reason = "固定枠が多いため現在の打順をそのまま評価しました"
+                )
+            )
+        }
 
         val rng = Random(seed xor 0x5A5A5A5AL)
         val seen = linkedSetOf<List<Long>>()
         val candidateOrders = mutableListOf<List<BatterRunProfile>>()
+
+        fun applyWithLocks(unlockedPerm: List<BatterRunProfile>): List<BatterRunProfile> {
+            val out = battingOrder.toMutableList()
+            unlockedIndices.forEachIndexed { pos, slotIdx ->
+                out[slotIdx] = unlockedPerm[pos]
+            }
+            return out
+        }
 
         fun addCandidate(order: List<BatterRunProfile>) {
             val key = order.map { it.playerId }
@@ -521,28 +569,30 @@ object LineupExpectedRunsSimulator {
             }
         }
 
-        // 1. 現在打順＋セオリー系ヒューリスティック候補
+        val unlockedPool = unlockedIndices.map { battingOrder[it] }
+
+        // 1. 現在打順＋セオリー系ヒューリスティック候補（固定枠は保持）
         addCandidate(battingOrder)
-        addCandidate(battingOrder.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate })
-        addCandidate(battingOrder.sortedByDescending { it.doubleRate * 2.0 + it.tripleRate * 3.0 + it.homeRunRate * 4.0 + it.singleRate })
-        val byObp = battingOrder.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate + it.stealRate * 0.2 }
+        addCandidate(applyWithLocks(unlockedPool.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate }))
+        addCandidate(applyWithLocks(unlockedPool.sortedByDescending { it.doubleRate * 2.0 + it.tripleRate * 3.0 + it.homeRunRate * 4.0 + it.singleRate }))
+        val byObp = unlockedPool.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate + it.stealRate * 0.2 }
         if (byObp.size >= 4) {
             val byPower = byObp.sortedByDescending { it.homeRunRate * 4.0 + it.tripleRate * 3.0 + it.doubleRate * 2.0 }
             val top2 = byObp.take(2)
             val middle = byPower.filterNot { it in top2 }.take(3)
-            val rest = battingOrder.filterNot { it in top2 || it in middle }
-            addCandidate(top2 + middle + rest)
+            val rest = unlockedPool.filterNot { it in top2 || it in middle }
+            addCandidate(applyWithLocks(top2 + middle + rest))
         }
 
-        // 2. ランダムシャッフル＋局所スワップで多様性を確保
+        // 2. ランダムシャッフル＋局所スワップで多様性を確保（固定枠は動かさない）
         var attempts = 0
         val maxAttempts = safeCandidates * 4
         while (candidateOrders.size < safeCandidates && attempts < maxAttempts) {
             attempts++
             val nextOrder = if (attempts % 3 == 0 && candidateOrders.size >= 2) {
                 val base = candidateOrders[rng.nextInt(candidateOrders.size)].toMutableList()
-                val i = rng.nextInt(base.size)
-                val j = rng.nextInt(base.size)
+                val i = unlockedIndices[rng.nextInt(unlockedIndices.size)]
+                val j = unlockedIndices[rng.nextInt(unlockedIndices.size)]
                 if (i != j) {
                     val tmp = base[i]
                     base[i] = base[j]
@@ -550,19 +600,25 @@ object LineupExpectedRunsSimulator {
                 }
                 base
             } else {
-                battingOrder.shuffled(rng)
+                applyWithLocks(unlockedPool.shuffled(rng))
             }
             addCandidate(nextOrder)
         }
 
-        // 第1段階: 高速評価
-        val screened = candidateOrders.map { order ->
-            order to simulate(order, innings = innings, simulations = safeEval, seed = seed).averageRuns
-        }.sortedByDescending { it.second }.take(6)
+        // 第1段階: スクリーニング評価
+        val totalScreen = candidateOrders.size
+        val screenPhase = "${totalScreen}通りをスクリーニング中..."
+        val screened = candidateOrders.mapIndexed { idx, order ->
+            onProgress(screenPhase, idx + 1, totalScreen)
+            order to simulate(order, innings = innings, simulations = safeEval, seed = seed, rules = rules).averageRuns
+        }.sortedByDescending { it.second }.take(12)
 
-        // 第2段階: 精密再評価
-        val finalRanked = screened.map { (order, _) ->
-            val res = simulate(order, innings = innings, simulations = safeFinal, seed = seed)
+        // 第2段階: 上位12案を精密再評価
+        val totalFinal = screened.size
+        val finalPhase = "上位${totalFinal}案を精密評価中..."
+        val finalRanked = screened.mapIndexed { idx, (order, _) ->
+            onProgress(finalPhase, idx + 1, totalFinal)
+            val res = simulate(order, innings = innings, simulations = safeFinal, seed = seed, rules = rules)
             order to res
         }.sortedByDescending { it.second.averageRuns }.take(3)
 
@@ -605,13 +661,15 @@ object LineupExpectedRunsSimulator {
     private fun simulateGame(
         state: SimArrays,
         innings: Int,
-        random: Random
+        random: Random,
+        rules: SimulationRules,
+        slotRuns: LongArray
     ): Int {
         var gameRuns = 0
         var batterIdx = 0
         val inningState = InningSimState()
         for (inn in 0 until innings) {
-            batterIdx = simulateHalfInning(state, batterIdx, random, inningState)
+            batterIdx = simulateHalfInning(state, batterIdx, random, inningState, rules, slotRuns)
             gameRuns += inningState.runs
         }
         return gameRuns
@@ -635,16 +693,35 @@ object LineupExpectedRunsSimulator {
         state: SimArrays,
         startBatterIdx: Int,
         random: Random,
-        inning: InningSimState
+        inning: InningSimState,
+        rules: SimulationRules,
+        slotRuns: LongArray
     ): Int {
         inning.reset()
         var batterIdx = startBatterIdx
-        while (inning.outs < 3) {
+        var paCount = 0
+        val runLimit = rules.runsPerInningLimit?.takeIf { it > 0 }
+        while (inning.outs < 3 && paCount < MAX_PA_PER_INNING) {
+            val hitRunLimit = runLimit != null && inning.runs >= runLimit
+            val hitBatterAround = rules.batterAroundChangeEnabled && paCount >= state.size
+            if (hitRunLimit || hitBatterAround) break
             attemptStealIfEligible(state, random, inning)
-            if (inning.outs >= 3) break
-            resolvePlateAppearance(state, batterIdx, random, inning)
-            batterIdx++
-            if (batterIdx >= state.size) batterIdx = 0
+            if (inning.outs < 3) {
+                val runsBeforePa = inning.runs
+                resolvePlateAppearance(state, batterIdx, random, inning)
+                var scoredThisPa = inning.runs - runsBeforePa
+                if (runLimit != null && inning.runs > runLimit) {
+                    val overflow = inning.runs - runLimit
+                    inning.runs = runLimit
+                    scoredThisPa = (scoredThisPa - overflow).coerceAtLeast(0)
+                }
+                if (scoredThisPa > 0) {
+                    slotRuns[batterIdx] += scoredThisPa
+                }
+                paCount++
+                batterIdx++
+                if (batterIdx >= state.size) batterIdx = 0
+            }
         }
         return batterIdx
     }
@@ -772,21 +849,17 @@ object LineupExpectedRunsSimulator {
     fun formatRunsShort(runs: Double): String = String.format(Locale.US, "%.1f", runs)
 
     fun formatDiff(diff: Double): String {
-        val sign = if (diff > 0.005) "+" else ""
-        return "$sign${String.format(Locale.US, "%.2f", diff)}点"
+        val safeDiff = if (diff.isFinite()) diff else 0.0
+        val rounded = java.math.BigDecimal.valueOf(safeDiff)
+            .setScale(2, java.math.RoundingMode.HALF_UP)
+        val cmp = rounded.compareTo(java.math.BigDecimal.ZERO)
+        return when {
+            cmp == 0 -> "±0.00点"
+            cmp > 0 -> "+${rounded.toPlainString()}点"
+            else -> "${rounded.toPlainString()}点"
+        }
     }
 
     fun formatPercent(ratio: Double): String =
         "${String.format(Locale.US, "%.0f", (ratio * 100.0).coerceIn(0.0, 100.0))}%"
-
-    private class MutableRawCounts(
-        val playerId: Long,
-        var pa: Int = 0,
-        var singles: Int = 0,
-        var doubles: Int = 0,
-        var triples: Int = 0,
-        var homeRuns: Int = 0,
-        var walksAndHbp: Int = 0,
-        var stolenBases: Int = 0
-    )
 }

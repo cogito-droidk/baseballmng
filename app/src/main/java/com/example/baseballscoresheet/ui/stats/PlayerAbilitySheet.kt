@@ -249,6 +249,26 @@ private fun AbilityOverviewSection(
                     radar = profile.radar,
                     animationProgress = radarProgress
                 )
+                if (profile.radar.isLowSample) {
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        val sampleLabel = "参考値（打席数少・実打席 ${profile.radar.samplePlateAppearances}）：サンプルが少ないため、下位打線基準で補正した暫定評価です。"
+                        Text(
+                            text = sampleLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)
+                        )
+                    }
+                }
             }
         }
 

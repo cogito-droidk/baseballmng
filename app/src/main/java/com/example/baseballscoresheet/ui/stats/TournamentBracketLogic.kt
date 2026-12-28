@@ -39,7 +39,12 @@ object TournamentBracketLogic {
         seedTeamIds: List<String> = emptyList()
     ): List<BoardMatchResult> {
         require(teams.size <= 32) { "トーナメント表は最大32チームまで対応しています (${teams.size})" }
-        val size = normalizeBracketSize(maxOf(bracketSize, teams.size))
+        val requestedSize = normalizeBracketSize(maxOf(bracketSize, teams.size))
+        val size = if (teams.isNotEmpty() && teams.size <= requestedSize / 2) {
+            normalizeBracketSize(teams.size)
+        } else {
+            requestedSize
+        }
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()
 
@@ -47,29 +52,47 @@ object TournamentBracketLogic {
         val slotsA = arrayOfNulls<BoardTeam>(firstRoundCount)
         val slotsB = arrayOfNulls<BoardTeam>(firstRoundCount)
 
+        // 空き枠（bye）が同一1回戦カードに2つ固まらないよう、
+        // シード指定チーム優先→不足分は末尾側の非シードチームへ自動割り当てし、null vs null を構造的に防ぐ。
+        val totalByes = (size - teams.size).coerceAtLeast(0)
+        val byeTeamIds = mutableSetOf<String>()
+        if (totalByes > 0) {
+            for (team in teams) {
+                if (byeTeamIds.size >= totalByes) break
+                if (team.id in seedSet) byeTeamIds.add(team.id)
+            }
+            if (byeTeamIds.size < totalByes) {
+                for (team in teams.asReversed()) {
+                    if (byeTeamIds.size >= totalByes) break
+                    if (team.id !in byeTeamIds) byeTeamIds.add(team.id)
+                }
+            }
+        }
+
         // 並べた順（上から順）に直感的に対戦を組む（例: 1 vs 2, 3 vs 4）。
-        // 空き枠がある場合（size > teams.size）はシード指定チームを不戦勝スロット（teamB=null）に優先配置する。
-        var remainingByes = (size - teams.size).coerceAtLeast(0)
         var slotCursor = 0
         var waitingSlotForB: Int? = null
         teams.forEach { team ->
-            val wantsBye = team.id in seedSet && remainingByes > 0
+            val isByeTeam = team.id in byeTeamIds
             val openSlot = waitingSlotForB
-            if (wantsBye && slotCursor < firstRoundCount) {
-                slotsA[slotCursor] = team
-                slotCursor += 1
-                remainingByes -= 1
-            } else if (openSlot != null) {
-                slotsB[openSlot] = team
-                waitingSlotForB = null
-            } else if (slotCursor < firstRoundCount) {
-                slotsA[slotCursor] = team
-                waitingSlotForB = slotCursor
-                slotCursor += 1
-            } else {
-                // 全スロットの A が埋まった後のフォールバック（B の空きへ順番に配置）
-                val emptyB = slotsB.indexOfFirst { it == null }
-                if (emptyB >= 0) slotsB[emptyB] = team
+            when {
+                isByeTeam && slotCursor < firstRoundCount -> {
+                    slotsA[slotCursor] = team
+                    slotCursor += 1
+                }
+                openSlot != null -> {
+                    slotsB[openSlot] = team
+                    waitingSlotForB = null
+                }
+                slotCursor < firstRoundCount -> {
+                    slotsA[slotCursor] = team
+                    waitingSlotForB = slotCursor
+                    slotCursor += 1
+                }
+                else -> {
+                    val emptyB = slotsB.indexOfFirst { it == null }
+                    if (emptyB >= 0) slotsB[emptyB] = team
+                }
             }
         }
 

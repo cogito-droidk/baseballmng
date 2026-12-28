@@ -1,0 +1,207 @@
+package com.example.baseballscoresheet.data
+
+import com.example.baseballscoresheet.ui.setup.LineupExpectedRunsSimulator
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BattingSkillEstimatorTest {
+
+    private fun testPlayer(id: Long, name: String = "選手$id"): Player = Player(
+        id = id,
+        teamId = 10L,
+        name = name,
+        kana = "せんしゅ",
+        defaultUniformNumber = id.toInt(),
+        throwBat = "右投右打",
+        defaultPosition = "センター",
+        grade = "6年"
+    )
+
+    private fun testGame(id: Long, date: String, homeTeamId: Long = 10L, visitorTeamId: Long = 20L): Game = Game(
+        id = id,
+        date = date,
+        homeTeamId = homeTeamId,
+        visitorTeamId = visitorTeamId,
+        location = "市民球場",
+        memo = "",
+        isFinished = true
+    )
+
+    private fun testRecord(
+        id: Long,
+        gameId: Long,
+        batterId: Long,
+        battingOrder: Int,
+        detail: String,
+        playResultType: String = "安打",
+        isTop: Boolean = false
+    ): PitchRecord = PitchRecord(
+        id = id,
+        gameId = gameId,
+        inning = 1,
+        isTop = isTop,
+        batterId = batterId,
+        pitcherId = 99L,
+        pitchNumberInAtBat = 1,
+        pitchResult = "インプレイ",
+        playResultType = playResultType,
+        playResultDetail = detail,
+        runnerStatusBefore = "000",
+        runnerStatusAfter = "000",
+        battingOrder = battingOrder
+    )
+
+    @Test
+    fun oneAtBatOneHomeRun_regressesTowardPriorAndPowerRegressesMoreThanContact() {
+        val player = testPlayer(1L, "一発太郎")
+        val batterStats = BatterStats(
+            playerId = 1L,
+            playerName = player.name,
+            uniformNumber = 1,
+            games = 1,
+            pa = 1,
+            ab = 1,
+            hits = 1,
+            singles = 0,
+            doubles = 0,
+            triples = 0,
+            homeRuns = 1,
+            walks = 0,
+            hbp = 0,
+            strikeouts = 0,
+            runs = 1,
+            rbi = 1,
+            stolenBases = 0,
+            sacHits = 0,
+            sacFlies = 0
+        )
+        val input = PlayerAbilityInput(
+            player = player,
+            batterStats = batterStats,
+            gamesPlayed = 1,
+            lowerOrderPrior = LowerOrderPrior.DEFAULT
+        )
+        val radar = PlayerAbilityCalculator.computeRadar(input)
+
+        assertTrue("1打数1本塁打でもミートはS(90以上)にならない: ${radar.contact}", radar.contact < AbilityGrade.S.minScore)
+        assertTrue("1打数1本塁打でもパワーはS(90以上)にならない: ${radar.power}", radar.power < AbilityGrade.S.minScore)
+        assertTrue("1打席は isLowSample == true になること", radar.isLowSample)
+        assertEquals(1, radar.samplePlateAppearances)
+
+        // M_ABILITY_POWER (25.0) は M_ABILITY_CONTACT (12.0) より強く基準値へ回帰する
+        val contactSmoothed = BattingSkillEstimator.smoothRate(1.0, 1.0, BattingSkillEstimator.M_ABILITY_CONTACT, LowerOrderPrior.DEFAULT.avg)
+        val powerSmoothed = BattingSkillEstimator.smoothRate(1.0, 1.0, BattingSkillEstimator.M_ABILITY_POWER, LowerOrderPrior.DEFAULT.avg)
+        val contactGap = contactSmoothed - LowerOrderPrior.DEFAULT.avg
+        val powerGap = powerSmoothed - LowerOrderPrior.DEFAULT.avg
+        assertTrue(
+            "パワー(M=25)の方がミート(M=12)より基準値に強く引き戻されること ($powerGap < $contactGap)",
+            powerGap < contactGap
+        )
+
+        // モンテカルロ側でも1打席1本塁打の本塁打率が100%にならない
+        val simCounts = LineupExpectedRunsSimulator.fromBatterStats(listOf(batterStats))
+        val priorProfile = LineupExpectedRunsSimulator.buildTeamAverageProfile(emptyMap())
+        val simProfile = LineupExpectedRunsSimulator.resolveBatterProfile(
+            playerId = 1L,
+            playerName = player.name,
+            counts = simCounts[1L],
+            teamAverage = priorProfile
+        )
+        assertTrue("本塁打率が1.0未満に平滑化されること: ${simProfile.homeRunRate}", simProfile.homeRunRate < 0.15)
+    }
+
+    @Test
+    fun rookieWithLowPa_usesLowerOrderPriorAndFlagsLowSample() {
+        val games = listOf(testGame(1L, "2026-05-01"))
+        val records = mutableListOf<PitchRecord>()
+        var recId = 1L
+        // 上位打線（1〜3番）: 高打率スター
+        repeat(6) {
+            records += testRecord(recId++, 1L, batterId = 101L, battingOrder = 1, detail = "本塁打")
+            records += testRecord(recId++, 1L, batterId = 102L, battingOrder = 2, detail = "二塁打")
+        }
+        // 下位打線（7〜9番）: 加重打席 12 (>= 10.0) の控えめな成績（単打1・凡退11）
+        repeat(11) {
+            records += testRecord(recId++, 1L, batterId = 201L, battingOrder = 7, detail = "ゴロ", playResultType = "アウト")
+        }
+        records += testRecord(recId++, 1L, batterId = 202L, battingOrder = 8, detail = "単打", playResultType = "安打")
+
+        val countsMap = BattingSkillEstimator.aggregateFromRecords(records, games, teamId = 10L)
+        val prior = BattingSkillEstimator.computeLowerOrderPrior(countsMap)
+        assertEquals("下位打線基準", prior.sourceLabel)
+        assertTrue("下位打線加重打席が10以上であること", prior.lowerOrderWeightedPa >= BattingSkillEstimator.MIN_LOWER_ORDER_WEIGHTED_PA)
+        assertTrue("下位打線基準打率が上位打線(1.000)より大幅に低いこと: ${prior.avg}", prior.avg < 0.25)
+
+        val rookieInput = PlayerAbilityInput(
+            player = testPlayer(301L, "新人"),
+            batterStats = BatterStats(playerId = 301L, playerName = "新人", uniformNumber = 30),
+            gamesPlayed = 1,
+            weightedCounts = countsMap[301L],
+            lowerOrderPrior = prior
+        )
+        val rookieRadar = PlayerAbilityCalculator.computeRadar(rookieInput)
+        assertTrue("0〜3打席の新入部員は isLowSample == true", rookieRadar.isLowSample)
+        assertEquals(0, rookieRadar.samplePlateAppearances)
+    }
+
+    @Test
+    fun timeDecay_weightsRecentGamesHigherThanOlderGames() {
+        val games = (1..25).map { idx ->
+            val date = String.format(Locale.US, "2026-%02d-%02d", (idx - 1) / 28 + 1, ((idx - 1) % 28) + 1)
+            testGame(idx.toLong(), date)
+        }
+        // 最新試合(id=25): 1打席単打 (weight = 1.0)
+        // 最古試合(id=1): 1打席凡退 (weight = 0.4)
+        val records = listOf(
+            testRecord(1L, gameId = 25L, batterId = 1L, battingOrder = 3, detail = "単打", playResultType = "安打"),
+            testRecord(2L, gameId = 1L, batterId = 1L, battingOrder = 3, detail = "ゴロ", playResultType = "アウト")
+        )
+        // その他の試合にチーム別選手のダミー打席を入れて25試合すべて対象にする
+        val dummyRecords = (2L..24L).map { gid ->
+            testRecord(100L + gid, gameId = gid, batterId = 2L, battingOrder = 4, detail = "ゴロ", playResultType = "アウト")
+        }
+
+        val decayed = BattingSkillEstimator.aggregateFromRecords(records + dummyRecords, games, teamId = 10L, useTimeDecay = true)
+        val undecayed = BattingSkillEstimator.aggregateFromRecords(records + dummyRecords, games, teamId = 10L, useTimeDecay = false)
+
+        val dAcc = requireNotNull(decayed[1L])
+        val uAcc = requireNotNull(undecayed[1L])
+        assertEquals(2, dAcc.rawPa)
+        assertEquals(1.4, dAcc.weightedPa, 1e-6)
+        assertEquals(1.0, dAcc.weightedHits, 1e-6)
+        assertTrue("時間減衰ON時の加重打率がOFF時より高いこと", (dAcc.weightedHits / dAcc.weightedPa) > (uAcc.weightedHits / uAcc.weightedPa))
+    }
+
+    @Test
+    fun smoothRate_handlesZeroDenominatorAndExtremeValuesSafely() {
+        assertEquals(0.25, BattingSkillEstimator.smoothRate(0.0, 0.0, 0.0, 0.25), 1e-9)
+        assertEquals(1.0, BattingSkillEstimator.smoothRate(100.0, 1.0, 0.0, 0.20), 1e-9)
+        assertEquals(0.0, BattingSkillEstimator.smoothRate(-5.0, 10.0, 10.0, -0.5), 1e-9)
+        assertFalse(BattingSkillEstimator.smoothRate(Double.NaN, Double.NaN, 10.0, 0.2).isNaN())
+    }
+
+    @Test
+    fun statsCalculatorRawStats_areNotAffectedByBayesianSmoothing() {
+        val game = testGame(1L, "2026-05-01")
+        val team = Team(id = 10L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val opp = Team(id = 20L, name = "相手", abbreviation = "相", isMyTeam = false)
+        val player = testPlayer(1L, "一発太郎")
+        val rec = testRecord(1L, gameId = 1L, batterId = 1L, battingOrder = 4, detail = "本塁打", playResultType = "安打")
+        val snapshot = StatsCalculator.calculate(
+            teams = listOf(team, opp),
+            players = listOf(player),
+            games = listOf(game),
+            pitchRecords = listOf(rec),
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val row = snapshot.batters.first { it.playerId == 1L }
+        assertEquals(1, row.pa)
+        assertEquals(1, row.ab)
+        assertEquals(1, row.hits)
+        assertEquals(1, row.homeRuns)
+        assertEquals(1.0, row.avg ?: 0.0, 1e-6)
+    }
+}

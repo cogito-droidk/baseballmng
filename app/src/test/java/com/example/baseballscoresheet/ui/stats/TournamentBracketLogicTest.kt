@@ -161,4 +161,77 @@ class TournamentBracketLogicTest {
         assertEquals("t3", withTailSeed[1].teamAId)
         assertTrue(withTailSeed[1].isSeedBye)
     }
+
+    @Test
+    fun buildInitialBracketMatches_fuzzNoGhostMatchesAndAllTeamsReachFinal() {
+        val rng = kotlin.random.Random(20261228L)
+        var patternCount = 0
+        for (teamCount in 2..16) {
+            val teams = makeTeams(teamCount)
+            val sizes = listOf(4, 8, 16).filter { it >= teamCount }
+            for (bracketSize in sizes) {
+                repeat(6) {
+                    patternCount++
+                    val maxSeed = (teamCount / 2).coerceAtLeast(1)
+                    val seedCount = rng.nextInt(0, maxSeed + 1)
+                    val seeds = teams.shuffled(rng).take(seedCount).map { it.id }
+                    val matches = TournamentBracketLogic.buildInitialBracketMatches(
+                        teams = teams,
+                        bracketSize = bracketSize,
+                        seedTeamIds = seeds
+                    )
+                    val r1 = matches.filter { it.round == 1 }
+                    // null vs null のゴースト試合は常に0件
+                    val ghostMatches = r1.count { it.teamAId == null && it.teamBId == null }
+                    assertEquals(
+                        "Ghost match found for teams=$teamCount size=$bracketSize seeds=$seeds",
+                        0,
+                        ghostMatches
+                    )
+                    // 全参加チームがちょうど1回ずつ1回戦に配置されている
+                    val placed = r1.flatMap { listOfNotNull(it.teamAId, it.teamBId) }
+                    assertEquals(teams.map { it.id }.toSet(), placed.toSet())
+                    assertEquals(teamCount, placed.size)
+
+                    // ランダムに勝者を決めて決勝まで伝播し、必ず優勝者が確定する
+                    val effectiveBracketSize = r1.size * 2
+                    var board = TournamentBracketLogic.propagateBracketResults(
+                        TournamentBoard(
+                            id = "fuzz_${teamCount}_${bracketSize}_$patternCount",
+                            title = "Fuzz",
+                            tournamentName = "",
+                            type = TournamentBoardType.BRACKET,
+                            bracketSize = effectiveBracketSize,
+                            teams = teams,
+                            seedTeamIds = seeds,
+                            matches = matches
+                        )
+                    )
+                    val maxRound = TournamentBracketLogic.totalRounds(effectiveBracketSize)
+                    for (round in 1..maxRound) {
+                        val roundMatches = board.matches.filter { it.round == round }.sortedBy { it.slotIndex }
+                        roundMatches.forEach { m ->
+                            if (!m.isSeedBye) {
+                                assertTrue(
+                                    "Round $round slot ${m.slotIndex} missing participant for teams=$teamCount size=$bracketSize",
+                                    m.teamAId != null && m.teamBId != null
+                                )
+                                board = TournamentBracketLogic.updateMatchAndPropagate(
+                                    board,
+                                    m.copy(
+                                        scoreA = 3,
+                                        scoreB = 1,
+                                        status = BoardMatchStatus.FINAL
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    val finalMatch = board.matches.first { it.round == maxRound }
+                    assertTrue(finalMatch.winnerTeamId() != null)
+                }
+            }
+        }
+        assertTrue(patternCount >= 100)
+    }
 }

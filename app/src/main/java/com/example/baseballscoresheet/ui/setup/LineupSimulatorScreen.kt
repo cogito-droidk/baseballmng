@@ -140,6 +140,8 @@ fun LineupSimulatorScreen(
     var simulationResult by remember { mutableStateOf<ExpectedRunsResult?>(null) }
     var baselineSimulation by remember { mutableStateOf<ExpectedRunsResult?>(null) }
     var isSimulationRunning by remember { mutableStateOf(false) }
+    var simulationRules by remember { mutableStateOf(SimulationRules()) }
+    var lockedSlotIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     val teamAttendanceRecords = remember(allAttendanceRecords, selectedTeamId) {
         val tid = selectedTeamId ?: return@remember emptyList()
@@ -735,14 +737,15 @@ fun LineupSimulatorScreen(
             }
             resolved to teamAvg
         }
-        LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRerunTrigger) {
+        LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRules, simulationRerunTrigger) {
             isSimulationRunning = true
             val res = withContext(Dispatchers.Default) {
                 LineupExpectedRunsSimulator.simulate(
                     battingOrder = batterProfiles,
                     innings = plannedInnings,
                     simulations = simulationCount,
-                    seed = LineupExpectedRunsSimulator.DEFAULT_SEED
+                    seed = LineupExpectedRunsSimulator.DEFAULT_SEED,
+                    rules = simulationRules
                 )
             }
             simulationResult = res
@@ -758,6 +761,17 @@ fun LineupSimulatorScreen(
             isRunning = isSimulationRunning,
             onSelectSimulations = { simulationCount = it },
             onSelectInnings = { plannedInnings = it },
+            simulationRules = simulationRules,
+            onSelectSimulationRules = { simulationRules = it },
+            savedTournamentRules = appSettings.tournamentRules,
+            lockedSlotIndices = lockedSlotIndices,
+            onToggleLockSlot = { slotIdx ->
+                lockedSlotIndices = if (slotIdx in lockedSlotIndices) {
+                    lockedSlotIndices - slotIdx
+                } else {
+                    lockedSlotIndices + slotIdx
+                }
+            },
             teamAverage = teamAvgProfile,
             onApplyOrder = { orderedIds ->
                 orderedIds.forEachIndexed { idx, pid ->
@@ -766,7 +780,7 @@ fun LineupSimulatorScreen(
                         simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
                     }
                 }
-                AppToast.success("おすすめ打順をスタメンへ適用しました（守備位置は固定）")
+                AppToast.success("打順をスタメンへ適用しました（守備位置は固定）")
             },
             onSaveBaseline = {
                 simulationResult?.let {

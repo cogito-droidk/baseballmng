@@ -604,11 +604,43 @@ fun TournamentBoardCreateSheet(
                 var dragOffsetY by remember { mutableFloatStateOf(0f) }
                 var rowHeightPx by remember { mutableFloatStateOf(110f) }
                 val latestTeams = rememberUpdatedState(assembledTeams)
+                val latestMoveTeamToIndex = rememberUpdatedState(moveTeamToIndex)
 
                 LaunchedEffect(boardType, assembledTeams.size) {
                     if (boardType != TournamentBoardType.BRACKET || (draggedSlot != null && draggedSlot !in assembledTeams.indices)) {
                         draggedSlot = null
                         dragOffsetY = 0f
+                    }
+                }
+
+                // トーナメント表示用：シードは単独グループ、非シードは順番に2チームペア見出しを割り当て
+                val bracketSlotHeaders: Map<Int, Pair<String, Boolean>> = remember(boardType, assembledTeams, seedTeamIds.toList()) {
+                    if (boardType != TournamentBoardType.BRACKET) {
+                        emptyMap()
+                    } else {
+                        val headers = mutableMapOf<Int, Pair<String, Boolean>>()
+                        val nonSeedSlots = assembledTeams.indices.filter { assembledTeams[it].id !in seedTeamIds }
+                        var matchNum = 1
+                        var cursor = 0
+                        while (cursor < nonSeedSlots.size) {
+                            val slotA = nonSeedSlots[cursor]
+                            val slotB = nonSeedSlots.getOrNull(cursor + 1)
+                            val nameA = assembledTeams[slotA].shortName
+                            val label = if (slotB != null) {
+                                "第${matchNum}試合：$nameA vs ${assembledTeams[slotB].shortName}"
+                            } else {
+                                "第${matchNum}試合：$nameA（相手未定）"
+                            }
+                            headers[slotA] = label to false
+                            matchNum += 1
+                            cursor += 2
+                        }
+                        assembledTeams.forEachIndexed { idx, t ->
+                            if (t.id in seedTeamIds) {
+                                headers[idx] = "シード（1回戦免除・2回戦から）" to true
+                            }
+                        }
+                        headers
                     }
                 }
 
@@ -624,7 +656,7 @@ fun TournamentBoardCreateSheet(
                     )
                     if (boardType == TournamentBoardType.BRACKET) {
                         Text(
-                            text = "ハンドルをドラッグまたは↑↓で入れ替え。「シード」ONのチームは1回戦免除（2回戦から登場）になります。",
+                            text = "ハンドルをドラッグまたは↑↓で入れ替え。「シード」ONのチームは単独枠（1回戦免除・2回戦から登場）になります。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -634,17 +666,10 @@ fun TournamentBoardCreateSheet(
                         val team = assembledTeams[slotIdx]
                         val isDragging = boardType == TournamentBoardType.BRACKET && draggedSlot == slotIdx
                         val isSeed = team.id in seedTeamIds
+                        val headerEntry = bracketSlotHeaders[slotIdx]
 
-                        if (boardType == TournamentBoardType.BRACKET && slotIdx % 2 == 0) {
-                            val matchNumber = slotIdx / 2 + 1
-                            val opp = assembledTeams.getOrNull(slotIdx + 1)
-                            val oppIsSeed = opp != null && opp.id in seedTeamIds
-                            val pairHeaderLabel = when {
-                                isSeed -> "第${matchNumber}試合枠：シード（1回戦免除・2回戦から）"
-                                opp == null -> "第${matchNumber}試合枠：${team.shortName}（相手未定）"
-                                oppIsSeed -> "第${matchNumber}試合枠：${team.shortName} / ${opp.shortName}（シードあり）"
-                                else -> "第${matchNumber}試合：${team.shortName} vs ${opp.shortName}"
-                            }
+                        if (headerEntry != null) {
+                            val (pairHeaderLabel, isSeedHeader) = headerEntry
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -654,7 +679,7 @@ fun TournamentBoardCreateSheet(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = if (isSeed || oppIsSeed) {
+                                    color = if (isSeedHeader) {
                                         MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
                                     } else {
                                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
@@ -664,7 +689,7 @@ fun TournamentBoardCreateSheet(
                                         text = pairHeaderLabel,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSeed || oppIsSeed) {
+                                        color = if (isSeedHeader) {
                                             MaterialTheme.colorScheme.onTertiaryContainer
                                         } else {
                                             MaterialTheme.colorScheme.primary
@@ -726,7 +751,7 @@ fun TournamentBoardCreateSheet(
                                         Box(
                                             modifier = Modifier
                                                 .size(width = 24.dp, height = 28.dp)
-                                                .pointerInput(boardType, assembledTeams.size, moveTeamToIndex) {
+                                                .pointerInput(boardType, assembledTeams.size) {
                                                     var currentIdx = slotIdx
                                                     try {
                                                         detectDragGestures(
@@ -750,12 +775,12 @@ fun TournamentBoardCreateSheet(
                                                                 val threshold = stepPx * 0.55f
                                                                 val teamsSnapshot = latestTeams.value
                                                                 if (dragOffsetY > threshold && currentIdx < teamsSnapshot.lastIndex) {
-                                                                    moveTeamToIndex(teamsSnapshot[currentIdx].id, currentIdx + 1)
+                                                                    latestMoveTeamToIndex.value(teamsSnapshot[currentIdx].id, currentIdx + 1)
                                                                     currentIdx += 1
                                                                     draggedSlot = currentIdx
                                                                     dragOffsetY -= stepPx
                                                                 } else if (dragOffsetY < -threshold && currentIdx > 0) {
-                                                                    moveTeamToIndex(teamsSnapshot[currentIdx].id, currentIdx - 1)
+                                                                    latestMoveTeamToIndex.value(teamsSnapshot[currentIdx].id, currentIdx - 1)
                                                                     currentIdx -= 1
                                                                     draggedSlot = currentIdx
                                                                     dragOffsetY += stepPx

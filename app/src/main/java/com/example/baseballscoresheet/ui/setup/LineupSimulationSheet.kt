@@ -1,13 +1,15 @@
 package com.example.baseballscoresheet.ui.setup
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,7 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryTabRow
@@ -38,35 +42,57 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRulePresets
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.StrikeAmber
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.UiAnimationHelper
+import com.example.baseballscoresheet.ui.icons.outlined.DragHandle
+import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class SimRulePresetOption(
+    val key: String,
+    val label: String,
+    val innings: Int,
+    val rules: SimulationRules
+)
+
 /**
- * 打順の期待得点シミュレーター（3タブ構成：サマリー・比較 / ベスト3提案 / 選手データ）。
- * - 基準(A)と現在案(B)の A/B 比較
- * - スタメンメンバー固定でのベスト3打順自動探索＆ワンタップ適用（守備位置は維持）
- * - チーム平均基準値・通算3打席メーター・選手別6指標（単打/二塁/三塁/本塁/四死球/盗塁率）の可視化
+ * 期待得点シミュレーター v2 ボトムシート（3タブ構成・固定高さ）。
+ * - タブ1「打順調整」: 大会ルール連動／手動上書き・期待得点＆確率分布・ドラッグ入替＆🔒固定
+ * - タブ2「打順貢献度」: スロット別得点貢献度＋コンパクト選手別6指標＆打者タイプ切替
+ * - タブ3「ベスト3提案」: 固定枠と大会ルールを反映した自動探索＆ワンタップ適用
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,16 +112,73 @@ fun LineupSimulationSheet(
     onRerun: () -> Unit,
     onDismiss: () -> Unit,
     onSelectInnings: ((Int) -> Unit)? = null,
+    simulationRules: SimulationRules = SimulationRules(),
+    onSelectSimulationRules: ((SimulationRules) -> Unit)? = null,
+    savedTournamentRules: List<TournamentRuleConfig> = emptyList(),
+    lockedSlotIndices: Set<Int> = emptySet(),
+    onToggleLockSlot: ((Int) -> Unit)? = null,
     teamAverage: BatterRunProfile? = null,
     onApplyOrder: ((List<Long>) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=サマリー, 1=ベスト3, 2=選手データ
-    var searchCandidateCount by rememberSaveable { mutableIntStateOf(120) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var searchCandidateCount by rememberSaveable { mutableIntStateOf(200) }
     var isSearchingBest3 by remember { mutableStateOf(false) }
-    var best3Results by remember(profiles, innings) { mutableStateOf<List<RankedLineupCandidate>>(emptyList()) }
+    var searchProgressText by remember { mutableStateOf<String?>(null) }
+    var best3Results by remember { mutableStateOf<List<RankedLineupCandidate>>(emptyList()) }
+    var best3Job by remember { mutableStateOf<Job?>(null) }
+    var best3RequestId by remember { mutableIntStateOf(0) }
+    var sharePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    val animEnabled = UiAnimationHelper.areAnimatorsEnabled()
+    val presetOptions = remember(savedTournamentRules) {
+        val builtins = TournamentRulePresets.ALL.map { p ->
+            SimRulePresetOption(
+                key = "builtin_${p.id}",
+                label = p.displayName,
+                innings = p.rule.maxInnings.coerceIn(4, 7),
+                rules = SimulationRules(
+                    runsPerInningLimit = p.rule.effectiveChangeRuleRunsLimit,
+                    batterAroundChangeEnabled = p.rule.batterAroundChangeEnabled
+                )
+            )
+        }
+        val saved = savedTournamentRules.map { r ->
+            SimRulePresetOption(
+                key = "saved_${r.tournamentName}",
+                label = r.tournamentName,
+                innings = r.maxInnings.coerceIn(4, 7),
+                rules = SimulationRules(
+                    runsPerInningLimit = r.effectiveChangeRuleRunsLimit,
+                    batterAroundChangeEnabled = r.batterAroundChangeEnabled
+                )
+            )
+        }
+        builtins + saved
+    }
+
+    val matchedPreset = remember(presetOptions, innings, simulationRules) {
+        presetOptions.firstOrNull { it.innings == innings && it.rules == simulationRules }
+    }
+    val activeRuleLabel = matchedPreset?.label ?: "カスタム"
+
+    // Bug 11: 条件変更時に進行中のベスト3探索をキャンセルし、古い結果の上書きとローディング固着を防止
+    LaunchedEffect(innings, simulationRules, lockedSlotIndices, profiles, simulations) {
+        if (best3Job?.isActive == true) {
+            best3RequestId += 1
+            best3Job?.cancel()
+            best3Job = null
+            isSearchingBest3 = false
+            searchProgressText = null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            best3Job?.cancel()
+            best3Job = null
+        }
+    }
+
+    val animEnabled = remember { UiAnimationHelper.areAnimatorsEnabled() }
     val targetAvg = (result?.averageRuns ?: 0.0).toFloat()
     val animatedAvg by animateFloatAsState(
         targetValue = targetAvg,
@@ -104,10 +187,13 @@ fun LineupSimulationSheet(
         ),
         label = "simAvgRuns"
     )
-    val comparison = if (baseline != null && result != null) {
+    // Bug 10: 基準案Aと現在条件が一致する場合のみ差分比較を信頼する
+    val rawComparison = if (baseline != null && result != null) {
         ExpectedRunsComparison(baseline = baseline, candidate = result)
-    } else null
-    val targetDiff = (comparison?.diffRuns ?: 0.0).toFloat()
+    } else {
+        null
+    }
+    val targetDiff = if (rawComparison?.conditionsMatch == true) rawComparison.diffRuns.toFloat() else 0f
     val animatedDiff by animateFloatAsState(
         targetValue = targetDiff,
         animationSpec = UiAnimationHelper.standardTween(
@@ -116,17 +202,22 @@ fun LineupSimulationSheet(
         label = "simDiffRuns"
     )
 
-    val realCount = remember(profiles) { profiles.count { it.source == BatterProfileSource.PLAYER_STATS } }
-    val avgCount = remember(profiles) { profiles.count { it.source == BatterProfileSource.TEAM_AVERAGE } }
-    val presetCount = remember(profiles) { profiles.count { it.source == BatterProfileSource.PRESET } }
-
     val summaryScrollState = rememberScrollState()
+    val contribScrollState = rememberScrollState()
     val best3ScrollState = rememberScrollState()
-    val playersScrollState = rememberScrollState()
+
+    val ruleSummary = remember(innings, simulationRules) {
+        val parts = buildList {
+            add("${innings}回想定")
+            simulationRules.runsPerInningLimit?.let { add("${it}点交代") }
+            if (simulationRules.batterAroundChangeEnabled) add("打者一巡交代")
+        }
+        parts.joinToString("・")
+    }
 
     AppFormBottomSheet(
         title = "期待得点シミュレーター",
-        subtitle = "${innings}回想定・過去成績をもとに同じ条件で比較",
+        subtitle = "$activeRuleLabel（$ruleSummary）",
         onDismiss = onDismiss,
         confirmText = "再試算",
         onConfirm = onRerun,
@@ -141,202 +232,335 @@ fun LineupSimulationSheet(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("サマリー", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                    text = { Text("打順調整", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("ベスト3提案", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                    text = { Text("打順貢献度", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 )
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    text = { Text("選手(${profiles.size})", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                    text = { Text("ベスト3提案", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 )
             }
 
             val activeScrollState = when (selectedTab) {
                 0 -> summaryScrollState
-                1 -> best3ScrollState
-                else -> playersScrollState
+                1 -> contribScrollState
+                else -> best3ScrollState
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(440.dp)
+                    .height(460.dp)
                     .verticalScroll(activeScrollState)
                     .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
                 when (selectedTab) {
-                    0 -> SummaryComparisonTab(
+                    0 -> LineupOrderAdjustTab(
                         innings = innings,
                         simulations = simulations,
+                        simulationRules = simulationRules,
+                        presetOptions = presetOptions,
+                        matchedPresetKey = matchedPreset?.key,
+                        activeRuleLabel = activeRuleLabel,
                         profiles = profiles,
+                        lockedSlotIndices = lockedSlotIndices,
                         result = result,
-                        comparison = comparison,
+                        comparison = rawComparison,
                         animatedAvg = animatedAvg,
                         animatedDiff = animatedDiff,
                         isRunning = isRunning,
-                        realCount = realCount,
-                        avgCount = avgCount,
-                        presetCount = presetCount,
+                        onSelectPreset = { preset ->
+                            onSelectInnings?.invoke(preset.innings)
+                            onSelectSimulationRules?.invoke(preset.rules)
+                        },
                         onSelectInnings = onSelectInnings,
+                        onSelectSimulationRules = onSelectSimulationRules,
                         onSelectSimulations = onSelectSimulations,
+                        onToggleLockSlot = onToggleLockSlot,
+                        onReorderOrder = onApplyOrder,
                         onSaveBaseline = onSaveBaseline,
                         onClearBaseline = onClearBaseline,
                         onRerun = onRerun,
-                        onGoToBest3 = { selectedTab = 1 }
-                    )
-
-                    1 -> BestThreeOrdersTab(
-                        profiles = profiles,
-                        innings = innings,
-                        candidateCount = searchCandidateCount,
-                        isSearching = isSearchingBest3,
-                        results = best3Results,
-                        onSelectCandidateCount = { searchCandidateCount = it },
-                        onRunSearch = {
-                            if (profiles.size < 2 || isSearchingBest3) return@BestThreeOrdersTab
-                            isSearchingBest3 = true
-                            scope.launch {
-                                val ranked = withContext(Dispatchers.Default) {
-                                    LineupExpectedRunsSimulator.findBestLineups(
-                                        battingOrder = profiles,
-                                        innings = innings,
-                                        candidateCount = searchCandidateCount,
-                                        evalSimulations = 400,
-                                        finalSimulations = simulations,
-                                        seed = LineupExpectedRunsSimulator.DEFAULT_SEED
-                                    )
-                                }
-                                best3Results = ranked
-                                isSearchingBest3 = false
+                        onSharePng = {
+                            result?.let { res ->
+                                sharePreviewBitmap = LineupExpectedRunsImageExporter.renderBitmap(
+                                    ruleLabel = activeRuleLabel,
+                                    innings = innings,
+                                    rules = simulationRules,
+                                    profiles = profiles,
+                                    result = res,
+                                    baseline = baseline,
+                                    lockedSlotIndices = lockedSlotIndices
+                                )
                             }
-                        },
-                        onApplyOrder = onApplyOrder
+                        }
                     )
 
-                    else -> PlayerProfilesDataTab(
+                    1 -> SlotContributionAndPlayersTab(
                         profiles = profiles,
+                        result = result,
                         teamAverage = teamAverage,
                         presetOverrides = presetOverrides,
                         onPresetChange = onPresetChange,
                         onResetPresets = onResetPresets
                     )
+
+                    else -> BestThreeOrdersTab(
+                        profiles = profiles,
+                        innings = innings,
+                        rules = simulationRules,
+                        lockedSlotIndices = lockedSlotIndices,
+                        candidateCount = searchCandidateCount,
+                        isSearching = isSearchingBest3,
+                        progressText = searchProgressText,
+                        results = best3Results,
+                        onSelectCandidateCount = { searchCandidateCount = it },
+                        onRunSearch = {
+                            if (profiles.size < 2) return@BestThreeOrdersTab
+                            best3Job?.cancel()
+                            val myRequestId = best3RequestId + 1
+                            best3RequestId = myRequestId
+                            isSearchingBest3 = true
+                            searchProgressText = "${searchCandidateCount}通りをスクリーニング準備中..."
+                            best3Job = scope.launch {
+                                try {
+                                    val ranked = withContext(Dispatchers.Default) {
+                                        LineupExpectedRunsSimulator.findBestLineups(
+                                            battingOrder = profiles,
+                                            innings = innings,
+                                            candidateCount = searchCandidateCount,
+                                            evalSimulations = 2_000,
+                                            finalSimulations = simulations,
+                                            seed = LineupExpectedRunsSimulator.DEFAULT_SEED,
+                                            rules = simulationRules,
+                                            lockedSlotIndices = lockedSlotIndices,
+                                            onProgress = { phase, current, total ->
+                                                ensureActive()
+                                                if (best3RequestId == myRequestId) {
+                                                    searchProgressText = "$phase ($current/$total)"
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (best3RequestId == myRequestId) {
+                                        best3Results = ranked
+                                    }
+                                } catch (_: CancellationException) {
+                                    // 条件変更または画面終了に伴うキャンセルは無視
+                                } finally {
+                                    if (best3RequestId == myRequestId) {
+                                        isSearchingBest3 = false
+                                        searchProgressText = null
+                                    }
+                                }
+                            }
+                        },
+                        onApplyOrder = onApplyOrder
+                    )
                 }
             }
         }
     }
+
+    sharePreviewBitmap?.let { bmp ->
+        BitmapSharePreviewDialog(
+            title = "期待得点シミュレーション共有",
+            subtitle = "$activeRuleLabel（$ruleSummary）",
+            bitmap = bmp,
+            filePrefix = "lineup_expected_runs",
+            chooserTitle = "期待得点シミュレーション結果を共有",
+            onDismiss = { sharePreviewBitmap = null }
+        )
+    }
 }
 
 @Composable
-private fun SummaryComparisonTab(
+private fun LineupOrderAdjustTab(
     innings: Int,
     simulations: Int,
+    simulationRules: SimulationRules,
+    presetOptions: List<SimRulePresetOption>,
+    matchedPresetKey: String?,
+    activeRuleLabel: String,
     profiles: List<BatterRunProfile>,
+    lockedSlotIndices: Set<Int>,
     result: ExpectedRunsResult?,
     comparison: ExpectedRunsComparison?,
     animatedAvg: Float,
     animatedDiff: Float,
     isRunning: Boolean,
-    realCount: Int,
-    avgCount: Int,
-    presetCount: Int,
+    onSelectPreset: (SimRulePresetOption) -> Unit,
     onSelectInnings: ((Int) -> Unit)?,
+    onSelectSimulationRules: ((SimulationRules) -> Unit)?,
     onSelectSimulations: (Int) -> Unit,
+    onToggleLockSlot: ((Int) -> Unit)?,
+    onReorderOrder: ((List<Long>) -> Unit)?,
     onSaveBaseline: () -> Unit,
     onClearBaseline: () -> Unit,
     onRerun: () -> Unit,
-    onGoToBest3: () -> Unit
+    onSharePng: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = "①「ベスト3提案」でおすすめ打順を自動探索できます。\n② 手動で比べる場合は今の打順を「案A」に保存して入れ替えます。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-        )
+    // 大会ルールプリセット横スクロールチップ
+    if (onSelectInnings != null || onSelectSimulationRules != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("大会ルール:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (matchedPresetKey == null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                ) {
+                    Text(
+                        text = activeRuleLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (matchedPresetKey == null) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                presetOptions.forEach { preset ->
+                    FilterChip(
+                        selected = matchedPresetKey == preset.key,
+                        onClick = { onSelectPreset(preset) },
+                        label = { Text(preset.label, fontSize = 11.sp, maxLines = 1) },
+                        modifier = Modifier.height(30.dp)
+                    )
+                }
+            }
+        }
     }
 
+    // イニング数 & 交代ルール手動上書き
     if (onSelectInnings != null) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("回数:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("回数:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             listOf(4, 5, 6, 7).forEach { inn ->
                 FilterChip(
                     selected = innings == inn,
                     onClick = { onSelectInnings(inn) },
                     label = { Text("${inn}回", fontSize = 11.sp) },
-                    modifier = Modifier.height(30.dp)
+                    modifier = Modifier.height(28.dp)
                 )
             }
         }
     }
 
+    if (onSelectSimulationRules != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("交代:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            val isFiveRuns = simulationRules.runsPerInningLimit == 5
+            val isBatterAround = simulationRules.batterAroundChangeEnabled
+            val isNoLimit = simulationRules.runsPerInningLimit == null && !isBatterAround
+            FilterChip(
+                selected = isNoLimit,
+                onClick = { onSelectSimulationRules(SimulationRules()) },
+                label = { Text("上限なし", fontSize = 11.sp) },
+                modifier = Modifier.height(28.dp)
+            )
+            FilterChip(
+                selected = isFiveRuns,
+                onClick = {
+                    val nextLimit = if (isFiveRuns) null else 5
+                    onSelectSimulationRules(simulationRules.copy(runsPerInningLimit = nextLimit))
+                },
+                label = { Text("5点交代", fontSize = 11.sp) },
+                modifier = Modifier.height(28.dp)
+            )
+            FilterChip(
+                selected = isBatterAround,
+                onClick = {
+                    onSelectSimulationRules(simulationRules.copy(batterAroundChangeEnabled = !isBatterAround))
+                },
+                label = { Text("打者一巡交代", fontSize = 11.sp) },
+                modifier = Modifier.height(28.dp)
+            )
+        }
+    }
+
+    // 精度 & 再試算
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("精度:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(
-                LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS to "標準 (3,000)",
-                LineupExpectedRunsSimulator.HIGH_SIMULATIONS to "じっくり (5,000)"
+                LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS to "標準 (10,000)",
+                LineupExpectedRunsSimulator.HIGH_SIMULATIONS to "高精度 (20,000)"
             ).forEach { (count, label) ->
                 FilterChip(
                     selected = simulations == count,
                     onClick = { onSelectSimulations(count) },
-                    label = { Text(label, fontSize = 11.sp, maxLines = 1) },
-                    modifier = Modifier.height(30.dp)
+                    label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                    modifier = Modifier.height(28.dp)
                 )
             }
         }
-        TextButton(
-            onClick = onRerun,
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-            modifier = Modifier.height(30.dp)
-        ) {
-            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(2.dp))
-            Text("再試算", fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onSharePng,
+                enabled = result != null,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = "結果PNG共有", modifier = Modifier.size(18.dp))
+            }
+            TextButton(
+                onClick = onRerun,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(2.dp))
+                Text("再試算", fontSize = 11.sp)
+            }
         }
     }
 
+    // 結果カード（再計算時も高さを崩さずスピナーのみ表示）
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(AppSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (result == null && isRunning) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("試算中…", style = MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("試算中…", style = MaterialTheme.typography.bodySmall)
                 }
             } else if (result == null || profiles.isEmpty()) {
                 Text(
@@ -348,410 +572,402 @@ private fun SummaryComparisonTab(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "現在の打順 平均得点",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "期待得点（平均）",
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             if (isRunning) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
                             }
                         }
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = LineupExpectedRunsSimulator.formatRuns(animatedAvg.toDouble()),
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = " 点 / 試合",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = " 点/試合",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 5.dp)
+                                modifier = Modifier.padding(bottom = 3.dp)
                             )
                         }
                     }
                     if (comparison != null) {
-                        val diffPositive = animatedDiff >= 0f
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (diffPositive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Text(
-                                text = "案A比 ${LineupExpectedRunsSimulator.formatDiff(animatedDiff.toDouble())}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (diffPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                        if (comparison.conditionsMatch) {
+                            val diffPositive = animatedDiff >= 0f
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (diffPositive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                                )
+                            ) {
+                                Text(
+                                    text = "案A比 ${LineupExpectedRunsSimulator.formatDiff(animatedDiff.toDouble())}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (diffPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = StrikeAmber.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, StrikeAmber.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = "条件不一致（案A再保存を推奨）",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                Text(
-                    text = "※ 実成績 ${realCount}名・チーム平均 ${avgCount}名・プリセット ${presetCount}名（通算${LineupExpectedRunsSimulator.MIN_PA_FOR_PLAYER_PROFILE}打席基準）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DistributionBarRow("0点", result.distribution.zero, comparison?.baseline?.distribution?.zero, muted = true)
-                    DistributionBarRow("1〜2点", result.distribution.oneToTwo, comparison?.baseline?.distribution?.oneToTwo)
-                    DistributionBarRow("3〜5点", result.distribution.threeToFive, comparison?.baseline?.distribution?.threeToFive)
-                    DistributionBarRow("6点以上", result.distribution.sixPlus, comparison?.baseline?.distribution?.sixPlus)
+                // 1+/3+/6+ 確率チップ
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ProbabilityPill("1点以上", result.onePlusRate, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                    ProbabilityPill("3点以上", result.threePlusRate, Color(0xFF2E7D32), Modifier.weight(1f))
+                    ProbabilityPill("6点以上", result.sixPlusRate, StrikeAmber, Modifier.weight(1f))
                 }
 
-                if (comparison != null) {
-                    Text(
-                        text = "打順の入れ替えでは ±0.1〜0.5点 程度の差が目安です",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                // 積み上げバー
+                StackedDistributionBar(result.distribution)
             }
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    // 基準案Aボタン
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (comparison != null) {
-            OutlinedButton(
-                onClick = onClearBaseline,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("案Aクリア", maxLines = 1)
-            }
-        } else {
-            OutlinedButton(
-                onClick = onSaveBaseline,
-                enabled = result != null && !isRunning,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("案Aとして保存", maxLines = 1)
+            OutlinedButton(onClick = onClearBaseline, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                Text("案Aクリア", maxLines = 1, fontSize = 12.sp)
             }
         }
         Button(
-            onClick = onGoToBest3,
-            enabled = profiles.size >= 2,
+            onClick = onSaveBaseline,
+            enabled = result != null && !isRunning,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Text("ベスト3を探す →", maxLines = 1)
+            Text(if (comparison == null) "基準(案A)に保存" else "案Aを更新", maxLines = 1, fontSize = 12.sp)
         }
+    }
+
+    // ドラッグ並び替え + 🔒固定枠付き打順リスト
+    if (profiles.isNotEmpty()) {
+        HorizontalDivider()
+        Text(
+            text = "打順（⋮⋮ドラッグで入替・🔒でベスト3探索時に固定）",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        DraggableLockedLineupList(
+            profiles = profiles,
+            lockedSlotIndices = lockedSlotIndices,
+            onToggleLockSlot = onToggleLockSlot,
+            onReorderOrder = onReorderOrder
+        )
     }
 }
 
 @Composable
-private fun DistributionBarRow(
+private fun ProbabilityPill(
     label: String,
     ratio: Double,
-    baselineRatio: Double?,
-    muted: Boolean = false
+    color: Color,
+    modifier: Modifier = Modifier
 ) {
-    val barColor = if (muted) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Text(label, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.width(48.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(ratio.toFloat().coerceIn(0f, 1f))
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(barColor)
-                )
-            }
-            Text(
-                text = LineupExpectedRunsSimulator.formatPercent(ratio),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(34.dp)
-            )
-        }
-        if (baselineRatio != null) {
-            Text(
-                text = "案A: ${LineupExpectedRunsSimulator.formatPercent(baselineRatio)}",
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 56.dp)
+                LineupExpectedRunsSimulator.formatPercent(ratio),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = color,
+                maxLines = 1
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BestThreeOrdersTab(
-    profiles: List<BatterRunProfile>,
-    innings: Int,
-    candidateCount: Int,
-    isSearching: Boolean,
-    results: List<RankedLineupCandidate>,
-    onSelectCandidateCount: (Int) -> Unit,
-    onRunSearch: () -> Unit,
-    onApplyOrder: ((List<Long>) -> Unit)?
-) {
-    val profileById = remember(profiles) { profiles.associateBy { it.playerId } }
-
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = "いまスタメンにいる${profiles.size}人そのままで、打順の並びを複数パターン試算して${innings}回想定の期待得点が高い上位3つを表示します（適用時は守備位置は固定されます）。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-        )
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("探索パターン:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        listOf(120 to "標準 (120通り)", 300 to "じっくり (300通り)").forEach { (count, label) ->
-            FilterChip(
-                selected = candidateCount == count,
-                onClick = { onSelectCandidateCount(count) },
-                label = { Text(label, fontSize = 11.sp, maxLines = 1) },
-                modifier = Modifier.height(30.dp)
-            )
+private fun StackedDistributionBar(dist: ExpectedRunsDistribution) {
+    val zeroColor = Color(0xFF9CA3AF)
+    val oneTwoColor = Color(0xFF60A5FA)
+    val threeFiveColor = Color(0xFF2E7D32)
+    val sixPlusColor = StrikeAmber
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            if (dist.zero > 0.001) Box(Modifier.weight(dist.zero.toFloat()).fillMaxHeight().background(zeroColor))
+            if (dist.oneToTwo > 0.001) Box(Modifier.weight(dist.oneToTwo.toFloat()).fillMaxHeight().background(oneTwoColor))
+            if (dist.threeToFive > 0.001) Box(Modifier.weight(dist.threeToFive.toFloat()).fillMaxHeight().background(threeFiveColor))
+            if (dist.sixPlus > 0.001) Box(Modifier.weight(dist.sixPlus.toFloat()).fillMaxHeight().background(sixPlusColor))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("0点 ${LineupExpectedRunsSimulator.formatPercent(dist.zero)}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("1-2点 ${LineupExpectedRunsSimulator.formatPercent(dist.oneToTwo)}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("3-5点 ${LineupExpectedRunsSimulator.formatPercent(dist.threeToFive)}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("6点+ ${LineupExpectedRunsSimulator.formatPercent(dist.sixPlus)}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
 
-    Button(
-        onClick = onRunSearch,
-        enabled = profiles.size >= 2 && !isSearching,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(if (isSearching) "ベスト3を探索中…" else "ベスト3を自動探索する")
+@Composable
+private fun DraggableLockedLineupList(
+    profiles: List<BatterRunProfile>,
+    lockedSlotIndices: Set<Int>,
+    onToggleLockSlot: ((Int) -> Unit)?,
+    onReorderOrder: ((List<Long>) -> Unit)?
+) {
+    var draggedSlot by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var rowHeightPx by remember { mutableFloatStateOf(44f) }
+    val latestProfiles = rememberUpdatedState(profiles)
+    val latestReorder = rememberUpdatedState(onReorderOrder)
+
+    fun swapSlots(fromIdx: Int, toIdx: Int) {
+        val current = latestProfiles.value
+        if (fromIdx !in current.indices || toIdx !in current.indices || fromIdx == toIdx) return
+        val ids = current.map { it.playerId }.toMutableList()
+        val moved = ids.removeAt(fromIdx)
+        ids.add(toIdx, moved)
+        latestReorder.value?.invoke(ids)
     }
 
-    if (isSearching) {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    }
-
-    if (results.isEmpty() && !isSearching) {
-        Text(
-            text = "「ベスト3を自動探索する」を押すとおすすめ打順が表示されます。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = AppSpacing.sm)
-        )
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-            results.forEach { cand ->
-                val isFirst = cand.rank == 1
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        width = if (isFirst) 1.5.dp else 1.dp,
-                        color = if (isFirst) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        for (slotIdx in 0 until profiles.size) {
+            val p = profiles[slotIdx]
+            val isDragging = draggedSlot == slotIdx
+            val isLocked = slotIdx in lockedSlotIndices
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isDragging) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    width = if (isDragging) 2.dp else 1.dp,
+                    color = when {
+                        isDragging -> MaterialTheme.colorScheme.primary
+                        isLocked -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragging) 10f else 0f)
+                    .graphicsLayer {
+                        if (isDragging) {
+                            translationY = dragOffsetY
+                            scaleX = 1.02f
+                            scaleY = 1.02f
+                            shadowElevation = 14f
+                        }
+                    }
+                    .onSizeChanged { if (it.height > 0) rowHeightPx = it.height.toFloat() }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    if (onReorderOrder != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 28.dp)
+                                .pointerInput(profiles.size) {
+                                    var currentIdx = slotIdx
+                                    try {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                currentIdx = slotIdx
+                                                draggedSlot = currentIdx
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragEnd = {
+                                                draggedSlot = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggedSlot = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount.y
+                                                val stepPx = (rowHeightPx + 6f).coerceAtLeast(48f)
+                                                val threshold = stepPx * 0.55f
+                                                val size = latestProfiles.value.size
+                                                if (dragOffsetY > threshold && currentIdx < size - 1) {
+                                                    swapSlots(currentIdx, currentIdx + 1)
+                                                    currentIdx += 1
+                                                    draggedSlot = currentIdx
+                                                    dragOffsetY -= stepPx
+                                                } else if (dragOffsetY < -threshold && currentIdx > 0) {
+                                                    swapSlots(currentIdx, currentIdx - 1)
+                                                    currentIdx -= 1
+                                                    draggedSlot = currentIdx
+                                                    dragOffsetY += stepPx
+                                                }
+                                            }
+                                        )
+                                    } finally {
+                                        if (draggedSlot == currentIdx) {
+                                            draggedSlot = null
+                                            dragOffsetY = 0f
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (isFirst) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-                                ) {
-                                    Text(
-                                        text = "${cand.rank}位",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isFirst) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "${LineupExpectedRunsSimulator.formatRuns(cand.averageRuns)}点",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "(${LineupExpectedRunsSimulator.formatDiff(cand.diffFromCurrent)})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (cand.diffFromCurrent >= 0.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                                )
-                            }
-                            if (onApplyOrder != null) {
-                                OutlinedButton(
-                                    onClick = { onApplyOrder(cand.playerIds) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    Text("この打順を適用", fontSize = 11.sp, maxLines = 1)
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.DragHandle,
+                                contentDescription = "ドラッグで打順入替",
+                                modifier = Modifier.size(18.dp),
+                                tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                    }
+                    Text(
+                        text = "${slotIdx + 1}番",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(28.dp)
+                    )
+                    Text(
+                        text = p.playerName,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "出塁${LineupExpectedRunsSimulator.formatPercent(p.obpEstimate)}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (onToggleLockSlot != null) {
+                        IconButton(
+                            onClick = { onToggleLockSlot(slotIdx) },
+                            modifier = Modifier.size(26.dp)
                         ) {
-                            cand.playerIds.forEachIndexed { idx, pid ->
-                                val shortName = profileById[pid]?.playerName
-                                    ?.split(Regex("[\\s　]+"))
-                                    ?.firstOrNull()
-                                    ?.take(4) ?: "選手"
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}.$shortName",
-                                        fontSize = 11.sp,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = if (isLocked) "固定解除" else "この打順を固定",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (isLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant
+                            )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun SlotContributionAndPlayersTab(
+    profiles: List<BatterRunProfile>,
+    result: ExpectedRunsResult?,
+    teamAverage: BatterRunProfile?,
+    presetOverrides: Map<Long, BatterProfilePreset>,
+    onPresetChange: (Long, BatterProfilePreset?) -> Unit,
+    onResetPresets: () -> Unit
+) {
+    if (result != null && result.slotContributions.isNotEmpty()) {
+        val maxContrib = result.slotContributions.maxOrNull()?.coerceAtLeast(0.1) ?: 1.0
+        Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("打順ごとの平均得点貢献", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                profiles.forEachIndexed { idx, p ->
+                    val contrib = result.slotContributions.getOrNull(idx) ?: 0.0
+                    val ratio = (contrib / maxContrib).toFloat().coerceIn(0.02f, 1f)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${idx + 1}番", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                        Text(p.playerName, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(72.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(ratio)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
                         Text(
-                            text = cand.reason,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "${LineupExpectedRunsSimulator.formatRuns(contrib)}点",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(42.dp),
+                            textAlign = TextAlign.End
                         )
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun PlayerProfilesDataTab(
-    profiles: List<BatterRunProfile>,
-    teamAverage: BatterRunProfile?,
-    presetOverrides: Map<Long, BatterProfilePreset>,
-    onPresetChange: (Long, BatterProfilePreset?) -> Unit,
-    onResetPresets: () -> Unit
-) {
-    val threshold = LineupExpectedRunsSimulator.MIN_PA_FOR_PLAYER_PROFILE
-
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = "基準：通算${threshold}打席以上で本人の実成績を使用します。\n${threshold}打席未満の選手はチーム平均値を自動補完します（手動プリセットで上書きも可）。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-        )
-    }
 
     if (teamAverage != null) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(10.dp),
+            color = StrikeAmber.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, StrikeAmber.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "チーム平均値（補完の基準）",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "合計 ${teamAverage.plateAppearances}打席",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("基準確率（下位打線・控え基準 / ベイズ補正）", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 SixRateGridRow(profile = teamAverage, highlightAverage = false)
             }
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatusDotBadge("実成績(${threshold}〜)", MaterialTheme.colorScheme.primary)
-            StatusDotBadge("チーム平均", StrikeAmber)
-            StatusDotBadge("プリセット", MaterialTheme.colorScheme.tertiary)
-        }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("選手別6指標（自動 / タイプ指定）", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         if (presetOverrides.isNotEmpty()) {
-            TextButton(
-                onClick = onResetPresets,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                modifier = Modifier.height(28.dp)
-            ) {
-                Text("自動へ戻す", fontSize = 11.sp)
+            TextButton(onClick = onResetPresets, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
+                Text("自動へ戻す", fontSize = 10.sp)
             }
         }
     }
@@ -777,17 +993,8 @@ private fun PlayerProfilesDataTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "${idx + 1}番 ${p.playerName}",
                             style = MaterialTheme.typography.bodySmall,
@@ -798,25 +1005,125 @@ private fun PlayerProfilesDataTab(
                         )
                         StatusDotBadge(statusText, statusColor)
                     }
-
                     SixRateGridRow(profile = p, highlightAverage = useAvg)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        PresetMiniChip("自動", selected = currentPreset == null, modifier = Modifier.weight(1f)) { onPresetChange(p.playerId, null) }
+                        PresetMiniChip("俊足", selected = currentPreset == BatterProfilePreset.SPEED, modifier = Modifier.weight(1f)) { onPresetChange(p.playerId, BatterProfilePreset.SPEED) }
+                        PresetMiniChip("バランス", selected = currentPreset == BatterProfilePreset.BALANCED, modifier = Modifier.weight(1f)) { onPresetChange(p.playerId, BatterProfilePreset.BALANCED) }
+                        PresetMiniChip("長打", selected = currentPreset == BatterProfilePreset.POWER, modifier = Modifier.weight(1f)) { onPresetChange(p.playerId, BatterProfilePreset.POWER) }
+                    }
+                }
+            }
+        }
+    }
+}
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+@Composable
+private fun BestThreeOrdersTab(
+    profiles: List<BatterRunProfile>,
+    innings: Int,
+    rules: SimulationRules,
+    lockedSlotIndices: Set<Int>,
+    candidateCount: Int,
+    isSearching: Boolean,
+    progressText: String?,
+    results: List<RankedLineupCandidate>,
+    onSelectCandidateCount: (Int) -> Unit,
+    onRunSearch: () -> Unit,
+    onApplyOrder: ((List<Long>) -> Unit)?
+) {
+    val playerNameById = remember(profiles) { profiles.associate { it.playerId to it.playerName } }
+    val ruleDesc = buildList {
+        add("${innings}回")
+        rules.runsPerInningLimit?.let { add("${it}点交代") }
+        if (rules.batterAroundChangeEnabled) add("打者一巡")
+        if (lockedSlotIndices.isNotEmpty()) add("固定${lockedSlotIndices.size}枠")
+    }.joinToString("・")
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = "条件（$ruleDesc）を反映し、固定した打順は動かさず残り枠でベスト3を探索します。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("候補数:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        listOf(200 to "200通り", 300 to "300通り", 500 to "500通り").forEach { (count, label) ->
+            FilterChip(
+                selected = candidateCount == count,
+                onClick = { onSelectCandidateCount(count) },
+                enabled = !isSearching,
+                label = { Text(label, fontSize = 10.sp) },
+                modifier = Modifier.height(28.dp)
+            )
+        }
+    }
+
+    Button(
+        onClick = onRunSearch,
+        enabled = profiles.size >= 2 && !isSearching,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (isSearching) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(progressText ?: "探索中…", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+        } else {
+            Text(if (results.isEmpty()) "ベスト3打順を探索" else "条件で再探索")
+        }
+    }
+
+    results.forEach { cand ->
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(
+                width = if (cand.rank == 1) 1.5.dp else 1.dp,
+                color = if (cand.rank == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${cand.rank}位  ${LineupExpectedRunsSimulator.formatRuns(cand.averageRuns)}点/試合",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (cand.rank == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "現在比 ${LineupExpectedRunsSimulator.formatDiff(cand.diffFromCurrent)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (cand.diffFromCurrent >= -0.005) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+                Text(
+                    text = cand.playerIds.mapIndexed { idx, pid ->
+                        val lock = if (idx in lockedSlotIndices) "🔒" else ""
+                        "${idx + 1}$lock.${playerNameById[pid] ?: "?"}"
+                    }.joinToString(" → "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(cand.reason, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onApplyOrder != null) {
+                    OutlinedButton(
+                        onClick = { onApplyOrder(cand.playerIds) },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(30.dp).align(Alignment.End)
                     ) {
-                        PresetMiniChip("自動", selected = currentPreset == null, modifier = Modifier.weight(1f)) {
-                            onPresetChange(p.playerId, null)
-                        }
-                        PresetMiniChip("俊足", selected = currentPreset == BatterProfilePreset.SPEED, modifier = Modifier.weight(1f)) {
-                            onPresetChange(p.playerId, BatterProfilePreset.SPEED)
-                        }
-                        PresetMiniChip("バランス", selected = currentPreset == BatterProfilePreset.BALANCED, modifier = Modifier.weight(1f)) {
-                            onPresetChange(p.playerId, BatterProfilePreset.BALANCED)
-                        }
-                        PresetMiniChip("長打", selected = currentPreset == BatterProfilePreset.POWER, modifier = Modifier.weight(1f)) {
-                            onPresetChange(p.playerId, BatterProfilePreset.POWER)
-                        }
+                        Text("この打順を適用", fontSize = 11.sp)
                     }
                 }
             }
@@ -839,10 +1146,7 @@ private fun SixRateGridRow(
         "四死球" to profile.walkRate,
         "盗塁" to profile.stealRate
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEach { (label, rate) ->
             Surface(
                 shape = RoundedCornerShape(5.dp),
@@ -850,16 +1154,8 @@ private fun SixRateGridRow(
                 border = BorderStroke(0.5.dp, borderColor),
                 modifier = Modifier.weight(1f)
             ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 2.dp, horizontal = 1.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 8.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                Column(modifier = Modifier.padding(vertical = 2.dp, horizontal = 1.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = label, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     Text(
                         text = LineupExpectedRunsSimulator.formatPercent(rate),
                         fontSize = 10.sp,
@@ -874,10 +1170,7 @@ private fun SixRateGridRow(
 }
 
 @Composable
-private fun StatusDotBadge(
-    label: String,
-    color: Color
-) {
+private fun StatusDotBadge(label: String, color: Color) {
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = color.copy(alpha = 0.12f),
@@ -905,10 +1198,7 @@ private fun PresetMiniChip(
         onClick = onClick,
         shape = RoundedCornerShape(5.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
         Text(

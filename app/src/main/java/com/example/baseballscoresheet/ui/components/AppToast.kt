@@ -172,12 +172,14 @@ object AppToast {
     }
 
     private fun inferToastType(message: String): AppToastType = when {
-        listOf("失敗", "エラー", "できません", "不正", "見つかりません", "大きすぎ", "開けません").any { message.contains(it) } ->
+        listOf("失敗", "できません", "不正", "見つかりません", "大きすぎ", "開けません").any { message.contains(it) } ->
+            AppToastType.ERROR
+        listOf("記録しました", "保存しました", "追加しました", "削除しました", "完了", "コピーしました", "書き出しました", "設定しました", "更新しました", "解除しました", "復元しました", "戻しました", "適用しました", "登録しました").any { message.contains(it) } ->
+            AppToastType.SUCCESS
+        message.contains("エラー") ->
             AppToastType.ERROR
         listOf("注意", "未入力", "入力して", "選択して", "すでに", "重複", "上限", "ありません").any { message.contains(it) } ->
             AppToastType.WARNING
-        listOf("保存しました", "追加しました", "削除しました", "完了", "コピーしました", "書き出しました", "設定しました", "更新しました", "解除しました", "復元しました", "戻しました", "適用しました", "登録しました").any { message.contains(it) } ->
-            AppToastType.SUCCESS
         else -> AppToastType.INFO
     }
 }
