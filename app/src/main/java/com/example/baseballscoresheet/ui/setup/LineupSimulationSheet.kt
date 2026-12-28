@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,6 +79,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,42 +120,44 @@ fun LineupSimulationSheet(
     lockedSlotIndices: Set<Int> = emptySet(),
     onToggleLockSlot: ((Int) -> Unit)? = null,
     teamAverage: BatterRunProfile? = null,
-    onApplyOrder: ((List<Long>) -> Unit)? = null
+    onApplyOrder: ((List<Long>) -> Unit)? = null,
+    onReorderOrder: ((List<Long>) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var searchCandidateCount by rememberSaveable { mutableIntStateOf(200) }
     var isSearchingBest3 by remember { mutableStateOf(false) }
-    var searchProgressText by remember { mutableStateOf<String?>(null) }
+    val searchProgressFlow = remember { MutableStateFlow<String?>(null) }
+    val searchProgressText by searchProgressFlow.collectAsState()
     var best3Results by remember { mutableStateOf<List<RankedLineupCandidate>>(emptyList()) }
     var best3Job by remember { mutableStateOf<Job?>(null) }
     var best3RequestId by remember { mutableIntStateOf(0) }
     var sharePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val presetOptions = remember(savedTournamentRules) {
-        val builtins = TournamentRulePresets.ALL.map { p ->
-            SimRulePresetOption(
-                key = "builtin_${p.id}",
-                label = p.displayName,
-                innings = p.rule.maxInnings.coerceIn(4, 7),
-                rules = SimulationRules(
-                    runsPerInningLimit = p.rule.effectiveChangeRuleRunsLimit,
-                    batterAroundChangeEnabled = p.rule.batterAroundChangeEnabled
-                )
-            )
-        }
         val saved = savedTournamentRules.map { r ->
             SimRulePresetOption(
                 key = "saved_${r.tournamentName}",
                 label = r.tournamentName,
-                innings = r.maxInnings.coerceIn(4, 7),
+                innings = r.maxInnings.coerceIn(1, 12),
                 rules = SimulationRules(
                     runsPerInningLimit = r.effectiveChangeRuleRunsLimit,
                     batterAroundChangeEnabled = r.batterAroundChangeEnabled
                 )
             )
         }
-        builtins + saved
+        val builtins = TournamentRulePresets.ALL.map { p ->
+            SimRulePresetOption(
+                key = "builtin_${p.id}",
+                label = p.displayName,
+                innings = p.rule.maxInnings.coerceIn(1, 12),
+                rules = SimulationRules(
+                    runsPerInningLimit = p.rule.effectiveChangeRuleRunsLimit,
+                    batterAroundChangeEnabled = p.rule.batterAroundChangeEnabled
+                )
+            )
+        }
+        saved + builtins
     }
 
     val matchedPreset = remember(presetOptions, innings, simulationRules) {
@@ -161,15 +165,16 @@ fun LineupSimulationSheet(
     }
     val activeRuleLabel = matchedPreset?.label ?: "カスタム"
 
-    // Bug 11: 条件変更時に進行中のベスト3探索をキャンセルし、古い結果の上書きとローディング固着を防止
+    // Bug 11: 条件変更時に進行中のベスト3探索をキャンセルし、古い結果の残留・上書き・ローディング固着を防止
     LaunchedEffect(innings, simulationRules, lockedSlotIndices, profiles, simulations) {
         if (best3Job?.isActive == true) {
             best3RequestId += 1
             best3Job?.cancel()
             best3Job = null
             isSearchingBest3 = false
-            searchProgressText = null
+            searchProgressFlow.value = null
         }
+        best3Results = emptyList()
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -283,7 +288,7 @@ fun LineupSimulationSheet(
                         onSelectSimulationRules = onSelectSimulationRules,
                         onSelectSimulations = onSelectSimulations,
                         onToggleLockSlot = onToggleLockSlot,
-                        onReorderOrder = onApplyOrder,
+                        onReorderOrder = onReorderOrder ?: onApplyOrder,
                         onSaveBaseline = onSaveBaseline,
                         onClearBaseline = onClearBaseline,
                         onRerun = onRerun,
@@ -327,7 +332,7 @@ fun LineupSimulationSheet(
                             val myRequestId = best3RequestId + 1
                             best3RequestId = myRequestId
                             isSearchingBest3 = true
-                            searchProgressText = "${searchCandidateCount}通りをスクリーニング準備中..."
+                            searchProgressFlow.value = "${searchCandidateCount}通りをスクリーニング準備中..."
                             best3Job = scope.launch {
                                 try {
                                     val ranked = withContext(Dispatchers.Default) {
@@ -342,8 +347,9 @@ fun LineupSimulationSheet(
                                             lockedSlotIndices = lockedSlotIndices,
                                             onProgress = { phase, current, total ->
                                                 ensureActive()
-                                                if (best3RequestId == myRequestId) {
-                                                    searchProgressText = "$phase ($current/$total)"
+                                                val shouldEmit = current == 1 || current == total || current % 20 == 0
+                                                if (shouldEmit && best3RequestId == myRequestId) {
+                                                    searchProgressFlow.value = "$phase ($current/$total)"
                                                 }
                                             }
                                         )
@@ -356,7 +362,7 @@ fun LineupSimulationSheet(
                                 } finally {
                                     if (best3RequestId == myRequestId) {
                                         isSearchingBest3 = false
-                                        searchProgressText = null
+                                        searchProgressFlow.value = null
                                     }
                                 }
                             }
@@ -448,6 +454,7 @@ private fun LineupOrderAdjustTab(
 
     // イニング数 & 交代ルール手動上書き
     if (onSelectInnings != null) {
+        val inningChoices = remember(innings) { (listOf(4, 5, 6, 7) + innings).distinct().sorted() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -456,7 +463,7 @@ private fun LineupOrderAdjustTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("回数:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            listOf(4, 5, 6, 7).forEach { inn ->
+            inningChoices.forEach { inn ->
                 FilterChip(
                     selected = innings == inn,
                     onClick = { onSelectInnings(inn) },
@@ -468,6 +475,15 @@ private fun LineupOrderAdjustTab(
     }
 
     if (onSelectSimulationRules != null) {
+        val runLimitChoices = remember(simulationRules.runsPerInningLimit) {
+            val base = listOf(3, 4, 5, 6, 7)
+            val current = simulationRules.runsPerInningLimit
+            if (current != null && current > 0 && current !in base) {
+                (base + current).sorted()
+            } else {
+                base
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -476,30 +492,33 @@ private fun LineupOrderAdjustTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("交代:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            val isFiveRuns = simulationRules.runsPerInningLimit == 5
+            val currentLimit = simulationRules.runsPerInningLimit
             val isBatterAround = simulationRules.batterAroundChangeEnabled
-            val isNoLimit = simulationRules.runsPerInningLimit == null && !isBatterAround
+            val isNoLimit = currentLimit == null && !isBatterAround
             FilterChip(
                 selected = isNoLimit,
                 onClick = { onSelectSimulationRules(SimulationRules()) },
                 label = { Text("上限なし", fontSize = 11.sp) },
                 modifier = Modifier.height(28.dp)
             )
-            FilterChip(
-                selected = isFiveRuns,
-                onClick = {
-                    val nextLimit = if (isFiveRuns) null else 5
-                    onSelectSimulationRules(simulationRules.copy(runsPerInningLimit = nextLimit))
-                },
-                label = { Text("5点交代", fontSize = 11.sp) },
-                modifier = Modifier.height(28.dp)
-            )
+            runLimitChoices.forEach { limit ->
+                val selected = currentLimit == limit
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        val nextLimit = if (selected) null else limit
+                        onSelectSimulationRules(simulationRules.copy(runsPerInningLimit = nextLimit))
+                    },
+                    label = { Text("${limit}点交代", fontSize = 11.sp, maxLines = 1) },
+                    modifier = Modifier.height(28.dp)
+                )
+            }
             FilterChip(
                 selected = isBatterAround,
                 onClick = {
                     onSelectSimulationRules(simulationRules.copy(batterAroundChangeEnabled = !isBatterAround))
                 },
-                label = { Text("打者一巡交代", fontSize = 11.sp) },
+                label = { Text("打者一巡交代", fontSize = 11.sp, maxLines = 1) },
                 modifier = Modifier.height(28.dp)
             )
         }
@@ -750,24 +769,38 @@ private fun DraggableLockedLineupList(
     onToggleLockSlot: ((Int) -> Unit)?,
     onReorderOrder: ((List<Long>) -> Unit)?
 ) {
+    var localProfiles by remember { mutableStateOf(profiles) }
     var draggedSlot by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var rowHeightPx by remember { mutableFloatStateOf(44f) }
-    val latestProfiles = rememberUpdatedState(profiles)
     val latestReorder = rememberUpdatedState(onReorderOrder)
+    val latestExternalProfiles = rememberUpdatedState(profiles)
 
-    fun swapSlots(fromIdx: Int, toIdx: Int) {
-        val current = latestProfiles.value
-        if (fromIdx !in current.indices || toIdx !in current.indices || fromIdx == toIdx) return
-        val ids = current.map { it.playerId }.toMutableList()
-        val moved = ids.removeAt(fromIdx)
-        ids.add(toIdx, moved)
-        latestReorder.value?.invoke(ids)
+    LaunchedEffect(profiles) {
+        if (draggedSlot == null) {
+            localProfiles = profiles
+        }
+    }
+
+    fun swapLocalSlots(fromIdx: Int, toIdx: Int) {
+        if (fromIdx !in localProfiles.indices || toIdx !in localProfiles.indices || fromIdx == toIdx) return
+        val next = localProfiles.toMutableList()
+        val moved = next.removeAt(fromIdx)
+        next.add(toIdx, moved)
+        localProfiles = next
+    }
+
+    fun commitLocalOrderIfChanged() {
+        val currentIds = localProfiles.map { it.playerId }
+        val externalIds = latestExternalProfiles.value.map { it.playerId }
+        if (currentIds != externalIds) {
+            latestReorder.value?.invoke(currentIds)
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        for (slotIdx in 0 until profiles.size) {
-            val p = profiles[slotIdx]
+        for (slotIdx in 0 until localProfiles.size) {
+            val p = localProfiles[slotIdx]
             val isDragging = draggedSlot == slotIdx
             val isLocked = slotIdx in lockedSlotIndices
             Surface(
@@ -805,7 +838,7 @@ private fun DraggableLockedLineupList(
                         Box(
                             modifier = Modifier
                                 .size(width = 24.dp, height = 28.dp)
-                                .pointerInput(profiles.size) {
+                                .pointerInput(localProfiles.size) {
                                     var currentIdx = slotIdx
                                     try {
                                         detectDragGestures(
@@ -815,10 +848,12 @@ private fun DraggableLockedLineupList(
                                                 dragOffsetY = 0f
                                             },
                                             onDragEnd = {
+                                                commitLocalOrderIfChanged()
                                                 draggedSlot = null
                                                 dragOffsetY = 0f
                                             },
                                             onDragCancel = {
+                                                localProfiles = latestExternalProfiles.value
                                                 draggedSlot = null
                                                 dragOffsetY = 0f
                                             },
@@ -827,14 +862,15 @@ private fun DraggableLockedLineupList(
                                                 dragOffsetY += dragAmount.y
                                                 val stepPx = (rowHeightPx + 6f).coerceAtLeast(48f)
                                                 val threshold = stepPx * 0.55f
-                                                val size = latestProfiles.value.size
-                                                if (dragOffsetY > threshold && currentIdx < size - 1) {
-                                                    swapSlots(currentIdx, currentIdx + 1)
+                                                val size = localProfiles.size
+                                                while (dragOffsetY > threshold && currentIdx < size - 1) {
+                                                    swapLocalSlots(currentIdx, currentIdx + 1)
                                                     currentIdx += 1
                                                     draggedSlot = currentIdx
                                                     dragOffsetY -= stepPx
-                                                } else if (dragOffsetY < -threshold && currentIdx > 0) {
-                                                    swapSlots(currentIdx, currentIdx - 1)
+                                                }
+                                                while (dragOffsetY < -threshold && currentIdx > 0) {
+                                                    swapLocalSlots(currentIdx, currentIdx - 1)
                                                     currentIdx -= 1
                                                     draggedSlot = currentIdx
                                                     dragOffsetY += stepPx
@@ -1054,14 +1090,20 @@ private fun BestThreeOrdersTab(
         )
     }
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text("候補数:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        listOf(200 to "200通り", 300 to "300通り", 500 to "500通り").forEach { (count, label) ->
+        listOf(200 to "200通り", 300 to "300通り", 500 to "500通り", 1_000 to "1000通り").forEach { (count, label) ->
             FilterChip(
                 selected = candidateCount == count,
                 onClick = { onSelectCandidateCount(count) },
                 enabled = !isSearching,
-                label = { Text(label, fontSize = 10.sp) },
+                label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                 modifier = Modifier.height(28.dp)
             )
         }

@@ -29,6 +29,15 @@ object TournamentBracketLogic {
         else -> "${round}回戦"
     }
 
+    fun effectiveBracketSize(teamCount: Int, requestedBracketSize: Int): Int {
+        val normalized = normalizeBracketSize(maxOf(requestedBracketSize, teamCount))
+        return if (teamCount > 0 && teamCount <= normalized / 2) {
+            normalizeBracketSize(teamCount)
+        } else {
+            normalized
+        }
+    }
+
     /**
      * 初期トーナメント試合スロットを構築する。
      * シード（不戦勝）指定チームや参加人数不足の空き枠は1回戦で不戦勝扱いとし、次ラウンドへ自動勝ち上がりさせる。
@@ -39,12 +48,7 @@ object TournamentBracketLogic {
         seedTeamIds: List<String> = emptyList()
     ): List<BoardMatchResult> {
         require(teams.size <= 32) { "トーナメント表は最大32チームまで対応しています (${teams.size})" }
-        val requestedSize = normalizeBracketSize(maxOf(bracketSize, teams.size))
-        val size = if (teams.isNotEmpty() && teams.size <= requestedSize / 2) {
-            normalizeBracketSize(teams.size)
-        } else {
-            requestedSize
-        }
+        val size = effectiveBracketSize(teams.size, bracketSize)
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()
 
