@@ -267,4 +267,108 @@ class LineupExpectedRunsSimulatorTest {
         assertEquals(BatterProfileSource.PLAYER_STATS, resolvedP1.source)
         assertEquals(4, resolvedP1.plateAppearances)
     }
+
+    @Test
+    fun simulate_allObpOneZeroSteal_terminatesCleanly() {
+        val walkOnly = (1..9).map { i ->
+            BatterRunProfile(
+                playerId = i.toLong(),
+                playerName = "選手$i",
+                plateAppearances = 10,
+                singleRate = 0.0,
+                doubleRate = 0.0,
+                tripleRate = 0.0,
+                homeRunRate = 0.0,
+                walkRate = 1.0,
+                stealRate = 0.0,
+                source = BatterProfileSource.PLAYER_STATS
+            )
+        }
+        val res = LineupExpectedRunsSimulator.simulate(
+            battingOrder = walkOnly,
+            innings = 5,
+            simulations = 100,
+            seed = 42L
+        )
+        assertTrue(res.averageRuns > 0.0)
+        assertTrue(res.averageRuns <= (LineupExpectedRunsSimulator.MAX_PA_PER_INNING * 5).toDouble())
+    }
+
+    @Test
+    fun simulate_changeRulesCapInningRuns() {
+        val powerLineup = (1..9).map { i ->
+            LineupExpectedRunsSimulator.presetProfile(
+                playerId = i.toLong(),
+                playerName = "打者$i",
+                plateAppearances = 10,
+                preset = BatterProfilePreset.POWER
+            )
+        }
+        val noLimit = LineupExpectedRunsSimulator.simulate(
+            battingOrder = powerLineup,
+            innings = 5,
+            simulations = 500,
+            seed = 42L,
+            rules = SimulationRules()
+        )
+        val fiveRunCap = LineupExpectedRunsSimulator.simulate(
+            battingOrder = powerLineup,
+            innings = 5,
+            simulations = 500,
+            seed = 42L,
+            rules = SimulationRules(runsPerInningLimit = 5)
+        )
+        val batterAroundCap = LineupExpectedRunsSimulator.simulate(
+            battingOrder = powerLineup,
+            innings = 5,
+            simulations = 500,
+            seed = 42L,
+            rules = SimulationRules(batterAroundChangeEnabled = true)
+        )
+        assertTrue(fiveRunCap.averageRuns <= noLimit.averageRuns + 0.01)
+        assertTrue(fiveRunCap.averageRuns <= 25.0)
+        assertTrue(batterAroundCap.averageRuns <= noLimit.averageRuns + 0.01)
+    }
+
+    @Test
+    fun findBestLineups_respectsLockedSlots() {
+        val lineup = (1..9).map { i ->
+            val preset = when (i % 3) {
+                0 -> BatterProfilePreset.POWER
+                1 -> BatterProfilePreset.SPEED
+                else -> BatterProfilePreset.BALANCED
+            }
+            LineupExpectedRunsSimulator.presetProfile(
+                playerId = i.toLong(),
+                playerName = "選手$i",
+                plateAppearances = 10,
+                preset = preset
+            )
+        }
+        val locked = setOf(0, 3, 8)
+        val top3 = LineupExpectedRunsSimulator.findBestLineups(
+            battingOrder = lineup,
+            innings = 5,
+            candidateCount = 40,
+            evalSimulations = 100,
+            finalSimulations = 200,
+            seed = 42L,
+            rules = SimulationRules(runsPerInningLimit = 5),
+            lockedSlotIndices = locked
+        )
+        assertTrue(top3.isNotEmpty())
+        top3.forEach { cand ->
+            locked.forEach { slotIdx ->
+                assertEquals(lineup[slotIdx].playerId, cand.playerIds[slotIdx])
+            }
+        }
+    }
+
+    @Test
+    fun formatDiff_handlesRoundingAndSigns() {
+        assertEquals("±0.00点", LineupExpectedRunsSimulator.formatDiff(-0.001))
+        assertEquals("±0.00点", LineupExpectedRunsSimulator.formatDiff(0.0))
+        assertEquals("+0.01点", LineupExpectedRunsSimulator.formatDiff(0.005))
+        assertEquals("-0.12点", LineupExpectedRunsSimulator.formatDiff(-0.12))
+    }
 }

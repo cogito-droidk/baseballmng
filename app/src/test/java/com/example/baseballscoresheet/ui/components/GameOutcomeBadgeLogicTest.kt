@@ -129,6 +129,18 @@ class GameOutcomeBadgeLogicTest {
     }
 
     @Test
+    fun resolveForGame_returnsFinishedNeutralForIntrasquadGame() {
+        val game = sampleGame(homeTeamId = 10L, visitorTeamId = 10L, isFinished = true)
+        val records = listOf(runRecord(1L, isTop = true, runsScored = 3))
+        val summary = GameOutcomeBadgeLogic.resolveForGame(game, records, myTeamId = 10L)
+        assertEquals(GameResultBadgeType.FINISHED_NEUTRAL, summary.badgeType)
+        assertNull(summary.myTeamScore)
+        assertNull(summary.opponentScore)
+        assertEquals(3, summary.visitorScore)
+        assertEquals(0, summary.homeScore)
+    }
+
+    @Test
     fun resolveForGame_handlesManualStatsAndOverrides() {
         val manualWin = sampleGame(
             homeTeamId = 10L,

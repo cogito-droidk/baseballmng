@@ -114,6 +114,14 @@ data class ExpectedRunsDistribution(
 )
 
 /**
+ * 1イニングの交代ルール設定（大会ルールプリセット連動・手動上書き可）。
+ */
+data class SimulationRules(
+    val runsPerInningLimit: Int? = null,
+    val batterAroundChangeEnabled: Boolean = false
+)
+
+/**
  * 期待得点シミュレーションの集計結果。
  */
 data class ExpectedRunsResult(
@@ -122,8 +130,22 @@ data class ExpectedRunsResult(
     val innings: Int,
     val distribution: ExpectedRunsDistribution,
     val elapsedMillis: Long,
-    val seed: Long
-)
+    val seed: Long,
+    val runsPerInningLimit: Int? = null,
+    val batterAroundChangeEnabled: Boolean = false,
+    val slotContributions: List<Double> = emptyList()
+) {
+    val onePlusRate: Double get() = (distribution.oneToTwo + distribution.threeToFive + distribution.sixPlus).coerceIn(0.0, 1.0)
+    val threePlusRate: Double get() = (distribution.threeToFive + distribution.sixPlus).coerceIn(0.0, 1.0)
+    val sixPlusRate: Double get() = distribution.sixPlus.coerceIn(0.0, 1.0)
+
+    fun matchesCondition(
+        targetInnings: Int,
+        targetRules: SimulationRules
+    ): Boolean = innings == targetInnings &&
+        runsPerInningLimit == targetRules.runsPerInningLimit &&
+        batterAroundChangeEnabled == targetRules.batterAroundChangeEnabled
+}
 
 /**
  * 基準(A)と現在案(B)の比較サマリ。
@@ -133,6 +155,10 @@ data class ExpectedRunsComparison(
     val candidate: ExpectedRunsResult
 ) {
     val diffRuns: Double get() = candidate.averageRuns - baseline.averageRuns
+    val conditionsMatch: Boolean
+        get() = baseline.innings == candidate.innings &&
+            baseline.runsPerInningLimit == candidate.runsPerInningLimit &&
+            baseline.batterAroundChangeEnabled == candidate.batterAroundChangeEnabled
 }
 
 /**
@@ -158,6 +184,7 @@ object LineupExpectedRunsSimulator {
     const val HIGH_SIMULATIONS = 5000
     const val DEFAULT_INNINGS = 5
     const val DEFAULT_SEED = 42L
+    const val MAX_PA_PER_INNING = 60
     const val MIN_PA_FOR_PLAYER_PROFILE = 3
 
     /**
@@ -409,7 +436,8 @@ object LineupExpectedRunsSimulator {
         battingOrder: List<BatterRunProfile>,
         innings: Int = DEFAULT_INNINGS,
         simulations: Int = DEFAULT_SIMULATIONS,
-        seed: Long = DEFAULT_SEED
+        seed: Long = DEFAULT_SEED,
+        rules: SimulationRules = SimulationRules()
     ): ExpectedRunsResult {
         val startNanos = System.nanoTime()
         val safeInnings = innings.coerceIn(1, 12)
@@ -422,7 +450,10 @@ object LineupExpectedRunsSimulator {
                 innings = safeInnings,
                 distribution = ExpectedRunsDistribution(1.0, 0.0, 0.0, 0.0),
                 elapsedMillis = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L),
-                seed = seed
+                seed = seed,
+                runsPerInningLimit = rules.runsPerInningLimit,
+                batterAroundChangeEnabled = rules.batterAroundChangeEnabled,
+                slotContributions = emptyList()
             )
         }
 
@@ -454,10 +485,11 @@ object LineupExpectedRunsSimulator {
         var distOneToTwo = 0
         var distThreeToFive = 0
         var distSixPlus = 0
+        val slotRuns = LongArray(size)
 
         val state = SimArrays(cSingle, cDouble, cTriple, cHomeRun, cWalk, stealRates, size)
         for (sim in 0 until safeSimulations) {
-            val gameRuns = simulateGame(state, safeInnings, random)
+            val gameRuns = simulateGame(state, safeInnings, random, rules, slotRuns)
             totalRuns += gameRuns
             when {
                 gameRuns == 0 -> distZero++
@@ -480,14 +512,16 @@ object LineupExpectedRunsSimulator {
                 sixPlus = distSixPlus / denom
             ),
             elapsedMillis = elapsedMillis,
-            seed = seed
+            seed = seed,
+            runsPerInningLimit = rules.runsPerInningLimit,
+            batterAroundChangeEnabled = rules.batterAroundChangeEnabled,
+            slotContributions = slotRuns.map { it.toDouble() / denom }
         )
     }
 
     /**
      * 現在のスタメン候補から様々な打順パターンを2段階試算し、期待得点の上位3つを返す。
-     * - 第1段階: 候補数（120〜300通り）を軽量試算（evalSimulations）で高速評価
-     * - 第2段階: 上位候補（最大6件）を精密試算（finalSimulations）で再評価して安定ランキング化
+     * - [lockedSlotIndices] に含まれるスロットは固定し、残り枠のみを並び替えて探索する。
      */
     fun findBestLineups(
         battingOrder: List<BatterRunProfile>,
@@ -495,9 +529,13 @@ object LineupExpectedRunsSimulator {
         candidateCount: Int = 120,
         evalSimulations: Int = 400,
         finalSimulations: Int = DEFAULT_SIMULATIONS,
-        seed: Long = DEFAULT_SEED
+        seed: Long = DEFAULT_SEED,
+        rules: SimulationRules = SimulationRules(),
+        lockedSlotIndices: Set<Int> = emptySet()
     ): List<RankedLineupCandidate> {
         if (battingOrder.size < 2) return emptyList()
+        val validLocks = lockedSlotIndices.filter { it in battingOrder.indices }.toSet()
+        val unlockedIndices = battingOrder.indices.filter { it !in validLocks }
         val safeCandidates = candidateCount.coerceIn(10, 500)
         val safeEval = evalSimulations.coerceIn(100, 2000)
         val safeFinal = finalSimulations.coerceIn(safeEval, 5000)
@@ -506,13 +544,35 @@ object LineupExpectedRunsSimulator {
             battingOrder = battingOrder,
             innings = innings,
             simulations = safeFinal,
-            seed = seed
+            seed = seed,
+            rules = rules
         )
         val baselineAvg = currentResult.averageRuns
+
+        if (unlockedIndices.size < 2) {
+            return listOf(
+                RankedLineupCandidate(
+                    rank = 1,
+                    playerIds = battingOrder.map { it.playerId },
+                    averageRuns = currentResult.averageRuns,
+                    diffFromCurrent = 0.0,
+                    result = currentResult,
+                    reason = "固定枠が多いため現在の打順をそのまま評価しました"
+                )
+            )
+        }
 
         val rng = Random(seed xor 0x5A5A5A5AL)
         val seen = linkedSetOf<List<Long>>()
         val candidateOrders = mutableListOf<List<BatterRunProfile>>()
+
+        fun applyWithLocks(unlockedPerm: List<BatterRunProfile>): List<BatterRunProfile> {
+            val out = battingOrder.toMutableList()
+            unlockedIndices.forEachIndexed { pos, slotIdx ->
+                out[slotIdx] = unlockedPerm[pos]
+            }
+            return out
+        }
 
         fun addCandidate(order: List<BatterRunProfile>) {
             val key = order.map { it.playerId }
@@ -521,28 +581,30 @@ object LineupExpectedRunsSimulator {
             }
         }
 
-        // 1. 現在打順＋セオリー系ヒューリスティック候補
+        val unlockedPool = unlockedIndices.map { battingOrder[it] }
+
+        // 1. 現在打順＋セオリー系ヒューリスティック候補（固定枠は保持）
         addCandidate(battingOrder)
-        addCandidate(battingOrder.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate })
-        addCandidate(battingOrder.sortedByDescending { it.doubleRate * 2.0 + it.tripleRate * 3.0 + it.homeRunRate * 4.0 + it.singleRate })
-        val byObp = battingOrder.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate + it.stealRate * 0.2 }
+        addCandidate(applyWithLocks(unlockedPool.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate }))
+        addCandidate(applyWithLocks(unlockedPool.sortedByDescending { it.doubleRate * 2.0 + it.tripleRate * 3.0 + it.homeRunRate * 4.0 + it.singleRate }))
+        val byObp = unlockedPool.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate + it.stealRate * 0.2 }
         if (byObp.size >= 4) {
             val byPower = byObp.sortedByDescending { it.homeRunRate * 4.0 + it.tripleRate * 3.0 + it.doubleRate * 2.0 }
             val top2 = byObp.take(2)
             val middle = byPower.filterNot { it in top2 }.take(3)
-            val rest = battingOrder.filterNot { it in top2 || it in middle }
-            addCandidate(top2 + middle + rest)
+            val rest = unlockedPool.filterNot { it in top2 || it in middle }
+            addCandidate(applyWithLocks(top2 + middle + rest))
         }
 
-        // 2. ランダムシャッフル＋局所スワップで多様性を確保
+        // 2. ランダムシャッフル＋局所スワップで多様性を確保（固定枠は動かさない）
         var attempts = 0
         val maxAttempts = safeCandidates * 4
         while (candidateOrders.size < safeCandidates && attempts < maxAttempts) {
             attempts++
             val nextOrder = if (attempts % 3 == 0 && candidateOrders.size >= 2) {
                 val base = candidateOrders[rng.nextInt(candidateOrders.size)].toMutableList()
-                val i = rng.nextInt(base.size)
-                val j = rng.nextInt(base.size)
+                val i = unlockedIndices[rng.nextInt(unlockedIndices.size)]
+                val j = unlockedIndices[rng.nextInt(unlockedIndices.size)]
                 if (i != j) {
                     val tmp = base[i]
                     base[i] = base[j]
@@ -550,19 +612,19 @@ object LineupExpectedRunsSimulator {
                 }
                 base
             } else {
-                battingOrder.shuffled(rng)
+                applyWithLocks(unlockedPool.shuffled(rng))
             }
             addCandidate(nextOrder)
         }
 
         // 第1段階: 高速評価
         val screened = candidateOrders.map { order ->
-            order to simulate(order, innings = innings, simulations = safeEval, seed = seed).averageRuns
+            order to simulate(order, innings = innings, simulations = safeEval, seed = seed, rules = rules).averageRuns
         }.sortedByDescending { it.second }.take(6)
 
         // 第2段階: 精密再評価
         val finalRanked = screened.map { (order, _) ->
-            val res = simulate(order, innings = innings, simulations = safeFinal, seed = seed)
+            val res = simulate(order, innings = innings, simulations = safeFinal, seed = seed, rules = rules)
             order to res
         }.sortedByDescending { it.second.averageRuns }.take(3)
 
@@ -605,13 +667,15 @@ object LineupExpectedRunsSimulator {
     private fun simulateGame(
         state: SimArrays,
         innings: Int,
-        random: Random
+        random: Random,
+        rules: SimulationRules,
+        slotRuns: LongArray
     ): Int {
         var gameRuns = 0
         var batterIdx = 0
         val inningState = InningSimState()
         for (inn in 0 until innings) {
-            batterIdx = simulateHalfInning(state, batterIdx, random, inningState)
+            batterIdx = simulateHalfInning(state, batterIdx, random, inningState, rules, slotRuns)
             gameRuns += inningState.runs
         }
         return gameRuns
@@ -635,16 +699,35 @@ object LineupExpectedRunsSimulator {
         state: SimArrays,
         startBatterIdx: Int,
         random: Random,
-        inning: InningSimState
+        inning: InningSimState,
+        rules: SimulationRules,
+        slotRuns: LongArray
     ): Int {
         inning.reset()
         var batterIdx = startBatterIdx
-        while (inning.outs < 3) {
+        var paCount = 0
+        val runLimit = rules.runsPerInningLimit?.takeIf { it > 0 }
+        while (inning.outs < 3 && paCount < MAX_PA_PER_INNING) {
+            val hitRunLimit = runLimit != null && inning.runs >= runLimit
+            val hitBatterAround = rules.batterAroundChangeEnabled && paCount >= state.size
+            if (hitRunLimit || hitBatterAround) break
             attemptStealIfEligible(state, random, inning)
-            if (inning.outs >= 3) break
-            resolvePlateAppearance(state, batterIdx, random, inning)
-            batterIdx++
-            if (batterIdx >= state.size) batterIdx = 0
+            if (inning.outs < 3) {
+                val runsBeforePa = inning.runs
+                resolvePlateAppearance(state, batterIdx, random, inning)
+                var scoredThisPa = inning.runs - runsBeforePa
+                if (runLimit != null && inning.runs > runLimit) {
+                    val overflow = inning.runs - runLimit
+                    inning.runs = runLimit
+                    scoredThisPa = (scoredThisPa - overflow).coerceAtLeast(0)
+                }
+                if (scoredThisPa > 0) {
+                    slotRuns[batterIdx] += scoredThisPa
+                }
+                paCount++
+                batterIdx++
+                if (batterIdx >= state.size) batterIdx = 0
+            }
         }
         return batterIdx
     }
@@ -772,8 +855,12 @@ object LineupExpectedRunsSimulator {
     fun formatRunsShort(runs: Double): String = String.format(Locale.US, "%.1f", runs)
 
     fun formatDiff(diff: Double): String {
-        val sign = if (diff > 0.005) "+" else ""
-        return "$sign${String.format(Locale.US, "%.2f", diff)}点"
+        val rounded = kotlin.math.round(diff * 100.0) / 100.0
+        return when {
+            rounded == 0.0 -> "±0.00点"
+            rounded > 0.0 -> "+${String.format(Locale.US, "%.2f", rounded)}点"
+            else -> "${String.format(Locale.US, "%.2f", rounded)}点"
+        }
     }
 
     fun formatPercent(ratio: Double): String =

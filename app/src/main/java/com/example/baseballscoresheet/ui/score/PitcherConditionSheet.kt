@@ -161,34 +161,30 @@ fun PitcherConditionBottomSheet(
     }
     // isTop == false のとき先攻チームが守備、isTop == true のとき後攻チームが守備
     val visitorPitchers = remember(records, playerNameById, pitcherId, pitcherName) {
-        val orderedIds = records
-            .filter { !it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
-            .map { it.pitcherId }
-            .distinct()
-        val lastId = orderedIds.lastOrNull()
+        val sideRecords = records.filter { !it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
+        val actualLastId = sideRecords.lastOrNull()?.pitcherId
+        val orderedIds = sideRecords.map { it.pitcherId }.distinct()
         orderedIds.mapIndexed { idx, id ->
             val resolvedName = playerNameById[id] ?: if (id == pitcherId) pitcherName else "投手#${idx + 1}"
             AppearedPitcherOption(
                 pitcherId = id,
                 pitcherName = resolvedName,
                 orderIndex = idx + 1,
-                isCurrent = id == lastId
+                isCurrent = id == actualLastId
             )
         }
     }
     val homePitchers = remember(records, playerNameById, pitcherId, pitcherName) {
-        val orderedIds = records
-            .filter { it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
-            .map { it.pitcherId }
-            .distinct()
-        val lastId = orderedIds.lastOrNull()
+        val sideRecords = records.filter { it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
+        val actualLastId = sideRecords.lastOrNull()?.pitcherId
+        val orderedIds = sideRecords.map { it.pitcherId }.distinct()
         orderedIds.mapIndexed { idx, id ->
             val resolvedName = playerNameById[id] ?: if (id == pitcherId) pitcherName else "投手#${idx + 1}"
             AppearedPitcherOption(
                 pitcherId = id,
                 pitcherName = resolvedName,
                 orderIndex = idx + 1,
-                isCurrent = id == lastId
+                isCurrent = id == actualLastId
             )
         }
     }
@@ -205,16 +201,22 @@ fun PitcherConditionBottomSheet(
 
     val activeSideList = if (showingVisitorSide) visitorPitchers else homePitchers
     val resolvedOption = activeSideList.firstOrNull { it.pitcherId == selectedPitcherId }
+        ?: activeSideList.firstOrNull { it.isCurrent }
         ?: activeSideList.lastOrNull()
-    val displayPitcherId = resolvedOption?.pitcherId ?: selectedPitcherId
-    val displayPitcherName = resolvedOption?.pitcherName ?: pitcherName
+    val hasPitcherForSide = resolvedOption != null
+    val displayPitcherId = resolvedOption?.pitcherId ?: -1L
+    val displayPitcherName = resolvedOption?.pitcherName ?: (if (showingVisitorSide) visitorTeamLabel else homeTeamLabel)
 
     val snapshot = remember(records, displayPitcherId, displayPitcherName) {
-        analyzePitcherCondition(records, displayPitcherId, displayPitcherName)
+        if (displayPitcherId > 0L) {
+            analyzePitcherCondition(records, displayPitcherId, displayPitcherName)
+        } else {
+            analyzePitcherCondition(emptyList(), -1L, displayPitcherName)
+        }
     }
 
     AppFormBottomSheet(
-        title = "投手コンディション：$displayPitcherName",
+        title = if (hasPitcherForSide) "投手コンディション：$displayPitcherName" else "投手コンディション：$displayPitcherName（記録なし）",
         onDismiss = onDismiss,
         dismissText = "閉じる"
     ) {
@@ -234,7 +236,9 @@ fun PitcherConditionBottomSheet(
                         selected = showingVisitorSide,
                         onClick = {
                             showingVisitorSide = true
-                            selectedPitcherId = visitorPitchers.lastOrNull()?.pitcherId ?: pitcherId
+                            selectedPitcherId = visitorPitchers.firstOrNull { it.isCurrent }?.pitcherId
+                                ?: visitorPitchers.lastOrNull()?.pitcherId
+                                ?: -1L
                         },
                         label = { Text("先攻：$visitorTeamLabel", maxLines = 1) },
                         modifier = Modifier.weight(1f)
@@ -243,7 +247,9 @@ fun PitcherConditionBottomSheet(
                         selected = !showingVisitorSide,
                         onClick = {
                             showingVisitorSide = false
-                            selectedPitcherId = homePitchers.lastOrNull()?.pitcherId ?: pitcherId
+                            selectedPitcherId = homePitchers.firstOrNull { it.isCurrent }?.pitcherId
+                                ?: homePitchers.lastOrNull()?.pitcherId
+                                ?: -1L
                         },
                         label = { Text("後攻：$homeTeamLabel", maxLines = 1) },
                         modifier = Modifier.weight(1f)
@@ -275,7 +281,23 @@ fun PitcherConditionBottomSheet(
                 }
             }
 
-            if (snapshot.hasConsecutiveWalks) {
+            if (!hasPitcherForSide) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "このチームの投球記録はまだありません。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+
+            if (hasPitcherForSide && snapshot.hasConsecutiveWalks) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),

@@ -591,48 +591,49 @@ object LeagueBoardImageExporter {
         val cellW = 104
         val headerW = 140
         val rowH = 64
-        val margin = 40
-        val width = (margin * 2 + headerW + cellW * teamCount).coerceAtLeast(900)
+        val margin = 44
+        val headerH = 140
+        val footerH = 88
+        val width = (margin * 2 + headerW + cellW * teamCount).coerceAtLeast(960)
         val matrixHeight = 48 + rowH * teamCount
-        val standingHeight = 80 + standings.size * 48
-        val height = margin * 2 + 96 + matrixHeight + 40 + standingHeight
+        val standingHeight = 76 + standings.size * 48
+        val height = headerH + margin + matrixHeight + 36 + standingHeight + margin + footerH
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(AndroidColor.WHITE)
+        canvas.drawColor(0xFFF4F6F4.toInt())
 
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF1B5E20.toInt()
-            textSize = 36f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val subtitle = buildString {
+            append("リーグ星取表（${board.pointRule.label}）")
+            if (board.tournamentName.isNotBlank()) append(" ・ ${board.tournamentName}")
+            append(" ・ ${board.teams.size}チーム")
         }
-        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF4B5563.toInt()
-            textSize = 22f
-        }
+        StatsImageExporter.drawExportHeader(canvas, width, board.title, subtitle)
+
+        val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFD1D5DB.toInt()
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF111827.toInt()
             textSize = 20f
             textAlign = Paint.Align.CENTER
         }
 
-        var y = margin + 40f
-        canvas.drawText(board.title, margin.toFloat(), y, titlePaint)
-        y += 32f
-        canvas.drawText("形式: リーグ星取表（${board.pointRule.label}）", margin.toFloat(), y, subPaint)
-        y += 28f
+        val left = margin.toFloat()
+        val cardRight = (width - margin).toFloat()
+        val cardTop = (headerH + 24).toFloat()
+        val cardBottom = (height - footerH - 16).toFloat()
+        canvas.drawRoundRect(left - 16f, cardTop, cardRight + 16f, cardBottom, 20f, 20f, cardBgPaint)
+        canvas.drawRoundRect(left - 16f, cardTop, cardRight + 16f, cardBottom, 20f, 20f, borderPaint)
+
+        var y = cardTop + 28f
 
         // マトリクスヘッダ
-        val left = margin.toFloat()
-        fillPaint.color = 0xFFF3F4F6.toInt()
+        fillPaint.color = 0xFFE8F5E9.toInt()
         canvas.drawRect(left, y, left + headerW + cellW * teamCount, y + 48f, fillPaint)
         canvas.drawRect(left, y, left + headerW, y + 48f, borderPaint)
         textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -683,12 +684,14 @@ object LeagueBoardImageExporter {
         }
 
         // 順位表
-        y += 40f
+        y += 38f
         textPaint.textAlign = Paint.Align.LEFT
+        textPaint.color = 0xFF1B5E20.toInt()
         textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textPaint.textSize = 24f
         canvas.drawText("順位表", left, y, textPaint)
-        y += 32f
+        y += 34f
+        textPaint.color = 0xFF111827.toInt()
         textPaint.textSize = 20f
         standings.forEach { row ->
             val line = String.format(
@@ -708,6 +711,7 @@ object LeagueBoardImageExporter {
             y += 44f
         }
 
+        StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
     }
 }

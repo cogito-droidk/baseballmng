@@ -459,16 +459,32 @@ object PitchRecordEditHelper {
             )
             val isTargetAdvance = newDetail in editableRunnerAdvanceDetails
             val isTargetOut = newDetail in editableRunnerOutDetails
-            val runnerMovementsSynced = record.runnerMovements.map { m ->
+            val existingOutCount = record.runnerMovements.count { it.isOut }
+            val singleOutTargetIdx = if (isTargetOut) {
+                val explicitBatterIdx = record.runnerMovements.indexOfFirst { m ->
+                    !m.isOut && m.playerId == batterId && m.fromBase in 1..3
+                }
+                if (explicitBatterIdx >= 0) {
+                    explicitBatterIdx
+                } else {
+                    record.runnerMovements.indices
+                        .filter { idx -> !record.runnerMovements[idx].isOut && record.runnerMovements[idx].toBase > record.runnerMovements[idx].fromBase }
+                        .maxByOrNull { idx -> record.runnerMovements[idx].fromBase * 10 + record.runnerMovements[idx].toBase }
+                        ?: -1
+                }
+            } else {
+                -1
+            }
+            val runnerMovementsSynced = record.runnerMovements.mapIndexed { idx, m ->
                 var updated = when {
                     isTargetAdvance && m.isOut -> {
                         val safeToBase = if (m.toBase > m.fromBase) m.toBase else (m.fromBase + 1).coerceIn(1, 4)
                         m.copy(isOut = false, outCount = null, toBase = safeToBase, cause = advanceCause)
                     }
-                    isTargetOut && !m.isOut && (m.toBase > m.fromBase || (m.playerId == batterId && m.fromBase in 1..3)) -> {
+                    isTargetOut && idx == singleOutTargetIdx -> {
                         m.copy(
                             isOut = true,
-                            outCount = (record.outsBefore + 1).coerceAtMost(3),
+                            outCount = (record.outsBefore + existingOutCount + 1).coerceAtMost(3),
                             cause = outCause
                         )
                     }
@@ -691,6 +707,13 @@ object PitchRecordEditHelper {
                     outsRecorded = 0,
                     runsScored = 0,
                     rbi = 0,
+                    playResultType = null,
+                    playResultDetail = null,
+                    hitLocation = null,
+                    battedBallType = null,
+                    fielderInvolved = null,
+                    errorFielder = null,
+                    secondaryErrorFielder = null,
                     runnerMovements = emptyList(),
                     runnerStatusBefore = currentStatus,
                     runnerStatusAfter = currentStatus

@@ -145,6 +145,23 @@ class TournamentRuleLogicTest {
     }
 
     @Test
+    fun applyLegacyPreset_doesNotParseColdScoreAsChangeRuleRunsLimit() {
+        val preset = GamePreset(
+            id = 99L,
+            name = "低学年コールド",
+            durationMinutes = 60,
+            pitchLimit1 = 40,
+            pitchLimit2 = 50,
+            maxInnings = 5,
+            changeRuleText = "3回10点コールド・打者一巡交代",
+            isSystemPreset = false
+        )
+        val updated = TournamentRuleLogic.applyLegacyPreset(GameSetupRuleState(), preset)
+        assertNull(updated.effectiveChangeRuleRunsLimit)
+        assertTrue(updated.batterAroundChangeEnabled)
+    }
+
+    @Test
     fun findRuleForTournament_matchesTrimmedNameAndReturnsNullOtherwise() {
         val rules = listOf(
             TournamentRuleConfig(tournamentName = "春季大会", maxInnings = 6),

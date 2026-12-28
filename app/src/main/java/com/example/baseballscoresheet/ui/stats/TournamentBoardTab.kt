@@ -298,52 +298,6 @@ fun TournamentBoardTab(
                     }
                 }
 
-                if (hasActiveFilter && boards.isNotEmpty()) {
-                    item(key = "filter_status") {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (showAllBoards) {
-                                        "全件表示中（${boards.size}件）"
-                                    } else {
-                                        val parts = buildList {
-                                            selectedSeasonId?.let { seasonNameById[it]?.let { n -> add(n) } }
-                                            if (selectedTournamentFilter.isNotBlank()) add(selectedTournamentFilter)
-                                        }
-                                        val cond = if (parts.isNotEmpty()) parts.joinToString("・") else "選択中チーム"
-                                        "絞り込み：$cond（${displayedBoards.size}件）"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = { showAllBoards = !showAllBoards },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(28.dp)
-                                ) {
-                                    Text(
-                                        text = if (showAllBoards) "絞り込みに戻す" else "すべて表示",
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 if (displayedBoards.isEmpty()) {
                     item(key = "empty_boards") {
                         Card(
