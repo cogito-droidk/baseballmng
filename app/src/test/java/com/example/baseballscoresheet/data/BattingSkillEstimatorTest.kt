@@ -25,6 +25,8 @@ class BattingSkillEstimatorTest {
         date = date,
         homeTeamId = homeTeamId,
         visitorTeamId = visitorTeamId,
+        location = "市民球場",
+        memo = "",
         isFinished = true
     )
 
@@ -43,8 +45,12 @@ class BattingSkillEstimatorTest {
         isTop = isTop,
         batterId = batterId,
         pitcherId = 99L,
+        pitchNumberInAtBat = 1,
+        pitchResult = "インプレイ",
         playResultType = playResultType,
         playResultDetail = detail,
+        runnerStatusBefore = "000",
+        runnerStatusAfter = "000",
         battingOrder = battingOrder
     )
 
@@ -180,8 +186,8 @@ class BattingSkillEstimatorTest {
     @Test
     fun statsCalculatorRawStats_areNotAffectedByBayesianSmoothing() {
         val game = testGame(1L, "2026-05-01")
-        val team = Team(id = 10L, name = "自チーム", isMyTeam = true)
-        val opp = Team(id = 20L, name = "相手", isMyTeam = false)
+        val team = Team(id = 10L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val opp = Team(id = 20L, name = "相手", abbreviation = "相", isMyTeam = false)
         val player = testPlayer(1L, "一発太郎")
         val rec = testRecord(1L, gameId = 1L, batterId = 1L, battingOrder = 4, detail = "本塁打", playResultType = "安打")
         val snapshot = StatsCalculator.calculate(
