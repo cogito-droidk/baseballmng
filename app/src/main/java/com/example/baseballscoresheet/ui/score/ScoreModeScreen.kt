@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -463,7 +463,7 @@ fun ScoreModeScreen(
                                 defaultUniformNumber = newNum
                             )
                         )
-                        Toast.makeText(context, "選手情報を更新しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("選手情報を更新しました")
                     }
                 },
                 onAddBenchPlayer = { teamId, name, num, isTemp ->
@@ -493,7 +493,7 @@ fun ScoreModeScreen(
                                 isStarter = false
                             )
                         )
-                        Toast.makeText(context, "控え選手「$resolvedName」を追加しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("控え選手「$resolvedName」を追加しました")
                     }
                 },
                 onDismiss = { gameToEditRoster = null }
@@ -514,7 +514,7 @@ fun ScoreModeScreen(
                     scope.launch {
                         repository.deleteGame(targetGame.id)
                         gameToDelete = null
-                        Toast.makeText(context, "試合履歴を削除しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("試合履歴を削除しました")
                     }
                 },
                 onDismiss = { gameToDelete = null }

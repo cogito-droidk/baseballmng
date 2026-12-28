@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.text.SimpleDateFormat
 import java.util.*
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.ui.platform.LocalContext
 
 private val lineupPlanJson = Json { ignoreUnknownKeys = true }
@@ -450,7 +450,7 @@ fun LineupPlanListScreen(
                                 if (copiedLineups.isNotEmpty()) {
                                     repository.insertPlanLineups(planId, copiedLineups)
                                 }
-                                Toast.makeText(context, "スタメンプランをコピーしました", Toast.LENGTH_SHORT).show()
+                                AppToast.show("スタメンプランをコピーしました")
                             }
                             showCreateDialog = false
                             copySourcePlan = null

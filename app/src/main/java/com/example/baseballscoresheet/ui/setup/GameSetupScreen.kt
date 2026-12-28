@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.setup
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.activity.compose.BackHandler
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -168,11 +168,7 @@ fun GameSetupScreen(
                 scope.launch {
                     repository.updateDefaultSheetInnings(applied.maxInnings)
                 }
-                Toast.makeText(
-                    context,
-                    "「${matchedRule.tournamentName}」のルール（${TournamentRuleLogic.formatRuleSummary(applied)}）を自動反映しました",
-                    Toast.LENGTH_SHORT
-                ).show()
+                AppToast.show("「${matchedRule.tournamentName}」のルール（${TournamentRuleLogic.formatRuleSummary(applied)}）を自動反映しました")
             }
         } else if (appliedTournamentRuleName != null) {
             appliedTournamentRuleName = null
@@ -361,7 +357,7 @@ fun GameSetupScreen(
             val targetTeamId = if (isTop) visitorTeamId else homeTeamId
             val sourceLineups = dbLineups.filter { it.gameId == sourceGameOrPlanId && it.teamId == sourceTeamId }
             if (sourceLineups.isEmpty()) {
-                Toast.makeText(context, "読み込み元のスタメンが見つかりませんでした", Toast.LENGTH_SHORT).show()
+                AppToast.show("読み込み元のスタメンが見つかりませんでした")
                 return@launch
             }
             // スタメン先発者を優先しつつ現在の打順を復元
@@ -392,7 +388,7 @@ fun GameSetupScreen(
                 l.copy(gameId = planId, teamId = tid, battingOrder = 0, position = "控え", isStarter = false)
             }
             repository.insertTeamPlanLineups(planId, tid, copied)
-            Toast.makeText(context, "「$sourceLabel」からスタメンを読み込みました", Toast.LENGTH_SHORT).show()
+            AppToast.show("「$sourceLabel」からスタメンを読み込みました")
         }
     }
 
@@ -420,7 +416,7 @@ fun GameSetupScreen(
                 val (finalHomeId, finalHomeName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr)
 
                 if (finalVisitorId == finalHomeId) {
-                    Toast.makeText(context, "先攻と後攻に同じチームは指定できません", Toast.LENGTH_SHORT).show()
+                    AppToast.show("先攻と後攻に同じチームは指定できません")
                     isStarting = false
                     return@launch
                 }
@@ -464,7 +460,7 @@ fun GameSetupScreen(
                         isTossBall = isTossBall
                     )
                     if (error != null) {
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                        AppToast.show(error)
                         return true
                     }
                     return false
@@ -816,7 +812,7 @@ fun GameSetupScreen(
                         val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
                         visitorTeamId = tid; visitorTeamName = tName
                         createTemporaryLineup(tid, tName, visitorPlanId)
-                        Toast.makeText(context, "${tName}の仮オーダーを作成しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${tName}の仮オーダーを作成しました")
                     }
                 },
                 onOpenPlayerManager = {
@@ -843,7 +839,7 @@ fun GameSetupScreen(
                         val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
                         homeTeamId = tid; homeTeamName = tName
                         createTemporaryLineup(tid, tName, homePlanId)
-                        Toast.makeText(context, "${tName}の仮オーダーを作成しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${tName}の仮オーダーを作成しました")
                     }
                 },
                 onOpenPlayerManager = {
@@ -971,7 +967,7 @@ fun GameSetupScreen(
                     }
                     if (newLineups.isNotEmpty()) {
                         repository.insertTeamPlanLineups(planId, tid, newLineups.distinctBy { it.playerId })
-                        Toast.makeText(context, "${tName}のスタメンをOCRから${newLineups.size}名登録しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${tName}のスタメンをOCRから${newLineups.size}名登録しました")
                     }
                     showOcrImportForTop = null
                 }

@@ -151,6 +151,18 @@ object PitchRecordEditHelper {
         }
     }
 
+    val battedBallTypeOptions: List<String> = listOf("ゴロ", "ライナー", "フライ", "バント")
+
+    /**
+     * プレー結果文字列から記録上のアウト増減数（0〜3）を推定する。
+     */
+    fun estimateOutCountForDetail(detail: String): Int = when {
+        detail.contains("三重殺") -> 3
+        detail.contains("併殺") -> 2
+        resolvePlayResultType(detail) == "アウト" -> 1
+        else -> 0
+    }
+
     /**
      * 打撃結果の変更に応じて eventType / pitchResult / pitchSubType を同期する。
      */
@@ -1054,20 +1066,46 @@ fun PitchRecordEditDialog(
 ) {
     var selectedDetail by remember { mutableStateOf(record.playResultDetail ?: record.pitchResult) }
     var selectedFielder by remember { mutableStateOf(record.fielderInvolved) }
+    var selectedBattedBallType by remember { mutableStateOf(record.battedBallType) }
+    var selectedHitLocation by remember { mutableStateOf(record.hitLocation) }
     var rbi by remember { mutableIntStateOf(record.rbi) }
     var runsScored by remember { mutableIntStateOf(record.runsScored) }
     var isEarnedRun by remember { mutableStateOf(record.isEarnedRun) }
     var batterId by remember { mutableLongStateOf(record.batterId) }
     var pitcherId by remember { mutableLongStateOf(record.pitcherId) }
+    var editScopeMode by remember(record.id) { mutableIntStateOf(0) } // 0=アウト数不変, 1=アウト数変化
+    var outDeltaConfirmed by remember(record.id) { mutableStateOf(false) }
+
     val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
     val hasRunnerOut = record.runnerMovements.any { it.isOut } || record.playResultType == "アウト"
-    val detailChoices = remember(record.id, isRunnerEvent, hasRunnerOut) {
+    val initialOutCount = remember(record.id, record.playResultDetail) {
+        PitchRecordEditHelper.estimateOutCountForDetail(record.playResultDetail ?: record.pitchResult)
+    }
+    val newOutCount = remember(selectedDetail) {
+        PitchRecordEditHelper.estimateOutCountForDetail(selectedDetail)
+    }
+    val outDelta = newOutCount - initialOutCount
+    LaunchedEffect(outDelta) {
+        if (outDelta == 0) outDeltaConfirmed = false
+    }
+
+    val allDetailChoices = remember(record.id, isRunnerEvent, hasRunnerOut) {
         val base = if (isRunnerEvent) {
             if (hasRunnerOut) PitchRecordEditHelper.editableRunnerOutDetails else PitchRecordEditHelper.editableRunnerAdvanceDetails
         } else {
             PitchRecordEditHelper.editableResultDetails.map { it.first }
         }
         if (selectedDetail.isNotBlank() && selectedDetail !in base) listOf(selectedDetail) + base else base
+    }
+    val filteredDetailChoices = remember(allDetailChoices, editScopeMode, initialOutCount, isRunnerEvent) {
+        if (isRunnerEvent) {
+            allDetailChoices
+        } else {
+            allDetailChoices.filter { choice ->
+                val sameOuts = PitchRecordEditHelper.estimateOutCountForDetail(choice) == initialOutCount
+                if (editScopeMode == 0) sameOuts else !sameOuts
+            }.ifEmpty { allDetailChoices }
+        }
     }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -1086,10 +1124,13 @@ fun PitchRecordEditDialog(
     var batterMenuExpanded by remember { mutableStateOf(false) }
     var pitcherMenuExpanded by remember { mutableStateOf(false) }
 
+    val confirmAllowed = outDelta == 0 || outDeltaConfirmed
+
     AppFormBottomSheet(
         title = "${record.inning}回${if (record.isTop) "表" else "裏"} の記録を修正",
         onDismiss = onDismiss,
         confirmText = "保存して再計算",
+        confirmEnabled = confirmAllowed,
         onConfirm = {
             val updated = PitchRecordEditHelper.applyPlayResultEdit(
                 record = record,
@@ -1100,6 +1141,9 @@ fun PitchRecordEditDialog(
                 isEarnedRun = isEarnedRun,
                 batterId = batterId,
                 pitcherId = pitcherId
+            ).copy(
+                battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
+                hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
             )
             onSave(updated)
         }
@@ -1108,10 +1152,36 @@ fun PitchRecordEditDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
+            if (!isRunnerEvent) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    FilterChip(
+                        selected = editScopeMode == 0,
+                        onClick = { editScopeMode = 0 },
+                        label = { Text("アウト数が変わらない修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = editScopeMode == 1,
+                        onClick = { editScopeMode = 1 },
+                        label = { Text("アウト数が変わる修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             // 打撃結果の選択
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                 Text(
-                    text = "結果",
+                    text = if (!isRunnerEvent && editScopeMode == 0) {
+                        "結果（安打⇔エラー・野選など）"
+                    } else if (!isRunnerEvent) {
+                        "結果（ヒット⇔アウト・併殺打など）"
+                    } else {
+                        "結果"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1121,7 +1191,7 @@ fun PitchRecordEditDialog(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
-                    detailChoices.forEach { detail ->
+                    filteredDetailChoices.forEach { detail ->
                         FilterChip(
                             selected = selectedDetail == detail,
                             onClick = { selectedDetail = detail },
@@ -1129,6 +1199,27 @@ fun PitchRecordEditDialog(
                         )
                     }
                 }
+            }
+
+            if (outDelta != 0) {
+                OutDeltaGuardCard(
+                    outDelta = outDelta,
+                    confirmed = outDeltaConfirmed,
+                    onConfirmedChange = { outDeltaConfirmed = it }
+                )
+            }
+
+            // 打球質・簡易グラウンド打球位置（打撃記録のみ）
+            if (!isRunnerEvent) {
+                BattedBallQualityAndLocationEditor(
+                    battedBallType = selectedBattedBallType,
+                    onBattedBallTypeChange = { selectedBattedBallType = if (selectedBattedBallType == it) null else it },
+                    hitLocation = selectedHitLocation,
+                    onHitLocationChange = { posNum ->
+                        selectedHitLocation = if (selectedHitLocation == posNum.toString()) null else posNum.toString()
+                        selectedFielder = posNum
+                    }
+                )
             }
 
             // 打球方向（野手位置）
@@ -1292,6 +1383,158 @@ fun PitchRecordEditDialog(
                 onDelete(record.id)
             },
             onDismiss = { showDeleteConfirm = false }
+        )
+    }
+}
+
+/** アウト数が増減する修正時の警告カード＋必須確認チェック。 */
+@Composable
+fun OutDeltaGuardCard(
+    outDelta: Int,
+    confirmed: Boolean,
+    onConfirmedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val deltaText = if (outDelta > 0) "+${outDelta} 増えます" else "${outDelta} 減ります"
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "アウト数が $deltaText。この回の走者状態と後続記録が再計算されます。",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onConfirmedChange(!confirmed) }
+            ) {
+                Checkbox(
+                    checked = confirmed,
+                    onCheckedChange = onConfirmedChange
+                )
+                Text(
+                    text = "影響を確認して保存する",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    }
+}
+
+/** 打球質チップ＋簡易グラウンド図（守備番号1〜9タップ）で落下位置を修正する共通UI。 */
+@Composable
+fun BattedBallQualityAndLocationEditor(
+    battedBallType: String?,
+    onBattedBallTypeChange: (String) -> Unit,
+    hitLocation: String?,
+    onHitLocationChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val selectedPos = hitLocation?.trim()?.toIntOrNull()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+    ) {
+        Text(
+            text = "打球質",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            PitchRecordEditHelper.battedBallTypeOptions.forEach { type ->
+                FilterChip(
+                    selected = battedBallType == type,
+                    onClick = { onBattedBallTypeChange(type) },
+                    label = { Text(type) }
+                )
+            }
+        }
+        Text(
+            text = "打球位置（タップで選択）",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp, horizontal = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    DiamondPositionChip(7, "左", selectedPos == 7) { onHitLocationChange(7) }
+                    DiamondPositionChip(8, "中", selectedPos == 8) { onHitLocationChange(8) }
+                    DiamondPositionChip(9, "右", selectedPos == 9) { onHitLocationChange(9) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    DiamondPositionChip(5, "三", selectedPos == 5) { onHitLocationChange(5) }
+                    DiamondPositionChip(6, "遊", selectedPos == 6) { onHitLocationChange(6) }
+                    DiamondPositionChip(4, "二", selectedPos == 4) { onHitLocationChange(4) }
+                    DiamondPositionChip(3, "一", selectedPos == 3) { onHitLocationChange(3) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    DiamondPositionChip(1, "投", selectedPos == 1) { onHitLocationChange(1) }
+                    Spacer(modifier = Modifier.width(24.dp))
+                    DiamondPositionChip(2, "捕", selectedPos == 2) { onHitLocationChange(2) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiamondPositionChip(
+    number: Int,
+    shortLabel: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Text(
+            text = "$number:$shortLabel",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
 }

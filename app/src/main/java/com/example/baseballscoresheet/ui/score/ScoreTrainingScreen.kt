@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -210,7 +210,7 @@ fun ScoreTrainingScreen(
                                     runnerEventInitialName = null
                                     showRunnerEventSheet = true
                                 } else {
-                                    Toast.makeText(context, "現在、走者はいません", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("現在、走者はいません")
                                 }
                             },
                             modifier = Modifier
@@ -284,7 +284,7 @@ fun ScoreTrainingScreen(
                                 runnerEventInitialName = initial
                                 showRunnerEventSheet = true
                             } else {
-                                Toast.makeText(context, "現在、走者はいません", Toast.LENGTH_SHORT).show()
+                                AppToast.show("現在、走者はいません")
                             }
                         },
                         onOpenSubstitution = { showSubstitutionSheet = true },

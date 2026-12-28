@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
 import android.provider.Settings
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,8 +42,7 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.SectionLabel
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
+import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 
 /**
  * 統計画面（グラフタブ）に表示する打球方向スプレーチャートセクション。
@@ -65,6 +65,12 @@ fun SprayChartSection(
     }
     var hitsOnly by rememberSaveable { mutableStateOf(false) }
     var replayTrigger by remember { mutableIntStateOf(0) }
+
+    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    DisposableEffect(previewBitmap) {
+        val current = previewBitmap
+        onDispose { current?.recycle() }
+    }
 
     val chartData = remember(records, initialPlayerId, hitsOnly) {
         calculateSprayChart(
@@ -172,29 +178,11 @@ fun SprayChartSection(
                             }
                             TextButton(
                                 onClick = {
-                                    val bitmap = renderSprayChartBitmap(
+                                    previewBitmap = renderSprayChartBitmap(
                                         data = chartData,
                                         title = "打球方向スプレーチャート（$targetLabel）",
                                         subtitle = if (hitsOnly) "安打のみ" else "全打球"
                                     )
-                                    val shared = try {
-                                        ShareFileHelper.shareBitmap(
-                                            context = context,
-                                            bitmap = bitmap,
-                                            fileName = ShareFormatUtils.buildExportFileName(
-                                                prefix = "spray_chart",
-                                                timestamp = System.currentTimeMillis().toString(),
-                                                extension = "png"
-                                            ),
-                                            chooserTitle = "スプレーチャートを共有",
-                                            cacheSubDir = "shared_stats"
-                                        )
-                                    } finally {
-                                        bitmap.recycle()
-                                    }
-                                    if (!shared) {
-                                        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
-                                    }
                                 },
                                 enabled = chartData.totalCount > 0
                             ) {
@@ -248,5 +236,17 @@ fun SprayChartSection(
                 }
             }
         }
+    }
+
+    previewBitmap?.let { bmp ->
+        BitmapSharePreviewDialog(
+            title = "スプレーチャートを共有",
+            subtitle = "$targetLabel ・ ${if (hitsOnly) "安打のみ" else "全打球"}",
+            bitmap = bmp,
+            filePrefix = "spray_chart",
+            chooserTitle = "スプレーチャートを共有",
+            cacheSubDir = "shared_stats",
+            onDismiss = { previewBitmap = null }
+        )
     }
 }

@@ -12,7 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -217,11 +217,7 @@ fun BaseballRuleGuideScreen(
                                                 try {
                                                     ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url))
                                                 } catch (_: ActivityNotFoundException) {
-                                                    Toast.makeText(
-                                                        ctx,
-                                                        "ブラウザを開けませんでした",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                                    AppToast.show("ブラウザを開けませんでした")
                                                 }
                                             }
                                             true
@@ -252,11 +248,7 @@ fun BaseballRuleGuideScreen(
                                             webView = null
                                         }
                                         view.destroy()
-                                        Toast.makeText(
-                                            ctx,
-                                            "表示を再読み込みしました",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        AppToast.show("表示を再読み込みしました")
                                         reloadKey++
                                         return true
                                     }

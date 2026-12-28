@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.share
 
+import com.example.baseballscoresheet.ui.components.AppToast
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -10,7 +11,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.example.baseballscoresheet.util.SecurityUtils
 import java.io.File
@@ -229,7 +229,7 @@ object ShareFileHelper {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         if (!toastMessage.isNullOrBlank()) {
-            Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+            AppToast.show(toastMessage)
         }
     }
 

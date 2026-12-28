@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.Game
@@ -39,8 +39,7 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.SectionLabel
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
+import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 
 /**
  * 統計画面（グラフタブ）に表示する状況別スプリット成績セクション。
@@ -60,11 +59,15 @@ fun SplitStatsSection(
     showAccordionHeader: Boolean = true,
     battingOnly: Boolean = false
 ) {
-    val context = LocalContext.current
     var expanded by rememberSaveable(showAccordionHeader, initiallyExpanded) {
         mutableStateOf(if (showAccordionHeader) initiallyExpanded else true)
     }
     var mode by rememberSaveable { mutableIntStateOf(0) } // 0=チーム打撃, 1=チーム戦術
+    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    DisposableEffect(previewBitmap) {
+        val current = previewBitmap
+        onDispose { current?.recycle() }
+    }
 
     val battingSplits = remember(myAttackRecords, initialPlayerId) {
         calculateBattingSplits(myAttackRecords, playerId = initialPlayerId)
@@ -156,31 +159,13 @@ fun SplitStatsSection(
                         TextButton(
                             onClick = {
                                 val effectiveTeamMode = !battingOnly && mode == 1
-                                val bitmap = renderSplitStatsBitmap(
+                                previewBitmap = renderSplitStatsBitmap(
                                     title = "状況別スプリット成績",
                                     subtitle = if (!effectiveTeamMode) "打撃：$targetName" else "チーム戦術",
                                     battingSplits = battingSplits,
                                     tactical = tacticalSplits,
                                     isTeamMode = effectiveTeamMode
                                 )
-                                val shared = try {
-                                    ShareFileHelper.shareBitmap(
-                                        context = context,
-                                        bitmap = bitmap,
-                                        fileName = ShareFormatUtils.buildExportFileName(
-                                            prefix = "split_stats",
-                                            timestamp = System.currentTimeMillis().toString(),
-                                            extension = "png"
-                                        ),
-                                        chooserTitle = "スプリット成績を共有",
-                                        cacheSubDir = "shared_stats"
-                                    )
-                                } finally {
-                                    bitmap.recycle()
-                                }
-                                if (!shared) {
-                                    Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
-                                }
                             }
                         ) {
                             Text("PNG共有", style = MaterialTheme.typography.labelMedium)
@@ -228,6 +213,19 @@ fun SplitStatsSection(
                 }
             }
         }
+    }
+
+    previewBitmap?.let { bmp ->
+        val effectiveTeamMode = !battingOnly && mode == 1
+        BitmapSharePreviewDialog(
+            title = "スプリット成績を共有",
+            subtitle = if (!effectiveTeamMode) "打撃：$targetName" else "チーム戦術",
+            bitmap = bmp,
+            filePrefix = "split_stats",
+            chooserTitle = "スプリット成績を共有",
+            cacheSubDir = "shared_stats",
+            onDismiss = { previewBitmap = null }
+        )
     }
 }
 

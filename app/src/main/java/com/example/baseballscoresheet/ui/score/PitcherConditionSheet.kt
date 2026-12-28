@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +24,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.BallGreen
 import com.example.baseballscoresheet.theme.StrikeAmber
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
@@ -126,8 +133,17 @@ fun InningChangeSummaryOverlayBanner(
     }
 }
 
+private data class AppearedPitcherOption(
+    val pitcherId: Long,
+    val pitcherName: String,
+    val orderIndex: Int,
+    val isCurrent: Boolean
+)
+
 /**
  * 試合中に投球数ゲージをタップして開く投手コンディション分析シート。
+ * 初期表示は指定された現在投手だが、「先攻 / 後攻」および登板順チップから
+ * 過去の交代投手や相手投手のコンディションへ即切替できる。
  */
 @Composable
 fun PitcherConditionBottomSheet(
@@ -135,24 +151,130 @@ fun PitcherConditionBottomSheet(
     pitcherId: Long,
     pitcherName: String,
     pitchLimitMax: Int,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    allPlayers: List<Player> = emptyList(),
+    visitorTeamLabel: String = "先攻",
+    homeTeamLabel: String = "後攻"
 ) {
-    val snapshot = remember(records, pitcherId, pitcherName) {
-        analyzePitcherCondition(records, pitcherId, pitcherName)
+    val playerNameById = remember(allPlayers) {
+        allPlayers.associate { it.id to it.name }
+    }
+    // isTop == false のとき先攻チームが守備、isTop == true のとき後攻チームが守備
+    val visitorPitchers = remember(records, playerNameById, pitcherId, pitcherName) {
+        val orderedIds = records
+            .filter { !it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
+            .map { it.pitcherId }
+            .distinct()
+        val lastId = orderedIds.lastOrNull()
+        orderedIds.mapIndexed { idx, id ->
+            val resolvedName = playerNameById[id] ?: if (id == pitcherId) pitcherName else "投手#${idx + 1}"
+            AppearedPitcherOption(
+                pitcherId = id,
+                pitcherName = resolvedName,
+                orderIndex = idx + 1,
+                isCurrent = id == lastId
+            )
+        }
+    }
+    val homePitchers = remember(records, playerNameById, pitcherId, pitcherName) {
+        val orderedIds = records
+            .filter { it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
+            .map { it.pitcherId }
+            .distinct()
+        val lastId = orderedIds.lastOrNull()
+        orderedIds.mapIndexed { idx, id ->
+            val resolvedName = playerNameById[id] ?: if (id == pitcherId) pitcherName else "投手#${idx + 1}"
+            AppearedPitcherOption(
+                pitcherId = id,
+                pitcherName = resolvedName,
+                orderIndex = idx + 1,
+                isCurrent = id == lastId
+            )
+        }
+    }
+
+    val initialIsVisitorSide = remember(pitcherId, visitorPitchers, homePitchers) {
+        when {
+            visitorPitchers.any { it.pitcherId == pitcherId } -> true
+            homePitchers.any { it.pitcherId == pitcherId } -> false
+            else -> visitorPitchers.isNotEmpty()
+        }
+    }
+    var showingVisitorSide by remember(pitcherId) { mutableStateOf(initialIsVisitorSide) }
+    var selectedPitcherId by remember(pitcherId) { mutableLongStateOf(pitcherId) }
+
+    val activeSideList = if (showingVisitorSide) visitorPitchers else homePitchers
+    val resolvedOption = activeSideList.firstOrNull { it.pitcherId == selectedPitcherId }
+        ?: activeSideList.lastOrNull()
+    val displayPitcherId = resolvedOption?.pitcherId ?: selectedPitcherId
+    val displayPitcherName = resolvedOption?.pitcherName ?: pitcherName
+
+    val snapshot = remember(records, displayPitcherId, displayPitcherName) {
+        analyzePitcherCondition(records, displayPitcherId, displayPitcherName)
     }
 
     AppFormBottomSheet(
-        title = "投手コンディション：$pitcherName",
+        title = "投手コンディション：$displayPitcherName",
         onDismiss = onDismiss,
         dismissText = "閉じる"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 460.dp)
+                .heightIn(max = 480.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (visitorPitchers.isNotEmpty() || homePitchers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = showingVisitorSide,
+                        onClick = {
+                            showingVisitorSide = true
+                            selectedPitcherId = visitorPitchers.lastOrNull()?.pitcherId ?: pitcherId
+                        },
+                        label = { Text("先攻：$visitorTeamLabel", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = !showingVisitorSide,
+                        onClick = {
+                            showingVisitorSide = false
+                            selectedPitcherId = homePitchers.lastOrNull()?.pitcherId ?: pitcherId
+                        },
+                        label = { Text("後攻：$homeTeamLabel", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (activeSideList.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        activeSideList.forEach { opt ->
+                            val status = if (opt.isCurrent) "登板中" else "降板"
+                            FilterChip(
+                                selected = opt.pitcherId == displayPitcherId,
+                                onClick = { selectedPitcherId = opt.pitcherId },
+                                label = {
+                                    Text(
+                                        text = "${opt.orderIndex}. ${opt.pitcherName}（$status）",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             if (snapshot.hasConsecutiveWalks) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),

@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.setup
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -143,7 +143,7 @@ internal fun LineupSimulatorDialogHost(
             targetInning = targetInn,
             onConfirm = {
                 onConfirmClearInning(targetInn)
-                Toast.makeText(context, "${targetInn}の交代予定をリセットしました", Toast.LENGTH_SHORT).show()
+                AppToast.show("${targetInn}の交代予定をリセットしました")
             },
             onDismiss = onDismissClearInning
         )

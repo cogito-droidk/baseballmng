@@ -305,23 +305,7 @@ fun renderSprayChartBitmap(
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)
 
-    val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B5E20")
-    }
-    canvas.drawRect(0f, 0f, width.toFloat(), 150f, headerPaint)
-
-    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 44f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    canvas.drawText(title, 48f, 70f, titlePaint)
-
-    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D8E8D8")
-        textSize = 26f
-    }
-    canvas.drawText(subtitle, 48f, 118f, subPaint)
+    StatsImageExporter.drawExportHeader(canvas, width, title, subtitle)
 
     val chartSize = 780f
     val chartLeft = (width - chartSize) / 2f
@@ -410,17 +394,12 @@ fun renderSprayChartBitmap(
         )
     }
 
-    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#5A615A")
-        textSize = 24f
-        textAlign = Paint.Align.CENTER
-    }
     val totalRate = data.totalHitRatePercent?.let { "$it%" } ?: "-"
-    canvas.drawText(
-        "打球数 ${data.totalCount} / 安打 ${data.hitCount} / 安打率 $totalRate",
-        width / 2f,
-        1020f,
-        footerPaint
+    StatsImageExporter.drawExportFooter(
+        canvas = canvas,
+        width = width,
+        height = height,
+        summaryText = "打球数 ${data.totalCount} / 安打 ${data.hitCount} / 安打率 $totalRate"
     )
 
     return bitmap

@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -358,11 +358,7 @@ fun PracticePlanListScreen(
                                                         scope.launch {
                                                             val next = !plan.isCancelled
                                                             repository.insertPracticePlan(plan.copy(isCancelled = next))
-                                                            Toast.makeText(
-                                                                context,
-                                                                if (next) "中止にしました（既定では一覧から非表示・集計除外）" else "中止マークを解除しました",
-                                                                Toast.LENGTH_SHORT
-                                                            ).show()
+                                                            AppToast.show(if (next) "中止にしました（既定では一覧から非表示・集計除外）" else "中止マークを解除しました")
                                                         }
                                                     }
                                                 )
@@ -445,7 +441,7 @@ fun PracticePlanListScreen(
                     scope.launch {
                         repository.deletePracticePlan(plan.id)
                         planToDelete = null
-                        Toast.makeText(context, "練習計画を削除しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("練習計画を削除しました")
                     }
                 },
                 onDismiss = { planToDelete = null }

@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.ui.drill
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.net.Uri
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -169,11 +169,11 @@ fun DrillNoteEditScreen(
     val handleSave: () -> Unit = {
         if (!isSaving) {
             if (title.isBlank()) {
-                Toast.makeText(context, "タイトルを入力してください", Toast.LENGTH_SHORT).show()
+                AppToast.show("タイトルを入力してください")
             } else {
                 val trimmedVideoUrl = videoUrl.trim()
                 if (trimmedVideoUrl.isNotEmpty() && !SecurityUtils.isAllowedExternalUrl(trimmedVideoUrl)) {
-                    Toast.makeText(context, "動画URLは http:// または https:// で始まる有効なURLを入力してください", Toast.LENGTH_SHORT).show()
+                    AppToast.show("動画URLは http:// または https:// で始まる有効なURLを入力してください")
                 } else {
                     isSaving = true
                     val duration = (estimatedMinutesText.toIntOrNull() ?: 15).coerceAtLeast(1)
@@ -194,7 +194,7 @@ fun DrillNoteEditScreen(
                     scope.launch {
                         try {
                             repository.insertDrillNote(newNote)
-                            Toast.makeText(context, if (isNew) "メモを保存しました" else "変更を保存しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show(if (isNew) "メモを保存しました" else "変更を保存しました")
                             onBack()
                         } finally {
                             isSaving = false

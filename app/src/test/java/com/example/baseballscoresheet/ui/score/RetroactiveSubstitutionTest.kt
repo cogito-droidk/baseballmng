@@ -473,7 +473,7 @@ class RetroactiveSubstitutionTest {
         )
         assertTrue(preview.canApply)
         assertEquals(1, preview.pitcherDiff?.strikeoutsDelta)
-        assertTrue(preview.collisionNotice.contains("2人目前"))
+        assertTrue(preview.collisionNotice.contains("2人目の交代より前"))
     }
 
     @Test

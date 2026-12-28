@@ -107,7 +107,7 @@
 4. **ボタン配色・保存配置・通知・見返し導線の統一**
    - 押せるボタン（`Button` / `OutlinedButton` 等）で `Color.White` 等の色直書きを禁止し、`MaterialTheme.colorScheme.surface` ＋ `primary` 枠線・文字色などセマンティックカラーでライト／ダーク双方の視認性を保証する（共有画像カード本体の白紙背景のみ例外）。
    - 編集画面の TopAppBar は「左：戻る／右：共有・保存」で統一し、保存ボタンは右端の `TextButton("保存", fontWeight = FontWeight.SemiBold)` とする。履歴やメモ等の見返し導線は設定の奥に隠さず画面から 1 タップで開ける位置に置く。
-   - 完了・エラー通知はアプリ全体で `Toast`（`Toast.makeText(..., Toast.LENGTH_SHORT).show()`）に統一する。
+   - 完了・エラー・警告・情報通知はアプリ全体で共通フローティングトースト `AppToast`（`ui/components/AppToast.kt` の `AppToastHost` / `AppToastController`：画面上部オーバーレイ、角丸 `12.dp`、種別色枠線、シャドウ、自動消去 2.5〜3.5秒、`×` 即閉じ）に統一し、`Toast.makeText` および `Snackbar` の直接呼び出しを禁止する。
 
 ---
 

@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.attendance
 
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -244,7 +244,7 @@ fun AttendanceEditScreen(
         scope.launch {
             try {
                 repository.insertAttendanceRecord(record)
-                Toast.makeText(context, "出欠を保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("出欠を保存しました")
                 onBack()
             } finally {
                 isSaving = false
@@ -327,7 +327,7 @@ fun AttendanceEditScreen(
             runCatching {
                 context.startActivity(android.content.Intent.createChooser(sendIntent, "出欠状況を共有"))
             }.onFailure {
-                Toast.makeText(context, "共有アプリを開けませんでした", Toast.LENGTH_SHORT).show()
+                AppToast.show("共有アプリを開けませんでした")
             }
         },
         onSave = ::saveAndExit,

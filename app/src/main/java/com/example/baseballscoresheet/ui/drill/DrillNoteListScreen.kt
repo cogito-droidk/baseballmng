@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.drill
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -279,7 +279,7 @@ fun DrillNoteListScreen(
                                         createdAt = now
                                     )
                                     repository.insertDrillNote(copied)
-                                    Toast.makeText(context, "練習ノートをコピーしました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("練習ノートをコピーしました")
                                 }
                             },
                             onRequestDelete = { noteToDelete = note }
@@ -297,7 +297,7 @@ fun DrillNoteListScreen(
             onConfirm = {
                 scope.launch {
                     repository.deleteDrillNote(target.id)
-                    Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("削除しました")
                 }
                 noteToDelete = null
             },

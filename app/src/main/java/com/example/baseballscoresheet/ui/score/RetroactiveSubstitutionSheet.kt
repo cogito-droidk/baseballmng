@@ -276,6 +276,13 @@ fun RetroactiveSubstitutionSheet(
                         )
                     }
                 }
+                if (endMode == RetroactiveEndMode.AUTO_STOP) {
+                    Text(
+                        text = "このあとに別の交代記録がある場合は、上書きしないよう直前で止めます",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (endMode == RetroactiveEndMode.INNING_END) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

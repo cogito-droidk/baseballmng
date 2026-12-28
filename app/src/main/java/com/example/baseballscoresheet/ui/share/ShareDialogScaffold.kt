@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -186,3 +187,83 @@ private fun ShareDualActionRowPreview() {
         )
     }
 }
+
+/**
+ * PNG 画像のプレビュー・端末保存・共有を統一提供する全画面ダイアログ。
+ */
+@Composable
+fun BitmapSharePreviewDialog(
+    title: String,
+    subtitle: String? = null,
+    bitmap: android.graphics.Bitmap,
+    filePrefix: String,
+    chooserTitle: String = title,
+    cacheSubDir: String = "shared_stats",
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val imageBitmap = androidx.compose.runtime.remember(bitmap) { bitmap.asImageBitmap() }
+    ShareFullScreenDialogScaffold(
+        title = title,
+        subtitle = subtitle,
+        onDismiss = onDismiss,
+        bottomBar = {
+            ShareBottomActionBar(
+                secondaryLabel = "端末に保存",
+                secondaryIcon = Icons.Outlined.Download,
+                onSecondaryClick = {
+                    val fileName = ShareFormatUtils.buildExportFileName(
+                        prefix = filePrefix,
+                        timestamp = System.currentTimeMillis().toString(),
+                        extension = "png"
+                    )
+                    val ok = ShareFileHelper.saveBitmapToGallery(
+                        context = context,
+                        bitmap = bitmap,
+                        fileName = fileName
+                    )
+                    if (ok) {
+                        com.example.baseballscoresheet.ui.components.AppToast.success("画像を端末に保存しました")
+                    } else {
+                        com.example.baseballscoresheet.ui.components.AppToast.error("画像の保存に失敗しました")
+                    }
+                },
+                primaryLabel = "共有",
+                primaryIcon = Icons.Outlined.Share,
+                onPrimaryClick = {
+                    val fileName = ShareFormatUtils.buildExportFileName(
+                        prefix = filePrefix,
+                        timestamp = System.currentTimeMillis().toString(),
+                        extension = "png"
+                    )
+                    val ok = ShareFileHelper.shareBitmap(
+                        context = context,
+                        bitmap = bitmap,
+                        fileName = fileName,
+                        chooserTitle = chooserTitle,
+                        cacheSubDir = cacheSubDir
+                    )
+                    if (!ok) {
+                        com.example.baseballscoresheet.ui.components.AppToast.error("画像の共有に失敗しました")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxWidth()
+                .padding(AppSpacing.lg),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
+            androidx.compose.foundation.Image(
+                bitmap = imageBitmap,
+                contentDescription = title,
+                modifier = Modifier.fillMaxWidth(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+            )
+        }
+    }
+}
+

@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.dispatch
 
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -229,7 +229,7 @@ fun DispatchPlanEditScreen(
         scope.launch {
             try {
                 viewModel.savePlan(activeTeamId)
-                Toast.makeText(context, "配車計画を保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("配車計画を保存しました")
                 onBack()
             } finally {
                 isSaving = false
@@ -796,7 +796,7 @@ fun DispatchPlanEditScreen(
                                     } else {
                                         "振り分けました（目安枠不足のため未割当 ${remaining}名）"
                                     }
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    AppToast.show(msg)
                                 },
                                 enabled = unassignedPlayerIds.isNotEmpty(),
                                 modifier = Modifier.weight(1f),
@@ -817,7 +817,7 @@ fun DispatchPlanEditScreen(
                                     } else {
                                         "振り分けました（目安枠不足のため未割当 ${remaining}名）"
                                     }
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    AppToast.show(msg)
                                 },
                                 enabled = unassignedPlayerIds.isNotEmpty(),
                                 modifier = Modifier.weight(1f),
@@ -828,7 +828,7 @@ fun DispatchPlanEditScreen(
                             TextButton(
                                 onClick = {
                                     viewModel.resetNonFamilyAssignments(vehiclesById)
-                                    Toast.makeText(context, "家族以外の割当をリセットしました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("家族以外の割当をリセットしました")
                                 },
                                 contentPadding = PaddingValues(horizontal = AppSpacing.sm)
                             ) {
@@ -1268,11 +1268,7 @@ fun DispatchPlanEditScreen(
                     coachesById = coachesById
                 )
                 showAttendancePicker = false
-                Toast.makeText(
-                    context,
-                    "出欠を反映しました（選手 ${result.playerCount}名・コーチ ${result.coachCount}名・候補車両 ${result.priorityVehicleCount}台）",
-                    Toast.LENGTH_SHORT
-                ).show()
+                AppToast.show("出欠を反映しました（選手 ${result.playerCount}名・コーチ ${result.coachCount}名・候補車両 ${result.priorityVehicleCount}台）")
             },
             onDismiss = { showAttendancePicker = false }
         )

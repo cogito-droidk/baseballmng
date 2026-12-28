@@ -8,7 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.HelpOutline
 import com.example.baseballscoresheet.ui.icons.outlined.AddChart
 import com.example.baseballscoresheet.ui.icons.outlined.BarChart
+import com.example.baseballscoresheet.ui.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
@@ -311,9 +312,9 @@ private fun TeamStatsScreenContent(
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(content.toByteArray(Charsets.UTF_8))
                 }
-                Toast.makeText(context, "CSVファイルを保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("CSVファイルを保存しました")
             } catch (e: Exception) {
-                Toast.makeText(context, "保存に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                AppToast.show("保存に失敗しました: ${e.message}")
             }
         }
         pendingCsvContent = null
@@ -382,6 +383,13 @@ private fun TeamStatsScreenContent(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { selectedTab = 5 }) {
+                        Icon(
+                            imageVector = Icons.Outlined.EmojiEvents,
+                            contentDescription = "大会表へ移動",
+                            tint = if (selectedTab == 5) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     IconButton(onClick = onNavigateToManualEntry) {
                         Icon(
                             imageVector = Icons.Outlined.AddChart,
@@ -608,12 +616,12 @@ private fun TeamStatsScreenContent(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("打撃(${snapshot.batters.size})", maxLines = 1) }
+                    text = { Text("打撃", maxLines = 1) }
                 )
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    text = { Text("投球(${snapshot.pitchers.size})", maxLines = 1) }
+                    text = { Text("投球", maxLines = 1) }
                 )
                 Tab(
                     selected = selectedTab == 3,
@@ -815,10 +823,10 @@ private fun TeamStatsScreenContent(
             onSelectDefaultPeriod = { period ->
                 if (period == StatsPeriodFilter.CUSTOM) {
                     onSaveDefaultPeriod(period, uiState.filter.customStartDate, uiState.filter.customEndDate)
-                    Toast.makeText(context, "初期表示期間を「$basePeriodLabel」に変更しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("初期表示期間を「$basePeriodLabel」に変更しました")
                 } else {
                     onSaveDefaultPeriod(period, "", "")
-                    Toast.makeText(context, "初期表示期間を「${period.label}」に変更しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("初期表示期間を「${period.label}」に変更しました")
                 }
             },
             onOpenDisplayCustomize = {
@@ -845,12 +853,12 @@ private fun TeamStatsScreenContent(
             onRequestSingleDelete = { manualGameToDelete = it },
             onBulkDelete = { ids ->
                 onDeleteManualGames(ids)
-                Toast.makeText(context, "${ids.size}件の成績データを削除しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("${ids.size}件の成績データを削除しました")
             },
             onUpdateDivision = { ids, divisionId ->
                 onUpdateManualGamesDivision(ids, divisionId)
                 val divLabel = SeasonLogic.resolveDivisionName(divisionId, uiState.myTeamDivisions) ?: "全体・未設定"
-                Toast.makeText(context, "${ids.size}件の部門を「$divLabel」に変更しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("${ids.size}件の部門を「$divLabel」に変更しました")
             },
             onEditGame = { game ->
                 showManualGamesDialog = false
@@ -871,7 +879,7 @@ private fun TeamStatsScreenContent(
             onSave = { hSum, hBat, hPit ->
                 onUpdateDisplaySettings(hSum, hBat, hPit)
                 showDisplayCustomizeDialog = false
-                Toast.makeText(context, "表示項目の設定を保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("表示項目の設定を保存しました")
             },
             onDismiss = { showDisplayCustomizeDialog = false }
         )
@@ -934,7 +942,7 @@ private fun TeamStatsScreenContent(
                 )
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 clipboard?.setPrimaryClip(ClipData.newPlainText(kind.label, text))
-                Toast.makeText(context, "${kind.label}をコピーしました", Toast.LENGTH_SHORT).show()
+                AppToast.show("${kind.label}をコピーしました")
                 showExportDialog = false
             },
             onDismiss = { showExportDialog = false }
@@ -1059,7 +1067,7 @@ private fun TeamStatsScreenContent(
             onConfirm = {
                 onDeleteManualGame(target.id)
                 manualGameToDelete = null
-                Toast.makeText(context, "成績データを削除しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("成績データを削除しました")
             },
             onDismiss = { manualGameToDelete = null }
         )

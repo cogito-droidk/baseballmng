@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.dispatch
 
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -207,11 +207,7 @@ fun VehicleManagerScreen(
                                 repository.upsertSeasonVehicle(sv)
                             }
                             val activeCount = copied.count { it.isActive }
-                            Toast.makeText(
-                                context,
-                                "${sourceSeason.name}から ${copied.size}台を取り込みました（有効 ${activeCount}台）",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            AppToast.show("${sourceSeason.name}から ${copied.size}台を取り込みました（有効 ${activeCount}台）")
                         }
                         showCopyFromSeasonDialog = false
                     },
@@ -271,7 +267,7 @@ fun VehicleManagerScreen(
                             )
                         )
                     }
-                    Toast.makeText(context, "車両を保存しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("車両を保存しました")
                 }
                 isAddingNew = false
                 editingVehicle = null
@@ -289,7 +285,7 @@ fun VehicleManagerScreen(
             onConfirm = {
                 scope.launch {
                     repository.deleteVehicle(target.id)
-                    Toast.makeText(context, "車両を削除しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("車両を削除しました")
                 }
                 vehicleToDelete = null
             },

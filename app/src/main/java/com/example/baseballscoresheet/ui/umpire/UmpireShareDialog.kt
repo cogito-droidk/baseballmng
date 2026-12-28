@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.ui.umpire
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
 import android.graphics.Bitmap
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,7 +107,7 @@ fun UmpireShareDialog(
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                             saveUmpireBitmapToGallery(context, bitmap)
                         } catch (e: Exception) {
-                            Toast.makeText(context, "画像の保存に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                            AppToast.show("画像の保存に失敗しました: ${e.message}")
                         } finally {
                             isProcessing = false
                         }
@@ -125,7 +125,7 @@ fun UmpireShareDialog(
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                             shareUmpireBitmap(context, bitmap, snapshot)
                         } catch (e: Exception) {
-                            Toast.makeText(context, "画像の共有に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                            AppToast.show("画像の共有に失敗しました: ${e.message}")
                         } finally {
                             isProcessing = false
                         }
@@ -235,7 +235,7 @@ fun UmpireShareDialog(
                                         val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                                         saveUmpireBitmapToGallery(context, bitmap)
                                     } catch (e: Exception) {
-                                        Toast.makeText(context, "画像の保存に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("画像の保存に失敗しました: ${e.message}")
                                     } finally {
                                         isProcessing = false
                                     }
@@ -265,7 +265,7 @@ fun UmpireShareDialog(
                                         val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                                         shareUmpireBitmap(context, bitmap, snapshot)
                                     } catch (e: Exception) {
-                                        Toast.makeText(context, "画像の共有に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("画像の共有に失敗しました: ${e.message}")
                                     } finally {
                                         isProcessing = false
                                     }
@@ -690,11 +690,7 @@ private fun saveUmpireBitmapToGallery(
         bitmap = bitmap,
         fileName = fileName
     )
-    Toast.makeText(
-        context,
-        if (saved) "試合カウント画像を端末に保存しました" else "画像の保存に失敗しました",
-        Toast.LENGTH_SHORT
-    ).show()
+    AppToast.show(if (saved) "試合カウント画像を端末に保存しました" else "画像の保存に失敗しました")
 }
 
 private fun shareUmpireBitmap(
@@ -716,6 +712,6 @@ private fun shareUmpireBitmap(
         cacheSubDir = "images"
     )
     if (!ok) {
-        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+        AppToast.show("画像の共有に失敗しました")
     }
 }

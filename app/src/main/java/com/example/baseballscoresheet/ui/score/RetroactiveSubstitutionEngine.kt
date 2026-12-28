@@ -18,7 +18,7 @@ enum class RetroactiveStartMode(val label: String) {
 }
 
 enum class RetroactiveEndMode(val label: String) {
-    AUTO_STOP("次の公式交代の手前まで自動停止"),
+    AUTO_STOP("次の交代の前まで修正（おすすめ）"),
     INNING_END("指定イニング末まで")
 }
 

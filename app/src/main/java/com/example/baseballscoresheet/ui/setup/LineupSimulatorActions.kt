@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.setup
 
 import android.content.Context
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.Player
@@ -241,7 +241,7 @@ internal fun toggleSimulatorPlayerRest(
     simulatorLineups: SnapshotStateList<GameLineup>
 ) {
     if (!isStarterMode) {
-        Toast.makeText(context, "欠席（休み）の設定は「スタメン」選択時に行ってください。", Toast.LENGTH_SHORT).show()
+        AppToast.show("欠席（休み）の設定は「スタメン」選択時に行ってください。")
         return
     }
     val idx = simulatorLineups.indexOfFirst { it.playerId == playerId }
@@ -254,11 +254,7 @@ internal fun toggleSimulatorPlayerRest(
             battingOrder = 0
         )
     }
-    Toast.makeText(
-        context,
-        if (simulatorLineups.find { it.playerId == playerId }?.position == "休み") "休み（欠席）に設定しました" else "控えに戻しました",
-        Toast.LENGTH_SHORT
-    ).show()
+    AppToast.show(if (simulatorLineups.find { it.playerId == playerId }?.position == "休み") "休み（欠席）に設定しました" else "控えに戻しました")
 }
 
 internal fun handleSimulatorPlayerTap(
@@ -301,11 +297,11 @@ internal fun handleSimulatorPlayerTap(
                 if (isFieldSwap && !isDhPitcherInvolved) {
                     simulatorLineups[idx1] = l1.copy(position = l2.position)
                     simulatorLineups[idx2] = l2.copy(position = l1.position)
-                    Toast.makeText(context, "守備位置を入れ替えました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("守備位置を入れ替えました")
                 } else {
                     simulatorLineups[idx1] = l1.copy(battingOrder = l2.battingOrder, position = l2.position)
                     simulatorLineups[idx2] = l2.copy(battingOrder = l1.battingOrder, position = l1.position)
-                    Toast.makeText(context, "打順と守備位置を入れ替えました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("打順と守備位置を入れ替えました")
                 }
             } else if (!l1.isStarter && !l2.isStarter) {
                 onSelectionChange(playerId, fromField)
@@ -316,7 +312,7 @@ internal fun handleSimulatorPlayerTap(
                 val starter = simulatorLineups[starterIdx]
                 val sub = simulatorLineups[subIdx]
                 if (sub.position == "休み") {
-                    Toast.makeText(context, "欠席（休み）の選手は交代出場できません", Toast.LENGTH_SHORT).show()
+                    AppToast.show("欠席（休み）の選手は交代出場できません")
                     onSelectionChange(null, false)
                     return
                 }
@@ -330,7 +326,7 @@ internal fun handleSimulatorPlayerTap(
                     position = "控え",
                     isStarter = false
                 )
-                Toast.makeText(context, "選手を交代しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("選手を交代しました")
             }
             onSelectionChange(null, false)
         }
@@ -344,12 +340,12 @@ internal fun handleSimulatorPlayerTap(
             if (l1.isStarter && l2.isStarter) {
                 val isDhPitcherInvolved = !isTeeBall && !isTossBall && useDH && (l1.position == "ピッチャー" || l2.position == "ピッチャー")
                 if (isDhPitcherInvolved) {
-                    Toast.makeText(context, "DH制の投手と野手の入れ替えは打順が変わるため行えません", Toast.LENGTH_SHORT).show()
+                    AppToast.show("DH制の投手と野手の入れ替えは打順が変わるため行えません")
                 } else {
                     working[idx1] = l1.copy(position = l2.position)
                     working[idx2] = l2.copy(position = l1.position)
                     onCommitInningEdit(working)
-                    Toast.makeText(context, "${selectedInningForPreview}の守備位置を入れ替えました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("${selectedInningForPreview}の守備位置を入れ替えました")
                 }
             } else if (!l1.isStarter && !l2.isStarter) {
                 onSelectionChange(playerId, fromField)
@@ -360,7 +356,7 @@ internal fun handleSimulatorPlayerTap(
                 val starter = working[starterIdx]
                 val sub = working[subIdx]
                 if (sub.position == "休み") {
-                    Toast.makeText(context, "欠席（休み）の選手は途中出場できません", Toast.LENGTH_SHORT).show()
+                    AppToast.show("欠席（休み）の選手は途中出場できません")
                 } else {
                     working[subIdx] = sub.copy(
                         battingOrder = starter.battingOrder,
@@ -373,7 +369,7 @@ internal fun handleSimulatorPlayerTap(
                         isStarter = false
                     )
                     onCommitInningEdit(working)
-                    Toast.makeText(context, "${selectedInningForPreview}の選手交代を登録しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("${selectedInningForPreview}の選手交代を登録しました")
                 }
             }
             onSelectionChange(null, false)
@@ -415,7 +411,7 @@ internal fun handleSimulatorPositionTap(
         } else {
             val selected = simulatorLineups[idx]
             if (selected.position == "休み") {
-                Toast.makeText(context, "欠席（休み）の選手は配置できません", Toast.LENGTH_SHORT).show()
+                AppToast.show("欠席（休み）の選手は配置できません")
                 onSelectionChange(null, false)
                 return
             }
@@ -443,7 +439,7 @@ internal fun handleSimulatorPositionTap(
                 isStarter = true
             )
             onSelectionChange(null, false)
-            Toast.makeText(context, "${posName}に配置しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("${posName}に配置しました")
         }
     } else {
         val working = effectiveLineupsForPreview.toMutableList()
@@ -455,7 +451,7 @@ internal fun handleSimulatorPositionTap(
         } else {
             val selected = working[idx]
             if (selected.position == "休み") {
-                Toast.makeText(context, "欠席（休み）の選手は配置できません", Toast.LENGTH_SHORT).show()
+                AppToast.show("欠席（休み）の選手は配置できません")
                 onSelectionChange(null, false)
                 return
             }
@@ -484,7 +480,7 @@ internal fun handleSimulatorPositionTap(
             )
             onCommitInningEdit(working)
             onSelectionChange(null, false)
-            Toast.makeText(context, "${selectedInningForPreview}に${posName}へ配置しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("${selectedInningForPreview}に${posName}へ配置しました")
         }
     }
 }
@@ -568,11 +564,7 @@ internal fun applyEmptySlotAssignment(
                 }
             )
             onClearSelection()
-            Toast.makeText(
-                context,
-                if (isDhPitcherSlot) "投手に配置しました" else "${order}番に配置しました",
-                Toast.LENGTH_SHORT
-            ).show()
+            AppToast.show(if (isDhPitcherSlot) "投手に配置しました" else "${order}番に配置しました")
         }
     } else {
         val working = effectiveLineupsForPreview.toMutableList()
@@ -603,7 +595,7 @@ internal fun applyEmptySlotAssignment(
             )
             onCommitInningEdit(working)
             onClearSelection()
-            Toast.makeText(context, "${selectedInningForPreview}の${order}番に配置しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("${selectedInningForPreview}の${order}番に配置しました")
         }
     }
 }
@@ -759,8 +751,8 @@ internal fun applyPositionSelection(
         onCommitInningEdit = onCommitInningEdit
     )
     if (!isStarterMode && outcome != PositionSelectionOutcome.NOT_FOUND) {
-        Toast.makeText(context, "${selectedInningForPreview}の守備位置を変更しました", Toast.LENGTH_SHORT).show()
+        AppToast.show("${selectedInningForPreview}の守備位置を変更しました")
     } else if (isStarterMode && outcome == PositionSelectionOutcome.SWAPPED) {
-        Toast.makeText(context, "守備位置を入れ替えました", Toast.LENGTH_SHORT).show()
+        AppToast.show("守備位置を入れ替えました")
     }
 }

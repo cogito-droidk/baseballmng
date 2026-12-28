@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -431,11 +431,7 @@ internal fun TeamOptionsCard(
                             AssistChip(
                                 onClick = {
                                     onSelectPlannedInnings(preset.maxInnings.coerceIn(1, 12))
-                                    Toast.makeText(
-                                        context,
-                                        "プリセット「${preset.name}」（${preset.maxInnings}回）を適用しました",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    AppToast.show("プリセット「${preset.name}」（${preset.maxInnings}回）を適用しました")
                                 },
                                 label = { Text("${preset.name}(${preset.maxInnings}回)", fontSize = 11.sp) },
                                 modifier = Modifier.height(30.dp)

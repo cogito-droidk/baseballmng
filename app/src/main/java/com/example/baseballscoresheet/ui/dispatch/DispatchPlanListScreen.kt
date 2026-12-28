@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.dispatch
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -141,7 +141,7 @@ fun DispatchPlanListScreen(
             onConfirm = {
                 scope.launch {
                     repository.deleteDispatchPlan(target.id)
-                    Toast.makeText(context, "配車計画を削除しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("配車計画を削除しました")
                 }
                 planToDelete = null
             },

@@ -370,5 +370,12 @@ fun renderSplitStatsBitmap(
         }
     }
 
+    StatsImageExporter.drawExportFooter(
+        canvas = canvas,
+        width = width,
+        height = height,
+        summaryText = subtitle
+    )
+
     return bitmap
 }

@@ -621,7 +621,13 @@ internal object ScoreSheetModelBuilder {
                 lastPitcherId = record.pitcherId
             }
 
-            val defenseChangeLabel = pendingDefenseChanges.takeIf { it.isNotEmpty() }?.joinToString(" / ")
+            val defenseChangeLabel = pendingDefenseChanges.takeIf { it.isNotEmpty() }?.let { list ->
+                if (list.size <= 2) {
+                    list.joinToString(" / ")
+                } else {
+                    "${list.take(2).joinToString(" / ")} +他${list.size - 2}名"
+                }
+            }
             pendingDefenseChanges.clear()
 
             val atBatKey = Pair(currentCol, order)
