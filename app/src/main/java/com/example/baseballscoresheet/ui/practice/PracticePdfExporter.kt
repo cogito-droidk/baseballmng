@@ -7,7 +7,7 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.core.content.FileProvider
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeItem
@@ -797,7 +797,7 @@ object PracticePdfExporter {
                         )
                     } catch (_: Exception) {
                         webView.destroy()
-                        Toast.makeText(activity, "PDF印刷の起動に失敗しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("PDF印刷の起動に失敗しました")
                     }
                 }
             }
@@ -824,7 +824,7 @@ object PracticePdfExporter {
         }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             if (file == null) {
-                Toast.makeText(context, "PDF作成・共有に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("PDF作成・共有に失敗しました")
                 return@withContext
             }
             val shared = ShareFileHelper.shareFile(
@@ -837,7 +837,7 @@ object PracticePdfExporter {
                 clipDataLabel = "PDF"
             )
             if (!shared) {
-                Toast.makeText(context, "PDF作成・共有に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("PDF作成・共有に失敗しました")
             }
         }
     }
@@ -1115,10 +1115,10 @@ object PracticePdfExporter {
                 subject = "【練習計画】${plan.date} ${plan.title}"
             )
             if (!shared) {
-                Toast.makeText(context, "送信に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("送信に失敗しました")
             }
         } catch (_: Exception) {
-            Toast.makeText(context, "送信に失敗しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("送信に失敗しました")
         }
     }
 
@@ -1151,10 +1151,10 @@ object PracticePdfExporter {
                 clipDataLabel = "HTML"
             )
             if (!shared) {
-                Toast.makeText(context, "HTML共有に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("HTML共有に失敗しました")
             }
         } catch (_: Exception) {
-            Toast.makeText(context, "HTML共有に失敗しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("HTML共有に失敗しました")
         }
     }
 
@@ -1190,7 +1190,7 @@ object PracticePdfExporter {
             }
             context.startActivity(viewIntent)
         } catch (_: Exception) {
-            Toast.makeText(context, "ブラウザ起動に失敗しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("ブラウザ起動に失敗しました")
         }
     }
 

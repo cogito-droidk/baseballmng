@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -136,7 +136,7 @@ fun TournamentBoardTab(
                                     TournamentBracketImageExporter.shareBracketPng(context, activeBoard)
                                 }
                                 if (!ok) {
-                                    Toast.makeText(context, "PNG共有に失敗しました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("PNG共有に失敗しました")
                                 }
                             }
                         ) {
@@ -181,7 +181,7 @@ fun TournamentBoardTab(
                                             candidates = gameCandidates
                                         )
                                         boards = TournamentBoardStore.upsertBoard(context, synced)
-                                        Toast.makeText(context, "${count}件の試合結果を反映しました", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("${count}件の試合結果を反映しました")
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -230,7 +230,7 @@ fun TournamentBoardTab(
                         Button(
                             onClick = {
                                 if (myTeam == null) {
-                                    Toast.makeText(context, "先に自チームを設定してください", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("先に自チームを設定してください")
                                 } else {
                                     showCreateSheet = true
                                 }
@@ -320,6 +320,9 @@ fun TournamentBoardTab(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                TextButton(onClick = { editingBoard = board }) {
+                                    Text("編集")
+                                }
                                 TextButton(onClick = { boardToDelete = board }) {
                                     Text("削除", color = MaterialTheme.colorScheme.error)
                                 }
@@ -331,17 +334,22 @@ fun TournamentBoardTab(
         }
     }
 
-    if (showCreateSheet && myTeam != null) {
+    if ((showCreateSheet || editingBoard != null) && myTeam != null) {
         TournamentBoardCreateSheet(
             myTeam = myTeam,
             opponentTeams = opponentTeams,
             savedTournaments = savedTournaments,
-            onCreate = { created ->
-                boards = TournamentBoardStore.upsertBoard(context, created)
-                selectedBoardId = created.id
+            initialBoard = editingBoard,
+            onCreate = { saved ->
+                boards = TournamentBoardStore.upsertBoard(context, saved)
+                selectedBoardId = saved.id
                 showCreateSheet = false
+                editingBoard = null
             },
-            onDismiss = { showCreateSheet = false }
+            onDismiss = {
+                showCreateSheet = false
+                editingBoard = null
+            }
         )
     }
 

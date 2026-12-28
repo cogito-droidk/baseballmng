@@ -6,7 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import android.net.Uri
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -143,9 +143,9 @@ fun StatsImportScreen(
                     out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
                     out.write(sample.toByteArray(Charsets.UTF_8))
                 }
-                Toast.makeText(context, "テンプレートCSVを保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("テンプレートCSVを保存しました")
             } catch (_: Exception) {
-                Toast.makeText(context, "テンプレート保存に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("テンプレート保存に失敗しました")
             }
         }
     }
@@ -196,7 +196,7 @@ fun StatsImportScreen(
             val sample = CsvStatsImporter.formatGuide(mode).sampleCsv
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("template_csv", sample))
-            Toast.makeText(context, "テンプレートCSVをコピーしました", Toast.LENGTH_SHORT).show()
+            AppToast.show("テンプレートCSVをコピーしました")
         },
         onSaveTemplate = {
             val fileName = CsvStatsImporter.formatGuide(mode).templateFileName
@@ -219,7 +219,7 @@ fun StatsImportScreen(
             }
             val normalizedFallbackDate = SeasonLogic.normalizeDateOrNull(fallbackDate)
             if (needsFallbackDate && normalizedFallbackDate == null) {
-                Toast.makeText(context, "共通の試合日は YYYY-MM-DD 形式で正しい日付を入力してください", Toast.LENGTH_SHORT).show()
+                AppToast.show("共通の試合日は YYYY-MM-DD 形式で正しい日付を入力してください")
                 return@StatsImportContent
             }
             isImporting = true
@@ -237,10 +237,10 @@ fun StatsImportScreen(
                         val policyNote = if (mode != CsvImportMode.GAME_RESULTS) {
                             "（重複選手: ${duplicatePolicy.label}）"
                         } else ""
-                        Toast.makeText(context, "${count}試合分のデータを取り込みました$policyNote", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${count}試合分のデータを取り込みました$policyNote")
                         onImported()
                     } else {
-                        Toast.makeText(context, "取り込み可能なデータがありませんでした（対象行・重複設定・試合日を確認してください）", Toast.LENGTH_LONG).show()
+                        AppToast.show("取り込み可能なデータがありませんでした（対象行・重複設定・試合日を確認してください）", longDuration = true)
                     }
                 } finally {
                     isImporting = false

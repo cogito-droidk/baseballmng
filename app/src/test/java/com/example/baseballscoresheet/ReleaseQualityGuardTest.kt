@@ -87,11 +87,53 @@ class ReleaseQualityGuardTest {
 
     @Test
     fun productionCode_usesToastNotSnackbar() {
-        val bad = Regex("""\bSnackbarHost\b|\bshowSnackbar\b|\bSnackbar\(""")
-        val hits = productionKotlinFiles()
-            .filter { bad.containsMatchIn(it.readText()) }
+        val badSnackbar = Regex("""\bSnackbarHost\b|\bshowSnackbar\b|\bSnackbar\(""")
+        val snackbarHits = productionKotlinFiles()
+            .filter { badSnackbar.containsMatchIn(it.readText()) }
             .map { it.name }
-        assertTrue("Snackbar usage found (use Toast instead): $hits", hits.isEmpty())
+        assertTrue("Snackbar usage found (use AppToast instead): $snackbarHits", snackbarHits.isEmpty())
+
+        val allowedToastFiles = setOf("AppToast.kt")
+        val badToast = Regex("""\bToast\.makeText\b""")
+        val toastHits = productionKotlinFiles()
+            .filter { it.name !in allowedToastFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { badToast.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue("Direct Toast.makeText usage found (use AppToast instead): $toastHits", toastHits.isEmpty())
+    }
+
+    @Test
+    fun productionCode_shareBitmapOnlyCalledFromAllowedShareComponents() {
+        val allowedFiles = setOf(
+            "ShareFileHelper.kt",
+            "ShareDialogScaffold.kt",
+            "StatsImageExporter.kt",
+            "PlayerCardImageExporter.kt",
+            "DispatchImageExporter.kt",
+            "AttendanceChartsImageExporter.kt",
+            "PracticeShareDialog.kt",
+            "LineupShareDialog.kt",
+            "UmpireShareDialog.kt",
+            "LeagueStandingView.kt",
+            "TournamentBracketView.kt"
+        )
+        val shareBitmapRegex = Regex("""\bShareFileHelper\.shareBitmap\b""")
+        val hits = productionKotlinFiles()
+            .filter { it.name !in allowedFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { shareBitmapRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "ShareFileHelper.shareBitmap called directly outside allowed share dialogs/exporters (use BitmapSharePreviewDialog instead): $hits",
+            hits.isEmpty()
+        )
     }
 
     @Test

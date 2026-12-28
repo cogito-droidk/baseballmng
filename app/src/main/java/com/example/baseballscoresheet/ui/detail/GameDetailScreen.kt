@@ -11,7 +11,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -228,7 +228,7 @@ fun GameDetailScreen(
     fun copyTextReport() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("試合結果速報", buildTextReport()))
-        Toast.makeText(context, "試合結果テキストをコピーしました！", Toast.LENGTH_LONG).show()
+        AppToast.show("試合結果テキストをコピーしました！", longDuration = true)
     }
 
     fun shareTextReport() {
@@ -238,7 +238,7 @@ fun GameDetailScreen(
             chooserTitle = "試合結果をテキスト共有"
         )
         if (!shared) {
-            Toast.makeText(context, "テキスト共有に失敗しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("テキスト共有に失敗しました")
         }
     }
 
@@ -254,9 +254,9 @@ fun GameDetailScreen(
             try {
                 action()
             } catch (_: OutOfMemoryError) {
-                Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+                AppToast.show(errorMessage)
             } catch (_: Exception) {
-                Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+                AppToast.show(errorMessage)
             } finally {
                 isExporting = false
             }
@@ -282,7 +282,7 @@ fun GameDetailScreen(
                 chooserTitle = chooserTitle
             )
             if (!shared) {
-                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("画像の共有に失敗しました")
             }
         } finally {
             bitmap.recycle()
@@ -336,7 +336,7 @@ fun GameDetailScreen(
                     text = highlightText
                 )
                 if (!shared) {
-                    Toast.makeText(context, "スコアボード画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("スコアボード画像の共有に失敗しました")
                 }
             } finally {
                 bitmap.recycle()
@@ -365,7 +365,7 @@ fun GameDetailScreen(
                     chooserTitle = "画像を保存・共有"
                 )
                 if (!shared) {
-                    Toast.makeText(context, "画像の保存に失敗しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("画像の保存に失敗しました")
                 }
                 return
             }
@@ -385,11 +385,7 @@ fun GameDetailScreen(
                     false
                 }
             }
-            Toast.makeText(
-                context,
-                if (saved) successMessage else "画像の保存に失敗しました",
-                Toast.LENGTH_SHORT
-            ).show()
+            AppToast.show(if (saved) successMessage else "画像の保存に失敗しました")
         } finally {
             bitmap.recycle()
         }
@@ -513,7 +509,7 @@ fun GameDetailScreen(
                 chooserTitle = "スコアシートPDFを共有"
             )
             if (!shared) {
-                Toast.makeText(context, "PDF出力に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("PDF出力に失敗しました")
             }
         }
     }
@@ -606,7 +602,7 @@ fun GameDetailScreen(
                                         repository.insertLineups(snap.lineupsBefore)
                                     }
                                     lastRetroSnapshot = null
-                                    Toast.makeText(context, "遡及修正を元に戻しました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("遡及修正を元に戻しました")
                                 }
                             }
                         ) {
@@ -1189,7 +1185,7 @@ fun GameDetailScreen(
                                         editedRecordId = updated.id
                                     )
                                     normalized.forEach { rec -> repository.insertPitchRecord(rec) }
-                                    Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("記録を更新し、成績を再計算しました")
                                 }
                             },
                             onDeleteRecord = { recordId ->
@@ -1237,7 +1233,7 @@ fun GameDetailScreen(
                                     } else {
                                         "プレイ記録を削除し、成績を再計算しました"
                                     }
-                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    AppToast.show(message)
                                 }
                             }
                         )
@@ -1314,7 +1310,7 @@ fun GameDetailScreen(
                     repository.insertGame(updated)
                 }
                 showMetaEditDialog = false
-                Toast.makeText(context, "公式シート情報を保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("公式シート情報を保存しました")
             }
         ) {
             Column(
@@ -1581,7 +1577,7 @@ fun GameDetailScreen(
             onClearPending = { rec ->
                 coroutineScope.launch {
                     repository.insertPitchRecord(rec.copy(isPending = false))
-                    Toast.makeText(context, "保留（?）を解除しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("保留（?）を解除しました")
                 }
             },
             onDismiss = { showPendingCheckSheet = false }
@@ -1597,11 +1593,7 @@ fun GameDetailScreen(
                 coroutineScope.launch {
                     repository.insertPitchRecord(updated)
                     editingPendingRecord = null
-                    Toast.makeText(
-                        context,
-                        if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    AppToast.show(if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました")
                 }
             }
         )
@@ -1650,11 +1642,7 @@ fun GameDetailScreen(
                             }
                         }
                         lastRetroSnapshot = result.snapshot
-                        Toast.makeText(
-                            context,
-                            "${result.affectedRecordIds.size}件の記録を遡及修正しました（画面上の「元に戻す」で復元可）",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        AppToast.show("${result.affectedRecordIds.size}件の記録を遡及修正しました（画面上の「元に戻す」で復元可）", longDuration = true)
                     }
                 }
             },

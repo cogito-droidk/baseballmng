@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.practice
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -422,7 +422,7 @@ fun TwoTeamEditDialog(
 
     fun shuffleByGrade() {
         if (targetPlayers.isEmpty() && guestPlayerNames.isEmpty()) {
-            Toast.makeText(context, "対象の選手がいません", Toast.LENGTH_SHORT).show()
+            AppToast.show("対象の選手がいません")
             return
         }
         val distributed = distributePlayersAndGuestsToGroups(
@@ -434,12 +434,12 @@ fun TwoTeamEditDialog(
         groups[0] = groups[0].copy(playerIds = distributed[0].playerIds, customPlayerNames = distributed[0].customPlayerNames)
         groups[1] = groups[1].copy(playerIds = distributed[1].playerIds, customPlayerNames = distributed[1].customPlayerNames)
         refreshKey++
-        Toast.makeText(context, "学年均等に2チーム分けしました", Toast.LENGTH_SHORT).show()
+        AppToast.show("学年均等に2チーム分けしました")
     }
 
     fun shuffleRandomly() {
         if (targetPlayers.isEmpty() && guestPlayerNames.isEmpty()) {
-            Toast.makeText(context, "対象の選手がいません", Toast.LENGTH_SHORT).show()
+            AppToast.show("対象の選手がいません")
             return
         }
         val distributed = distributePlayersAndGuestsToGroups(
@@ -451,7 +451,7 @@ fun TwoTeamEditDialog(
         groups[0] = groups[0].copy(playerIds = distributed[0].playerIds, customPlayerNames = distributed[0].customPlayerNames)
         groups[1] = groups[1].copy(playerIds = distributed[1].playerIds, customPlayerNames = distributed[1].customPlayerNames)
         refreshKey++
-        Toast.makeText(context, "ランダムに2チーム分けしました", Toast.LENGTH_SHORT).show()
+        AppToast.show("ランダムに2チーム分けしました")
     }
 
     val categoryOptions = com.example.baseballscoresheet.data.PracticeCategories.TWO_GROUP_CATEGORIES

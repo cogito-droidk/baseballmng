@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -322,11 +322,7 @@ fun LineupSimulatorScreen(
                 divisionId = selectedDivisionFilterId
             )
             savedSnapshot = computeCurrentSnapshot()
-            Toast.makeText(
-                context,
-                if (validation.isDraft) "下書き（未設定項目あり）を保存しました" else "スタメン設定を保存しました",
-                Toast.LENGTH_SHORT
-            ).show()
+            AppToast.show(if (validation.isDraft) "下書き（未設定項目あり）を保存しました" else "スタメン設定を保存しました")
             onSaved?.invoke()
         }
     }
@@ -386,7 +382,7 @@ fun LineupSimulatorScreen(
                 if (editingTitleText.isNotBlank()) {
                     scope.launch {
                         viewModel.updatePlanTitle(plan, editingTitleText)
-                        Toast.makeText(context, "プラン名を変更しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("プラン名を変更しました")
                         showEditTitleDialog = false
                     }
                 }
@@ -422,7 +418,7 @@ fun LineupSimulatorScreen(
                 selectedPlayerId = null
                 selectedFromField = false
                 showClearAllStartersDialog = false
-                Toast.makeText(context, "スタメンをすべて未設定にしました", Toast.LENGTH_SHORT).show()
+                AppToast.show("スタメンをすべて未設定にしました")
             },
             onDismissClearAllStarters = { showClearAllStartersDialog = false }
         )
@@ -569,7 +565,7 @@ fun LineupSimulatorScreen(
                                 selectedPlayerId = null
                                 selectedFromField = false
                                 if (removed) {
-                                    Toast.makeText(context, "${playerName}を未設定（控え）にしました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("${playerName}を未設定（控え）にしました")
                                 }
                             },
                             onClearSelection = {
@@ -763,7 +759,7 @@ fun LineupSimulatorScreen(
             onSaveBaseline = {
                 simulationResult?.let {
                     baselineSimulation = it
-                    Toast.makeText(context, "現在の打順を基準(A)として保存しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("現在の打順を基準(A)として保存しました")
                 }
             },
             onClearBaseline = { baselineSimulation = null },

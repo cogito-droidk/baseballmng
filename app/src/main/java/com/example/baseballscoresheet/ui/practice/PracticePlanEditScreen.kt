@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -326,7 +326,7 @@ fun PracticePlanEditScreen(
                 2 -> "午後の部の最後"
                 else -> "最後"
             }
-            Toast.makeText(context, "「${newItem.title}」を${tabLabel}に追加しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("「${newItem.title}」を${tabLabel}に追加しました")
         }
     }
 
@@ -397,7 +397,7 @@ fun PracticePlanEditScreen(
     fun savePlan(onSaved: () -> Unit = { onBack() }) {
         if (isSaving) return
         if (title.isBlank()) {
-            Toast.makeText(context, "練習名を入力してください", Toast.LENGTH_SHORT).show()
+            AppToast.show("練習名を入力してください")
             return
         }
         isSaving = true
@@ -406,7 +406,7 @@ fun PracticePlanEditScreen(
             try {
                 viewModel.savePlan(plan)
                 initialPlanSnapshot = currentComparablePlan()
-                Toast.makeText(context, "練習計画を保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("練習計画を保存しました")
                 onSaved()
             } finally {
                 isSaving = false
@@ -539,7 +539,7 @@ fun PracticePlanEditScreen(
                                 else defaultPracticePlayers.filter { p -> p.divisionIds.any { it in targetDivIds } }
                                 participatingPlayerIds.clear()
                                 participatingPlayerIds.addAll(matchedPlayers.map { it.id })
-                                Toast.makeText(context, "対象選手（${matchedPlayers.size}名）を出席に反映しました", Toast.LENGTH_SHORT).show()
+                                AppToast.show("対象選手（${matchedPlayers.size}名）を出席に反映しました")
                             },
                             teamCoaches = teamCoaches,
                             defaultPracticeCoaches = defaultPracticeCoaches,
@@ -623,7 +623,7 @@ fun PracticePlanEditScreen(
                                 stations = item.stations.map { it.copy(id = UUID.randomUUID().toString()) }
                             )
                             items.add(index + 1, copied)
-                            Toast.makeText(context, "「${item.title}」をコピーしました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("「${item.title}」をコピーしました")
                         }
                     )
                 }

@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.drill
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -130,7 +130,7 @@ fun DrillNoteDetailScreen(
                         runCatching {
                             context.startActivity(Intent.createChooser(sendIntent, "ドリルノートを共有"))
                         }.onFailure {
-                            Toast.makeText(context, "共有アプリを開けませんでした", Toast.LENGTH_SHORT).show()
+                            AppToast.show("共有アプリを開けませんでした")
                         }
                     }) {
                         Icon(Icons.Outlined.Share, contentDescription = "テキスト共有")
@@ -390,14 +390,14 @@ fun DrillNoteDetailScreen(
                             val parsedUri = Uri.parse(trimmedUrl)
                             val scheme = parsedUri.scheme?.lowercase()
                             if ((scheme != "http" && scheme != "https") || !SecurityUtils.isAllowedExternalUrl(trimmedUrl)) {
-                                Toast.makeText(context, "http または https のURLのみ開けます", Toast.LENGTH_SHORT).show()
+                                AppToast.show("http または https のURLのみ開けます")
                                 return@FlatSectionCard
                             }
                             try {
                                 val intent = Intent(Intent.ACTION_VIEW, parsedUri)
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(context, "リンクを開けませんでした", Toast.LENGTH_SHORT).show()
+                                AppToast.show("リンクを開けませんでした")
                             }
                         }
                     ) {
@@ -465,7 +465,7 @@ fun DrillNoteDetailScreen(
                 scope.launch {
                     repository.deleteDrillNote(note.id)
                     showDeleteConfirm = false
-                    Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("削除しました")
                     onBack()
                 }
             },
@@ -500,7 +500,7 @@ fun DrillNoteDetailScreen(
                     )
                     repository.insertPracticePlan(newPlan)
                     showAddToPlanDialog = false
-                    Toast.makeText(context, "新しい練習計画を作成して追加しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("新しい練習計画を作成して追加しました")
                     onItemClick(PracticePlanEdit(newPlan.id, newPlan.teamId))
                 }
             },
@@ -532,7 +532,7 @@ fun DrillNoteDetailScreen(
                                     val updatedPlan = plan.copy(items = plan.items + newItem)
                                     repository.insertPracticePlan(updatedPlan)
                                     showAddToPlanDialog = false
-                                    Toast.makeText(context, "「${plan.title}」に追加しました", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("「${plan.title}」に追加しました")
                                     onItemClick(PracticePlanEdit(plan.id, plan.teamId))
                                 }
                             }

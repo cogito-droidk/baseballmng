@@ -40,8 +40,15 @@ import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import java.util.UUID
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.example.baseballscoresheet.ui.icons.outlined.ArrowDownward
+import com.example.baseballscoresheet.ui.icons.outlined.ArrowUpward
+
 /**
- * 大会表（リーグ星取表／トーナメント表）の新規作成ボトムシート。
+ * 大会表（リーグ星取表／トーナメント表）の新規作成・編集ボトムシート。
  * 本番の対戦相手マスタや大会マスタは一切書き換えない。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -51,20 +58,62 @@ fun TournamentBoardCreateSheet(
     opponentTeams: List<Team>,
     savedTournaments: List<String>,
     onCreate: (TournamentBoard) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialBoard: TournamentBoard? = null
 ) {
-    var boardType by remember { mutableStateOf(TournamentBoardType.LEAGUE) }
-    var tournamentName by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var pointRule by remember { mutableStateOf(PointRule.WIN3_DRAW1_LOSS0) }
-    var bracketSize by remember { mutableIntStateOf(8) }
+    val isEditing = initialBoard != null
+    var boardType by remember(initialBoard?.id) {
+        mutableStateOf(initialBoard?.type ?: TournamentBoardType.LEAGUE)
+    }
+    var tournamentName by remember(initialBoard?.id) {
+        mutableStateOf(initialBoard?.tournamentName ?: "")
+    }
+    var title by remember(initialBoard?.id) {
+        mutableStateOf(initialBoard?.title ?: "")
+    }
+    var isTitleManuallyEdited by remember(initialBoard?.id) {
+        mutableStateOf(initialBoard != null && initialBoard.title.isNotBlank() && initialBoard.title != initialBoard.tournamentName)
+    }
+    var pointRule by remember(initialBoard?.id) {
+        mutableStateOf(initialBoard?.pointRule ?: PointRule.WIN3_DRAW1_LOSS0)
+    }
+    var bracketSize by remember(initialBoard?.id) {
+        mutableIntStateOf(initialBoard?.bracketSize ?: 8)
+    }
+    var teamSearchQuery by remember { mutableStateOf("") }
     var manualTeamName by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    val selectedMasterOpponentIds = remember { mutableStateListOf<Long>() }
-    val manualTeams = remember { mutableStateListOf<BoardTeam>() }
-    val shortNameOverrides = remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    val seedTeamIds = remember { mutableStateListOf<String>() }
+    val selectedMasterOpponentIds = remember(initialBoard?.id) {
+        mutableStateListOf<Long>().apply {
+            initialBoard?.teams
+                ?.filter { !it.isMyTeam && it.linkedTeamId != null }
+                ?.mapNotNull { it.linkedTeamId }
+                ?.let { addAll(it) }
+        }
+    }
+    val manualTeams = remember(initialBoard?.id) {
+        mutableStateListOf<BoardTeam>().apply {
+            initialBoard?.teams
+                ?.filter { !it.isMyTeam && it.linkedTeamId == null }
+                ?.let { addAll(it) }
+        }
+    }
+    val shortNameOverrides = remember(initialBoard?.id) {
+        mutableStateOf<Map<String, String>>(
+            initialBoard?.teams?.associate { it.id to it.shortName } ?: emptyMap()
+        )
+    }
+    val seedTeamIds = remember(initialBoard?.id) {
+        mutableStateListOf<String>().apply {
+            initialBoard?.seedTeamIds?.let { addAll(it) }
+        }
+    }
+    val teamOrderIds = remember(initialBoard?.id) {
+        mutableStateListOf<String>().apply {
+            initialBoard?.teams?.map { it.id }?.let { addAll(it) }
+        }
+    }
 
     val myBoardTeam = remember(myTeam) {
         BoardTeam(
@@ -81,7 +130,8 @@ fun TournamentBoardCreateSheet(
         opponentTeams,
         selectedMasterOpponentIds.toList(),
         manualTeams.toList(),
-        shortNameOverrides.value
+        shortNameOverrides.value,
+        teamOrderIds.toList()
     ) {
         val masterSelected = opponentTeams
             .filter { it.id in selectedMasterOpponentIds }
@@ -99,15 +149,48 @@ fun TournamentBoardCreateSheet(
         val manualResolved = manualTeams.map { t ->
             t.copy(shortName = shortNameOverrides.value[t.id] ?: t.shortName)
         }
-        listOf(myBoardTeam.copy(shortName = shortNameOverrides.value[myBoardTeam.id] ?: myBoardTeam.shortName)) +
+        val base = listOf(myBoardTeam.copy(shortName = shortNameOverrides.value[myBoardTeam.id] ?: myBoardTeam.shortName)) +
             masterSelected + manualResolved
+        val orderMap = teamOrderIds.withIndex().associate { (idx, id) -> id to idx }
+        base.sortedWith(compareBy { orderMap[it.id] ?: Int.MAX_VALUE })
+    }
+
+    val moveTeam: (String, Int) -> Unit = { teamId, delta ->
+        val currentOrder = assembledTeams.map { it.id }.toMutableList()
+        val idx = currentOrder.indexOf(teamId)
+        val targetIdx = idx + delta
+        if (idx >= 0 && targetIdx in currentOrder.indices) {
+            val moved = currentOrder.removeAt(idx)
+            currentOrder.add(targetIdx, moved)
+            teamOrderIds.clear()
+            teamOrderIds.addAll(currentOrder)
+        }
+    }
+
+    val bracketPreviewMatches = remember(boardType, assembledTeams, bracketSize, seedTeamIds.toList()) {
+        if (boardType == TournamentBoardType.BRACKET && assembledTeams.size in 2..bracketSize) {
+            val validSeeds = seedTeamIds.filter { id -> assembledTeams.any { it.id == id } }
+                .take(bracketSize / 2)
+            TournamentBracketLogic.buildInitialBracketMatches(
+                teams = assembledTeams,
+                bracketSize = bracketSize,
+                seedTeamIds = validSeeds
+            ).filter { it.round == 1 }
+        } else {
+            emptyList()
+        }
+    }
+
+    val filteredOpponents = remember(opponentTeams, teamSearchQuery) {
+        val q = teamSearchQuery.trim()
+        if (q.isEmpty()) opponentTeams else opponentTeams.filter { it.name.contains(q, ignoreCase = true) }
     }
 
     AppFormBottomSheet(
-        title = "大会表を作成",
+        title = if (isEditing) "大会表を編集" else "大会表を作成",
         onDismiss = onDismiss,
         dismissText = "キャンセル",
-        confirmText = "作成",
+        confirmText = if (isEditing) "保存" else "作成",
         onConfirm = {
             if (assembledTeams.size < 2) {
                 validationError = "参加チームを2チーム以上登録してください。"
@@ -126,7 +209,7 @@ fun TournamentBoardCreateSheet(
             val effectiveTitle = title.trim().ifEmpty {
                 effectiveTournament.ifEmpty { "${boardType.label}" }
             }
-            val initialMatches = if (boardType == TournamentBoardType.LEAGUE) {
+            val freshMatches = if (boardType == TournamentBoardType.LEAGUE) {
                 TournamentBoardHelpers.buildLeagueMatches(assembledTeams)
             } else {
                 TournamentBracketLogic.buildInitialBracketMatches(
@@ -135,8 +218,35 @@ fun TournamentBoardCreateSheet(
                     seedTeamIds = seedTeamIds.toList()
                 )
             }
+            val mergedMatches = if (initialBoard != null && initialBoard.type == boardType) {
+                val existingByPair = initialBoard.matches
+                    .filter { it.isPlayed && it.teamAId != null && it.teamBId != null }
+                    .associateBy { setOf(it.teamAId, it.teamBId) }
+                freshMatches.map { fm ->
+                    val pairKey = if (fm.teamAId != null && fm.teamBId != null) setOf(fm.teamAId, fm.teamBId) else null
+                    val prev = pairKey?.let { existingByPair[it] }
+                    if (prev != null) {
+                        val sameOrder = prev.teamAId == fm.teamAId && prev.teamBId == fm.teamBId
+                        fm.copy(
+                            scoreA = if (sameOrder) prev.scoreA else prev.scoreB,
+                            scoreB = if (sameOrder) prev.scoreB else prev.scoreA,
+                            status = when {
+                                sameOrder -> prev.status
+                                prev.status == BoardMatchStatus.FORFEIT_A -> BoardMatchStatus.FORFEIT_B
+                                prev.status == BoardMatchStatus.FORFEIT_B -> BoardMatchStatus.FORFEIT_A
+                                else -> prev.status
+                            },
+                            linkedGameId = prev.linkedGameId
+                        )
+                    } else {
+                        fm
+                    }
+                }
+            } else {
+                freshMatches
+            }
             val board = TournamentBoard(
-                id = UUID.randomUUID().toString(),
+                id = initialBoard?.id ?: UUID.randomUUID().toString(),
                 title = effectiveTitle,
                 tournamentName = effectiveTournament,
                 type = boardType,
@@ -144,7 +254,7 @@ fun TournamentBoardCreateSheet(
                 bracketSize = bracketSize,
                 teams = assembledTeams,
                 seedTeamIds = seedTeamIds.filter { id -> assembledTeams.any { it.id == id } },
-                matches = initialMatches,
+                matches = mergedMatches,
                 updatedAt = System.currentTimeMillis()
             )
             onCreate(
@@ -166,6 +276,7 @@ fun TournamentBoardCreateSheet(
                 TournamentBoardType.entries.forEach { t ->
                     FilterChip(
                         selected = boardType == t,
+                        enabled = !isEditing || boardType == t,
                         onClick = { boardType = t; validationError = null },
                         label = { Text(t.label) }
                     )
@@ -183,8 +294,11 @@ fun TournamentBoardCreateSheet(
                         FilterChip(
                             selected = tournamentName == name,
                             onClick = {
-                                tournamentName = if (tournamentName == name) "" else name
-                                if (title.isBlank()) title = tournamentName
+                                val nextTournament = if (tournamentName == name) "" else name
+                                tournamentName = nextTournament
+                                if (!isTitleManuallyEdited) {
+                                    title = nextTournament
+                                }
                             },
                             label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
@@ -193,7 +307,12 @@ fun TournamentBoardCreateSheet(
             }
             OutlinedTextField(
                 value = tournamentName,
-                onValueChange = { tournamentName = it },
+                onValueChange = { next ->
+                    tournamentName = next
+                    if (!isTitleManuallyEdited) {
+                        title = next
+                    }
+                },
                 label = { Text("大会名（手入力可）") },
                 singleLine = true,
                 shape = AppInputFieldShape,
@@ -201,7 +320,10 @@ fun TournamentBoardCreateSheet(
             )
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = { next ->
+                    title = next
+                    isTitleManuallyEdited = next.isNotBlank()
+                },
                 label = { Text("表示タイトル（空欄なら大会名を使用）") },
                 singleLine = true,
                 shape = AppInputFieldShape,
@@ -245,17 +367,34 @@ fun TournamentBoardCreateSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "自チーム（${myTeam.name}）は先頭に自動固定されます。",
+                text = "自チーム（${myTeam.name}）は先頭に自動登録されます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (opponentTeams.isNotEmpty()) {
+            // 検索バー＋絞り込み
+            OutlinedTextField(
+                value = teamSearchQuery,
+                onValueChange = { teamSearchQuery = it },
+                label = { Text("登録済みチームを検索") },
+                singleLine = true,
+                shape = AppInputFieldShape,
+                trailingIcon = {
+                    if (teamSearchQuery.isNotEmpty()) {
+                        IconButton(onClick = { teamSearchQuery = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "検索クリア")
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (filteredOpponents.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    opponentTeams.forEach { opp ->
+                    filteredOpponents.forEach { opp ->
                         val selected = opp.id in selectedMasterOpponentIds
                         FilterChip(
                             selected = selected,
@@ -270,6 +409,25 @@ fun TournamentBoardCreateSheet(
                             label = { Text(opp.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
+                }
+            } else if (teamSearchQuery.isNotBlank()) {
+                val queryTrimmed = teamSearchQuery.trim()
+                OutlinedButton(
+                    onClick = {
+                        val newTeam = BoardTeam(
+                            id = "manual_${UUID.randomUUID().toString().take(8)}",
+                            name = queryTrimmed,
+                            shortName = TournamentBoardHelpers.generateShortName(queryTrimmed),
+                            isMyTeam = false
+                        )
+                        manualTeams.add(newTeam)
+                        teamSearchQuery = ""
+                        validationError = null
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("「$queryTrimmed」を新規チームとして追加")
                 }
             }
 
@@ -309,19 +467,19 @@ fun TournamentBoardCreateSheet(
                 }
             }
 
-            // 略称編集・シード設定
+            // 略称編集・シード設定・並び替え
             if (assembledTeams.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = if (boardType == TournamentBoardType.BRACKET) {
-                            "略称（2〜3文字）・シード（不戦勝）設定"
+                            "略称・並び順・シード（不戦勝）設定"
                         } else {
                             "略称（ヘッダ表示用・2〜3文字）"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    assembledTeams.forEach { team ->
+                    assembledTeams.forEachIndexed { index, team ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -331,10 +489,26 @@ fun TournamentBoardCreateSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                if (boardType == TournamentBoardType.BRACKET) {
+                                    Column {
+                                        IconButton(
+                                            onClick = { moveTeam(team.id, -1) },
+                                            enabled = index > 0
+                                        ) {
+                                            Icon(Icons.Outlined.ArrowUpward, contentDescription = "上へ")
+                                        }
+                                        IconButton(
+                                            onClick = { moveTeam(team.id, 1) },
+                                            enabled = index < assembledTeams.lastIndex
+                                        ) {
+                                            Icon(Icons.Outlined.ArrowDownward, contentDescription = "下へ")
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = if (team.isMyTeam) "${team.name}（自）" else team.name,
                                     style = MaterialTheme.typography.bodySmall,
@@ -366,9 +540,47 @@ fun TournamentBoardCreateSheet(
                                     label = { Text("略") },
                                     singleLine = true,
                                     shape = AppInputFieldShape,
-                                    modifier = Modifier.fillMaxWidth(0.32f)
+                                    modifier = Modifier.fillMaxWidth(0.28f)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // トーナメント1回戦組み合わせプレビュー
+            if (boardType == TournamentBoardType.BRACKET && bracketPreviewMatches.isNotEmpty()) {
+                val teamById = assembledTeams.associateBy { it.id }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "1回戦の組み合わせプレビュー",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        bracketPreviewMatches.forEachIndexed { i, m ->
+                            val a = m.teamAId?.let { teamById[it]?.name }
+                            val b = m.teamBId?.let { teamById[it]?.name }
+                            val label = when {
+                                a != null && b != null -> "第${i + 1}試合：$a vs $b"
+                                a != null -> "第${i + 1}試合：$a（シード免除）"
+                                b != null -> "第${i + 1}試合：$b（シード免除）"
+                                else -> "第${i + 1}試合：未定"
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }

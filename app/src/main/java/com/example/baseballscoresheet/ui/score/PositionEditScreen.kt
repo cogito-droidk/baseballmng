@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -186,12 +186,12 @@ fun PositionEditScreen(
         if (isActiveLineup(lineup)) {
             currentLineups[idx] = lineup.copy(position = targetPosition)
             hasChanges = true
-            Toast.makeText(context, "守備位置を${targetPosition.toPositionShort()}に変更しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("守備位置を${targetPosition.toPositionShort()}に変更しました")
         } else {
             val isDhActive = !isTeeBall && currentLineups.any { it.position == "ＤＨ" && isActiveLineup(it) }
             val targetOrder = selectedEmptyOrder ?: findMinEmptyBattingOrder()
             if (targetOrder == null && !(isDhActive && targetPosition == "ピッチャー")) {
-                Toast.makeText(context, "空き打順がありません", Toast.LENGTH_SHORT).show()
+                AppToast.show("空き打順がありません")
                 return
             }
             currentLineups[idx] = lineup.copy(
@@ -199,7 +199,7 @@ fun PositionEditScreen(
                 position = targetPosition
             )
             hasChanges = true
-            Toast.makeText(context, "${targetPosition.toPositionShort()}に配置しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("${targetPosition.toPositionShort()}に配置しました")
         }
         selectedPlayerId = null
         selectedEmptyPosition = null
@@ -211,7 +211,7 @@ fun PositionEditScreen(
         if (idx == -1) return
         val lineup = currentLineups[idx]
         if (isActiveLineup(lineup)) {
-            Toast.makeText(context, "出場中選手の打順は変更できません。控え選手を選択してください", Toast.LENGTH_SHORT).show()
+            AppToast.show("出場中選手の打順は変更できません。控え選手を選択してください")
             return
         }
         val targetPos = selectedEmptyPosition ?: if (targetOrder == 0) "ピッチャー" else findFirstEmptyPosition()
@@ -225,7 +225,7 @@ fun PositionEditScreen(
         } else {
             "投手に配置しました"
         }
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        AppToast.show(message)
         selectedPlayerId = null
         selectedEmptyPosition = null
         selectedEmptyOrder = null
@@ -290,14 +290,14 @@ fun PositionEditScreen(
         hasChanges = true
         val count = rotationPlayerIds.size
         rotationPlayerIds.clear()
-        Toast.makeText(context, "${count}人の守備位置をローテーションしました", Toast.LENGTH_SHORT).show()
+        AppToast.show("${count}人の守備位置をローテーションしました")
     }
 
     fun onPlayerTapped(playerId: Long) {
         if (isRotationMode) {
             val lineup = currentLineups.find { it.playerId == playerId } ?: return
             if (!isActiveLineup(lineup)) {
-                Toast.makeText(context, "ローテーションは出場中の選手を選択してください", Toast.LENGTH_SHORT).show()
+                AppToast.show("ローテーションは出場中の選手を選択してください")
                 return
             }
             if (playerId in rotationPlayerIds) {
@@ -342,7 +342,7 @@ fun PositionEditScreen(
                         currentLineups[idx1] = l1.copy(position = l2.position)
                         currentLineups[idx2] = l2.copy(position = l1.position)
                         hasChanges = true
-                        Toast.makeText(context, "守備位置を入れ替えました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("守備位置を入れ替えました")
                     } else if (!active1 && !active2) {
                         // 両方控え -> 選択対象を切り替えるだけ
                         selectedPlayerId = playerId
@@ -366,7 +366,7 @@ fun PositionEditScreen(
                             position = "控え"
                         )
                         hasChanges = true
-                        Toast.makeText(context, "選手を交代しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("選手を交代しました")
                     }
                     selectedPlayerId = null
                 }
@@ -575,7 +575,7 @@ fun PositionEditScreen(
                 repository.insertSubstitutions(newSubs)
             }
             newSubRecords.forEach { repository.insertPitchRecord(it) }
-            Toast.makeText(context, "守備配置・選手交代を保存しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("守備配置・選手交代を保存しました")
             onBack()
             } finally {
                 isSaving = false
@@ -1013,7 +1013,7 @@ fun PositionEditScreen(
                         )
                         hasChanges = true
                         showAddBenchDialog = false
-                        Toast.makeText(context, "控え選手「$resolvedName」を追加しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("控え選手「$resolvedName」を追加しました")
                     }
                 }
             ) {

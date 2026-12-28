@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.ui.detail
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -301,7 +301,7 @@ internal fun GameHighlightShareSheet(
                                 chooserTitle = "LINE等でハイライトを共有"
                             )
                             if (!shared) {
-                                Toast.makeText(context, "テキスト共有に失敗しました", Toast.LENGTH_SHORT).show()
+                                AppToast.show("テキスト共有に失敗しました")
                             }
                         },
                         shape = RoundedCornerShape(12.dp),

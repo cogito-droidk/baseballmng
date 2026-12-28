@@ -597,17 +597,28 @@ fun RunnerEventBottomSheet(
                             Spacer(modifier = Modifier.height(AppSpacing.sm))
 
                             val advSummary = buildList {
+                                accompanyingPitch?.let { add("付随:$it") }
                                 if (hasRunScored && !isErrorEvent && selectedEvent != "捕逸" && !isEarnedRun) add("非自責点")
                                 if (isPending) add("保留")
                                 if (memo.isNotBlank()) add("メモあり")
                             }.joinToString(" / ")
 
                             CollapsibleOptionCard(
-                                title = "詳細・保留・メモ（任意）",
+                                title = "詳細オプション（付随投球・送球・メモ）",
                                 summary = advSummary,
                                 expanded = showAdvancedOptions,
                                 onToggle = { showAdvancedOptions = !showAdvancedOptions }
                             ) {
+                                if (showPitchSection) {
+                                    RunnerEventAccompanyingPitchSection(
+                                        selectedEvent = selectedEvent,
+                                        currentBalls = currentBalls,
+                                        currentStrikes = currentStrikes,
+                                        accompanyingPitch = accompanyingPitch,
+                                        onAccompanyingPitchChanged = { accompanyingPitch = it }
+                                    )
+                                    Spacer(modifier = Modifier.height(AppSpacing.xs))
+                                }
                                 if (hasRunScored && !isErrorEvent && selectedEvent != "捕逸") {
                                     Row(
                                         modifier = Modifier
@@ -1573,3 +1584,118 @@ private fun RunnerEventSheetFooter(
         }
     }
 }
+
+/**
+ * 早稲田式スコアシートの4部屋（右下=1塁 / 右上=2塁 / 左上=3塁 / 左下=本塁）で
+ * 選択中の走塁イベントがどの部屋にどんな記号で記録されるかを示すミニプレビュー。
+ */
+@Composable
+private fun WasedaRunnerPreviewCard(
+    eventName: String,
+    fromBase: Int,
+    toBaseOrOut: Int?,
+    isOutEvent: Boolean
+) {
+    val targetBase = when {
+        toBaseOrOut == null || toBaseOrOut == 0 -> (fromBase + 1).coerceAtMost(4)
+        else -> toBaseOrOut.coerceIn(1, 4)
+    }
+    val symbolHint = when {
+        eventName.contains("盗塁死") -> "CS"
+        eventName.contains("盗塁") -> "S"
+        eventName.contains("暴投") -> "WP"
+        eventName.contains("捕逸") -> "PB"
+        eventName.contains("ボーク") -> "BK"
+        eventName.contains("牽制死") -> "PO"
+        eventName.contains("エラー") -> "E"
+        isOutEvent -> "OUT"
+        else -> "進塁"
+    }
+    val baseLabel = when (targetBase) {
+        1 -> "1塁側（右下）"
+        2 -> "2塁側（右上）"
+        3 -> "3塁側（左上）"
+        else -> "本塁側（左下）"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier.size(56.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    WasedaMiniRoom(label = if (targetBase == 3) symbolHint else "3", active = targetBase == 3, isOut = isOutEvent, modifier = Modifier.weight(1f))
+                    WasedaMiniRoom(label = if (targetBase == 2) symbolHint else "2", active = targetBase == 2, isOut = isOutEvent, modifier = Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    WasedaMiniRoom(label = if (targetBase == 4) symbolHint else "本", active = targetBase == 4, isOut = isOutEvent, modifier = Modifier.weight(1f))
+                    WasedaMiniRoom(label = if (targetBase == 1) symbolHint else "1", active = targetBase == 1, isOut = isOutEvent, modifier = Modifier.weight(1f))
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "早稲田式 記録先ガイド",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "$baseLabel の部屋に「$symbolHint」を記録予定（$eventName）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WasedaMiniRoom(
+    label: String,
+    active: Boolean,
+    isOut: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = when {
+        active && isOut -> MaterialTheme.colorScheme.errorContainer
+        active -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val fgColor = when {
+        active && isOut -> MaterialTheme.colorScheme.onErrorContainer
+        active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = bgColor,
+        border = BorderStroke(
+            width = if (active) 1.5.dp else 0.5.dp,
+            color = if (active) fgColor else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier.fillMaxHeight()
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                color = fgColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+

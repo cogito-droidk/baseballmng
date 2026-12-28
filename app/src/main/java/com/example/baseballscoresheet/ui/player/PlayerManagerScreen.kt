@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.player
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.example.baseballscoresheet.theme.LocalIsDarkTheme
@@ -444,7 +444,7 @@ fun PlayerManagerScreen(
                             addedCount++
                         }
                         showOcrDialog = false
-                        Toast.makeText(context, "OCRから${addedCount}名の選手を登録しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("OCRから${addedCount}名の選手を登録しました")
                     }
                 }
             )

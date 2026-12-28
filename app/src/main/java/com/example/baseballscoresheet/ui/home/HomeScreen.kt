@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.home
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -278,7 +278,7 @@ fun HomeScreen(
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))
                 context.startActivity(intent)
             }.onFailure {
-                Toast.makeText(context, "ブラウザを開けませんでした", Toast.LENGTH_SHORT).show()
+                AppToast.show("ブラウザを開けませんでした")
             }
         },
         onDismissUpdate = { info ->

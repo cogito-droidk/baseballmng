@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
 import android.view.WindowManager
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -126,20 +126,12 @@ fun ScoreEntryScreen(
         if (currentPitcherId > 0L) {
             if (currentPitchCount >= pitchLimitMax && lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
                 haptics.vibrateLimitWarning()
-                Toast.makeText(
-                    context,
-                    "${state.currentPitcher?.name ?: "投手"}の球数が上限（$pitchLimitMax 球）に達しました",
-                    Toast.LENGTH_LONG
-                ).show()
+                AppToast.show("${state.currentPitcher?.name ?: "投手"}の球数が上限（$pitchLimitMax 球）に達しました", longDuration = true)
                 lastAnnouncedPitchLimitPlayerId = currentPitcherId
                 lastAnnouncedPitchWarningPlayerId = currentPitcherId
             } else if (currentPitchCount >= pitchLimitWarning && lastAnnouncedPitchWarningPlayerId != currentPitcherId) {
                 haptics.vibrateLimitWarning()
-                Toast.makeText(
-                    context,
-                    "${state.currentPitcher?.name ?: "投手"}の球数が警告ライン（$pitchLimitWarning 球）に達しました",
-                    Toast.LENGTH_LONG
-                ).show()
+                AppToast.show("${state.currentPitcher?.name ?: "投手"}の球数が警告ライン（$pitchLimitWarning 球）に達しました", longDuration = true)
                 lastAnnouncedPitchWarningPlayerId = currentPitcherId
             }
         }
@@ -218,11 +210,7 @@ fun ScoreEntryScreen(
                         volumeKeyEnabled = enabled
                     )
                 }
-                Toast.makeText(
-                    context,
-                    if (enabled) "音量ボタン操作をONにしました" else "音量ボタン操作をOFFにしました",
-                    Toast.LENGTH_SHORT
-                ).show()
+                AppToast.show(if (enabled) "音量ボタン操作をONにしました" else "音量ボタン操作をOFFにしました")
             },
             onDismiss = { dialogState.showAssistSettingsSheet = false }
         )
@@ -407,7 +395,7 @@ fun ScoreEntryScreen(
                                         if (!isSelected) {
                                             scope.launch {
                                                 repository.updateScoreInputMode(mode)
-                                                Toast.makeText(context, "${mode.label}モードに切替", Toast.LENGTH_SHORT).show()
+                                                AppToast.show("${mode.label}モードに切替")
                                             }
                                         }
                                     }
@@ -573,12 +561,15 @@ fun ScoreEntryScreen(
                         },
                         onUndo = {
                             haptics.vibrateUndo()
+                            val isRetro = vm.isTopUndoRetroactive()
                             vm.undoLastRecord()
-                            Toast.makeText(context, "直前の記録を1つ戻しました", Toast.LENGTH_SHORT).show()
+                            if (!isRetro) {
+                                AppToast.show("直前の記録を1つ戻しました")
+                            }
                         },
                         onRedo = {
                             vm.redoLastRecord()
-                            Toast.makeText(context, "直前の記録をやり直しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("直前の記録をやり直しました")
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -685,7 +676,7 @@ fun ScoreEntryScreen(
                                         if (isTwoStrikes) {
                                             haptics.vibrateOut()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_CALLED, strikeoutDetail = "見逃し三振")
-                                            Toast.makeText(context, "見逃し三振を記録しました", Toast.LENGTH_SHORT).show()
+                                            AppToast.show("見逃し三振を記録しました")
                                         } else {
                                             haptics.vibrateStrike()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_CALLED)
@@ -695,7 +686,7 @@ fun ScoreEntryScreen(
                                         if (isTwoStrikes) {
                                             haptics.vibrateOut()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING, strikeoutDetail = "空振り三振")
-                                            Toast.makeText(context, "空振り三振を記録しました", Toast.LENGTH_SHORT).show()
+                                            AppToast.show("空振り三振を記録しました")
                                         } else {
                                             haptics.vibrateStrike()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING)
@@ -705,7 +696,7 @@ fun ScoreEntryScreen(
                                         if (isTwoStrikes) {
                                             haptics.vibrateOut()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_BUNT_SWING, strikeoutDetail = "空振り三振")
-                                            Toast.makeText(context, "バント空振り三振を記録しました", Toast.LENGTH_SHORT).show()
+                                            AppToast.show("バント空振り三振を記録しました")
                                         } else {
                                             haptics.vibrateStrike()
                                             vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_BUNT_SWING)
@@ -735,7 +726,7 @@ fun ScoreEntryScreen(
                                     if (isTwoStrikes) {
                                         haptics.vibrateOut()
                                         vm.recordPitch("ストライク", pitchSubType = PitchRecord.PITCH_SUB_BUNT_FOUL, strikeoutDetail = "スリーバント失敗")
-                                        Toast.makeText(context, "スリーバント失敗を記録しました", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("スリーバント失敗を記録しました")
                                     } else {
                                         haptics.vibrateFoul()
                                         vm.recordPitch("ファウル", pitchSubType = PitchRecord.PITCH_SUB_BUNT_FOUL)
@@ -826,11 +817,11 @@ fun ScoreEntryScreen(
                                 when (dir) {
                                     FlickDirection.RIGHT -> {
                                         vm.recordQuickWalkOrHbp("四球")
-                                        Toast.makeText(context, "四球を記録しました", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("四球を記録しました")
                                     }
                                     FlickDirection.LEFT -> {
                                         vm.recordQuickWalkOrHbp("死球")
-                                        Toast.makeText(context, "死球を記録しました", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("死球を記録しました")
                                     }
                                     FlickDirection.UP -> dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "エラー", startOnFieldStep = false)
                                     FlickDirection.DOWN -> if (canFieldersChoice) {
@@ -1049,7 +1040,10 @@ fun ScoreEntryScreen(
                 pitcherId = pid,
                 pitcherName = pname,
                 pitchLimitMax = pitchLimitMax,
-                onDismiss = { bannerDetailPitcher = null }
+                onDismiss = { bannerDetailPitcher = null },
+                allPlayers = state.allPlayers,
+                visitorTeamLabel = visitorAbbr,
+                homeTeamLabel = homeAbbr
             )
         }
     }

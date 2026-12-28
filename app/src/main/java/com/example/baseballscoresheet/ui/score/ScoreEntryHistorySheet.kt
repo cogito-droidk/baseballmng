@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +73,7 @@ internal fun ScoreEntryHistoryAndEditHost(
                     memo = rec.memo,
                     isPending = false
                 )
-                Toast.makeText(context, "保留（?）を解除しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("保留（?）を解除しました")
             },
             onDismiss = { dialogState.showPendingCheckSheet = false },
             onFinishGame = {
@@ -155,11 +155,7 @@ internal fun ScoreEntryHistoryAndEditHost(
                     newPlayResultDetail = newPlayDetail
                 )
                 editingPlayRecord = null
-                Toast.makeText(
-                    context,
-                    if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました",
-                    Toast.LENGTH_SHORT
-                ).show()
+                AppToast.show(if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました")
             }
         )
     }

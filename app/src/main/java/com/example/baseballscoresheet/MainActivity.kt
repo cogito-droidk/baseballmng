@@ -19,11 +19,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.example.baseballscoresheet.data.AppSettings
 import com.example.baseballscoresheet.data.DefaultDataRepository
 import com.example.baseballscoresheet.data.ThemeMode
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.ui.components.AppToastHost
 import com.example.baseballscoresheet.ui.components.SplashOverlay
 import com.example.baseballscoresheet.ui.share.ShareFileHelper
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +72,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         MainNavigation(repository)
+                        AppToastHost(
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
                         SplashOverlay(
                             visible = showSplash,
                             onFinished = { showSplash = false }

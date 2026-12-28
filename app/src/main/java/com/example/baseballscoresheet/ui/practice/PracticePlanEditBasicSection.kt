@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.practice
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -577,7 +577,7 @@ private fun PracticeBasicExpandedForm(
         onPlayerChipClick = onPlayerChipClick,
         onRemoveGuest = { guestName ->
             onRemoveGuestPlayer(guestName)
-            Toast.makeText(context, "体験生「$guestName」を削除しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("体験生「$guestName」を削除しました")
         }
     )
 

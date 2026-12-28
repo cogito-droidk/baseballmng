@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.ui.stats
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import android.graphics.Bitmap
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -559,11 +559,7 @@ internal fun StatsImagePreviewDialog(
                                     fileName = "stats_${selectedKind.name.lowercase(java.util.Locale.US)}.png"
                                 )
                             }
-                            Toast.makeText(
-                                context,
-                                if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            AppToast.show(if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました")
                         } finally {
                             isSharing = false
                         }
@@ -582,7 +578,7 @@ internal fun StatsImagePreviewDialog(
                                 StatsImageExporter.shareBitmap(context, selectedKind, bmp)
                             }
                             if (!ok) {
-                                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                                AppToast.show("画像の共有に失敗しました")
                             }
                         } finally {
                             isSharing = false

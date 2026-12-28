@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.practice
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -262,11 +262,7 @@ internal fun RotationStationsTab(
                                                 description = st.description.trim()
                                             )
                                         )
-                                        Toast.makeText(
-                                            context,
-                                            "「$trimmedTitle」を${templateCategoryForSave}テンプレに登録しました",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        AppToast.show("「$trimmedTitle」を${templateCategoryForSave}テンプレに登録しました")
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.height(30.dp)

@@ -1200,6 +1200,9 @@ class ScoreEntryViewModel(
         }
     }
 
+    /** 直前のUndo対象が遡及交代スナップショットかどうかを返す。 */
+    fun isTopUndoRetroactive(): Boolean = _undoStack.value.lastOrNull()?.retroactiveSnapshot != null
+
     /**
      * 1プレイ戻す（Undo）
      */
@@ -1214,7 +1217,18 @@ class ScoreEntryViewModel(
                     hasUserActionOccurred = true
                     _undoRemaining.update { (it - 1).coerceAtLeast(0) }
                     _redoStack.update { (it + topRetro).takeLast(MAX_UNDO_STEPS) }
+                    val restoredCount = retro.pitchRecordsBefore.size
+                    val firstRec = retro.pitchRecordsBefore.minWithOrNull(compareBy({ it.inning }, { if (it.isTop) 0 else 1 }, { it.id }))
+                    val lastRec = retro.pitchRecordsBefore.maxWithOrNull(compareBy({ it.inning }, { if (it.isTop) 0 else 1 }, { it.id }))
                     restoreRetroactiveSnapshot(repository, retro)
+                    val scopeLabel = if (firstRec != null && lastRec != null) {
+                        val s = "${firstRec.inning}回${if (firstRec.isTop) "表" else "裏"}"
+                        val e = "${lastRec.inning}回${if (lastRec.isTop) "表" else "裏"}"
+                        if (s == e) "$s・${restoredCount}件を復元" else "${s}〜${e}・${restoredCount}件を復元"
+                    } else {
+                        "${restoredCount}件を復元"
+                    }
+                    com.example.baseballscoresheet.ui.components.AppToast.info("遡及交代を元に戻しました（$scopeLabel）")
                     return@withLock
                 }
 

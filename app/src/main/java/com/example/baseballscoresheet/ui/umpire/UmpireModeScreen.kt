@@ -10,7 +10,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import com.example.baseballscoresheet.ui.components.PitchHaptics
 import com.example.baseballscoresheet.ui.components.rememberPitchHaptics
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -302,7 +302,7 @@ fun UmpireModeScreen(
     )
 
     BackHandler(enabled = viewModel.isLocked) {
-        Toast.makeText(context, "ロック解除してから戻ってください", Toast.LENGTH_SHORT).show()
+        AppToast.show("ロック解除してから戻ってください")
     }
 
     Scaffold(

@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.setup
 
 import android.graphics.Bitmap
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -94,13 +94,9 @@ fun LineupShareDialog(
                                     fileName = "${teamName}_${inningLabel}_lineup.png"
                                 )
                             }
-                            Toast.makeText(
-                                context,
-                                if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            AppToast.show(if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました")
                         } catch (e: Exception) {
-                            Toast.makeText(context, "画像の保存に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                            AppToast.show("画像の保存に失敗しました: ${e.message}")
                         } finally {
                             isSharing = false
                         }
@@ -122,10 +118,10 @@ fun LineupShareDialog(
                                 shareBitmap(context, bitmap, title)
                             }
                             if (!ok) {
-                                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                                AppToast.show("画像の共有に失敗しました")
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "画像の生成に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                            AppToast.show("画像の生成に失敗しました: ${e.message}")
                         } finally {
                             isSharing = false
                         }

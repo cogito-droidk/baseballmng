@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -251,7 +251,7 @@ private fun PlayAndRunnerSheetsHost(
                         onClick = {
                             vm.recordPickoffAttempt(base)
                             dialogState.showPickoffDialog = false
-                            Toast.makeText(context, "${base}塁へ牽制（セーフ）を記録しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("${base}塁へ牽制（セーフ）を記録しました")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -345,7 +345,7 @@ private fun PlayAndRunnerSheetsHost(
                     dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "振り逃げ(セーフ)", startOnRunnerStep = true)
                 } else {
                     vm.recordQuickDroppedThirdStrike(isSafe = true)
-                    Toast.makeText(context, "振り逃げ（セーフ）を記録しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("振り逃げ（セーフ）を記録しました")
                 }
             },
             onDroppedThirdStrikeOut = {
@@ -353,40 +353,40 @@ private fun PlayAndRunnerSheetsHost(
                     dialogState.openPlaySheet(PlayCategory.WALK_OTHER, "振り逃げ(アウト)", startOnRunnerStep = true)
                 } else {
                     vm.recordQuickDroppedThirdStrike(isSafe = false)
-                    Toast.makeText(context, "振り逃げ（アウト）を記録しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("振り逃げ（アウト）を記録しました")
                 }
             },
             onIntentionalWalk = {
                 vm.recordQuickIntentionalWalk()
-                Toast.makeText(context, "申告敬遠（0球）を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("申告敬遠（0球）を記録しました")
             },
             onGroundRuleDouble = {
                 vm.recordQuickGroundRuleDouble()
-                Toast.makeText(context, "エンタイトル二塁打を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("エンタイトル二塁打を記録しました")
             },
             onInfieldFly = {
                 vm.recordQuickInfieldFly()
-                Toast.makeText(context, "インフィールドフライを記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("インフィールドフライを記録しました")
             },
             onFoulFlyDropError = { fielder ->
                 vm.recordFoulFlyDropError(fielder)
-                Toast.makeText(context, "ファウルフライ落球エラー(E$fielder)を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("ファウルフライ落球エラー(E$fielder)を記録しました")
             },
             onCatcherInterference = {
                 vm.recordQuickCatcherInterference()
-                Toast.makeText(context, "打撃妨害を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("打撃妨害を記録しました")
             },
             onAppealOut = { base ->
                 vm.recordQuickAppealOut(base)
-                Toast.makeText(context, "${base}塁走者の離塁アウトを記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("${base}塁走者の離塁アウトを記録しました")
             },
             onOverCountStrikeContinue = {
                 vm.recordOverCountContinuePitch("ストライク")
-                Toast.makeText(context, "ストライク（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("ストライク（続行・カウント誤り）を記録しました")
             },
             onOverCountBallContinue = {
                 vm.recordOverCountContinuePitch("ボール")
-                Toast.makeText(context, "ボール（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("ボール（続行・カウント誤り）を記録しました")
             }
         )
     }
@@ -412,7 +412,7 @@ private fun PlayAndRunnerSheetsHost(
             },
             onContinueOverCount = {
                 vm.recordOverCountContinuePitch("ストライク")
-                Toast.makeText(context, "ストライク（続行・カウント誤り）を記録しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("ストライク（続行・カウント誤り）を記録しました")
             },
             onDismiss = { dialogState.showStrikeoutDialog = false }
         )
@@ -438,7 +438,7 @@ private fun SubstitutionAndPlayerDialogsHost(
             onSave = { newName, newNum ->
                 vm.quickEditPlayer(player, newName, newNum, null)
                 dialogState.editingPlayerTarget = null
-                Toast.makeText(context, "選手情報を更新しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("選手情報を更新しました")
             }
         )
     }
@@ -483,11 +483,7 @@ private fun SubstitutionAndPlayerDialogsHost(
                 dialogState.showRetroactiveSubSheet = false
                 vm.applyRetroactiveSubstitution(req) { result ->
                     if (result.affectedRecordIds.isNotEmpty()) {
-                        Toast.makeText(
-                            context,
-                            "${result.affectedRecordIds.size}件の記録を遡及修正しました（Undoで元に戻せます）",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        AppToast.show("${result.affectedRecordIds.size}件の記録を遡及修正しました（Undoで元に戻せます）", longDuration = true)
                     }
                 }
             },
@@ -505,11 +501,11 @@ private fun SubstitutionAndPlayerDialogsHost(
             initialSelectVisitor = !live.isTop,
             onUpdatePlayer = { p, newName, newNum ->
                 vm.updateTeamPlayer(p, newName, newNum)
-                Toast.makeText(context, "選手情報を更新しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("選手情報を更新しました")
             },
             onAddBenchPlayer = { teamId, name, num, isTemp ->
                 vm.addBenchPlayerForTeam(teamId, name, num, isTemp)
-                Toast.makeText(context, "控え選手を追加しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("控え選手を追加しました")
             },
             onDismiss = { dialogState.showRosterEditDialog = false }
         )
@@ -531,7 +527,7 @@ private fun SubstitutionAndPlayerDialogsHost(
             onSelectCandidate = { p ->
                 vm.substitutePitcher(p.id)
                 dialogState.showQuickPitcherSelect = false
-                Toast.makeText(context, "${p.name}に投手交代しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("${p.name}に投手交代しました")
             },
             onAddAndSubstitute = { name, num ->
                 vm.addPlayerAndSubstitute(
@@ -542,7 +538,7 @@ private fun SubstitutionAndPlayerDialogsHost(
                     isTemporaryTeam = defenseTeam?.isMyTeam != true
                 )
                 dialogState.showQuickPitcherSelect = false
-                Toast.makeText(context, "新しい投手を追加して交代しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("新しい投手を追加して交代しました")
             },
             onDismiss = { dialogState.showQuickPitcherSelect = false }
         )
@@ -564,7 +560,7 @@ private fun SubstitutionAndPlayerDialogsHost(
             onSelectCandidate = { p ->
                 vm.substituteBatter(p.id)
                 dialogState.showQuickBatterSelect = false
-                Toast.makeText(context, "代打：${p.name}を起用しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("代打：${p.name}を起用しました")
             },
             onAddAndSubstitute = { name, num ->
                 vm.addPlayerAndSubstitute(
@@ -575,7 +571,7 @@ private fun SubstitutionAndPlayerDialogsHost(
                     isTemporaryTeam = attackTeam?.isMyTeam != true
                 )
                 dialogState.showQuickBatterSelect = false
-                Toast.makeText(context, "新しい選手を代打に起用しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("新しい選手を代打に起用しました")
             },
             onDismiss = { dialogState.showQuickBatterSelect = false }
         )
@@ -603,7 +599,7 @@ private fun SubstitutionAndPlayerDialogsHost(
             onSelectCandidate = { p ->
                 vm.substituteRunner(base, p.id)
                 dialogState.quickRunnerSelectBase = null
-                Toast.makeText(context, "代走：${p.name}を起用しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("代走：${p.name}を起用しました")
             },
             onAddAndSubstitute = { name, num ->
                 vm.addPlayerAndSubstitute(
@@ -614,7 +610,7 @@ private fun SubstitutionAndPlayerDialogsHost(
                     isTemporaryTeam = attackTeam?.isMyTeam != true
                 )
                 dialogState.quickRunnerSelectBase = null
-                Toast.makeText(context, "新しい選手を代走に起用しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("新しい選手を代走に起用しました")
             },
             onDismiss = { dialogState.quickRunnerSelectBase = null }
         )
@@ -743,7 +739,7 @@ private fun GameControlDialogsHost(
                 )
                 dialogState.showTieBreakerDialog = false
                 dialogState.isRegulationTiePrompt = false
-                Toast.makeText(context, "タイブレーク（${preset.memoLabel}）を配置しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("タイブレーク（${preset.memoLabel}）を配置しました")
             },
             onContinueNormalExtra = {
                 dialogState.showTieBreakerDialog = false
@@ -768,7 +764,10 @@ private fun GameControlDialogsHost(
             pitcherId = pitcher?.id ?: -1L,
             pitcherName = pitcher?.name ?: "投手",
             pitchLimitMax = pitchLimitMax,
-            onDismiss = { dialogState.showPitchConditionSheet = false }
+            onDismiss = { dialogState.showPitchConditionSheet = false },
+            allPlayers = state.allPlayers,
+            visitorTeamLabel = visitorAbbr,
+            homeTeamLabel = homeAbbr
         )
     }
 

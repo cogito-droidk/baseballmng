@@ -4,7 +4,7 @@ import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -247,9 +247,9 @@ internal fun UmpireModeDialogsHost(
                             dialogStates.resetAfterSaveHistory = false
                             viewModel.resetAll()
                             onVibrateUndo()
-                            Toast.makeText(context, "履歴に保存してリセットしました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("履歴に保存してリセットしました")
                         } else {
-                            Toast.makeText(context, if (isEditing) "履歴を更新しました" else "履歴に保存しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show(if (isEditing) "履歴を更新しました" else "履歴に保存しました")
                         }
                     } finally {
                         isSaving = false
@@ -351,7 +351,7 @@ internal fun UmpireModeDialogsHost(
                     viewModel.restoreState(savedState)
                     dialogStates.selectedHistoryItem = null
                     dialogStates.showHistoryDialog = false
-                    Toast.makeText(context, "履歴の状態をカウント画面に復元しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("履歴の状態をカウント画面に復元しました")
                 }
             },
             onRegisterAsGameHistory = {
@@ -362,7 +362,7 @@ internal fun UmpireModeDialogsHost(
                         val teams = repository.teams.value
                         val myTeam = teams.firstOrNull { it.isMyTeam } ?: teams.firstOrNull()
                         if (myTeam == null) {
-                            Toast.makeText(context, "自チームが未登録のため登録できません", Toast.LENGTH_SHORT).show()
+                            AppToast.show("自チームが未登録のため登録できません")
                             return@launch
                         }
                         val oppName = historyItem.visitorTeamName.trim().ifBlank { "相手チーム" }
@@ -394,7 +394,7 @@ internal fun UmpireModeDialogsHost(
                         repository.insertGame(manualGame)
                         registeredHistoryIds = registeredHistoryIds + historyItem.id
                         dialogStates.selectedHistoryItem = null
-                        Toast.makeText(context, "試合履歴（チーム成績）へ登録しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("試合履歴（チーム成績）へ登録しました")
                     } finally {
                         isRegistering = false
                     }

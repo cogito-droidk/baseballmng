@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -200,14 +200,14 @@ fun RotationEditDialog(
             groups.add(RotationGroup(groupName = groupLabelForIndex(groups.size)))
         }
         refreshKey++
-        Toast.makeText(context, "「${source.title}」の班分けを反映しました", Toast.LENGTH_SHORT).show()
+        AppToast.show("「${source.title}」の班分けを反映しました")
     }
 
     // 攻撃・守備テンプレートを一括適用
     fun applyCategoryTemplates(targetCat: String) {
         val list = stationTemplates.filter { it.category == targetCat }
         if (list.isEmpty()) {
-            Toast.makeText(context, "「$targetCat」のテンプレートがありません", Toast.LENGTH_SHORT).show()
+            AppToast.show("「$targetCat」のテンプレートがありません")
             return
         }
         category = targetCat
@@ -223,14 +223,14 @@ fun RotationEditDialog(
             )
         }
         refreshKey++
-        Toast.makeText(context, "${targetCat}テンプレートを各ステーションに適用しました", Toast.LENGTH_SHORT).show()
+        AppToast.show("${targetCat}テンプレートを各ステーションに適用しました")
     }
 
     // 学年均等バランス自動シャッフル（体験生含む・未入団メンバーは自動配分対象外）
     fun shuffleByGrade() {
         val regularPlayers = targetPlayers.filterNot { it.isPreEnrolled() }
         if ((regularPlayers.isEmpty() && guestPlayerNames.isEmpty()) || groups.isEmpty()) {
-            Toast.makeText(context, "対象の選手がいません", Toast.LENGTH_SHORT).show()
+            AppToast.show("対象の選手がいません")
             return
         }
         val distributed = distributePlayersAndGuestsToGroups(
@@ -242,14 +242,14 @@ fun RotationEditDialog(
         groups.clear()
         groups.addAll(distributed)
         refreshKey++
-        Toast.makeText(context, "学年均等にシャッフルしました", Toast.LENGTH_SHORT).show()
+        AppToast.show("学年均等にシャッフルしました")
     }
 
     // 完全ランダムシャッフル（体験生含む・未入団メンバーは自動配分対象外）
     fun shuffleRandomly() {
         val regularPlayers = targetPlayers.filterNot { it.isPreEnrolled() }
         if ((regularPlayers.isEmpty() && guestPlayerNames.isEmpty()) || groups.isEmpty()) {
-            Toast.makeText(context, "対象の選手がいません", Toast.LENGTH_SHORT).show()
+            AppToast.show("対象の選手がいません")
             return
         }
         val distributed = distributePlayersAndGuestsToGroups(
@@ -261,7 +261,7 @@ fun RotationEditDialog(
         groups.clear()
         groups.addAll(distributed)
         refreshKey++
-        Toast.makeText(context, "ランダムにシャッフルしました", Toast.LENGTH_SHORT).show()
+        AppToast.show("ランダムにシャッフルしました")
     }
 
     val dur = (durationMinutes.toIntOrNull() ?: 5).coerceAtLeast(0)
@@ -278,7 +278,7 @@ fun RotationEditDialog(
     fun assignCoachesRandomly() {
         val validCoaches = availableCoaches.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (validCoaches.isEmpty()) {
-            Toast.makeText(context, "参加コーチが設定されていません", Toast.LENGTH_SHORT).show()
+            AppToast.show("参加コーチが設定されていません")
             return
         }
         val distributed = assignCoachesEvenlyRandom(validCoaches, stations.size)
@@ -289,7 +289,7 @@ fun RotationEditDialog(
                 coachName = assigned.joinToString("・")
             )
         }
-        Toast.makeText(context, "担当コーチをランダムに均等配分しました", Toast.LENGTH_SHORT).show()
+        AppToast.show("担当コーチをランダムに均等配分しました")
     }
 
     val categoryOptions = com.example.baseballscoresheet.data.PracticeCategories.ROTATION_CATEGORIES

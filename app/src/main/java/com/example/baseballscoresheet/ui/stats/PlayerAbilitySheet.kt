@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
 import android.graphics.Bitmap
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -125,11 +125,7 @@ fun PlayerAbilitySheet(
                 onClick = {
                     val next = !showNegativeAbilities
                     showNegativeAbilities = next
-                    Toast.makeText(
-                        context,
-                        if (next) "課題（マイナス能力）を表示" else "課題（マイナス能力）を非表示",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    AppToast.show(if (next) "課題（マイナス能力）を表示" else "課題（マイナス能力）を非表示")
                 }
             ) {
                 Icon(
@@ -728,11 +724,7 @@ private fun PlayerCardShareDialog(
                     isSharing = true
                     val ok = PlayerCardImageExporter.savePlayerCardToGallery(context, profile, bmp)
                     isSharing = false
-                    Toast.makeText(
-                        context,
-                        if (ok) "ギャラリーに選手カードを保存しました" else "画像の保存に失敗しました",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    AppToast.show(if (ok) "ギャラリーに選手カードを保存しました" else "画像の保存に失敗しました")
                 },
                 primaryLabel = if (isSharing) "処理中..." else "画像を共有",
                 primaryIcon = Icons.Outlined.Share,
@@ -744,7 +736,7 @@ private fun PlayerCardShareDialog(
                     val ok = PlayerCardImageExporter.sharePlayerCardBitmap(context, profile, bmp)
                     isSharing = false
                     if (!ok) {
-                        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("画像の共有に失敗しました")
                     }
                 }
             )
