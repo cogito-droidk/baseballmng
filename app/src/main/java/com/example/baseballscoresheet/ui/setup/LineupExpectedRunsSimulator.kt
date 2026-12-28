@@ -144,9 +144,9 @@ data class ExpectedRunsComparison(
 object LineupExpectedRunsSimulator {
     const val DEFAULT_SIMULATIONS = 3000
     const val HIGH_SIMULATIONS = 5000
-    const val DEFAULT_INNINGS = 6
+    const val DEFAULT_INNINGS = 5
     const val DEFAULT_SEED = 42L
-    const val MIN_PA_FOR_PLAYER_PROFILE = 5
+    const val MIN_PA_FOR_PLAYER_PROFILE = 3
 
     /**
      * 過去試合の [PitchRecord] 一覧から選手別の打撃集計を抽出する。
@@ -299,7 +299,7 @@ object LineupExpectedRunsSimulator {
 
     /**
      * 個別選手のシミュレーション用プロファイルを解決する。
-     * 優先度: 手動プリセット > 5打席以上の実成績 > チーム平均値
+     * 優先度: 手動プリセット > 3打席以上の実成績 > チーム平均値
      */
     fun resolveBatterProfile(
         playerId: Long,

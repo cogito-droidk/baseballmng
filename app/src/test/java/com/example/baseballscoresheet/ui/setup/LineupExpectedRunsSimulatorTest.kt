@@ -114,4 +114,19 @@ class LineupExpectedRunsSimulatorTest {
         assertEquals("-0.30点", LineupExpectedRunsSimulator.formatDiff(-0.3))
         assertEquals("25%", LineupExpectedRunsSimulator.formatPercent(0.25))
     }
+
+    @Test
+    fun threePaThreshold_usesPlayerStatsAtThreePaAndDefaultsToFiveInnings() {
+        assertEquals(5, LineupExpectedRunsSimulator.DEFAULT_INNINGS)
+        assertEquals(3, LineupExpectedRunsSimulator.MIN_PA_FOR_PLAYER_PROFILE)
+        val countsMap = mapOf(
+            1L to RawBatterCounts(playerId = 1L, pa = 3, singles = 2),
+            2L to RawBatterCounts(playerId = 2L, pa = 2, singles = 2)
+        )
+        val teamAvg = LineupExpectedRunsSimulator.buildTeamAverageProfile(countsMap)
+        val threePa = LineupExpectedRunsSimulator.resolveBatterProfile(1L, "3打席", countsMap[1L], teamAvg)
+        val twoPa = LineupExpectedRunsSimulator.resolveBatterProfile(2L, "2打席", countsMap[2L], teamAvg)
+        assertEquals(BatterProfileSource.PLAYER_STATS, threePa.source)
+        assertEquals(BatterProfileSource.TEAM_AVERAGE, twoPa.source)
+    }
 }

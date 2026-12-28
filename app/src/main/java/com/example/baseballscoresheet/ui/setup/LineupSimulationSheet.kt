@@ -70,7 +70,8 @@ fun LineupSimulationSheet(
     onPresetChange: (Long, BatterProfilePreset?) -> Unit,
     onResetPresets: () -> Unit,
     onRerun: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSelectInnings: ((Int) -> Unit)? = null
 ) {
     val animEnabled = UiAnimationHelper.areAnimatorsEnabled()
     val targetAvg = (result?.averageRuns ?: 0.0).toFloat()
@@ -96,7 +97,7 @@ fun LineupSimulationSheet(
 
     AppFormBottomSheet(
         title = "期待得点シミュレーター",
-        subtitle = "${innings}回想定・固定シード(42)によるモンテカルロ試算",
+        subtitle = "${innings}回想定・過去成績をもとに同じ条件で比較",
         onDismiss = onDismiss,
         confirmText = "再試算",
         onConfirm = onRerun,
@@ -108,7 +109,37 @@ fun LineupSimulationSheet(
                 .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
-            // 試算試合数切替
+            // 使い方1行ガイド
+            Text(
+                text = "① いまの打順を「案A」に保存 → ② 打順を入れ替えて比較（通算${LineupExpectedRunsSimulator.MIN_PA_FOR_PLAYER_PROFILE}打席以上は実成績、未満はチーム平均で試算）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // イニング数切替（少年野球の4〜7回想定）
+            if (onSelectInnings != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "回数:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    listOf(4, 5, 6, 7).forEach { inn ->
+                        FilterChip(
+                            selected = innings == inn,
+                            onClick = { onSelectInnings(inn) },
+                            label = { Text("${inn}回", fontSize = 11.sp) },
+                            modifier = Modifier.height(30.dp)
+                        )
+                    }
+                }
+            }
+
+            // 試算精度切替
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -119,18 +150,18 @@ fun LineupSimulationSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "試算回数:",
+                        text = "精度:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
                     listOf(
-                        LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS,
-                        LineupExpectedRunsSimulator.HIGH_SIMULATIONS
-                    ).forEach { count ->
+                        LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS to "標準 (3,000試合)",
+                        LineupExpectedRunsSimulator.HIGH_SIMULATIONS to "じっくり (5,000試合)"
+                    ).forEach { (count, label) ->
                         FilterChip(
                             selected = simulations == count,
                             onClick = { onSelectSimulations(count) },
-                            label = { Text("${count}試合", fontSize = 11.sp) },
+                            label = { Text(label, fontSize = 11.sp, maxLines = 1) },
                             modifier = Modifier.height(30.dp)
                         )
                     }
@@ -340,7 +371,7 @@ fun LineupSimulationSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "※ 5打席未満はチーム平均を自動適用します",
+                        text = "※ 通算${LineupExpectedRunsSimulator.MIN_PA_FOR_PLAYER_PROFILE}打席未満はチーム平均を自動適用します",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
