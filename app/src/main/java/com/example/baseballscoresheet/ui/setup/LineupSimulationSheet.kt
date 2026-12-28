@@ -160,8 +160,12 @@ fun LineupSimulationSheet(
         saved + builtins
     }
 
-    val matchedPreset = remember(presetOptions, innings, simulationRules) {
-        presetOptions.firstOrNull { it.innings == innings && it.rules == simulationRules }
+    var selectedPresetKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val matchedPreset = remember(presetOptions, selectedPresetKey, innings, simulationRules) {
+        val explicitMatch = selectedPresetKey?.let { key ->
+            presetOptions.firstOrNull { it.key == key && it.innings == innings && it.rules == simulationRules }
+        }
+        explicitMatch ?: presetOptions.firstOrNull { it.innings == innings && it.rules == simulationRules }
     }
     val activeRuleLabel = matchedPreset?.label ?: "カスタム"
 
@@ -281,11 +285,22 @@ fun LineupSimulationSheet(
                         animatedDiff = animatedDiff,
                         isRunning = isRunning,
                         onSelectPreset = { preset ->
+                            selectedPresetKey = preset.key
                             onSelectInnings?.invoke(preset.innings)
                             onSelectSimulationRules?.invoke(preset.rules)
                         },
-                        onSelectInnings = onSelectInnings,
-                        onSelectSimulationRules = onSelectSimulationRules,
+                        onSelectInnings = onSelectInnings?.let { cb ->
+                            { nextInnings ->
+                                selectedPresetKey = null
+                                cb(nextInnings)
+                            }
+                        },
+                        onSelectSimulationRules = onSelectSimulationRules?.let { cb ->
+                            { nextRules ->
+                                selectedPresetKey = null
+                                cb(nextRules)
+                            }
+                        },
                         onSelectSimulations = onSelectSimulations,
                         onToggleLockSlot = onToggleLockSlot,
                         onReorderOrder = onReorderOrder ?: onApplyOrder,

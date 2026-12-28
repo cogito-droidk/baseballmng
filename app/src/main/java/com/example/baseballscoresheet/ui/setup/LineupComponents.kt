@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -453,44 +454,53 @@ fun BattingOrderList(
                         modifier = Modifier.weight(1f)
                     ) {
                         if (reorderEnabled) {
+                            val latestOnMoveItem = rememberUpdatedState(onMoveItem)
                             // ドラッグハンドル（タッチして上下ドラッグでリアルタイム並び替え）
                             Box(
                                 modifier = Modifier
                                     .size(width = 24.dp, height = 30.dp)
-                                    .pointerInput(reorderEnabled, maxBattingOrder, onMoveItem) {
+                                    .pointerInput(reorderEnabled, maxBattingOrder) {
                                         var currentOrder = order
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                currentOrder = order
-                                                draggedOrder = currentOrder
-                                                dragOffsetY = 0f
-                                            },
-                                            onDragEnd = {
-                                                draggedOrder = null
-                                                dragOffsetY = 0f
-                                            },
-                                            onDragCancel = {
-                                                draggedOrder = null
-                                                dragOffsetY = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragOffsetY += dragAmount.y
-                                                val stepPx = (rowHeightPx + 8f).coerceAtLeast(64f)
-                                                val threshold = stepPx * 0.6f
-                                                if (dragOffsetY > threshold && currentOrder < maxBattingOrder) {
-                                                    onMoveItem?.invoke(currentOrder - 1, currentOrder)
-                                                    currentOrder += 1
+                                        try {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    currentOrder = order
                                                     draggedOrder = currentOrder
-                                                    dragOffsetY -= stepPx
-                                                } else if (dragOffsetY < -threshold && currentOrder > 1) {
-                                                    onMoveItem?.invoke(currentOrder - 1, currentOrder - 2)
-                                                    currentOrder -= 1
-                                                    draggedOrder = currentOrder
-                                                    dragOffsetY += stepPx
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragEnd = {
+                                                    draggedOrder = null
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggedOrder = null
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount.y
+                                                    val stepPx = (rowHeightPx + 8f).coerceAtLeast(64f)
+                                                    val threshold = stepPx * 0.6f
+                                                    while (dragOffsetY > threshold && currentOrder < maxBattingOrder) {
+                                                        latestOnMoveItem.value?.invoke(currentOrder - 1, currentOrder)
+                                                        currentOrder += 1
+                                                        draggedOrder = currentOrder
+                                                        dragOffsetY -= stepPx
+                                                    }
+                                                    while (dragOffsetY < -threshold && currentOrder > 1) {
+                                                        latestOnMoveItem.value?.invoke(currentOrder - 1, currentOrder - 2)
+                                                        currentOrder -= 1
+                                                        draggedOrder = currentOrder
+                                                        dragOffsetY += stepPx
+                                                    }
                                                 }
+                                            )
+                                        } finally {
+                                            if (draggedOrder == currentOrder) {
+                                                draggedOrder = null
+                                                dragOffsetY = 0f
                                             }
-                                        )
+                                        }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
