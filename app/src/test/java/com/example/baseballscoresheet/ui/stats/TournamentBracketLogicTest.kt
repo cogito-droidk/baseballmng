@@ -262,7 +262,7 @@ class TournamentBracketLogicTest {
                     title = "fuzz",
                     tournamentName = "",
                     type = TournamentBoardType.BRACKET,
-                    pointRule = PointRule.WIN_3_DRAW_1,
+                    pointRule = PointRule.WIN3_DRAW1_LOSS0,
                     bracketSize = effectiveSize,
                     teams = teams,
                     seedTeamIds = seedIds,
