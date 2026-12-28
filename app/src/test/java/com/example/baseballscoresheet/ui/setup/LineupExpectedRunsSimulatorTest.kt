@@ -158,4 +158,107 @@ class LineupExpectedRunsSimulatorTest {
         }
         assertEquals(3, top3.map { it.playerIds }.distinct().size)
     }
+
+    @Test
+    fun extractBatterCountsFromRecords_includesManualStatsAndCombinesWithPitchRecords() {
+        val myTeamId = 10L
+        val oppTeamId = 20L
+        val csvGame = com.example.baseballscoresheet.data.Game(
+            id = 100L,
+            date = "2026-05-01",
+            opponent = "相手A",
+            homeTeamId = myTeamId,
+            visitorTeamId = oppTeamId,
+            manualStats = com.example.baseballscoresheet.data.ManualGameStats(
+                sourceLabel = "csv_import",
+                batterLines = listOf(
+                    com.example.baseballscoresheet.data.ManualBatterLine(
+                        playerId = 1L,
+                        pa = 2, // minimumRequiredPa(3)より小さいケースの安全補正確認
+                        singles = 1,
+                        doubles = 1,
+                        walks = 1,
+                        stolenBases = 2
+                    ),
+                    com.example.baseballscoresheet.data.ManualBatterLine(
+                        playerId = 2L,
+                        pa = 4,
+                        triples = 1,
+                        homeRuns = 1,
+                        hbp = 1,
+                        stolenBases = 1
+                    )
+                )
+            )
+        )
+        val otherTeamCsvGame = com.example.baseballscoresheet.data.Game(
+            id = 101L,
+            date = "2026-05-02",
+            opponent = "相手B",
+            homeTeamId = 99L,
+            visitorTeamId = 98L,
+            manualStats = com.example.baseballscoresheet.data.ManualGameStats(
+                batterLines = listOf(
+                    com.example.baseballscoresheet.data.ManualBatterLine(playerId = 1L, pa = 5, singles = 5)
+                )
+            )
+        )
+        val normalGame = com.example.baseballscoresheet.data.Game(
+            id = 102L,
+            date = "2026-05-03",
+            opponent = "相手C",
+            homeTeamId = myTeamId,
+            visitorTeamId = oppTeamId
+        )
+
+        // 1. manualStats のみ（他チーム試合は除外）
+        val manualOnly = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
+            pitchRecords = emptyList(),
+            games = listOf(csvGame, otherTeamCsvGame, normalGame),
+            teamId = myTeamId
+        )
+        val p1Manual = manualOnly[1L]!!
+        assertEquals(3, p1Manual.pa)
+        assertEquals(1, p1Manual.singles)
+        assertEquals(1, p1Manual.doubles)
+        assertEquals(1, p1Manual.walksAndHbp)
+        assertEquals(2, p1Manual.stolenBases)
+
+        val p2Manual = manualOnly[2L]!!
+        assertEquals(4, p2Manual.pa)
+        assertEquals(1, p2Manual.triples)
+        assertEquals(1, p2Manual.homeRuns)
+        assertEquals(1, p2Manual.walksAndHbp)
+        assertEquals(1, p2Manual.stolenBases)
+
+        // 2. pitchRecords との合算
+        val pitchRecord = com.example.baseballscoresheet.data.PitchRecord(
+            id = 1L,
+            gameId = 102L,
+            inning = 1,
+            isTop = false, // homeTeamId = myTeamId が攻撃
+            batterId = 1L,
+            pitcherId = 50L,
+            pitchResult = "インプレイ",
+            eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT,
+            playResultType = "安打",
+            playResultDetail = "単打"
+        )
+        val combined = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
+            pitchRecords = listOf(pitchRecord),
+            games = listOf(csvGame, otherTeamCsvGame, normalGame),
+            teamId = myTeamId
+        )
+        val p1Combined = combined[1L]!!
+        assertEquals(4, p1Combined.pa)
+        assertEquals(2, p1Combined.singles)
+        assertEquals(1, p1Combined.doubles)
+        assertEquals(1, p1Combined.walksAndHbp)
+        assertEquals(2, p1Combined.stolenBases)
+
+        val teamAvg = LineupExpectedRunsSimulator.buildTeamAverageProfile(combined)
+        val resolvedP1 = LineupExpectedRunsSimulator.resolveBatterProfile(1L, "選手1", p1Combined, teamAvg)
+        assertEquals(BatterProfileSource.PLAYER_STATS, resolvedP1.source)
+        assertEquals(4, resolvedP1.plateAppearances)
+    }
 }
