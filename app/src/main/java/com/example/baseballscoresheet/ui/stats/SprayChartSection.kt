@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,7 +41,6 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.SectionLabel
-import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 
 /**
  * 統計画面（グラフタブ）に表示する打球方向スプレーチャートセクション。
@@ -65,12 +63,6 @@ fun SprayChartSection(
     }
     var hitsOnly by rememberSaveable { mutableStateOf(false) }
     var replayTrigger by remember { mutableIntStateOf(0) }
-
-    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    DisposableEffect(previewBitmap) {
-        val current = previewBitmap
-        onDispose { current?.recycle() }
-    }
 
     val chartData = remember(records, initialPlayerId, hitsOnly) {
         calculateSprayChart(
@@ -172,22 +164,8 @@ fun SprayChartSection(
                                 label = { Text("安打のみ") }
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            TextButton(onClick = { replayTrigger++ }) {
-                                Text("再生", style = MaterialTheme.typography.labelMedium)
-                            }
-                            TextButton(
-                                onClick = {
-                                    previewBitmap = renderSprayChartBitmap(
-                                        data = chartData,
-                                        title = "打球方向スプレーチャート（$targetLabel）",
-                                        subtitle = if (hitsOnly) "安打のみ" else "全打球"
-                                    )
-                                },
-                                enabled = chartData.totalCount > 0
-                            ) {
-                                Text("PNG共有", style = MaterialTheme.typography.labelMedium)
-                            }
+                        TextButton(onClick = { replayTrigger++ }) {
+                            Text("再生", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 
@@ -236,17 +214,5 @@ fun SprayChartSection(
                 }
             }
         }
-    }
-
-    previewBitmap?.let { bmp ->
-        BitmapSharePreviewDialog(
-            title = "スプレーチャートを共有",
-            subtitle = "$targetLabel ・ ${if (hitsOnly) "安打のみ" else "全打球"}",
-            bitmap = bmp,
-            filePrefix = "spray_chart",
-            chooserTitle = "スプレーチャートを共有",
-            cacheSubDir = "shared_stats",
-            onDismiss = { previewBitmap = null }
-        )
     }
 }

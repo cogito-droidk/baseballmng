@@ -139,4 +139,26 @@ class TournamentBracketLogicTest {
         val teams = (1..33).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
         TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 32)
     }
+
+    @Test
+    fun buildInitialBracketMatches_pairsTeamsInListOrder() {
+        val teams = makeTeams(4)
+        val matches = TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 4)
+        val r1 = matches.filter { it.round == 1 }.sortedBy { it.slotIndex }
+        assertEquals("t1", r1[0].teamAId)
+        assertEquals("t2", r1[0].teamBId)
+        assertEquals("t3", r1[1].teamAId)
+        assertEquals("t4", r1[1].teamBId)
+
+        val threeTeams = makeTeams(3)
+        val withTailSeed = TournamentBracketLogic.buildInitialBracketMatches(
+            teams = threeTeams,
+            bracketSize = 4,
+            seedTeamIds = listOf("t3")
+        ).filter { it.round == 1 }.sortedBy { it.slotIndex }
+        assertEquals("t1", withTailSeed[0].teamAId)
+        assertEquals("t2", withTailSeed[0].teamBId)
+        assertEquals("t3", withTailSeed[1].teamAId)
+        assertTrue(withTailSeed[1].isSeedBye)
+    }
 }
