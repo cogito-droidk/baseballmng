@@ -72,7 +72,6 @@ import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.StrikeAmber
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.UiAnimationHelper
-import com.example.baseballscoresheet.ui.components.rememberUiAnimationsEnabled
 import com.example.baseballscoresheet.ui.icons.outlined.DragHandle
 import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 import kotlinx.coroutines.CancellationException
@@ -135,7 +134,7 @@ fun LineupSimulationSheet(
         val builtins = TournamentRulePresets.ALL.map { p ->
             SimRulePresetOption(
                 key = "builtin_${p.id}",
-                label = p.label,
+                label = p.displayName,
                 innings = p.rule.maxInnings.coerceIn(4, 7),
                 rules = SimulationRules(
                     runsPerInningLimit = p.rule.effectiveChangeRuleRunsLimit,
@@ -179,7 +178,7 @@ fun LineupSimulationSheet(
         }
     }
 
-    val animEnabled = rememberUiAnimationsEnabled()
+    val animEnabled = remember { UiAnimationHelper.areAnimatorsEnabled() }
     val targetAvg = (result?.averageRuns ?: 0.0).toFloat()
     val animatedAvg by animateFloatAsState(
         targetValue = targetAvg,
@@ -958,7 +957,7 @@ private fun SlotContributionAndPlayersTab(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("チーム平均（データ不足時の補完値）", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("基準確率（下位打線・控え基準 / ベイズ補正）", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 SixRateGridRow(profile = teamAverage, highlightAverage = false)
             }
         }

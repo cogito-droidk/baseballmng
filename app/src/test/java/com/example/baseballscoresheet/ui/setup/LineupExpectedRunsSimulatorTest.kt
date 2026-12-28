@@ -371,4 +371,109 @@ class LineupExpectedRunsSimulatorTest {
         assertEquals("+0.01点", LineupExpectedRunsSimulator.formatDiff(0.005))
         assertEquals("-0.12点", LineupExpectedRunsSimulator.formatDiff(-0.12))
     }
+
+    @Test
+    fun resolveBatterProfile_onePaOneHomeRun_isHeavilySmoothedTowardPrior() {
+        val prior = BatterRunProfile(
+            playerId = -1L,
+            playerName = "下位打線基準",
+            plateAppearances = 30,
+            singleRate = 0.14,
+            doubleRate = 0.025,
+            tripleRate = 0.005,
+            homeRunRate = 0.005,
+            walkRate = 0.09,
+            stealRate = 0.06,
+            source = BatterProfileSource.TEAM_AVERAGE
+        )
+        val rookieHr = RawBatterCounts(playerId = 10L, pa = 1, homeRuns = 1)
+        val resolved = LineupExpectedRunsSimulator.resolveBatterProfile(10L, "新人", rookieHr, prior)
+        assertTrue(resolved.homeRunRate < 0.08)
+        assertTrue(resolved.homeRunRate > prior.homeRunRate)
+        val total = resolved.singleRate + resolved.doubleRate + resolved.tripleRate +
+            resolved.homeRunRate + resolved.walkRate + resolved.outRate
+        assertEquals(1.0, total, 1e-6)
+    }
+
+    @Test
+    fun buildTeamAverageProfile_usesLowerOrderPriorOverUpperOrderStars() {
+        val counts = mapOf(
+            1L to RawBatterCounts(
+                playerId = 1L, pa = 30, singles = 20, homeRuns = 5,
+                weightedPa = 30.0, weightedSingles = 20.0, weightedHomeRuns = 5.0
+            ),
+            7L to RawBatterCounts(
+                playerId = 7L, pa = 12, singles = 2, walksAndHbp = 1,
+                weightedPa = 12.0, weightedSingles = 2.0, weightedWalksAndHbp = 1.0,
+                lowerOrderWeightedPa = 12.0, lowerOrderWeightedSingles = 2.0, lowerOrderWeightedWalksAndHbp = 1.0
+            )
+        )
+        val prior = LineupExpectedRunsSimulator.buildTeamAverageProfile(counts)
+        assertEquals(0.0, prior.homeRunRate, 1e-6)
+        assertEquals(2.0 / 12.0, prior.singleRate, 1e-6)
+        val rookie = LineupExpectedRunsSimulator.resolveBatterProfile(99L, "新入部員", RawBatterCounts(99L, pa = 0), prior)
+        assertEquals(prior.singleRate, rookie.singleRate, 1e-6)
+        assertEquals(prior.homeRunRate, rookie.homeRunRate, 1e-6)
+    }
+
+    @Test
+    fun extractBatterCountsFromRecords_appliesTimeDecayWeights() {
+        val myTeamId = 10L
+        val oppTeamId = 20L
+        val games = (1..25).map { idx ->
+            com.example.baseballscoresheet.data.Game(
+                id = idx.toLong(),
+                date = "2026-05-${String.format(java.util.Locale.US, "%02d", idx)}",
+                homeTeamId = myTeamId,
+                visitorTeamId = oppTeamId,
+                location = "",
+                memo = ""
+            )
+        }
+        // game 25 = 最新 (index 0 -> weight 1.0), game 1 = 最古 (index 24 -> weight 0.4)
+        val recentRecord = com.example.baseballscoresheet.data.PitchRecord(
+            id = 1L, gameId = 25L, inning = 1, isTop = false, batterId = 1L, pitcherId = 50L,
+            pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打",
+            playResultDetail = "単打", runnerStatusBefore = "000", runnerStatusAfter = "100",
+            eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT
+        )
+        val oldRecord = com.example.baseballscoresheet.data.PitchRecord(
+            id = 2L, gameId = 1L, inning = 1, isTop = false, batterId = 2L, pitcherId = 50L,
+            pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打",
+            playResultDetail = "単打", runnerStatusBefore = "000", runnerStatusAfter = "100",
+            eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT
+        )
+        val fillerRecords = (2..24).map { gid ->
+            com.example.baseballscoresheet.data.PitchRecord(
+                id = (100 + gid).toLong(), gameId = gid.toLong(), inning = 1, isTop = false,
+                batterId = 3L, pitcherId = 50L, pitchNumberInAtBat = 1, pitchResult = "インプレイ",
+                playResultType = "アウト", playResultDetail = "ゴロ",
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT
+            )
+        }
+        val counts = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
+            pitchRecords = listOf(recentRecord, oldRecord) + fillerRecords,
+            games = games,
+            teamId = myTeamId
+        )
+        assertEquals(1.0, checkNotNull(counts[1L]).weightedPa, 1e-6)
+        assertEquals(0.4, checkNotNull(counts[2L]).weightedPa, 1e-6)
+    }
+
+    @Test
+    fun resolveBatterProfile_normalizesAllProbabilitiesToUnitSum() {
+        val extreme = RawBatterCounts(
+            playerId = 5L, pa = 50, singles = 25, doubles = 15, triples = 10, homeRuns = 10, walksAndHbp = 20, stolenBases = 30
+        )
+        val prior = LineupExpectedRunsSimulator.buildTeamAverageProfile(emptyMap())
+        val resolved = LineupExpectedRunsSimulator.resolveBatterProfile(5L, "強打者", extreme, prior)
+        val allRates = listOf(
+            resolved.singleRate, resolved.doubleRate, resolved.tripleRate,
+            resolved.homeRunRate, resolved.walkRate, resolved.outRate
+        )
+        allRates.forEach { assertTrue(it in 0.0..1.0) }
+        assertTrue(resolved.stealRate in 0.0..0.45)
+        assertEquals(1.0, allRates.sum(), 1e-6)
+    }
 }
