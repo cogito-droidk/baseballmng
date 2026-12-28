@@ -68,6 +68,7 @@ fun TournamentBoardTab(
     var boards by remember { mutableStateOf(TournamentBoardStore.loadBoards(context)) }
     var selectedBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
+    var editingBoard by remember { mutableStateOf<TournamentBoard?>(null) }
     var editingMatch by remember { mutableStateOf<BoardMatchResult?>(null) }
     var boardToDelete by remember { mutableStateOf<TournamentBoard?>(null) }
 

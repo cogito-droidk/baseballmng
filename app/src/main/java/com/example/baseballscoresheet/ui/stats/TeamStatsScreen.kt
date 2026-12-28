@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.HelpOutline
 import com.example.baseballscoresheet.ui.icons.outlined.AddChart
 import com.example.baseballscoresheet.ui.icons.outlined.BarChart
+import com.example.baseballscoresheet.ui.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete

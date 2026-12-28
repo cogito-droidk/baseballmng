@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Warning
+import com.example.baseballscoresheet.ui.icons.outlined.ReportProblem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -220,8 +220,8 @@ fun AppToastHost(
             val icon = when (toast.type) {
                 AppToastType.SUCCESS -> Icons.Outlined.CheckCircle
                 AppToastType.INFO -> Icons.Outlined.Info
-                AppToastType.WARNING -> Icons.Outlined.WarningAmber
-                AppToastType.ERROR -> Icons.Outlined.ErrorOutline
+                AppToastType.WARNING -> Icons.Outlined.Warning
+                AppToastType.ERROR -> Icons.Outlined.ReportProblem
             }
 
             Surface(
