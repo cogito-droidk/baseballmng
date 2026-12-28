@@ -178,20 +178,22 @@ object LineupExpectedRunsSimulator {
 
         // CSV取り込み・手動入力試合（Game.manualStats）の打撃成績も合算する
         for (game in games) {
-            val manual = game.manualStats ?: continue
-            if (teamId != null && game.homeTeamId != teamId && game.visitorTeamId != teamId) continue
-            for (line in manual.batterLines) {
-                if (line.playerId <= 0L) continue
-                val effectivePa = maxOf(line.pa, line.minimumRequiredPa)
-                if (effectivePa <= 0 && line.stolenBases <= 0) continue
-                val acc = mutable.getOrPut(line.playerId) { MutableRawCounts(line.playerId) }
-                acc.pa += effectivePa
-                acc.singles += line.singles.coerceAtLeast(0)
-                acc.doubles += line.doubles.coerceAtLeast(0)
-                acc.triples += line.triples.coerceAtLeast(0)
-                acc.homeRuns += line.homeRuns.coerceAtLeast(0)
-                acc.walksAndHbp += line.walks.coerceAtLeast(0) + line.hbp.coerceAtLeast(0)
-                acc.stolenBases += line.stolenBases.coerceAtLeast(0)
+            val manual = game.manualStats
+            val matchesTeam = teamId == null || game.homeTeamId == teamId || game.visitorTeamId == teamId
+            if (manual != null && matchesTeam) {
+                for (line in manual.batterLines) {
+                    val effectivePa = maxOf(line.pa, line.minimumRequiredPa)
+                    if (line.playerId > 0L && (effectivePa > 0 || line.stolenBases > 0)) {
+                        val acc = mutable.getOrPut(line.playerId) { MutableRawCounts(line.playerId) }
+                        acc.pa += effectivePa
+                        acc.singles += line.singles.coerceAtLeast(0)
+                        acc.doubles += line.doubles.coerceAtLeast(0)
+                        acc.triples += line.triples.coerceAtLeast(0)
+                        acc.homeRuns += line.homeRuns.coerceAtLeast(0)
+                        acc.walksAndHbp += line.walks.coerceAtLeast(0) + line.hbp.coerceAtLeast(0)
+                        acc.stolenBases += line.stolenBases.coerceAtLeast(0)
+                    }
+                }
             }
         }
 
