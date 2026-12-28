@@ -849,11 +849,14 @@ object LineupExpectedRunsSimulator {
     fun formatRunsShort(runs: Double): String = String.format(Locale.US, "%.1f", runs)
 
     fun formatDiff(diff: Double): String {
-        val rounded = kotlin.math.round(diff * 100.0) / 100.0
+        val safeDiff = if (diff.isFinite()) diff else 0.0
+        val rounded = java.math.BigDecimal.valueOf(safeDiff)
+            .setScale(2, java.math.RoundingMode.HALF_UP)
+        val cmp = rounded.compareTo(java.math.BigDecimal.ZERO)
         return when {
-            rounded == 0.0 -> "±0.00点"
-            rounded > 0.0 -> "+${String.format(Locale.US, "%.2f", rounded)}点"
-            else -> "${String.format(Locale.US, "%.2f", rounded)}点"
+            cmp == 0 -> "±0.00点"
+            cmp > 0 -> "+${rounded.toPlainString()}点"
+            else -> "${rounded.toPlainString()}点"
         }
     }
 
