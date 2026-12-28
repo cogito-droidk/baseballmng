@@ -166,9 +166,10 @@ class LineupExpectedRunsSimulatorTest {
         val csvGame = com.example.baseballscoresheet.data.Game(
             id = 100L,
             date = "2026-05-01",
-            opponent = "相手A",
             homeTeamId = myTeamId,
             visitorTeamId = oppTeamId,
+            location = "",
+            memo = "相手A",
             manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "csv_import",
                 batterLines = listOf(
@@ -194,9 +195,10 @@ class LineupExpectedRunsSimulatorTest {
         val otherTeamCsvGame = com.example.baseballscoresheet.data.Game(
             id = 101L,
             date = "2026-05-02",
-            opponent = "相手B",
             homeTeamId = 99L,
             visitorTeamId = 98L,
+            location = "",
+            memo = "相手B",
             manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 batterLines = listOf(
                     com.example.baseballscoresheet.data.ManualBatterLine(playerId = 1L, pa = 5, singles = 5)
@@ -206,9 +208,10 @@ class LineupExpectedRunsSimulatorTest {
         val normalGame = com.example.baseballscoresheet.data.Game(
             id = 102L,
             date = "2026-05-03",
-            opponent = "相手C",
             homeTeamId = myTeamId,
-            visitorTeamId = oppTeamId
+            visitorTeamId = oppTeamId,
+            location = "",
+            memo = "相手C"
         )
 
         // 1. manualStats のみ（他チーム試合は除外）
@@ -217,14 +220,14 @@ class LineupExpectedRunsSimulatorTest {
             games = listOf(csvGame, otherTeamCsvGame, normalGame),
             teamId = myTeamId
         )
-        val p1Manual = manualOnly[1L]!!
+        val p1Manual = checkNotNull(manualOnly[1L])
         assertEquals(3, p1Manual.pa)
         assertEquals(1, p1Manual.singles)
         assertEquals(1, p1Manual.doubles)
         assertEquals(1, p1Manual.walksAndHbp)
         assertEquals(2, p1Manual.stolenBases)
 
-        val p2Manual = manualOnly[2L]!!
+        val p2Manual = checkNotNull(manualOnly[2L])
         assertEquals(4, p2Manual.pa)
         assertEquals(1, p2Manual.triples)
         assertEquals(1, p2Manual.homeRuns)
@@ -239,17 +242,20 @@ class LineupExpectedRunsSimulatorTest {
             isTop = false, // homeTeamId = myTeamId が攻撃
             batterId = 1L,
             pitcherId = 50L,
+            pitchNumberInAtBat = 1,
             pitchResult = "インプレイ",
-            eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT,
             playResultType = "安打",
-            playResultDetail = "単打"
+            playResultDetail = "単打",
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "100",
+            eventType = com.example.baseballscoresheet.data.PitchRecord.EVENT_AT_BAT
         )
         val combined = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
             pitchRecords = listOf(pitchRecord),
             games = listOf(csvGame, otherTeamCsvGame, normalGame),
             teamId = myTeamId
         )
-        val p1Combined = combined[1L]!!
+        val p1Combined = checkNotNull(combined[1L])
         assertEquals(4, p1Combined.pa)
         assertEquals(2, p1Combined.singles)
         assertEquals(1, p1Combined.doubles)
