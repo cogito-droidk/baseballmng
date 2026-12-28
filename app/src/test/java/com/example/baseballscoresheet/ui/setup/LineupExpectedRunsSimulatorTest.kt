@@ -129,4 +129,33 @@ class LineupExpectedRunsSimulatorTest {
         assertEquals(BatterProfileSource.PLAYER_STATS, threePa.source)
         assertEquals(BatterProfileSource.TEAM_AVERAGE, twoPa.source)
     }
+
+    @Test
+    fun findBestLineups_returnsSortedDistinctTopThreeOrders() {
+        val mix = listOf(
+            LineupExpectedRunsSimulator.presetProfile(1L, "A", 10, BatterProfilePreset.SPEED),
+            LineupExpectedRunsSimulator.presetProfile(2L, "B", 10, BatterProfilePreset.BALANCED),
+            LineupExpectedRunsSimulator.presetProfile(3L, "C", 10, BatterProfilePreset.POWER),
+            LineupExpectedRunsSimulator.presetProfile(4L, "D", 10, BatterProfilePreset.BALANCED),
+            LineupExpectedRunsSimulator.presetProfile(5L, "E", 10, BatterProfilePreset.SPEED),
+            LineupExpectedRunsSimulator.presetProfile(6L, "F", 10, BatterProfilePreset.POWER)
+        )
+        val top3 = LineupExpectedRunsSimulator.findBestLineups(
+            battingOrder = mix,
+            innings = 5,
+            candidateCount = 30,
+            evalSimulations = 200,
+            finalSimulations = 400,
+            seed = 42L
+        )
+        assertEquals(3, top3.size)
+        assertEquals(listOf(1, 2, 3), top3.map { it.rank })
+        assertTrue(top3[0].averageRuns >= top3[1].averageRuns)
+        assertTrue(top3[1].averageRuns >= top3[2].averageRuns)
+        val expectedIds = mix.map { it.playerId }.toSet()
+        top3.forEach { cand ->
+            assertEquals(expectedIds, cand.playerIds.toSet())
+        }
+        assertEquals(3, top3.map { it.playerIds }.distinct().size)
+    }
 }
