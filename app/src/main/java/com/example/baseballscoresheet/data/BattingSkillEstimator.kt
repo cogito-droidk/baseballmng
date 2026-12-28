@@ -341,7 +341,9 @@ object BattingSkillEstimator {
         if (batterId <= 0L) return
 
         val acc = mutable.getOrPut(batterId) { MutableAcc(batterId) }
-        val isAb = PlayClassification.isAtBat(record)
+        val isAb = !PlayClassification.isWalkOrHbp(record) &&
+            !PlayClassification.isInterference(record) &&
+            !PlayClassification.isSacrifice(record)
         val isHit = PlayClassification.isHit(record)
         val isRisp = record.runnerStatusBefore.getOrNull(1) == '1' || record.runnerStatusBefore.getOrNull(2) == '1'
         val detail = record.playResultDetail
