@@ -491,11 +491,8 @@ internal fun EditPlayRecordDialog(
                     battedBallType = selectedBattedBallType,
                     onBattedBallTypeChange = { selectedBattedBallType = if (selectedBattedBallType == it) null else it },
                     hitLocation = selectedHitLocation,
-                    onHitLocationChange = { posNum ->
-                        selectedHitLocation = if (selectedHitLocation == posNum.toString()) null else posNum.toString()
-                        if (selectedFielders.isEmpty()) {
-                            selectedFielders.add(posNum)
-                        }
+                    onHitLocationChange = { code ->
+                        selectedHitLocation = if (selectedHitLocation == code) null else code
                     }
                 )
             }
@@ -542,10 +539,17 @@ internal fun EditPlayRecordDialog(
                     selectedFielders.clear()
                     selectedFielders.addAll(chain)
                 },
+                showOutfieldGapButtons = isAtBatEditable,
+                hitLocation = if (isAtBatEditable) selectedHitLocation else null,
+                onGapTapped = { gap ->
+                    selectedFielders.clear()
+                    selectedFielders.addAll(gap)
+                    selectedHitLocation = "GAP"
+                },
                 helperHint = if (preservedPlaySequence != null) {
                     "未変更のため元の表記（$preservedPlaySequence）を保持します"
                 } else {
-                    "送球経路・失策野手をタップ／なぞって修正（任意）"
+                    "送球経路・失策野手・打球方向をタップ／なぞって修正（任意）"
                 }
             )
 

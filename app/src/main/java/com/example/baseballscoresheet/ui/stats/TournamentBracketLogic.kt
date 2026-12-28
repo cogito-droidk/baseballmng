@@ -43,41 +43,33 @@ object TournamentBracketLogic {
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()
 
-        // シード指定チームを優先的に別々の1回戦ペア（teamA 側）に配置し、残りを空き枠へ埋める
-        val seeded = teams.filter { it.id in seedSet }
-        val nonSeeded = teams.filterNot { it.id in seedSet }
-
         val firstRoundCount = size / 2
         val slotsA = arrayOfNulls<BoardTeam>(firstRoundCount)
         val slotsB = arrayOfNulls<BoardTeam>(firstRoundCount)
 
-        // 1. シードチームは各試合の A 側へ（余剰シードは remaining へ合流させて脱落防止）
-        var seedIdx = 0
-        val overflowSeeds = mutableListOf<BoardTeam>()
-        seeded.forEach { t ->
-            if (seedIdx < firstRoundCount) {
-                slotsA[seedIdx] = t
-                seedIdx += 1
+        // 並べた順（上から順）に直感的に対戦を組む（例: 1 vs 2, 3 vs 4）。
+        // 空き枠がある場合（size > teams.size）はシード指定チームを不戦勝スロット（teamB=null）に優先配置する。
+        var remainingByes = (size - teams.size).coerceAtLeast(0)
+        var slotCursor = 0
+        var waitingSlotForB: Int? = null
+        teams.forEach { team ->
+            val wantsBye = team.id in seedSet && remainingByes > 0
+            val openSlot = waitingSlotForB
+            if (wantsBye && slotCursor < firstRoundCount) {
+                slotsA[slotCursor] = team
+                slotCursor += 1
+                remainingByes -= 1
+            } else if (openSlot != null) {
+                slotsB[openSlot] = team
+                waitingSlotForB = null
+            } else if (slotCursor < firstRoundCount) {
+                slotsA[slotCursor] = team
+                waitingSlotForB = slotCursor
+                slotCursor += 1
             } else {
-                overflowSeeds.add(t)
-            }
-        }
-
-        // 2. 非シードチーム（＋余剰シード）はまず空いている A 側へ、次にシードでない B 側、最後に残りの B 側へ
-        val remaining = (nonSeeded + overflowSeeds).toMutableList()
-        for (i in 0 until firstRoundCount) {
-            if (slotsA[i] == null && remaining.isNotEmpty()) {
-                slotsA[i] = remaining.removeAt(0)
-            }
-        }
-        for (i in 0 until firstRoundCount) {
-            if (slotsA[i]?.id !in seedSet && slotsB[i] == null && remaining.isNotEmpty()) {
-                slotsB[i] = remaining.removeAt(0)
-            }
-        }
-        for (i in 0 until firstRoundCount) {
-            if (slotsB[i] == null && remaining.isNotEmpty()) {
-                slotsB[i] = remaining.removeAt(0)
+                // 全スロットの A が埋まった後のフォールバック（B の空きへ順番に配置）
+                val emptyB = slotsB.indexOfFirst { it == null }
+                if (emptyB >= 0) slotsB[emptyB] = team
             }
         }
 

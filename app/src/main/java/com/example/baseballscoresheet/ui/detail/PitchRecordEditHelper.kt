@@ -1209,40 +1209,39 @@ fun PitchRecordEditDialog(
                 )
             }
 
-            // 打球質・簡易グラウンド打球位置（打撃記録のみ）
+            // 打球方向・関与野手（打撃結果登録と同一のフィールド図UI）
+            val selectedFieldersList = remember(selectedFielder) {
+                listOfNotNull(selectedFielder?.takeIf { it in 1..9 })
+            }
+            FieldDirectionPicker(
+                selectedFielders = selectedFieldersList,
+                onFielderTapped = { num -> selectedFielder = num },
+                onUndoFielder = { selectedFielder = null },
+                onClearFielders = { selectedFielder = null },
+                allowChaining = false,
+                showOutfieldGapButtons = !isRunnerEvent,
+                hitLocation = if (!isRunnerEvent) selectedHitLocation else null,
+                onGapTapped = { gap ->
+                    selectedFielder = gap.firstOrNull()
+                    selectedHitLocation = "GAP"
+                },
+                helperHint = if (isRunnerEvent) {
+                    "関与野手をタップ（省略可）"
+                } else {
+                    "打球方向をタップ（左中間・右中間も1タップ可）"
+                }
+            )
+
+            // 打球質・落下位置（打撃記録のみ・打撃結果登録と同一コード）
             if (!isRunnerEvent) {
                 BattedBallQualityAndLocationEditor(
                     battedBallType = selectedBattedBallType,
                     onBattedBallTypeChange = { selectedBattedBallType = if (selectedBattedBallType == it) null else it },
                     hitLocation = selectedHitLocation,
-                    onHitLocationChange = { posNum ->
-                        selectedHitLocation = if (selectedHitLocation == posNum.toString()) null else posNum.toString()
-                        selectedFielder = posNum
+                    onHitLocationChange = { code ->
+                        selectedHitLocation = if (selectedHitLocation == code) null else code
                     }
                 )
-            }
-
-            // 打球方向（野手位置）
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                Text(
-                    text = "打球方向 / 関与野手",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
-                    PitchRecordEditHelper.fielderOptions.forEach { (num, label) ->
-                        FilterChip(
-                            selected = selectedFielder == num,
-                            onClick = { selectedFielder = num },
-                            label = { Text(label) }
-                        )
-                    }
-                }
             }
 
             // 打点・得点ステッパー
@@ -1432,22 +1431,30 @@ fun OutDeltaGuardCard(
     }
 }
 
-/** 打球質チップ＋簡易グラウンド図（守備番号1〜9タップ）で落下位置を修正する共通UI。 */
+/** 打球質チップ＋落下位置チップ（打撃結果登録と同一コード体系）。 */
 @Composable
 fun BattedBallQualityAndLocationEditor(
     battedBallType: String?,
     onBattedBallTypeChange: (String) -> Unit,
     hitLocation: String?,
-    onHitLocationChange: (Int) -> Unit,
+    onHitLocationChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val selectedPos = hitLocation?.trim()?.toIntOrNull()
+    val hitLocationOptions = remember {
+        listOf(
+            "FRONT" to "前方",
+            "OVER" to "頭上",
+            "LINE" to "線上",
+            "GAP" to "中間",
+            "TEXAS" to "テキサス"
+        )
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
         Text(
-            text = "打球質",
+            text = "打球種別",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1466,75 +1473,23 @@ fun BattedBallQualityAndLocationEditor(
             }
         }
         Text(
-            text = "打球位置（タップで選択）",
+            text = "落下位置（任意・打撃結果登録と共通）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp, horizontal = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    DiamondPositionChip(7, "左", selectedPos == 7) { onHitLocationChange(7) }
-                    DiamondPositionChip(8, "中", selectedPos == 8) { onHitLocationChange(8) }
-                    DiamondPositionChip(9, "右", selectedPos == 9) { onHitLocationChange(9) }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    DiamondPositionChip(5, "三", selectedPos == 5) { onHitLocationChange(5) }
-                    DiamondPositionChip(6, "遊", selectedPos == 6) { onHitLocationChange(6) }
-                    DiamondPositionChip(4, "二", selectedPos == 4) { onHitLocationChange(4) }
-                    DiamondPositionChip(3, "一", selectedPos == 3) { onHitLocationChange(3) }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    DiamondPositionChip(1, "投", selectedPos == 1) { onHitLocationChange(1) }
-                    Spacer(modifier = Modifier.width(24.dp))
-                    DiamondPositionChip(2, "捕", selectedPos == 2) { onHitLocationChange(2) }
-                }
+            hitLocationOptions.forEach { (code, label) ->
+                FilterChip(
+                    selected = hitLocation == code,
+                    onClick = { onHitLocationChange(code) },
+                    label = { Text(label) }
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun DiamondPositionChip(
-    number: Int,
-    shortLabel: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Text(
-            text = "$number:$shortLabel",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        )
     }
 }
