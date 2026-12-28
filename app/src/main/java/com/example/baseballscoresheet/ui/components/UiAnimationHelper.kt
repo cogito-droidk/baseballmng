@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.components
 
 import android.animation.ValueAnimator
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -35,7 +36,11 @@ object UiAnimationHelper {
      */
     fun areAnimatorsEnabled(): Boolean {
         return try {
-            ValueAnimator.areAnimatorsEnabled()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ValueAnimator.areAnimatorsEnabled()
+            } else {
+                true
+            }
         } catch (_: Throwable) {
             // JVM単体テスト環境など android.animation がスタブの場合
             false
