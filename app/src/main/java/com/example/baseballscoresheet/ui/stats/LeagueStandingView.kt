@@ -386,8 +386,8 @@ private fun FrozenLeagueMatrix(
     onHeaderClick: (rowId: String?, colId: String?) -> Unit
 ) {
     val teams = board.teams
-    val cellWidth = 54.dp
-    val headerWidth = 64.dp
+    val cellWidth = 58.dp
+    val headerWidth = 68.dp
     val rowHeight = 46.dp
     val headerHeight = 34.dp
 
