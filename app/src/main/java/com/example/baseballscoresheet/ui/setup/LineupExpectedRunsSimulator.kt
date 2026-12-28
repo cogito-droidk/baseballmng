@@ -180,8 +180,8 @@ data class RankedLineupCandidate(
  * - ビットマスクによる塁上表現で 3,000〜5,000 試合試算を 1 秒以内に完了させる。
  */
 object LineupExpectedRunsSimulator {
-    const val DEFAULT_SIMULATIONS = 3000
-    const val HIGH_SIMULATIONS = 5000
+    const val DEFAULT_SIMULATIONS = 10_000
+    const val HIGH_SIMULATIONS = 20_000
     const val DEFAULT_INNINGS = 5
     const val DEFAULT_SEED = 42L
     const val MAX_PA_PER_INNING = 60
@@ -526,19 +526,20 @@ object LineupExpectedRunsSimulator {
     fun findBestLineups(
         battingOrder: List<BatterRunProfile>,
         innings: Int = DEFAULT_INNINGS,
-        candidateCount: Int = 120,
-        evalSimulations: Int = 400,
+        candidateCount: Int = 200,
+        evalSimulations: Int = 2_000,
         finalSimulations: Int = DEFAULT_SIMULATIONS,
         seed: Long = DEFAULT_SEED,
         rules: SimulationRules = SimulationRules(),
-        lockedSlotIndices: Set<Int> = emptySet()
+        lockedSlotIndices: Set<Int> = emptySet(),
+        onProgress: (phase: String, current: Int, total: Int) -> Unit = { _, _, _ -> }
     ): List<RankedLineupCandidate> {
         if (battingOrder.size < 2) return emptyList()
         val validLocks = lockedSlotIndices.filter { it in battingOrder.indices }.toSet()
         val unlockedIndices = battingOrder.indices.filter { it !in validLocks }
         val safeCandidates = candidateCount.coerceIn(10, 500)
-        val safeEval = evalSimulations.coerceIn(100, 2000)
-        val safeFinal = finalSimulations.coerceIn(safeEval, 5000)
+        val safeEval = evalSimulations.coerceIn(100, 5_000)
+        val safeFinal = finalSimulations.coerceIn(safeEval, 20_000)
 
         val currentResult = simulate(
             battingOrder = battingOrder,
@@ -617,13 +618,19 @@ object LineupExpectedRunsSimulator {
             addCandidate(nextOrder)
         }
 
-        // 第1段階: 高速評価
-        val screened = candidateOrders.map { order ->
+        // 第1段階: スクリーニング評価
+        val totalScreen = candidateOrders.size
+        val screenPhase = "${totalScreen}通りをスクリーニング中..."
+        val screened = candidateOrders.mapIndexed { idx, order ->
+            onProgress(screenPhase, idx + 1, totalScreen)
             order to simulate(order, innings = innings, simulations = safeEval, seed = seed, rules = rules).averageRuns
-        }.sortedByDescending { it.second }.take(6)
+        }.sortedByDescending { it.second }.take(12)
 
-        // 第2段階: 精密再評価
-        val finalRanked = screened.map { (order, _) ->
+        // 第2段階: 上位12案を精密再評価
+        val totalFinal = screened.size
+        val finalPhase = "上位${totalFinal}案を精密評価中..."
+        val finalRanked = screened.mapIndexed { idx, (order, _) ->
+            onProgress(finalPhase, idx + 1, totalFinal)
             val res = simulate(order, innings = innings, simulations = safeFinal, seed = seed, rules = rules)
             order to res
         }.sortedByDescending { it.second.averageRuns }.take(3)

@@ -78,6 +78,7 @@ import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -122,8 +123,9 @@ fun LineupSimulationSheet(
 ) {
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var searchCandidateCount by rememberSaveable { mutableIntStateOf(120) }
+    var searchCandidateCount by rememberSaveable { mutableIntStateOf(200) }
     var isSearchingBest3 by remember { mutableStateOf(false) }
+    var searchProgressText by remember { mutableStateOf<String?>(null) }
     var best3Results by remember { mutableStateOf<List<RankedLineupCandidate>>(emptyList()) }
     var best3Job by remember { mutableStateOf<Job?>(null) }
     var best3RequestId by remember { mutableIntStateOf(0) }
@@ -167,6 +169,7 @@ fun LineupSimulationSheet(
             best3Job?.cancel()
             best3Job = null
             isSearchingBest3 = false
+            searchProgressText = null
         }
     }
     DisposableEffect(Unit) {
@@ -316,6 +319,7 @@ fun LineupSimulationSheet(
                         lockedSlotIndices = lockedSlotIndices,
                         candidateCount = searchCandidateCount,
                         isSearching = isSearchingBest3,
+                        progressText = searchProgressText,
                         results = best3Results,
                         onSelectCandidateCount = { searchCandidateCount = it },
                         onRunSearch = {
@@ -324,6 +328,7 @@ fun LineupSimulationSheet(
                             val myRequestId = best3RequestId + 1
                             best3RequestId = myRequestId
                             isSearchingBest3 = true
+                            searchProgressText = "${searchCandidateCount}通りをスクリーニング準備中..."
                             best3Job = scope.launch {
                                 try {
                                     val ranked = withContext(Dispatchers.Default) {
@@ -331,11 +336,17 @@ fun LineupSimulationSheet(
                                             battingOrder = profiles,
                                             innings = innings,
                                             candidateCount = searchCandidateCount,
-                                            evalSimulations = 400,
+                                            evalSimulations = 2_000,
                                             finalSimulations = simulations,
                                             seed = LineupExpectedRunsSimulator.DEFAULT_SEED,
                                             rules = simulationRules,
-                                            lockedSlotIndices = lockedSlotIndices
+                                            lockedSlotIndices = lockedSlotIndices,
+                                            onProgress = { phase, current, total ->
+                                                ensureActive()
+                                                if (best3RequestId == myRequestId) {
+                                                    searchProgressText = "$phase ($current/$total)"
+                                                }
+                                            }
                                         )
                                     }
                                     if (best3RequestId == myRequestId) {
@@ -346,6 +357,7 @@ fun LineupSimulationSheet(
                                 } finally {
                                     if (best3RequestId == myRequestId) {
                                         isSearchingBest3 = false
+                                        searchProgressText = null
                                     }
                                 }
                             }
@@ -502,8 +514,8 @@ private fun LineupOrderAdjustTab(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(
-                LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS to "標準(3,000)",
-                LineupExpectedRunsSimulator.HIGH_SIMULATIONS to "精密(5,000)"
+                LineupExpectedRunsSimulator.DEFAULT_SIMULATIONS to "標準 (10,000)",
+                LineupExpectedRunsSimulator.HIGH_SIMULATIONS to "高精度 (20,000)"
             ).forEach { (count, label) ->
                 FilterChip(
                     selected = simulations == count,
@@ -1015,6 +1027,7 @@ private fun BestThreeOrdersTab(
     lockedSlotIndices: Set<Int>,
     candidateCount: Int,
     isSearching: Boolean,
+    progressText: String?,
     results: List<RankedLineupCandidate>,
     onSelectCandidateCount: (Int) -> Unit,
     onRunSearch: () -> Unit,
@@ -1044,7 +1057,7 @@ private fun BestThreeOrdersTab(
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("候補数:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        listOf(120 to "120通り", 200 to "200通り", 300 to "300通り").forEach { (count, label) ->
+        listOf(200 to "200通り", 300 to "300通り", 500 to "500通り").forEach { (count, label) ->
             FilterChip(
                 selected = candidateCount == count,
                 onClick = { onSelectCandidateCount(count) },
@@ -1064,7 +1077,7 @@ private fun BestThreeOrdersTab(
         if (isSearching) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("探索中…")
+            Text(progressText ?: "探索中…", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
         } else {
             Text(if (results.isEmpty()) "ベスト3打順を探索" else "条件で再探索")
         }
