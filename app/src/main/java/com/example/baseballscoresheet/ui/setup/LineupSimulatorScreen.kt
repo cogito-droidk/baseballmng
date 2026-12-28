@@ -705,7 +705,7 @@ fun LineupSimulatorScreen(
         val currentOrderLineups = effectiveLineupsForPreview
             .filter { it.isStarter && it.battingOrder > 0 }
             .sortedBy { it.battingOrder }
-        val batterProfiles = remember(
+        val (batterProfiles, teamAvgProfile) = remember(
             currentOrderLineups,
             teamPlayers,
             allPitchRecords,
@@ -723,7 +723,7 @@ fun LineupSimulatorScreen(
                 countsMap = countsMap,
                 teamPlayerIds = playerIds
             )
-            currentOrderLineups.map { lp ->
+            val resolved = currentOrderLineups.map { lp ->
                 val pName = teamPlayers.find { it.id == lp.playerId }?.name ?: "選手"
                 LineupExpectedRunsSimulator.resolveBatterProfile(
                     playerId = lp.playerId,
@@ -733,6 +733,7 @@ fun LineupSimulatorScreen(
                     presetOverride = batterPresetOverrides[lp.playerId]
                 )
             }
+            resolved to teamAvg
         }
         LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRerunTrigger) {
             isSimulationRunning = true
@@ -757,6 +758,16 @@ fun LineupSimulatorScreen(
             isRunning = isSimulationRunning,
             onSelectSimulations = { simulationCount = it },
             onSelectInnings = { plannedInnings = it },
+            teamAverage = teamAvgProfile,
+            onApplyOrder = { orderedIds ->
+                orderedIds.forEachIndexed { idx, pid ->
+                    val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
+                    if (targetIdx >= 0) {
+                        simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
+                    }
+                }
+                AppToast.success("おすすめ打順をスタメンへ適用しました（守備位置は固定）")
+            },
             onSaveBaseline = {
                 simulationResult?.let {
                     baselineSimulation = it

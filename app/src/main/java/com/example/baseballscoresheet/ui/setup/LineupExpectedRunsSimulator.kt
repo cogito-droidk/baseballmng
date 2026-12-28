@@ -136,6 +136,18 @@ data class ExpectedRunsComparison(
 }
 
 /**
+ * ベスト3自動探索でランク付けされた打順候補。
+ */
+data class RankedLineupCandidate(
+    val rank: Int,
+    val playerIds: List<Long>,
+    val averageRuns: Double,
+    val diffFromCurrent: Double,
+    val result: ExpectedRunsResult,
+    val reason: String
+)
+
+/**
  * オフライン純粋計算のモンテカルロ簡易打順期待得点シミュレーター。
  * - 固定シード（デフォルト 42L）により再現性と A/B 比較の安定性を確保。
  * - 打席結果の分類は [PlayClassification] を単一ソースとして参照。
@@ -449,6 +461,114 @@ object LineupExpectedRunsSimulator {
             elapsedMillis = elapsedMillis,
             seed = seed
         )
+    }
+
+    /**
+     * 現在のスタメン候補から様々な打順パターンを2段階試算し、期待得点の上位3つを返す。
+     * - 第1段階: 候補数（120〜300通り）を軽量試算（evalSimulations）で高速評価
+     * - 第2段階: 上位候補（最大6件）を精密試算（finalSimulations）で再評価して安定ランキング化
+     */
+    fun findBestLineups(
+        battingOrder: List<BatterRunProfile>,
+        innings: Int = DEFAULT_INNINGS,
+        candidateCount: Int = 120,
+        evalSimulations: Int = 400,
+        finalSimulations: Int = DEFAULT_SIMULATIONS,
+        seed: Long = DEFAULT_SEED
+    ): List<RankedLineupCandidate> {
+        if (battingOrder.size < 2) return emptyList()
+        val safeCandidates = candidateCount.coerceIn(10, 500)
+        val safeEval = evalSimulations.coerceIn(100, 2000)
+        val safeFinal = finalSimulations.coerceIn(safeEval, 5000)
+
+        val currentResult = simulate(
+            battingOrder = battingOrder,
+            innings = innings,
+            simulations = safeFinal,
+            seed = seed
+        )
+        val baselineAvg = currentResult.averageRuns
+
+        val rng = Random(seed xor 0x5A5A5A5AL)
+        val seen = linkedSetOf<List<Long>>()
+        val candidateOrders = mutableListOf<List<BatterRunProfile>>()
+
+        fun addCandidate(order: List<BatterRunProfile>) {
+            val key = order.map { it.playerId }
+            if (seen.add(key)) {
+                candidateOrders.add(order)
+            }
+        }
+
+        // 1. 現在打順＋セオリー系ヒューリスティック候補
+        addCandidate(battingOrder)
+        addCandidate(battingOrder.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate })
+        addCandidate(battingOrder.sortedByDescending { it.doubleRate * 2.0 + it.tripleRate * 3.0 + it.homeRunRate * 4.0 + it.singleRate })
+        val byObp = battingOrder.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate + it.stealRate * 0.2 }
+        if (byObp.size >= 4) {
+            val byPower = byObp.sortedByDescending { it.homeRunRate * 4.0 + it.tripleRate * 3.0 + it.doubleRate * 2.0 }
+            val top2 = byObp.take(2)
+            val middle = byPower.filterNot { it in top2 }.take(3)
+            val rest = battingOrder.filterNot { it in top2 || it in middle }
+            addCandidate(top2 + middle + rest)
+        }
+
+        // 2. ランダムシャッフル＋局所スワップで多様性を確保
+        var attempts = 0
+        val maxAttempts = safeCandidates * 4
+        while (candidateOrders.size < safeCandidates && attempts < maxAttempts) {
+            attempts++
+            val nextOrder = if (attempts % 3 == 0 && candidateOrders.size >= 2) {
+                val base = candidateOrders[rng.nextInt(candidateOrders.size)].toMutableList()
+                val i = rng.nextInt(base.size)
+                val j = rng.nextInt(base.size)
+                if (i != j) {
+                    val tmp = base[i]
+                    base[i] = base[j]
+                    base[j] = tmp
+                }
+                base
+            } else {
+                battingOrder.shuffled(rng)
+            }
+            addCandidate(nextOrder)
+        }
+
+        // 第1段階: 高速評価
+        val screened = candidateOrders.map { order ->
+            order to simulate(order, innings = innings, simulations = safeEval, seed = seed).averageRuns
+        }.sortedByDescending { it.second }.take(6)
+
+        // 第2段階: 精密再評価
+        val finalRanked = screened.map { (order, _) ->
+            val res = simulate(order, innings = innings, simulations = safeFinal, seed = seed)
+            order to res
+        }.sortedByDescending { it.second.averageRuns }.take(3)
+
+        return finalRanked.mapIndexed { idx, (order, res) ->
+            RankedLineupCandidate(
+                rank = idx + 1,
+                playerIds = order.map { it.playerId },
+                averageRuns = res.averageRuns,
+                diffFromCurrent = res.averageRuns - baselineAvg,
+                result = res,
+                reason = buildCandidateReason(idx, order)
+            )
+        }
+    }
+
+    private fun buildCandidateReason(rankIdx: Int, order: List<BatterRunProfile>): String {
+        val topObp = order.take(2).maxOfOrNull { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate } ?: 0.0
+        val midSlugging = if (order.size >= 4) {
+            order.subList(2, minOf(5, order.size)).maxOfOrNull { it.homeRunRate * 3.0 + it.tripleRate * 2.0 + it.doubleRate } ?: 0.0
+        } else {
+            0.0
+        }
+        return when {
+            rankIdx == 0 && topObp >= 0.35 -> "出塁率の高い上位から中軸へつなぎ、得点力を最大化"
+            midSlugging >= 0.15 -> "中軸に長打力のある選手を並べた一撃重視の並び"
+            else -> "現在のメンバーで得点期待値が高い上位組み合わせ"
+        }
     }
 
     private class SimArrays(
