@@ -633,4 +633,27 @@ class ReleaseQualityGuardTest {
             hits.isEmpty()
         )
     }
+
+    @Test
+    fun uiCode_pointerInputKeysDoNotIncludeCallbackLambdas() {
+        val pointerInputRegex = Regex("""\.pointerInput\s*\(([^)]*)\)""")
+        val forbiddenKeyRegex = Regex("""\b(onMoveItem|moveTeamToIndex|onReorder\w*|onApply\w*|onSelect\w*)\b""")
+        val hits = mutableListOf<String>()
+        productionKotlinFiles()
+            .filter { it.path.replace('\\', '/').contains("/ui/") }
+            .forEach { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                pointerInputRegex.findAll(withoutComments).forEach { match ->
+                    val keys = match.groupValues[1]
+                    if (forbiddenKeyRegex.containsMatchIn(keys)) {
+                        hits.add("${file.name}: pointerInput($keys)")
+                    }
+                }
+            }
+        assertTrue(
+            "pointerInput keys must not contain callback lambdas (use rememberUpdatedState instead): $hits",
+            hits.isEmpty()
+        )
+    }
 }
