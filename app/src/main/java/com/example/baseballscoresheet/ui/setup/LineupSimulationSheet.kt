@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
@@ -119,13 +121,18 @@ fun LineupSimulationSheet(
     val avgCount = remember(profiles) { profiles.count { it.source == BatterProfileSource.TEAM_AVERAGE } }
     val presetCount = remember(profiles) { profiles.count { it.source == BatterProfileSource.PRESET } }
 
+    val summaryScrollState = rememberScrollState()
+    val best3ScrollState = rememberScrollState()
+    val playersScrollState = rememberScrollState()
+
     AppFormBottomSheet(
         title = "期待得点シミュレーター",
         subtitle = "${innings}回想定・過去成績をもとに同じ条件で比較",
         onDismiss = onDismiss,
         confirmText = "再試算",
         onConfirm = onRerun,
-        dismissText = "閉じる"
+        dismissText = "閉じる",
+        scrollable = false
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -149,9 +156,17 @@ fun LineupSimulationSheet(
                 )
             }
 
+            val activeScrollState = when (selectedTab) {
+                0 -> summaryScrollState
+                1 -> best3ScrollState
+                else -> playersScrollState
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(440.dp)
+                    .verticalScroll(activeScrollState)
                     .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
@@ -316,7 +331,7 @@ private fun SummaryComparisonTab(
                 .padding(AppSpacing.md),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
-            if (isRunning) {
+            if (result == null && isRunning) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -337,12 +352,24 @@ private fun SummaryComparisonTab(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     Column {
-                        Text(
-                            text = "現在の打順 平均得点",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "現在の打順 平均得点",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (isRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = LineupExpectedRunsSimulator.formatRuns(animatedAvg.toDouble()),
