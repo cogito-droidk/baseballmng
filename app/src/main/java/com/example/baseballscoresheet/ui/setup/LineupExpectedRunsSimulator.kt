@@ -1,9 +1,12 @@
 package com.example.baseballscoresheet.ui.setup
 
 import com.example.baseballscoresheet.data.BatterStats
+import com.example.baseballscoresheet.data.BattingSkillEstimator
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.LowerOrderPrior
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
+import com.example.baseballscoresheet.data.WeightedBatterCounts
 import java.util.Locale
 import kotlin.random.Random
 
@@ -200,211 +203,29 @@ object LineupExpectedRunsSimulator {
     const val DEFAULT_SEED = 42L
     const val MAX_PA_PER_INNING = 60
     const val MIN_PA_FOR_PLAYER_PROFILE = 3
-    const val WEIGHT_RECENT_1_TO_10 = 1.0
-    const val WEIGHT_RECENT_11_TO_20 = 0.7
-    const val WEIGHT_OLDER = 0.4
-    const val M_ON_BASE = 10.0
-    const val M_EXTRA_BASE = 25.0
-    const val M_STEAL = 10.0
-    const val MIN_LOWER_ORDER_WEIGHTED_PA = 10.0
+    const val WEIGHT_RECENT_1_TO_10 = BattingSkillEstimator.WEIGHT_RECENT_1_TO_10
+    const val WEIGHT_RECENT_11_TO_20 = BattingSkillEstimator.WEIGHT_RECENT_11_TO_20
+    const val WEIGHT_OLDER = BattingSkillEstimator.WEIGHT_OLDER
+    const val M_ON_BASE = BattingSkillEstimator.M_SIM_ON_BASE
+    const val M_EXTRA_BASE = BattingSkillEstimator.M_SIM_EXTRA_BASE
+    const val M_STEAL = BattingSkillEstimator.M_SIM_STEAL
+    const val MIN_LOWER_ORDER_WEIGHTED_PA = BattingSkillEstimator.MIN_LOWER_ORDER_WEIGHTED_PA
 
     /**
      * 過去試合の [PitchRecord] 一覧および CSV/手動試合（`Game.manualStats`）から、
-     * 直近試合ほど重みを高くした時間減衰付き打撃集計を抽出する。
+     * 共通 [BattingSkillEstimator] を用いて時間減衰付き打撃集計を抽出する。
      */
     fun extractBatterCountsFromRecords(
         pitchRecords: List<PitchRecord>,
         games: List<Game>,
         teamId: Long? = null
     ): Map<Long, RawBatterCounts> {
-        val gameMap = games.associateBy { it.id }
-        val relevantGameIds = buildSet {
-            for (g in games) {
-                val matchesTeam = teamId == null || g.homeTeamId == teamId || g.visitorTeamId == teamId
-                if (matchesTeam && g.manualStats != null) {
-                    add(g.id)
-                }
-            }
-            for (r in pitchRecords) {
-                val g = gameMap[r.gameId]
-                val matchesTeam = teamId == null || (g != null && (if (r.isTop) g.visitorTeamId else g.homeTeamId) == teamId)
-                val isOffensiveEvent = PlayClassification.isPlateAppearance(r) ||
-                    r.runnerMovements.isNotEmpty() ||
-                    r.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS
-                if (matchesTeam && isOffensiveEvent) {
-                    add(r.gameId)
-                }
-            }
-        }
-
-        val sortedGameIds = games
-            .filter { it.id in relevantGameIds }
-            .sortedWith(compareByDescending<Game> { it.date }.thenByDescending { it.id })
-            .map { it.id }
-        val gameWeightById = mutableMapOf<Long, Double>()
-        sortedGameIds.forEachIndexed { idx, gid ->
-            gameWeightById[gid] = when {
-                idx < 10 -> WEIGHT_RECENT_1_TO_10
-                idx < 20 -> WEIGHT_RECENT_11_TO_20
-                else -> WEIGHT_OLDER
-            }
-        }
-
-        val mutable = mutableMapOf<Long, MutableRawCounts>()
-
-        for (record in pitchRecords) {
-            val weight = gameWeightById[record.gameId] ?: WEIGHT_RECENT_1_TO_10
-            processRecordForCounts(record, gameMap, teamId, mutable, weight)
-        }
-
-        // CSV取り込み・手動入力試合（Game.manualStats）の打撃成績も時間減衰ウェイト付きで合算する
-        for (game in games) {
-            val manual = game.manualStats
-            val matchesTeam = teamId == null || game.homeTeamId == teamId || game.visitorTeamId == teamId
-            if (manual != null && matchesTeam) {
-                val weight = gameWeightById[game.id] ?: WEIGHT_RECENT_1_TO_10
-                for (line in manual.batterLines) {
-                    val effectivePa = maxOf(line.pa, line.minimumRequiredPa)
-                    if (line.playerId > 0L && (effectivePa > 0 || line.stolenBases > 0)) {
-                        val acc = mutable.getOrPut(line.playerId) { MutableRawCounts(line.playerId) }
-                        val s = line.singles.coerceAtLeast(0)
-                        val d = line.doubles.coerceAtLeast(0)
-                        val t = line.triples.coerceAtLeast(0)
-                        val hr = line.homeRuns.coerceAtLeast(0)
-                        val bb = line.walks.coerceAtLeast(0) + line.hbp.coerceAtLeast(0)
-                        val sb = line.stolenBases.coerceAtLeast(0)
-                        acc.pa += effectivePa
-                        acc.singles += s
-                        acc.doubles += d
-                        acc.triples += t
-                        acc.homeRuns += hr
-                        acc.walksAndHbp += bb
-                        acc.stolenBases += sb
-                        acc.weightedPa += effectivePa * weight
-                        acc.weightedSingles += s * weight
-                        acc.weightedDoubles += d * weight
-                        acc.weightedTriples += t * weight
-                        acc.weightedHomeRuns += hr * weight
-                        acc.weightedWalksAndHbp += bb * weight
-                        acc.weightedStolenBases += sb * weight
-                    }
-                }
-            }
-        }
-
-        return mutable.mapValues { (_, acc) ->
-            RawBatterCounts(
-                playerId = acc.playerId,
-                pa = acc.pa,
-                singles = acc.singles,
-                doubles = acc.doubles,
-                triples = acc.triples,
-                homeRuns = acc.homeRuns,
-                walksAndHbp = acc.walksAndHbp,
-                stolenBases = acc.stolenBases,
-                weightedPa = acc.weightedPa,
-                weightedSingles = acc.weightedSingles,
-                weightedDoubles = acc.weightedDoubles,
-                weightedTriples = acc.weightedTriples,
-                weightedHomeRuns = acc.weightedHomeRuns,
-                weightedWalksAndHbp = acc.weightedWalksAndHbp,
-                weightedStolenBases = acc.weightedStolenBases,
-                lowerOrderWeightedPa = acc.lowerOrderWeightedPa,
-                lowerOrderWeightedSingles = acc.lowerOrderWeightedSingles,
-                lowerOrderWeightedDoubles = acc.lowerOrderWeightedDoubles,
-                lowerOrderWeightedTriples = acc.lowerOrderWeightedTriples,
-                lowerOrderWeightedHomeRuns = acc.lowerOrderWeightedHomeRuns,
-                lowerOrderWeightedWalksAndHbp = acc.lowerOrderWeightedWalksAndHbp,
-                lowerOrderWeightedStolenBases = acc.lowerOrderWeightedStolenBases
-            )
-        }
-    }
-
-    private fun processRecordForCounts(
-        record: PitchRecord,
-        gameMap: Map<Long, Game>,
-        teamId: Long?,
-        mutable: MutableMap<Long, MutableRawCounts>,
-        weight: Double
-    ) {
-        if (teamId != null) {
-            val game = gameMap[record.gameId] ?: return
-            val attackingTeamId = if (record.isTop) game.visitorTeamId else game.homeTeamId
-            if (attackingTeamId != teamId) return
-        }
-
-        val isLowerOrder = (record.battingOrder ?: 0) >= 7
-        recordStealCounts(record, mutable, weight, isLowerOrder)
-
-        if (!PlayClassification.isPlateAppearance(record)) return
-        val batterId = record.batterId
-        if (batterId <= 0L) return
-
-        val acc = mutable.getOrPut(batterId) { MutableRawCounts(batterId) }
-        acc.pa++
-        acc.weightedPa += weight
-        if (isLowerOrder) acc.lowerOrderWeightedPa += weight
-
-        val detail = record.playResultDetail
-        when {
-            PlayClassification.isHit(record) -> when (detail) {
-                "本塁打", "ランニング本塁打" -> {
-                    acc.homeRuns++
-                    acc.weightedHomeRuns += weight
-                    if (isLowerOrder) acc.lowerOrderWeightedHomeRuns += weight
-                }
-                "三塁打" -> {
-                    acc.triples++
-                    acc.weightedTriples += weight
-                    if (isLowerOrder) acc.lowerOrderWeightedTriples += weight
-                }
-                "二塁打", "エンタイトル二塁打" -> {
-                    acc.doubles++
-                    acc.weightedDoubles += weight
-                    if (isLowerOrder) acc.lowerOrderWeightedDoubles += weight
-                }
-                else -> {
-                    acc.singles++
-                    acc.weightedSingles += weight
-                    if (isLowerOrder) acc.lowerOrderWeightedSingles += weight
-                }
-            }
-            detail in PlayClassification.WALK_AND_HBP_DETAILS -> {
-                acc.walksAndHbp++
-                acc.weightedWalksAndHbp += weight
-                if (isLowerOrder) acc.lowerOrderWeightedWalksAndHbp += weight
-            }
-        }
-    }
-
-    private fun recordStealCounts(
-        record: PitchRecord,
-        mutable: MutableMap<Long, MutableRawCounts>,
-        weight: Double,
-        isLowerOrder: Boolean
-    ) {
-        if (record.runnerMovements.isNotEmpty()) {
-            for (mv in record.runnerMovements) {
-                if (isStealSuccessMovement(mv)) {
-                    val acc = mutable.getOrPut(mv.playerId) { MutableRawCounts(mv.playerId) }
-                    acc.stolenBases++
-                    acc.weightedStolenBases += weight
-                    if (isLowerOrder) acc.lowerOrderWeightedStolenBases += weight
-                }
-            }
-        } else if (record.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS && record.batterId > 0L) {
-            val acc = mutable.getOrPut(record.batterId) { MutableRawCounts(record.batterId) }
-            acc.stolenBases++
-            acc.weightedStolenBases += weight
-            if (isLowerOrder) acc.lowerOrderWeightedStolenBases += weight
-        }
-    }
-
-    private fun isStealSuccessMovement(mv: com.example.baseballscoresheet.data.RunnerMovement): Boolean {
-        if (mv.playerId <= 0L || mv.isOut) return false
-        return mv.cause in PlayClassification.STEAL_EVENT_DETAILS ||
-            mv.cause.contains("盗塁") ||
-            mv.cause == "SB"
+        return BattingSkillEstimator.aggregateFromRecords(
+            pitchRecords = pitchRecords,
+            games = games,
+            teamId = teamId,
+            useTimeDecay = true
+        ).mapValues { (_, w) -> w.toRawBatterCounts() }
     }
 
     /**
@@ -426,99 +247,45 @@ object LineupExpectedRunsSimulator {
     }
 
     /**
-     * ベイズ平滑化で使用する基準確率 P_基準（下位打線・控え基準）を算出する。
-     * 1. 下位打線（battingOrder >= 7）の加重打席数が 10.0 以上なら下位打線加重平均
-     * 2. 不足時はチーム内 OBP 下位半分の選手群の加重平均
-     * 3. チーム全体打席が 0 なら控えめな学童基準プリセット
+     * ベイズ平滑化で使用する基準確率 P_基準（下位打線・控え基準）を [BattingSkillEstimator] で算出する。
      */
     fun buildTeamAverageProfile(
         countsMap: Map<Long, RawBatterCounts>,
         teamPlayerIds: Set<Long>? = null
     ): BatterRunProfile {
-        val targetCounts = (if (teamPlayerIds != null) {
+        val weightedMap = countsMap.mapValues { (_, c) -> c.toWeightedBatterCounts() }
+        val prior = BattingSkillEstimator.computeLowerOrderPrior(weightedMap, teamPlayerIds)
+        val hasAnyPa = (if (teamPlayerIds != null) {
             countsMap.filterKeys { it in teamPlayerIds }.values
         } else {
             countsMap.values
-        }).toList()
-
-        val lowerPa = targetCounts.sumOf { it.lowerOrderWeightedPa }
-        if (lowerPa >= MIN_LOWER_ORDER_WEIGHTED_PA) {
-            val s = targetCounts.sumOf { it.lowerOrderWeightedSingles }
-            val d = targetCounts.sumOf { it.lowerOrderWeightedDoubles }
-            val t = targetCounts.sumOf { it.lowerOrderWeightedTriples }
-            val hr = targetCounts.sumOf { it.lowerOrderWeightedHomeRuns }
-            val bb = targetCounts.sumOf { it.lowerOrderWeightedWalksAndHbp }
-            val sb = targetCounts.sumOf { it.lowerOrderWeightedStolenBases }
-            val reach = (s + bb).coerceAtLeast(1.0)
-            return normalizeProfile(
-                BatterRunProfile(
-                    playerId = -1L,
-                    playerName = "下位打線基準",
-                    plateAppearances = lowerPa.toInt(),
-                    singleRate = s / lowerPa,
-                    doubleRate = d / lowerPa,
-                    tripleRate = t / lowerPa,
-                    homeRunRate = hr / lowerPa,
-                    walkRate = bb / lowerPa,
-                    stealRate = (sb / reach).coerceIn(0.0, 0.45),
-                    source = BatterProfileSource.TEAM_AVERAGE
-                )
-            )
+        }).any { it.weightedPa > 0.0 }
+        val paLabelCount = if (prior.lowerOrderWeightedPa >= MIN_LOWER_ORDER_WEIGHTED_PA) {
+            prior.lowerOrderWeightedPa.toInt()
+        } else if (hasAnyPa) {
+            countsMap.values.sumOf { it.pa }
+        } else {
+            0
         }
-
-        val withPa = targetCounts.filter { it.weightedPa > 0.0 }
-        if (withPa.isEmpty()) {
-            return normalizeProfile(
-                BatterRunProfile(
-                    playerId = -1L,
-                    playerName = "学童基準",
-                    plateAppearances = 0,
-                    singleRate = 0.14,
-                    doubleRate = 0.025,
-                    tripleRate = 0.005,
-                    homeRunRate = 0.005,
-                    walkRate = 0.09,
-                    stealRate = 0.06,
-                    source = BatterProfileSource.TEAM_AVERAGE
-                )
-            )
-        }
-
-        val bottomHalfCount = ((withPa.size + 1) / 2).coerceAtLeast(1)
-        val bottomHalf = withPa
-            .sortedBy { c ->
-                val obp = (c.weightedSingles + c.weightedDoubles + c.weightedTriples + c.weightedHomeRuns + c.weightedWalksAndHbp) / c.weightedPa
-                obp
-            }
-            .take(bottomHalfCount)
-
-        val totalPa = bottomHalf.sumOf { it.weightedPa }.coerceAtLeast(1e-6)
-        val s = bottomHalf.sumOf { it.weightedSingles }
-        val d = bottomHalf.sumOf { it.weightedDoubles }
-        val t = bottomHalf.sumOf { it.weightedTriples }
-        val hr = bottomHalf.sumOf { it.weightedHomeRuns }
-        val bb = bottomHalf.sumOf { it.weightedWalksAndHbp }
-        val sb = bottomHalf.sumOf { it.weightedStolenBases }
-        val reach = (s + bb).coerceAtLeast(1.0)
         return normalizeProfile(
             BatterRunProfile(
                 playerId = -1L,
-                playerName = "下位基準",
-                plateAppearances = bottomHalf.sumOf { it.pa },
-                singleRate = s / totalPa,
-                doubleRate = d / totalPa,
-                tripleRate = t / totalPa,
-                homeRunRate = hr / totalPa,
-                walkRate = bb / totalPa,
-                stealRate = (sb / reach).coerceIn(0.0, 0.45),
+                playerName = prior.sourceLabel,
+                plateAppearances = paLabelCount,
+                singleRate = prior.singleRate,
+                doubleRate = prior.doubleRate,
+                tripleRate = prior.tripleRate,
+                homeRunRate = prior.homeRunRate,
+                walkRate = prior.walkRate,
+                stealRate = prior.stealRate,
                 source = BatterProfileSource.TEAM_AVERAGE
             )
         )
     }
 
     /**
-     * 個別選手のシミュレーション用プロファイルをイベント別ベイズ平滑化で解決する。
-     * 手動プリセット未指定時は 0 打席を含め全選手に平滑化を適用し、小サンプルの暴れを抑える。
+     * 個別選手のシミュレーション用プロファイルを [BattingSkillEstimator.smoothRate] で解決する。
+     * 手動プリセット未指定時は 0 打席を含め全選手に連続的なベイズ平滑化を適用する。
      */
     fun resolveBatterProfile(
         playerId: Long,
@@ -547,12 +314,13 @@ object LineupExpectedRunsSimulator {
         val wSb = counts?.weightedStolenBases ?: 0.0
         val wReach = wS + wBb
 
-        val smoothedSingle = (wS + M_ON_BASE * prior.singleRate) / (wPa + M_ON_BASE)
-        val smoothedWalk = (wBb + M_ON_BASE * prior.walkRate) / (wPa + M_ON_BASE)
-        val smoothedDouble = (wD + M_EXTRA_BASE * prior.doubleRate) / (wPa + M_EXTRA_BASE)
-        val smoothedTriple = (wT + M_EXTRA_BASE * prior.tripleRate) / (wPa + M_EXTRA_BASE)
-        val smoothedHr = (wHr + M_EXTRA_BASE * prior.homeRunRate) / (wPa + M_EXTRA_BASE)
-        val smoothedSteal = ((wSb + M_STEAL * prior.stealRate) / (wReach + M_STEAL)).coerceIn(0.0, 0.45)
+        val smoothedSingle = BattingSkillEstimator.smoothRate(wS, wPa, M_ON_BASE, prior.singleRate)
+        val smoothedWalk = BattingSkillEstimator.smoothRate(wBb, wPa, M_ON_BASE, prior.walkRate)
+        val smoothedDouble = BattingSkillEstimator.smoothRate(wD, wPa, M_EXTRA_BASE, prior.doubleRate)
+        val smoothedTriple = BattingSkillEstimator.smoothRate(wT, wPa, M_EXTRA_BASE, prior.tripleRate)
+        val smoothedHr = BattingSkillEstimator.smoothRate(wHr, wPa, M_EXTRA_BASE, prior.homeRunRate)
+        val smoothedSteal = BattingSkillEstimator.smoothRate(wSb, wReach, M_STEAL, prior.stealRate)
+            .coerceIn(0.0, 0.45)
 
         val rawPa = counts?.pa ?: 0
         return normalizeProfile(
@@ -571,6 +339,59 @@ object LineupExpectedRunsSimulator {
             )
         )
     }
+
+    private fun WeightedBatterCounts.toRawBatterCounts(): RawBatterCounts = RawBatterCounts(
+        playerId = playerId,
+        pa = rawPa,
+        singles = rawSingles,
+        doubles = rawDoubles,
+        triples = rawTriples,
+        homeRuns = rawHomeRuns,
+        walksAndHbp = rawWalksAndHbp,
+        stolenBases = rawStolenBases,
+        weightedPa = weightedPa,
+        weightedSingles = weightedSingles,
+        weightedDoubles = weightedDoubles,
+        weightedTriples = weightedTriples,
+        weightedHomeRuns = weightedHomeRuns,
+        weightedWalksAndHbp = weightedWalksAndHbp,
+        weightedStolenBases = weightedStolenBases,
+        lowerOrderWeightedPa = lowerOrderWeightedPa,
+        lowerOrderWeightedSingles = lowerOrderWeightedSingles,
+        lowerOrderWeightedDoubles = lowerOrderWeightedDoubles,
+        lowerOrderWeightedTriples = lowerOrderWeightedTriples,
+        lowerOrderWeightedHomeRuns = lowerOrderWeightedHomeRuns,
+        lowerOrderWeightedWalksAndHbp = lowerOrderWeightedWalksAndHbp,
+        lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases
+    )
+
+    private fun RawBatterCounts.toWeightedBatterCounts(): WeightedBatterCounts = WeightedBatterCounts(
+        playerId = playerId,
+        rawPa = pa,
+        rawAb = pa,
+        rawSingles = singles,
+        rawDoubles = doubles,
+        rawTriples = triples,
+        rawHomeRuns = homeRuns,
+        rawWalksAndHbp = walksAndHbp,
+        rawStolenBases = stolenBases,
+        weightedPa = weightedPa,
+        weightedAb = (weightedPa - weightedWalksAndHbp).coerceAtLeast(0.0),
+        weightedSingles = weightedSingles,
+        weightedDoubles = weightedDoubles,
+        weightedTriples = weightedTriples,
+        weightedHomeRuns = weightedHomeRuns,
+        weightedWalksAndHbp = weightedWalksAndHbp,
+        weightedStolenBases = weightedStolenBases,
+        lowerOrderWeightedPa = lowerOrderWeightedPa,
+        lowerOrderWeightedAb = (lowerOrderWeightedPa - lowerOrderWeightedWalksAndHbp).coerceAtLeast(0.0),
+        lowerOrderWeightedSingles = lowerOrderWeightedSingles,
+        lowerOrderWeightedDoubles = lowerOrderWeightedDoubles,
+        lowerOrderWeightedTriples = lowerOrderWeightedTriples,
+        lowerOrderWeightedHomeRuns = lowerOrderWeightedHomeRuns,
+        lowerOrderWeightedWalksAndHbp = lowerOrderWeightedWalksAndHbp,
+        lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases
+    )
 
     fun presetProfile(
         playerId: Long,
@@ -1038,29 +859,4 @@ object LineupExpectedRunsSimulator {
 
     fun formatPercent(ratio: Double): String =
         "${String.format(Locale.US, "%.0f", (ratio * 100.0).coerceIn(0.0, 100.0))}%"
-
-    private class MutableRawCounts(
-        val playerId: Long,
-        var pa: Int = 0,
-        var singles: Int = 0,
-        var doubles: Int = 0,
-        var triples: Int = 0,
-        var homeRuns: Int = 0,
-        var walksAndHbp: Int = 0,
-        var stolenBases: Int = 0,
-        var weightedPa: Double = 0.0,
-        var weightedSingles: Double = 0.0,
-        var weightedDoubles: Double = 0.0,
-        var weightedTriples: Double = 0.0,
-        var weightedHomeRuns: Double = 0.0,
-        var weightedWalksAndHbp: Double = 0.0,
-        var weightedStolenBases: Double = 0.0,
-        var lowerOrderWeightedPa: Double = 0.0,
-        var lowerOrderWeightedSingles: Double = 0.0,
-        var lowerOrderWeightedDoubles: Double = 0.0,
-        var lowerOrderWeightedTriples: Double = 0.0,
-        var lowerOrderWeightedHomeRuns: Double = 0.0,
-        var lowerOrderWeightedWalksAndHbp: Double = 0.0,
-        var lowerOrderWeightedStolenBases: Double = 0.0
-    )
 }
