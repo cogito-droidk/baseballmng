@@ -476,4 +476,90 @@ class LineupExpectedRunsSimulatorTest {
         assertTrue(resolved.stealRate in 0.0..0.45)
         assertEquals(1.0, allRates.sum(), 1e-6)
     }
+
+    @Test
+    fun xRunChangeLimit_3_4_6_7_capsInningRunsCorrectly() {
+        val monsterLineup = (1L..9L).map { id ->
+            BatterRunProfile(
+                playerId = id,
+                playerName = "強打$id",
+                plateAppearances = 30,
+                singleRate = 0.2,
+                doubleRate = 0.2,
+                tripleRate = 0.1,
+                homeRunRate = 0.4,
+                walkRate = 0.1,
+                stealRate = 0.0,
+                source = BatterProfileSource.PLAYER_STATS
+            )
+        }
+        val expectedResults = listOf(3, 4, 6, 7).map { limit ->
+            val res = LineupExpectedRunsSimulator.simulate(
+                battingOrder = monsterLineup,
+                innings = 1,
+                simulations = 300,
+                seed = 77L,
+                rules = SimulationRules(runsPerInningLimit = limit)
+            )
+            limit to res.averageRuns
+        }
+        expectedResults.forEach { (limit, avgRuns) ->
+            assertTrue(
+                "${limit}点交代時の1イニング平均得点は上限以下近傍であること: $avgRuns",
+                avgRuns <= limit + 3.01 // 満塁本塁打によるオーバーラン許容（limit-1点＋満塁HR=limit+3）
+            )
+        }
+        assertTrue("3点交代 < 4点交代 < 6点交代 < 7点交代",
+            expectedResults[0].second < expectedResults[1].second &&
+                expectedResults[1].second < expectedResults[2].second &&
+                expectedResults[2].second < expectedResults[3].second
+        )
+    }
+
+    @Test
+    fun findBestLineups_supports1000CandidatesAndCapsFactorialWhenFewUnlocked() {
+        val lineup = (1L..9L).map { id ->
+            BatterRunProfile(
+                playerId = id,
+                playerName = "選手$id",
+                plateAppearances = 20,
+                singleRate = 0.15 + id * 0.01,
+                doubleRate = 0.04,
+                tripleRate = 0.01,
+                homeRunRate = 0.02,
+                walkRate = 0.10,
+                stealRate = 0.08,
+                source = BatterProfileSource.PLAYER_STATS
+            )
+        }
+        // 未固定3枠のみ（3! = 6通りでキャップされること）
+        var maxTotalSeen = 0
+        val lockedSix = setOf(0, 1, 2, 3, 4, 5)
+        val topFew = LineupExpectedRunsSimulator.findBestLineups(
+            battingOrder = lineup,
+            innings = 5,
+            candidateCount = 1_000,
+            evalSimulations = 100,
+            finalSimulations = 200,
+            seed = 42L,
+            lockedSlotIndices = lockedSix,
+            onProgress = { _, _, total -> if (total > maxTotalSeen) maxTotalSeen = total }
+        )
+        assertTrue("未固定3枠時は候補数が3!=6以内にキャップされること: $maxTotalSeen", maxTotalSeen <= 12)
+        assertTrue(topFew.isNotEmpty())
+        topFew.forEach { cand ->
+            lockedSix.forEach { slot -> assertEquals(lineup[slot].playerId, cand.playerIds[slot]) }
+        }
+
+        // 1000通り要求でも正常完走すること
+        val top1000 = LineupExpectedRunsSimulator.findBestLineups(
+            battingOrder = lineup,
+            innings = 5,
+            candidateCount = 1_000,
+            evalSimulations = 100,
+            finalSimulations = 200,
+            seed = 42L
+        )
+        assertEquals(3, top1000.size)
+    }
 }

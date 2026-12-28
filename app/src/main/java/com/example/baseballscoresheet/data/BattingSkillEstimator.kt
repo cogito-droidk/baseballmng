@@ -131,15 +131,17 @@ object BattingSkillEstimator {
         weightedSuccesses: Double,
         weightedTrials: Double,
         dummyTrials: Double,
-        priorRate: Double
+        priorRate: Double,
+        maxValue: Double = 1.0
     ): Double {
+        val safeMax = if (maxValue.isFinite()) maxValue.coerceAtLeast(0.0) else 1.0
         val safeTrials = if (weightedTrials.isFinite()) weightedTrials.coerceAtLeast(0.0) else 0.0
         val safeDummy = if (dummyTrials.isFinite()) dummyTrials.coerceAtLeast(0.0) else 0.0
-        val safePrior = if (priorRate.isFinite()) priorRate.coerceIn(0.0, 1.0) else 0.0
+        val safePrior = if (priorRate.isFinite()) priorRate.coerceIn(0.0, safeMax) else 0.0
         val denom = safeTrials + safeDummy
         if (denom <= 0.0) return safePrior
         val safeSuccess = if (weightedSuccesses.isFinite()) weightedSuccesses.coerceAtLeast(0.0) else 0.0
-        return ((safeSuccess + safeDummy * safePrior) / denom).coerceIn(0.0, 1.0)
+        return ((safeSuccess + safeDummy * safePrior) / denom).coerceIn(0.0, safeMax)
     }
 
     /**
@@ -260,8 +262,8 @@ object BattingSkillEstimator {
         val rispAvg = if (rispAb > 0.0) (rispHits / rispAb).coerceIn(0.0, 1.0) else avg
         return LowerOrderPrior(
             avg = avg,
-            slg = slg.coerceAtMost(1.0),
-            iso = iso.coerceAtMost(1.0),
+            slg = slg.coerceIn(0.0, 4.0),
+            iso = iso.coerceIn(0.0, 3.0),
             obp = obp,
             bbRate = bbRate,
             kRate = kRate,

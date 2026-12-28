@@ -204,4 +204,85 @@ class BattingSkillEstimatorTest {
         assertEquals(1, row.homeRuns)
         assertEquals(1.0, row.avg ?: 0.0, 1e-6)
     }
+
+    @Test
+    fun smoothRate_allowsValuesAboveOneWhenMaxValueProvided() {
+        val slgSmoothed = BattingSkillEstimator.smoothRate(
+            weightedSuccesses = 40.0,
+            weightedTrials = 20.0,
+            dummyTrials = 5.0,
+            priorRate = 0.40,
+            maxValue = 4.0
+        )
+        assertTrue("SLG平滑化結果が1.0を超えて保持されること: $slgSmoothed", slgSmoothed > 1.0)
+
+        val isoSmoothed = BattingSkillEstimator.smoothRate(
+            weightedSuccesses = 30.0,
+            weightedTrials = 15.0,
+            dummyTrials = 5.0,
+            priorRate = 0.20,
+            maxValue = 3.0
+        )
+        assertTrue("ISO平滑化結果が1.0を超えて保持されること: $isoSmoothed", isoSmoothed > 1.0)
+
+        val sbPerGame = BattingSkillEstimator.smoothRate(
+            weightedSuccesses = 25.0,
+            weightedTrials = 10.0,
+            dummyTrials = 5.0,
+            priorRate = 0.20,
+            maxValue = 4.0
+        )
+        assertTrue("1試合盗塁数が1.0を超えて保持されること: $sbPerGame", sbPerGame > 1.0)
+    }
+
+    @Test
+    fun dualPlayerWithEnoughBattingAndShortPitching_isNotLowSample() {
+        val player = testPlayer(7L, "二刀流")
+        val batterStats = BatterStats(
+            playerId = 7L,
+            playerName = player.name,
+            uniformNumber = 7,
+            games = 10,
+            pa = 40,
+            ab = 35,
+            hits = 14,
+            singles = 10,
+            doubles = 3,
+            triples = 1,
+            homeRuns = 0,
+            walks = 5,
+            hbp = 0,
+            strikeouts = 4,
+            runs = 8,
+            rbi = 7,
+            stolenBases = 6,
+            sacHits = 0,
+            sacFlies = 0
+        )
+        val pitcherStats = PitcherStats(
+            playerId = 7L,
+            playerName = player.name,
+            uniformNumber = 7,
+            games = 1,
+            outsRecorded = 3, // 1.0 IP (< 3.0 IP)
+            pitchCount = 18,
+            hitsAllowed = 1,
+            runsAllowed = 0,
+            earnedRuns = 0,
+            strikeouts = 1,
+            walks = 0,
+            hbp = 0
+        )
+        val radar = PlayerAbilityCalculator.computeRadar(
+            PlayerAbilityInput(
+                player = player,
+                batterStats = batterStats,
+                pitcherStats = pitcherStats,
+                gamesPlayed = 10,
+                lowerOrderPrior = LowerOrderPrior.DEFAULT
+            )
+        )
+        assertTrue("投手軸になっても打撃40打席あれば isLowSample == false", !radar.isLowSample)
+        assertEquals(40, radar.samplePlateAppearances)
+    }
 }

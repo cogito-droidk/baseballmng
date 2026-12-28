@@ -773,6 +773,14 @@ fun LineupSimulatorScreen(
                 }
             },
             teamAverage = teamAvgProfile,
+            onReorderOrder = { orderedIds ->
+                orderedIds.forEachIndexed { idx, pid ->
+                    val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
+                    if (targetIdx >= 0) {
+                        simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
+                    }
+                }
+            },
             onApplyOrder = { orderedIds ->
                 orderedIds.forEachIndexed { idx, pid ->
                     val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }

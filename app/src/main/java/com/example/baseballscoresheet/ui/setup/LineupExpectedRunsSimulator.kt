@@ -524,9 +524,10 @@ object LineupExpectedRunsSimulator {
         if (battingOrder.size < 2) return emptyList()
         val validLocks = lockedSlotIndices.filter { it in battingOrder.indices }.toSet()
         val unlockedIndices = battingOrder.indices.filter { it !in validLocks }
-        val safeCandidates = candidateCount.coerceIn(10, 500)
+        val safeCandidates = candidateCount.coerceIn(10, 1_000)
         val safeEval = evalSimulations.coerceIn(100, 5_000)
         val safeFinal = finalSimulations.coerceIn(safeEval, 20_000)
+        val targetCandidateCount = cappedFactorial(unlockedIndices.size, safeCandidates)
 
         val currentResult = simulate(
             battingOrder = battingOrder,
@@ -586,8 +587,8 @@ object LineupExpectedRunsSimulator {
 
         // 2. ランダムシャッフル＋局所スワップで多様性を確保（固定枠は動かさない）
         var attempts = 0
-        val maxAttempts = safeCandidates * 4
-        while (candidateOrders.size < safeCandidates && attempts < maxAttempts) {
+        val maxAttempts = targetCandidateCount * 4
+        while (candidateOrders.size < targetCandidateCount && attempts < maxAttempts) {
             attempts++
             val nextOrder = if (attempts % 3 == 0 && candidateOrders.size >= 2) {
                 val base = candidateOrders[rng.nextInt(candidateOrders.size)].toMutableList()
@@ -862,4 +863,15 @@ object LineupExpectedRunsSimulator {
 
     fun formatPercent(ratio: Double): String =
         "${String.format(Locale.US, "%.0f", (ratio * 100.0).coerceIn(0.0, 100.0))}%"
+
+    private fun cappedFactorial(n: Int, cap: Int): Int {
+        if (n <= 1) return 1
+        var acc = 1L
+        val limit = cap.toLong()
+        for (k in 2..n) {
+            acc *= k.toLong()
+            if (acc >= limit) return cap
+        }
+        return acc.toInt()
+    }
 }

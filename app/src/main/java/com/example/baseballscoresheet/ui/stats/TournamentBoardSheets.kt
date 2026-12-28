@@ -276,12 +276,17 @@ fun TournamentBoardCreateSheet(
         val effectiveTitle = title.trim().ifEmpty {
             effectiveTournament.ifEmpty { "${boardType.label}" }
         }
+        val savedBracketSize = if (boardType == TournamentBoardType.BRACKET) {
+            TournamentBracketLogic.effectiveBracketSize(assembledTeams.size, bracketSize)
+        } else {
+            bracketSize
+        }
         val freshMatches = if (boardType == TournamentBoardType.LEAGUE) {
             TournamentBoardHelpers.buildLeagueMatches(assembledTeams)
         } else {
             TournamentBracketLogic.buildInitialBracketMatches(
                 teams = assembledTeams,
-                bracketSize = bracketSize,
+                bracketSize = savedBracketSize,
                 seedTeamIds = seedTeamIds.toList()
             )
         }
@@ -318,7 +323,7 @@ fun TournamentBoardCreateSheet(
             tournamentName = effectiveTournament,
             type = boardType,
             pointRule = pointRule,
-            bracketSize = bracketSize,
+            bracketSize = savedBracketSize,
             teams = assembledTeams,
             seedTeamIds = seedTeamIds.filter { id -> assembledTeams.any { it.id == id } },
             matches = mergedMatches,
@@ -632,6 +637,9 @@ fun TournamentBoardCreateSheet(
                                 "第${matchNum}試合：$nameA（相手未定）"
                             }
                             headers[slotA] = label to false
+                            if (slotB != null && slotB > slotA + 1) {
+                                headers[slotB] = "第${matchNum}試合（対戦相手：$nameA）" to false
+                            }
                             matchNum += 1
                             cursor += 2
                         }

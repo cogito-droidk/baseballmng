@@ -457,13 +457,15 @@ object PlayerAbilityCalculator {
                 weightedSuccesses = wTotalBases,
                 weightedTrials = wAb,
                 dummyTrials = BattingSkillEstimator.M_ABILITY_POWER,
-                priorRate = prior.slg
+                priorRate = prior.slg,
+                maxValue = 4.0
             )
             val effectiveIso = BattingSkillEstimator.smoothRate(
                 weightedSuccesses = extraBases,
                 weightedTrials = wAb,
                 dummyTrials = BattingSkillEstimator.M_ABILITY_POWER,
-                priorRate = prior.iso
+                priorRate = prior.iso,
+                maxValue = 3.0
             )
             val slgScore = (effectiveSlg / 0.850).coerceIn(0.0, 1.0) * 44.0
             val isoScore = (effectiveIso / 0.380).coerceIn(0.0, 1.0) * 19.0
@@ -483,7 +485,8 @@ object PlayerAbilityCalculator {
                 weightedSuccesses = wSteals,
                 weightedTrials = games.toDouble(),
                 dummyTrials = BattingSkillEstimator.M_ABILITY_SPEED,
-                priorRate = prior.stealRate
+                priorRate = prior.stealRate,
+                maxValue = 4.0
             )
             val sbScore = ((effectiveSbPerGame / 1.4) * 0.6 + (effectiveSbRate / 0.45) * 0.4).coerceIn(0.0, 1.0) * 34.0
             val sbTotalBonus = (b.stolenBases / 25.0).coerceIn(0.0, 1.0) * 24.0
@@ -551,11 +554,9 @@ object PlayerAbilityCalculator {
             (20.0 + prodScore + rispScore + smallScore + attendScore + gamesScore).roundToInt().coerceIn(0, 99)
         }
 
-        val isLowSample = if (isPitcherAxis && p != null) {
-            p.inningsPitched < BattingSkillEstimator.LOW_SAMPLE_IP_THRESHOLD
-        } else {
-            samplePa < BattingSkillEstimator.LOW_SAMPLE_PA_THRESHOLD
-        }
+        val hasEnoughBatting = samplePa >= BattingSkillEstimator.LOW_SAMPLE_PA_THRESHOLD
+        val hasEnoughPitching = isPitcherAxis && p != null && p.inningsPitched >= BattingSkillEstimator.LOW_SAMPLE_IP_THRESHOLD
+        val isLowSample = !hasEnoughBatting && !hasEnoughPitching
 
         return PlayerRadarParams(
             contact = contact,
