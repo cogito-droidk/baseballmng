@@ -676,12 +676,12 @@ fun TournamentBoardCreateSheet(
                                                                         }
                                                                     },
                                                                     onDragEnd = {
-                                                                        val fromIdx = latestTeams.value.indexOfFirst { it.id == team.id }
-                                                                        val targetIdx = dropTargetIndex
-                                                                        if (draggedTeamId == team.id && fromIdx >= 0 && targetIdx != null && fromIdx != targetIdx) {
-                                                                            moveTeamToIndex(team.id, targetIdx)
-                                                                        }
                                                                         if (draggedTeamId == team.id) {
+                                                                            val fromIdx = latestTeams.value.indexOfFirst { it.id == team.id }
+                                                                            val targetIdx = dropTargetIndex
+                                                                            if (fromIdx >= 0 && targetIdx != null && fromIdx != targetIdx) {
+                                                                                moveTeamToIndex(team.id, targetIdx)
+                                                                            }
                                                                             draggedTeamId = null
                                                                             dropTargetIndex = null
                                                                         }
