@@ -228,7 +228,10 @@ object LineupExpectedRunsSimulator {
             for (r in pitchRecords) {
                 val g = gameMap[r.gameId]
                 val matchesTeam = teamId == null || (g != null && (if (r.isTop) g.visitorTeamId else g.homeTeamId) == teamId)
-                if (matchesTeam && (PlayClassification.isPlateAppearance(r) || r.runnerMovements.isNotEmpty() || r.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS)) {
+                val isOffensiveEvent = PlayClassification.isPlateAppearance(r) ||
+                    r.runnerMovements.isNotEmpty() ||
+                    r.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS
+                if (matchesTeam && isOffensiveEvent) {
                     add(r.gameId)
                 }
             }
