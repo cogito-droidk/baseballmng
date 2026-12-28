@@ -756,6 +756,7 @@ fun LineupSimulatorScreen(
             baseline = baselineSimulation,
             isRunning = isSimulationRunning,
             onSelectSimulations = { simulationCount = it },
+            onSelectInnings = { plannedInnings = it },
             onSaveBaseline = {
                 simulationResult?.let {
                     baselineSimulation = it
