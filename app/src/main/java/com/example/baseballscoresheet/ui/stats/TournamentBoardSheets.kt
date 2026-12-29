@@ -63,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TeamSeason
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
@@ -259,19 +260,24 @@ fun TournamentBoardCreateSheet(
         }
     }
 
+    val showValidationError: (String) -> Unit = { message ->
+        validationError = message
+        AppToast.error(message)
+    }
+
     val handleSave: () -> Unit = save@{
         if (isSubmitting) return@save
         if (assembledTeams.size < 2) {
-            validationError = "参加チームを2チーム以上登録してください。"
+            showValidationError("参加チームを2チーム以上登録してください。")
             return@save
         }
         if (boardType == TournamentBoardType.BRACKET && assembledTeams.size > bracketSize) {
-            validationError = "山組サイズ（$bracketSize）を超えています。サイズを大きくしてください。"
+            showValidationError("山組サイズ（$bracketSize）を超えています。サイズを大きくしてください。")
             return@save
         }
         val validSeedCount = seedTeamIds.count { id -> assembledTeams.any { it.id == id } }
         if (boardType == TournamentBoardType.BRACKET && validSeedCount > bracketSize / 2) {
-            validationError = "シード指定は${bracketSize / 2}チーム以下にしてください（現在: ${validSeedCount}チーム）。"
+            showValidationError("シード指定は${bracketSize / 2}チーム以下にしてください（現在: ${validSeedCount}チーム）。")
             return@save
         }
         val effectiveTournament = tournamentName.trim()
@@ -406,15 +412,37 @@ fun TournamentBoardCreateSheet(
                 )
             }
         ) { innerPadding ->
+            val scrollState = rememberScrollState()
+            LaunchedEffect(validationError) {
+                if (validationError != null) {
+                    scrollState.animateScrollTo(0)
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .navigationBarsPadding()
                     .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
+            validationError?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            }
             // 形式切替
             Text("形式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
@@ -629,10 +657,10 @@ fun TournamentBoardCreateSheet(
                             .toSet()
                         val totalTeamCount = 1 + selectedMasterOpponentIds.size + manualTeams.size
                         when {
-                            normNew.isEmpty() -> validationError = "チーム名を入力してください"
-                            normNew in existingNormNames -> validationError = "同じ名前のチームが既に追加されています"
+                            normNew.isEmpty() -> showValidationError("チーム名を入力してください")
+                            normNew in existingNormNames -> showValidationError("同じ名前のチームが既に追加されています")
                             boardType == TournamentBoardType.BRACKET && totalTeamCount >= TournamentBracketLogic.MAX_BRACKET_SIZE ->
-                                validationError = "トーナメント表は最大${TournamentBracketLogic.MAX_BRACKET_SIZE}チームまでです"
+                                showValidationError("トーナメント表は最大${TournamentBracketLogic.MAX_BRACKET_SIZE}チームまでです")
                             else -> {
                                 manualTeams.add(
                                     BoardTeam(
@@ -677,10 +705,10 @@ fun TournamentBoardCreateSheet(
                             .toSet()
                         val totalTeamCount = 1 + selectedMasterOpponentIds.size + manualTeams.size
                         when {
-                            normNew.isEmpty() -> validationError = "チーム名を入力してください"
-                            normNew in existingNormNames -> validationError = "同じ名前のチームが既に追加されています"
+                            normNew.isEmpty() -> showValidationError("チーム名を入力してください")
+                            normNew in existingNormNames -> showValidationError("同じ名前のチームが既に追加されています")
                             boardType == TournamentBoardType.BRACKET && totalTeamCount >= TournamentBracketLogic.MAX_BRACKET_SIZE ->
-                                validationError = "トーナメント表は最大${TournamentBracketLogic.MAX_BRACKET_SIZE}チームまでです"
+                                showValidationError("トーナメント表は最大${TournamentBracketLogic.MAX_BRACKET_SIZE}チームまでです")
                             else -> {
                                 manualTeams.add(
                                     BoardTeam(
@@ -1039,6 +1067,9 @@ fun TournamentBoardCreateSheet(
             // トーナメント1回戦組み合わせプレビュー
             if (boardType == TournamentBoardType.BRACKET && bracketPreviewMatches.isNotEmpty()) {
                 val teamById = assembledTeams.associateBy { it.id }
+                val effectiveSize = TournamentBracketLogic.effectiveBracketSize(assembledTeams.size, bracketSize)
+                val totalByes = (effectiveSize - assembledTeams.size).coerceAtLeast(0)
+                val manualSeedSet = seedTeamIds.toSet()
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1055,13 +1086,26 @@ fun TournamentBoardCreateSheet(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        if (totalByes > 0) {
+                            Text(
+                                text = "${effectiveSize}枠 − ${assembledTeams.size}チーム ＝ ${totalByes}枠が1回戦免除（シード指定以外は自動割当）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         bracketPreviewMatches.forEachIndexed { i, m ->
-                            val a = m.teamAId?.let { teamById[it]?.name }
-                            val b = m.teamBId?.let { teamById[it]?.name }
+                            val a = m.teamAId?.let { teamById[it] }
+                            val b = m.teamBId?.let { teamById[it] }
                             val label = when {
-                                a != null && b != null -> "第${i + 1}試合：$a vs $b"
-                                a != null -> "第${i + 1}試合：$a（シード免除）"
-                                b != null -> "第${i + 1}試合：$b（シード免除）"
+                                a != null && b != null -> "第${i + 1}試合：${a.name} vs ${b.name}"
+                                a != null -> {
+                                    val byeTag = if (a.id in manualSeedSet) "シード免除" else "不戦勝・自動免除"
+                                    "第${i + 1}試合：${a.name}（$byeTag）"
+                                }
+                                b != null -> {
+                                    val byeTag = if (b.id in manualSeedSet) "シード免除" else "不戦勝・自動免除"
+                                    "第${i + 1}試合：${b.name}（$byeTag）"
+                                }
                                 else -> "第${i + 1}試合：未定"
                             }
                             Text(
@@ -1072,15 +1116,6 @@ fun TournamentBoardCreateSheet(
                         }
                     }
                 }
-            }
-
-            validationError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Bold
-                )
             }
             }
         }
