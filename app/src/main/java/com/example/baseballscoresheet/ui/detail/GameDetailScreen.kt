@@ -1266,7 +1266,7 @@ fun GameDetailScreen(
                         coroutineScope.launch {
                             repository.insertPitchRecord(updated)
                             normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
-                            Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("記録を更新し、成績を再計算しました")
                         }
                     }
                 ) {

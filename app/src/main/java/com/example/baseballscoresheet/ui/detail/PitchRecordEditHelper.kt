@@ -1228,15 +1228,16 @@ fun PitchRecordEditDialog(
                 isEarnedRun = isEarnedRun,
                 batterId = batterId,
                 pitcherId = pitcherId
-            ).copy(
-                battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
-                hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
             )
             val err = outcome.errorMessage
             if (err != null) {
                 Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
             } else {
-                onSave(outcome.record)
+                val finalRecord = outcome.record.copy(
+                    battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
+                    hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
+                )
+                onSave(finalRecord)
             }
         }
     ) {
