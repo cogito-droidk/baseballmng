@@ -274,12 +274,12 @@ object PlayClassification {
         if (!isDroppedThirdStrikeDetail(playResultDetail)) return defaultValue
         val isPassedBall = memo.contains("捕逸") ||
             memo.contains("パスボール") ||
-            memo.contains("PB") ||
-            movementCauses.any { it.contains("PB") }
+            memo.contains("PB", ignoreCase = true) ||
+            movementCauses.any { it.contains("PB", ignoreCase = true) }
         if (isPassedBall) return false
         val isWildPitch = memo.contains("暴投") ||
-            memo.contains("WP") ||
-            movementCauses.any { it.contains("WP") }
+            memo.contains("WP", ignoreCase = true) ||
+            movementCauses.any { it.contains("WP", ignoreCase = true) }
         if (isWildPitch) return true
         return defaultValue
     }
