@@ -67,7 +67,10 @@ fun PracticeToolsHubScreen(
     val myPlayers = remember(players, myTeamId) {
         if (myTeamId != null) {
             players.filter { it.teamId == myTeamId && !it.isTemporary }
-                .sortedWith(compareBy<Player> { it.number.toIntOrNull() ?: 999 }.thenBy { it.name })
+                .sortedWith(
+                    compareBy<Player> { if (it.hasUniformNumber) it.defaultUniformNumber else 999 }
+                        .thenBy { it.name }
+                )
         } else {
             emptyList()
         }
@@ -171,7 +174,7 @@ internal fun OptionalPlayerSelector(
         } else {
             val p = players.find { it.id == selectedPlayerId }
             if (p != null) {
-                val numPrefix = p.number.takeIf { it.isNotBlank() }?.let { "#$it " } ?: ""
+                val numPrefix = if (p.hasUniformNumber) "#${p.uniformNumberDisplay} " else ""
                 "$numPrefix${p.name}"
             } else {
                 "指定なし（フリー計測）"
@@ -208,8 +211,8 @@ internal fun OptionalPlayerSelector(
                 }
             )
             players.forEach { player ->
-                val numPrefix = player.number.takeIf { it.isNotBlank() }?.let { "#$it " } ?: ""
-                val gradeSuffix = player.grade?.takeIf { it > 0 }?.let { "（${it}年）" } ?: ""
+                val numPrefix = if (player.hasUniformNumber) "#${player.uniformNumberDisplay} " else ""
+                val gradeSuffix = player.grade.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""
                 DropdownMenuItem(
                     text = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
