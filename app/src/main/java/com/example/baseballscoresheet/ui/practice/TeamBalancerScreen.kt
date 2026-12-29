@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,17 +21,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -80,7 +80,7 @@ fun TeamBalancerScreen(
     val players by repository.players.collectAsState()
     val games by repository.games.collectAsState()
     val pitchRecords by repository.pitchRecords.collectAsState()
-    val lineups by repository.gameLineups.collectAsState()
+    val lineups by repository.lineups.collectAsState()
     val substitutions by repository.substitutions.collectAsState()
     val attendanceRecords by repository.attendanceRecords.collectAsState()
 
@@ -204,24 +204,28 @@ fun TeamBalancerScreen(
                         val attLabel = sortedAttendance.find { it.id == selectedAttendanceId }?.let { rec ->
                             "${rec.date} ${rec.title.ifBlank { "出欠記録" }}"
                         } ?: "全メンバーから手動選択"
-                        ExposedDropdownMenuBox(
-                            expanded = attendanceExpanded,
-                            onExpandedChange = { attendanceExpanded = it },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = attLabel,
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("出欠から参加メンバーを読み込み") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = attendanceExpanded) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ArrowDropDown,
+                                        contentDescription = "出欠記録を選択"
+                                    )
+                                },
                                 shape = AppInputFieldShape,
                                 singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            ExposedDropdownMenu(
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .clickable { attendanceExpanded = true }
+                            )
+                            DropdownMenu(
                                 expanded = attendanceExpanded,
                                 onDismissRequest = { attendanceExpanded = false }
                             ) {
@@ -354,7 +358,7 @@ fun TeamBalancerScreen(
                         val text = TeamBalancerLogic.formatShareText(result)
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         clipboard?.setPrimaryClip(ClipData.newPlainText("チーム分け", text))
-                        AppToast.show(context, "チーム分けテキストをコピーしました")
+                        AppToast.show("チーム分けテキストをコピーしました")
                     },
                     enabled = result.isBalanced,
                     modifier = Modifier.weight(1f)
