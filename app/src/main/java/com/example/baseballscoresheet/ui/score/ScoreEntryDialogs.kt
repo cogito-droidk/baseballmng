@@ -3,6 +3,8 @@ package com.example.baseballscoresheet.ui.score
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,9 +75,11 @@ internal fun StrikeoutDecisionBottomSheet(
         )
     )
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -102,13 +106,13 @@ internal fun StrikeoutDecisionBottomSheet(
 
             if (!canUncaught) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(if (refined) 8.dp else 10.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "1塁走者あり（0死/1死）のため振り逃げは成立しません",
+                        text = if (refined) "▲ 1塁走者あり（0死/1死）のため振り逃げは成立しません" else "1塁走者あり（0死/1死）のため振り逃げは成立しません",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.error,
@@ -117,50 +121,134 @@ internal fun StrikeoutDecisionBottomSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                options.forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                    ) {
-                        rowItems.forEach { (item, enabled) ->
-                            val (detail, hint, subType) = item
-                            Surface(
-                                onClick = { onSelectStrikeout(detail, subType) },
-                                enabled = enabled,
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (enabled) {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (enabled) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                ),
-                                modifier = Modifier.weight(1f)
+            if (refined) {
+                val flatItems = options.flatten()
+                com.example.baseballscoresheet.ui.components.FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                    flatItems.forEachIndexed { idx, (item, enabled) ->
+                        val (detail, hint, subType) = item
+                        val symbolBadge = when (detail) {
+                            "空振り三振" -> "SO"
+                            "見逃し三振" -> "K"
+                            "振り逃げ(セーフ)" -> "出塁"
+                            "振り逃げ(アウト)" -> "2-3"
+                            else -> ""
+                        }
+                        val stripeColor = when {
+                            !enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            detail == "振り逃げ(セーフ)" -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.error
+                        }
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (enabled) Modifier.clickable { onSelectStrikeout(detail, subType) } else Modifier)
+                                .height(IntrinsicSize.Min),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(stripeColor)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = AppSpacing.md, vertical = AppSpacing.md),
+                                    modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = detail,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = hint,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                                if (symbolBadge.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.width(AppSpacing.sm))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Text(
+                                            text = symbolBadge,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (idx < flatItems.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                    options.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                        ) {
+                            rowItems.forEach { (item, enabled) ->
+                                val (detail, hint, subType) = item
+                                Surface(
+                                    onClick = { onSelectStrikeout(detail, subType) },
+                                    enabled = enabled,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (enabled) {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (enabled) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.md),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = hint,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -175,13 +263,15 @@ internal fun StrikeoutDecisionBottomSheet(
                     onDismiss()
                     onOpenDetailSheet()
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(if (refined) 10.dp else 12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "詳細入力シートで記録（走者進塁・送球を指定）",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 

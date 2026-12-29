@@ -1402,17 +1402,19 @@ internal fun PlayResultSheetFooter(
     onConfirm: () -> Unit,
     onConfirmAndContinueRunner: () -> Unit
 ) {
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
+    val footerBtnShape = RoundedCornerShape(if (refined) 10.dp else 12.dp)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.lg, vertical = 10.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = if (refined) 8.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (nextStepLabel != null && onNextStep != null) {
             OutlinedButton(
                 onClick = onNextStep,
-                shape = RoundedCornerShape(12.dp),
+                shape = footerBtnShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
@@ -1420,7 +1422,10 @@ internal fun PlayResultSheetFooter(
                 Text(
                     text = nextStepLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1428,7 +1433,7 @@ internal fun PlayResultSheetFooter(
         Button(
             onClick = onConfirm,
             enabled = !isRunnerStateInvalid,
-            shape = RoundedCornerShape(12.dp),
+            shape = footerBtnShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -1438,6 +1443,7 @@ internal fun PlayResultSheetFooter(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
