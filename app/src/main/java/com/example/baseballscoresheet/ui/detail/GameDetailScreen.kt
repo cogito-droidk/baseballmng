@@ -1581,12 +1581,17 @@ fun GameDetailScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
+                    val imageAspect = if (zoomBitmap.width > 0 && zoomBitmap.height > 0) {
+                        zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat()
+                    } else {
+                        1f
+                    }
                     Image(
                         bitmap = zoomBitmap,
                         contentDescription = "スコアシート拡大",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat())
+                            .aspectRatio(imageAspect)
                             .graphicsLayer(
                                 scaleX = scale,
                                 scaleY = scale,

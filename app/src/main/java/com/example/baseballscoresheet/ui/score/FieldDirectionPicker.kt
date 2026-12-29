@@ -59,22 +59,26 @@ fun FieldDirectionPicker(
     showOutfieldGapButtons: Boolean = false,
     hitLocation: String? = null,
     onGapTapped: (List<Int>) -> Unit = {},
-    helperHint: String = "グラウンドの守備位置をタップ／なぞって選択"
+    helperHint: String = "グラウンドの守備位置をタップ／なぞって選択",
+    maxFielders: Int = 9
 ) {
     // 守備位置の定義 (番号, 略称, 正規化座標 X: 0..1, Y: 0..1)
     // 三塁(5)→一塁(3)の直線ドラッグで投手(1)を誤って巻き込まないようY座標クリアランスを確保
-    val positions = remember {
-        listOf(
-            Triple(1, "投", Offset(0.50f, 0.64f)),
-            Triple(2, "捕", Offset(0.50f, 0.88f)),
-            Triple(3, "一", Offset(0.76f, 0.55f)),
-            Triple(4, "二", Offset(0.62f, 0.40f)),
-            Triple(5, "三", Offset(0.24f, 0.55f)),
-            Triple(6, "遊", Offset(0.38f, 0.40f)),
-            Triple(7, "左", Offset(0.20f, 0.22f)),
-            Triple(8, "中", Offset(0.50f, 0.14f)),
-            Triple(9, "右", Offset(0.80f, 0.22f))
-        )
+    val positions = remember(maxFielders) {
+        buildList {
+            add(Triple(1, "投", Offset(0.50f, 0.64f)))
+            add(Triple(2, "捕", Offset(0.50f, 0.88f)))
+            add(Triple(3, "一", Offset(0.76f, 0.55f)))
+            add(Triple(4, "二", Offset(0.62f, 0.40f)))
+            add(Triple(5, "三", Offset(0.24f, 0.55f)))
+            add(Triple(6, "遊", Offset(0.38f, 0.40f)))
+            add(Triple(7, "左", Offset(0.20f, 0.22f)))
+            add(Triple(8, "中", Offset(0.50f, 0.14f)))
+            add(Triple(9, "右", Offset(0.80f, 0.22f)))
+            if (maxFielders >= 10) {
+                add(Triple(10, "中セ", Offset(0.50f, 0.30f)))
+            }
+        }
     }
 
     val density = LocalDensity.current
@@ -212,7 +216,7 @@ fun FieldDirectionPicker(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(widthPx, heightPx) {
+                    .pointerInput(widthPx, heightPx, maxFielders) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = true)
                             down.consume()

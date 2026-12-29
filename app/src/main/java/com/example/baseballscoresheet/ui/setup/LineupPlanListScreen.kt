@@ -555,7 +555,9 @@ fun LineupPlanListScreen(
                 }
             }
             val useDh = remember(shareLineups) {
-                shareLineups.any { it.isStarter && it.position == "ＤＨ" }
+                shareLineups.any {
+                    it.isStarter && (it.position == "ＤＨ" || it.position.equals("DH", ignoreCase = true))
+                }
             }
             LineupShareDialog(
                 teamName = shareTeam?.name ?: "自チーム",
