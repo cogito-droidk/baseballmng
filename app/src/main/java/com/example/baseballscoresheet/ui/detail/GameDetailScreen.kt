@@ -58,6 +58,7 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppWindowWidthClass
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
@@ -840,6 +841,8 @@ fun GameDetailScreen(
                         }
 
                         val shareButtonSection: @Composable () -> Unit = {
+                            val refined = LocalRefinedUi.current
+                            val btnShape = RoundedCornerShape(if (refined) 10.dp else 16.dp)
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -847,25 +850,37 @@ fun GameDetailScreen(
                                 // 他画面と統一：共有画面を開くメイン導線（TopAppBarの共有アイコンからも同じ画面が開く）
                                 Button(
                                     onClick = { showShareDialog = true },
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = btnShape,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
                                 ) {
                                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("スコアシートを共有・保存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "スコアシートを共有・保存",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = if (refined) 1 else Int.MAX_VALUE,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = { showHighlightShareSheet = true },
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = btnShape,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
                                 ) {
                                     Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("試合ハイライト・LINE速報を作成", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "試合ハイライト・LINE速報を作成",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = if (refined) 1 else Int.MAX_VALUE,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.BuildConfig
 import com.example.baseballscoresheet.data.AppBackupData
@@ -536,12 +537,13 @@ private fun SettingsScreenContent(
             maxWidth = ResponsiveMaxWidth.Form,
             modifier = Modifier.padding(innerPadding)
         ) {
+            val refined = LocalRefinedUi.current
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = if (refined) 12.dp else 16.dp, vertical = if (refined) 10.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (refined) 10.dp else 16.dp)
             ) {
             // テーマ設定カード
             // カラーテーマ＆テーマカラー設定カード（省スペース構成）

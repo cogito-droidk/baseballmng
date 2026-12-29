@@ -20,7 +20,6 @@ import com.example.baseballscoresheet.ui.icons.outlined.CalendarToday
 import com.example.baseballscoresheet.ui.icons.outlined.DirectionsCar
 import com.example.baseballscoresheet.ui.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PlayArrow
 import com.example.baseballscoresheet.ui.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Settings
 import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
@@ -364,11 +363,26 @@ private fun HomeScreenContent(
             val refined = LocalRefinedUi.current
             val isCompactHeight = maxHeight < 680.dp
             val fontScale = LocalDensity.current.fontScale
-            val stackCompactTools = maxWidth.value / fontScale.coerceAtLeast(1.0f) < 300f
+            val stackCompactTools = maxWidth.value / fontScale.coerceAtLeast(1.0f) < (if (refined) 270f else 300f)
             val isExpandedWidth = ResponsiveWindowPolicy.resolveWindowWidthClass(maxWidth.value.toInt()) ==
                 AppWindowWidthClass.EXPANDED
-            val verticalGap = if (isCompactHeight) AppSpacing.sm else AppSpacing.md
-            val cardPadding = if (isCompactHeight) AppSpacing.md else AppSpacing.lg
+            val verticalGap = when {
+                refined && isCompactHeight -> 6.dp
+                refined -> 8.dp
+                isCompactHeight -> AppSpacing.sm
+                else -> AppSpacing.md
+            }
+            val cardPadding = when {
+                refined && isCompactHeight -> 8.dp
+                refined -> 10.dp
+                isCompactHeight -> AppSpacing.md
+                else -> AppSpacing.lg
+            }
+            val heroVerticalPadding = when {
+                refined && isCompactHeight -> 10.dp
+                refined -> 12.dp
+                else -> cardPadding
+            }
             var isSetupGuideDismissed by rememberSaveable { mutableStateOf(false) }
             var isAutoBackupPromptLater by rememberSaveable { mutableStateOf(false) }
 
@@ -388,13 +402,8 @@ private fun HomeScreenContent(
                     },
                     statusTag = if (summary.activeGameCount > 0) "記録中 ${summary.activeGameCount}試合" else null,
                     icon = Icons.Outlined.EditNote,
-                    contentPadding = cardPadding,
-                    onClick = { onItemClick(ScoreMode) },
-                    resumeAction = if (refined && summary.latestActiveGameId != null) {
-                        { onItemClick(ScoreEntry(summary.latestActiveGameId)) }
-                    } else {
-                        null
-                    }
+                    contentPadding = heroVerticalPadding,
+                    onClick = { onItemClick(ScoreMode) }
                 )
 
                 SecondaryActionCard(
@@ -434,7 +443,7 @@ private fun HomeScreenContent(
             }
 
             val prepAndTeamSection: @Composable () -> Unit = {
-                // ── 準備・練習セクション（スリムな2列＋1行） ──
+                // ── 準備・練習セクション（スリムな2列） ──
                 SectionLabel(title = "準備・練習")
 
                 if (refined) {
@@ -525,23 +534,7 @@ private fun HomeScreenContent(
                     }
                 }
 
-                if (refined) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        RefinedDividerRow(
-                            icon = Icons.AutoMirrored.Outlined.MenuBook,
-                            title = "練習ドリルノート",
-                            subtitle = if (summary.drillNoteCount > 0) {
-                                "登録済み ${summary.drillNoteCount}件"
-                            } else {
-                                "練習メモ・動画リンクをストック"
-                            },
-                            verticalPadding = cardPadding,
-                            onClick = { onItemClick(DrillNoteList) }
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                } else {
+                if (!refined) {
                     SecondaryActionCard(
                         title = "練習ドリルノート",
                         subtitle = if (summary.drillNoteCount > 0) {
@@ -554,16 +547,16 @@ private fun HomeScreenContent(
                         contentPadding = cardPadding,
                         onClick = { onItemClick(DrillNoteList) }
                     )
-                }
 
-                SecondaryActionCard(
-                    title = "野球ルール図解",
-                    subtitle = "アニメーションでルール・連係・審判を理解",
-                    statusTag = null,
-                    icon = Icons.Outlined.SportsBaseball,
-                    contentPadding = cardPadding,
-                    onClick = { onItemClick(RuleGuide) }
-                )
+                    SecondaryActionCard(
+                        title = "野球ルール図解",
+                        subtitle = "アニメーションでルール・連係・審判を理解",
+                        statusTag = null,
+                        icon = Icons.Outlined.SportsBaseball,
+                        contentPadding = cardPadding,
+                        onClick = { onItemClick(RuleGuide) }
+                    )
+                }
 
                 // ── チーム管理セクション（カードにせず軽い線区切りリスト行） ──
                 SectionLabel(title = "チーム管理")
@@ -573,6 +566,7 @@ private fun HomeScreenContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { onItemClick(TeamManager) }
                             .padding(vertical = cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
@@ -582,26 +576,34 @@ private fun HomeScreenContent(
                             imageVector = Icons.Outlined.Groups,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(if (refined) 18.dp else 22.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "チーム・メンバー管理",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "選手 ${summary.playerCount}名 ・ 指導者 ${summary.coachCount}名",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = if (refined) {
+                                    MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                                } else {
+                                    MaterialTheme.typography.bodySmall
+                                },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(if (refined) 18.dp else 20.dp)
                         )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -836,36 +838,54 @@ private fun PrimaryFeatureCard(
     statusTag: String?,
     icon: ImageVector,
     contentPadding: androidx.compose.ui.unit.Dp = AppSpacing.lg,
-    onClick: () -> Unit,
-    resumeAction: (() -> Unit)? = null
+    onClick: () -> Unit
 ) {
     val refined = LocalRefinedUi.current
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (refined) Modifier.heightIn(min = 48.dp) else Modifier),
         shape = RoundedCornerShape(if (refined) 16.dp else 12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primary
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-        ) {
+        if (refined) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpacing.lg, vertical = contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(24.dp)
                 )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = metricText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (statusTag != null) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -877,80 +897,94 @@ private fun PrimaryFeatureCard(
                     ) {
                         Text(
                             text = statusTag,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimary,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(
                                 horizontal = AppSpacing.sm,
-                                vertical = AppSpacing.xs
+                                vertical = 2.dp
                             )
                         )
                     }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Text(
-                        text = metricText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                    )
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            if (resumeAction != null) {
-                ClampFontScale(maxFontScale = 1.06f) {
-                    Surface(
-                        onClick = resumeAction,
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    if (statusTag != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.4f)
                             )
-                            Spacer(modifier = Modifier.width(AppSpacing.xs))
+                        ) {
                             Text(
-                                text = "記録中の試合をすぐ再開",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                text = statusTag,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.padding(
+                                    horizontal = AppSpacing.sm,
+                                    vertical = AppSpacing.xs
+                                )
                             )
                         }
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Text(
+                            text = metricText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
@@ -968,13 +1002,15 @@ private fun RefinedTeamStatsCard(
 ) {
     FlatSectionCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = AppSpacing.lg, vertical = contentPadding),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1014,14 +1050,14 @@ private fun RefinedTeamStatsCard(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(28.dp)
+                        .height(26.dp)
                         .background(MaterialTheme.colorScheme.outlineVariant)
                 )
                 StatCell(label = "打率", value = avgText, modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(28.dp)
+                        .height(26.dp)
                         .background(MaterialTheme.colorScheme.outlineVariant)
                 )
                 StatCell(label = "防御率", value = eraText, modifier = Modifier.weight(1f))
@@ -1039,7 +1075,7 @@ private fun StatCell(
     Column(
         modifier = modifier.padding(horizontal = AppSpacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Text(
             text = label,
@@ -1087,6 +1123,16 @@ private fun RefinedPrepGridCard(
             "配車設定",
             summary.latestDispatchDate?.let { "最新 $it" } ?: "車両・配車表共有",
             Icons.Outlined.DirectionsCar to (DispatchPlanList as NavKey)
+        ),
+        Triple(
+            "練習ドリルノート",
+            if (summary.drillNoteCount > 0) "登録済み ${summary.drillNoteCount}件" else "メモ・動画ストック",
+            Icons.AutoMirrored.Outlined.MenuBook to (DrillNoteList as NavKey)
+        ),
+        Triple(
+            "野球ルール図解",
+            "ルール・連係・審判",
+            Icons.Outlined.SportsBaseball to (RuleGuide as NavKey)
         )
     )
     FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
@@ -1105,7 +1151,8 @@ private fun RefinedPrepGridCard(
                 }
             }
         } else {
-            items.chunked(2).forEachIndexed { rowIdx, rowItems ->
+            val rows = items.chunked(2)
+            rows.forEachIndexed { rowIdx, rowItems ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1131,7 +1178,7 @@ private fun RefinedPrepGridCard(
                         }
                     }
                 }
-                if (rowIdx == 0) {
+                if (rowIdx < rows.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -1150,6 +1197,7 @@ private fun RefinedPrepCell(
 ) {
     Row(
         modifier = modifier
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = AppSpacing.md, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -1163,7 +1211,7 @@ private fun RefinedPrepCell(
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = title,
@@ -1187,54 +1235,6 @@ private fun RefinedPrepCell(
 }
 
 @Composable
-private fun RefinedDividerRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    verticalPadding: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = verticalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp)
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
-
-@Composable
 private fun SecondaryActionCard(
     title: String,
     subtitle: String,
@@ -1244,6 +1244,7 @@ private fun SecondaryActionCard(
     contentPadding: androidx.compose.ui.unit.Dp = AppSpacing.lg,
     onClick: () -> Unit
 ) {
+    val refined = LocalRefinedUi.current
     FlatSectionCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth()
@@ -1251,6 +1252,7 @@ private fun SecondaryActionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (refined) Modifier.heightIn(min = 48.dp) else Modifier)
                 .padding(horizontal = AppSpacing.lg, vertical = contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
@@ -1259,11 +1261,11 @@ private fun SecondaryActionCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(if (refined) 18.dp else 22.dp)
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(if (refined) 1.dp else 2.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1282,7 +1284,7 @@ private fun SecondaryActionCard(
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
-                        maxLines = 2,
+                        maxLines = if (refined) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -1290,12 +1292,17 @@ private fun SecondaryActionCard(
                         NeutralTag(text = statusTag, accent = true)
                     }
                 }
+                val baseSubtitleStyle = if (highlightSubtitle) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.bodySmall
+                }
                 Text(
                     text = subtitle,
-                    style = if (highlightSubtitle) {
-                        MaterialTheme.typography.titleMedium
+                    style = if (refined) {
+                        baseSubtitleStyle.copy(fontFeatureSettings = "tnum")
                     } else {
-                        MaterialTheme.typography.bodySmall
+                        baseSubtitleStyle
                     },
                     fontWeight = if (highlightSubtitle) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (highlightSubtitle) {
@@ -1303,7 +1310,7 @@ private fun SecondaryActionCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    maxLines = 2,
+                    maxLines = if (refined) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -1311,7 +1318,7 @@ private fun SecondaryActionCard(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(if (refined) 18.dp else 20.dp)
             )
         }
     }
@@ -1402,5 +1409,13 @@ private fun HomeScreenDarkPreview() {
 private fun HomeScreenFirstLaunchPreview() {
     BaseballScoreSheetTheme(darkTheme = false) {
         HomeScreenContent(summary = HomeSummary(), onItemClick = {})
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, fontScale = 1.15f)
+@Composable
+private fun HomeScreenRefinedCompactPreview() {
+    BaseballScoreSheetTheme(darkTheme = false, useRefinedUi = true) {
+        HomeScreenContent(summary = PreviewSampleSummary, onItemClick = {})
     }
 }
