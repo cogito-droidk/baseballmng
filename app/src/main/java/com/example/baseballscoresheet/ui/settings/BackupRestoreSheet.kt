@@ -64,10 +64,14 @@ internal fun BackupRestoreSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "チーム: ${backup.teams.size}件 / 選手: ${backup.players.size}名 / コーチ: ${backup.coaches.size}名\n" +
-                    "出欠: ${backup.attendanceRecords.size}件 / 車両: ${backup.teamVehicles.size}台 / 配車: ${backup.dispatchPlans.size}件\n" +
-                    "練習計画: ${backup.practicePlans.size}件 / ドリルノート: ${backup.drillNotes.size}件\n" +
+                text = listOf(
+                    "チーム: ${backup.teams.size}件 / 選手: ${backup.players.size}名 / コーチ: ${backup.coaches.size}名",
+                    "シーズン: ${backup.teamSeasons.size}件 / 部門: ${backup.teamDivisions.size}件",
+                    "出欠: ${backup.attendanceRecords.size}件 / 車両: ${backup.teamVehicles.size}台 / 配車: ${backup.dispatchPlans.size}件",
+                    "練習計画: ${backup.practicePlans.size}件 / ドリルノート: ${backup.drillNotes.size}件",
                     "試合記録: ${backup.games.size}件 / スタメン案: ${backup.lineupPlans.size}件",
+                    "審判履歴: ${backup.umpireHistories.size}件 / トーナメント表: ${backup.tournamentBoards?.size ?: 0}件"
+                ).joinToString("\n"),
                 style = MaterialTheme.typography.bodySmall
             )
             HorizontalDivider()

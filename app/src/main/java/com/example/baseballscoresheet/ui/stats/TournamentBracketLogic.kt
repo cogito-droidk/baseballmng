@@ -5,21 +5,28 @@ package com.example.baseballscoresheet.ui.stats
  */
 object TournamentBracketLogic {
 
+    const val MIN_BRACKET_SIZE = 2
+    const val MAX_BRACKET_SIZE = 64
+
     fun totalRounds(bracketSize: Int): Int {
         val valid = normalizeBracketSize(bracketSize)
         return when (valid) {
+            2 -> 1
             4 -> 2
+            8 -> 3
             16 -> 4
             32 -> 5
-            else -> 3
+            else -> 6
         }
     }
 
     fun normalizeBracketSize(raw: Int): Int = when {
+        raw <= 2 -> 2
         raw <= 4 -> 4
         raw <= 8 -> 8
         raw <= 16 -> 16
-        else -> 32
+        raw <= 32 -> 32
+        else -> MAX_BRACKET_SIZE
     }
 
     fun roundLabel(round: Int, maxRound: Int): String = when {
@@ -47,7 +54,9 @@ object TournamentBracketLogic {
         bracketSize: Int,
         seedTeamIds: List<String> = emptyList()
     ): List<BoardMatchResult> {
-        require(teams.size <= 32) { "トーナメント表は最大32チームまで対応しています (${teams.size})" }
+        require(teams.size <= MAX_BRACKET_SIZE) {
+            "トーナメント表は最大${MAX_BRACKET_SIZE}チームまで対応しています (${teams.size})"
+        }
         val size = effectiveBracketSize(teams.size, bracketSize)
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()

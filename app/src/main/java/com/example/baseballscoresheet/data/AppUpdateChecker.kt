@@ -288,7 +288,11 @@ object AppUpdateChecker {
         }
         val corePart = withoutBuild.substringBefore('-')
         val preRelease = if (withoutBuild.contains('-')) {
-            withoutBuild.substringAfter('-').takeIf { it.isNotBlank() && preReleaseRegex.matches(it) } ?: return null
+            val candidate = withoutBuild.substringAfter('-')
+            val partsValid = candidate.isNotBlank() &&
+                preReleaseRegex.matches(candidate) &&
+                candidate.split('.').none { seg -> seg.length > 1 && seg.startsWith('0') && seg.all { it in '0'..'9' } }
+            candidate.takeIf { partsValid } ?: return null
         } else {
             null
         }

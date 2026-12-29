@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.detail
 
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
@@ -353,12 +354,11 @@ object PitchRecordEditHelper {
         isRunnerEvent: Boolean,
         playResultType: String?,
         playResultDetail: String?
-    ): Boolean {
-        if (isRunnerEvent) return true
-        if (playResultType == "エラー" || playResultDetail == "エラー") return true
-        if (playResultDetail in PlayClassification.STRIKEOUT_DETAILS) return true
-        return playResultDetail in setOf("併殺打", "三重殺", "守備妨害", "反則打球")
-    }
+    ): Boolean = PlayClassification.isNonRbiPlay(
+        isRunnerEvent = isRunnerEvent,
+        playResultType = playResultType,
+        playResultDetail = playResultDetail
+    )
 
     /**
      * 過去プレイ編集後の打点（RBI）を再計算する。
@@ -406,6 +406,16 @@ object PitchRecordEditHelper {
         }
     }
 
+    data class PlayResultEditOutcome(
+        val record: PitchRecord,
+        val errorMessage: String? = null
+    )
+
+    data class HalfInningNormalizationResult(
+        val changedRecords: List<PitchRecord>,
+        val neutralizedCount: Int
+    )
+
     fun applyPlayResultEdit(
         record: PitchRecord,
         newDetail: String,
@@ -415,7 +425,27 @@ object PitchRecordEditHelper {
         isEarnedRun: Boolean,
         batterId: Long,
         pitcherId: Long
-    ): PitchRecord {
+    ): PitchRecord = applyPlayResultEditWithValidation(
+        record = record,
+        newDetail = newDetail,
+        fielderInvolved = fielderInvolved,
+        rbi = rbi,
+        runsScored = runsScored,
+        isEarnedRun = isEarnedRun,
+        batterId = batterId,
+        pitcherId = pitcherId
+    ).record
+
+    fun applyPlayResultEditWithValidation(
+        record: PitchRecord,
+        newDetail: String,
+        fielderInvolved: Int?,
+        rbi: Int,
+        runsScored: Int,
+        isEarnedRun: Boolean,
+        batterId: Long,
+        pitcherId: Long
+    ): PlayResultEditOutcome {
         val resolvedType = resolvePlayResultType(newDetail)
         val isError = resolvedType == "エラー"
         val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
@@ -550,7 +580,13 @@ object PitchRecordEditHelper {
                         .filter { it != idx && !mutable[it].isOut && mutable[it].toBase in 1..3 }
                         .map { mutable[it].toBase }
                         .toSet()
-                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases } ?: break
+                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases }
+                    if (fallbackBase == null) {
+                        return PlayResultEditOutcome(
+                            record = record,
+                            errorMessage = "塁がすべて埋まっているため得点を減らせません"
+                        )
+                    }
                     mutable[idx] = mutable[idx].copy(toBase = fallbackBase)
                     remainingToRevert--
                 }
@@ -617,24 +653,26 @@ object PitchRecordEditHelper {
             record.playResultDetail == "申告敬遠" && newDetail != "申告敬遠" -> true
             else -> record.isPitchCounted
         }
-        return record.copy(
-            eventType = updatedEventType,
-            pitchResult = updatedPitchResult,
-            pitchSubType = updatedPitchSubType,
-            isPitchCounted = updatedIsPitchCounted,
-            playResultType = resolvedType,
-            playResultDetail = newDetail,
-            fielderInvolved = fielderInvolved,
-            errorFielder = updatedErrorFielder,
-            secondaryErrorFielder = updatedSecondaryErrorFielder,
-            rbi = adjustedRbi,
-            runsScored = syncedRunsScored,
-            isEarnedRun = isEarnedRun,
-            batterId = batterId,
-            pitcherId = pitcherId,
-            runnerMovements = updatedMovements,
-            runnerStatusAfter = updatedStatusAfter,
-            outsRecorded = updatedOutsRecorded
+        return PlayResultEditOutcome(
+            record = record.copy(
+                eventType = updatedEventType,
+                pitchResult = updatedPitchResult,
+                pitchSubType = updatedPitchSubType,
+                isPitchCounted = updatedIsPitchCounted,
+                playResultType = resolvedType,
+                playResultDetail = newDetail,
+                fielderInvolved = fielderInvolved,
+                errorFielder = updatedErrorFielder,
+                secondaryErrorFielder = updatedSecondaryErrorFielder,
+                rbi = adjustedRbi,
+                runsScored = syncedRunsScored,
+                isEarnedRun = isEarnedRun,
+                batterId = batterId,
+                pitcherId = pitcherId,
+                runnerMovements = updatedMovements,
+                runnerStatusAfter = updatedStatusAfter,
+                outsRecorded = updatedOutsRecorded
+            )
         )
     }
 
@@ -650,14 +688,34 @@ object PitchRecordEditHelper {
         oldBatterId: Long? = null,
         newBatterId: Long? = null,
         editedRecordId: Long? = null
-    ): List<PitchRecord> {
+    ): List<PitchRecord> = normalizeHalfInningAfterEditWithImpact(
+        allRecords = allRecords,
+        inning = inning,
+        isTop = isTop,
+        oldBatterId = oldBatterId,
+        newBatterId = newBatterId,
+        editedRecordId = editedRecordId
+    ).changedRecords
+
+    /**
+     * [normalizeHalfInningAfterEdit] と同じ正規化を行い、3アウト超過により無効化される後続レコード件数も返す。
+     */
+    fun normalizeHalfInningAfterEditWithImpact(
+        allRecords: List<PitchRecord>,
+        inning: Int,
+        isTop: Boolean,
+        oldBatterId: Long? = null,
+        newBatterId: Long? = null,
+        editedRecordId: Long? = null
+    ): HalfInningNormalizationResult {
         val halfRecords = allRecords
             .filter { it.inning == inning && it.isTop == isTop }
             .sortedBy { it.id }
-        if (halfRecords.isEmpty()) return emptyList()
+        if (halfRecords.isEmpty()) return HalfInningNormalizationResult(emptyList(), 0)
 
         val shouldRemapBatter = oldBatterId != null && newBatterId != null && oldBatterId != newBatterId
         val changed = mutableListOf<PitchRecord>()
+        var neutralizedCount = 0
         var currentOuts = 0
         var baseRunners = arrayOfNulls<Long>(4) // index 1..3 に各塁の走者ID
         fun runnersToStatus(arr: Array<Long?>): String =
@@ -720,6 +778,7 @@ object PitchRecordEditHelper {
                 )
                 if (neutralized != rec) {
                     changed.add(neutralized)
+                    neutralizedCount++
                 }
                 continue
             }
@@ -896,7 +955,10 @@ object PitchRecordEditHelper {
             baseRunners = nextRunners
             currentStatus = nextStatus
         }
-        return changed
+        return HalfInningNormalizationResult(
+            changedRecords = changed,
+            neutralizedCount = neutralizedCount
+        )
     }
 
     fun formatFielderShort(fielder: Int?): String = when (fielder) {
@@ -1149,14 +1211,13 @@ fun PitchRecordEditDialog(
     var pitcherMenuExpanded by remember { mutableStateOf(false) }
 
     val confirmAllowed = outDelta == 0 || outDeltaConfirmed
-
     AppFormBottomSheet(
         title = "${record.inning}回${if (record.isTop) "表" else "裏"} の記録を修正",
         onDismiss = onDismiss,
         confirmText = "保存して再計算",
         confirmEnabled = confirmAllowed,
         onConfirm = {
-            val updated = PitchRecordEditHelper.applyPlayResultEdit(
+            val outcome = PitchRecordEditHelper.applyPlayResultEditWithValidation(
                 record = record,
                 newDetail = selectedDetail,
                 fielderInvolved = selectedFielder,
@@ -1165,11 +1226,17 @@ fun PitchRecordEditDialog(
                 isEarnedRun = isEarnedRun,
                 batterId = batterId,
                 pitcherId = pitcherId
-            ).copy(
-                battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
-                hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
             )
-            onSave(updated)
+            val err = outcome.errorMessage
+            if (err != null) {
+                AppToast.show(err)
+            } else {
+                val finalRecord = outcome.record.copy(
+                    battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
+                    hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
+                )
+                onSave(finalRecord)
+            }
         }
     ) {
         Column(

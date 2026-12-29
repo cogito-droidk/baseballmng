@@ -12,7 +12,8 @@ data class MetricVariableSpec(
  */
 object CustomMetricEvaluator {
 
-    const val MAX_FORMULA_LENGTH = 256
+    const val MAX_FORMULA_LENGTH = 120
+    const val MAX_CUSTOM_METRICS = 20
     const val MAX_PARSE_DEPTH = 32
 
     val batterVariables: List<MetricVariableSpec> = listOf(
@@ -27,6 +28,8 @@ object CustomMetricEvaluator {
         MetricVariableSpec("BB", "四球"),
         MetricVariableSpec("HBP", "死球"),
         MetricVariableSpec("SO", "三振"),
+        MetricVariableSpec("SF", "犠飛"),
+        MetricVariableSpec("SH", "犠打"),
         MetricVariableSpec("R", "得点"),
         MetricVariableSpec("RBI", "打点"),
         MetricVariableSpec("SB", "盗塁"),
@@ -34,7 +37,11 @@ object CustomMetricEvaluator {
         MetricVariableSpec("AVG", "打率"),
         MetricVariableSpec("OBP", "出塁率"),
         MetricVariableSpec("SLG", "長打率"),
-        MetricVariableSpec("OPS", "OPS")
+        MetricVariableSpec("OPS", "OPS"),
+        MetricVariableSpec("ISO", "長打力(ISO)"),
+        MetricVariableSpec("BABIP", "BABIP"),
+        MetricVariableSpec("K%", "三振率"),
+        MetricVariableSpec("BB/K", "BB/K")
     )
 
     val pitcherVariables: List<MetricVariableSpec> = listOf(
@@ -49,7 +56,11 @@ object CustomMetricEvaluator {
         MetricVariableSpec("PITCHES", "投球数"),
         MetricVariableSpec("G", "登板"),
         MetricVariableSpec("ERA", "防御率"),
-        MetricVariableSpec("WHIP", "WHIP")
+        MetricVariableSpec("WHIP", "WHIP"),
+        MetricVariableSpec("K/BB", "K/BB"),
+        MetricVariableSpec("STRIKE_RATE", "ストライク率"),
+        MetricVariableSpec("K/7", "奪三振率(7回)"),
+        MetricVariableSpec("BB/7", "与四球率(7回)")
     )
 
     fun variablesFor(target: CustomMetricTarget): List<MetricVariableSpec> = when (target) {
@@ -80,6 +91,13 @@ object CustomMetricEvaluator {
     }
 
     fun evaluateBatter(formula: String, b: BatterStats): Double? {
+        val slgVal = b.slg
+        val avgVal = b.avg
+        val iso = if (slgVal != null && avgVal != null) slgVal - avgVal else null
+        val babipDenom = b.ab - b.strikeouts - b.homeRuns + b.sacFlies
+        val babip = if (babipDenom > 0) (b.hits - b.homeRuns).toDouble() / babipDenom else null
+        val kRate = if (b.pa > 0) (b.strikeouts.toDouble() / b.pa) * 100.0 else null
+        val bbPerK = if (b.strikeouts > 0) b.walks.toDouble() / b.strikeouts else null
         val env: Map<String, Double?> = mapOf(
             "PA" to b.pa.toDouble(),
             "AB" to b.ab.toDouble(),
@@ -92,6 +110,8 @@ object CustomMetricEvaluator {
             "BB" to b.walks.toDouble(),
             "HBP" to b.hbp.toDouble(),
             "SO" to b.strikeouts.toDouble(),
+            "SF" to b.sacFlies.toDouble(),
+            "SH" to b.sacHits.toDouble(),
             "R" to b.runs.toDouble(),
             "RBI" to b.rbi.toDouble(),
             "SB" to b.stolenBases.toDouble(),
@@ -99,14 +119,23 @@ object CustomMetricEvaluator {
             "AVG" to b.avg,
             "OBP" to b.obp,
             "SLG" to b.slg,
-            "OPS" to b.ops
+            "OPS" to b.ops,
+            "ISO" to iso,
+            "BABIP" to babip,
+            "K%" to kRate,
+            "BB/K" to bbPerK
         )
         return evaluate(formula, env)
     }
 
     fun evaluatePitcher(formula: String, p: PitcherStats): Double? {
+        val ip = p.outsRecorded / 3.0
+        val kPerBb = if (p.walks > 0) p.strikeouts.toDouble() / p.walks else null
+        val strikeRate = p.strikeRate?.let { it * 100.0 }
+        val kPer7 = if (ip > 0.0) (p.strikeouts * 7.0) / ip else null
+        val bbPer7 = if (ip > 0.0) (p.walks * 7.0) / ip else null
         val env: Map<String, Double?> = mapOf(
-            "IP" to (p.outsRecorded / 3.0),
+            "IP" to ip,
             "OUTS" to p.outsRecorded.toDouble(),
             "H" to p.hitsAllowed.toDouble(),
             "R" to p.runsAllowed.toDouble(),
@@ -117,7 +146,11 @@ object CustomMetricEvaluator {
             "PITCHES" to p.pitchCount.toDouble(),
             "G" to p.games.toDouble(),
             "ERA" to p.era,
-            "WHIP" to p.whip
+            "WHIP" to p.whip,
+            "K/BB" to kPerBb,
+            "STRIKE_RATE" to strikeRate,
+            "K/7" to kPer7,
+            "BB/7" to bbPer7
         )
         return evaluate(formula, env)
     }
@@ -230,17 +263,26 @@ object CustomMetricEvaluator {
                     }
                 }
                 c.isLetter() || c == '_' -> {
-                    val start = i
-                    while (i < normalized.length && (normalized[i].isLetterOrDigit() || normalized[i] == '_')) {
-                        i++
+                    val upperRest = normalized.substring(i).uppercase()
+                    val matchedSpecial = SPECIAL_IDENT_TOKENS.firstOrNull { upperRest.startsWith(it) }
+                    if (matchedSpecial != null) {
+                        tokens.add(Token.Ident(matchedSpecial))
+                        i += matchedSpecial.length
+                    } else {
+                        val start = i
+                        while (i < normalized.length && (normalized[i].isLetterOrDigit() || normalized[i] == '_')) {
+                            i++
+                        }
+                        tokens.add(Token.Ident(normalized.substring(start, i).uppercase()))
                     }
-                    tokens.add(Token.Ident(normalized.substring(start, i).uppercase()))
                 }
                 else -> throw FormulaParseException("使用できない文字が含まれています: $c")
             }
         }
         return tokens
     }
+
+    private val SPECIAL_IDENT_TOKENS: List<String> = listOf("BB/K", "K/BB", "BB/7", "K/7", "K%")
 
     private class Parser(
         private val tokens: List<Token>,

@@ -996,11 +996,19 @@ object FastTranscribeEngine {
     private fun computeStandardRbi(
         kind: FastTranscribeAtBatKind,
         runsScored: Int,
-        liveState: LiveGameState
-    ): Int = when (kind) {
-        FastTranscribeAtBatKind.ERROR,
-        FastTranscribeAtBatKind.DOUBLE_PLAY -> 0
-        FastTranscribeAtBatKind.DROPPED_THIRD_STRIKE -> if (liveState.runner1 != null && liveState.runner2 != null && liveState.runner3 != null) 0 else runsScored
-        else -> runsScored
+        @Suppress("UNUSED_PARAMETER") liveState: LiveGameState
+    ): Int {
+        val (type, detail) = when (kind) {
+            FastTranscribeAtBatKind.ERROR -> "エラー" to "エラー"
+            FastTranscribeAtBatKind.DOUBLE_PLAY -> "アウト" to "併殺打"
+            FastTranscribeAtBatKind.DROPPED_THIRD_STRIKE -> "その他" to "振り逃げ(セーフ)"
+            else -> null to null
+        }
+        return PlayClassification.computeStandardRbi(
+            isRunnerEvent = false,
+            playResultType = type,
+            playResultDetail = detail,
+            runsScored = runsScored
+        )
     }
 }

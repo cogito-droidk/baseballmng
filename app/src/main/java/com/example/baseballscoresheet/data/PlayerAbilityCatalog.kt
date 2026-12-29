@@ -158,8 +158,14 @@ object PlayerAbilityCatalog {
         list.add(badge("pit_strike_leader", "ストライク先行", P, BR, "ストライクゾーンへテンポ良く投げ込む。", "ストライク率 60% 以上（30球以上）", 0.60, "%", minSample = { (it.pitcherStats?.trackedPitches ?: 0) >= 30 }) { it.pitcherStats?.strikeRate ?: 0.0 })
         list.add(badge("pit_eco", "省エネ投法", P, SI, "少ない球数でイニングをまとめる効率的なピッチング。", "1イニング平均 15球以下（5回以上）", 15.0, "球", lowerIsBetter = true, minSample = { val p = it.pitcherStats; p != null && p.outsRecorded >= 15 && p.pitchCount > 0 }) { it.pitcherStats?.pitchesPerInning ?: 99.0 })
         list.add(badge("pit_whip_silver", "ランナーを出さない男", P, SI, "ヒットも四球も許さない安定した投球内容。", "WHIP 1.20 以下（5回以上）", 1.20, "", lowerIsBetter = true, minSample = { (it.pitcherStats?.outsRecorded ?: 0) >= 15 }) { it.pitcherStats?.whip ?: 99.0 })
-        list.add(badge("pit_era_silver", "安定感抜群", P, SI, "試合をしっかり作る頼もしい先発・リリーフ。", "防御率 3.00 以下（5回以上）", 3.00, "", lowerIsBetter = true, minSample = { (it.pitcherStats?.outsRecorded ?: 0) >= 15 }) { it.pitcherStats?.era ?: 99.0 })
-        list.add(badge("pit_ace", "エースの風格", P, GO, "チームのエースにふさわしい圧倒的な防御率。", "防御率 2.00 以下（10回以上）", 2.00, "", lowerIsBetter = true, minSample = { (it.pitcherStats?.outsRecorded ?: 0) >= 30 }) { it.pitcherStats?.era ?: 99.0 })
+        list.add(badge("pit_era_silver", "安定感抜群", P, SI, "試合をしっかり作る頼もしい先発・リリーフ。", "防御率 3.00 以下（7回換算・5回以上）", 3.00, "", lowerIsBetter = true, minSample = { (it.pitcherStats?.outsRecorded ?: 0) >= 15 }) {
+            val era = it.pitcherStats?.era ?: return@badge 99.0
+            era * (7.0 / it.baseInnings.coerceAtLeast(1).toDouble())
+        })
+        list.add(badge("pit_ace", "エースの風格", P, GO, "チームのエースにふさわしい圧倒的な防御率。", "防御率 2.00 以下（7回換算・10回以上）", 2.00, "", lowerIsBetter = true, minSample = { (it.pitcherStats?.outsRecorded ?: 0) >= 30 }) {
+            val era = it.pitcherStats?.era ?: return@badge 99.0
+            era * (7.0 / it.baseInnings.coerceAtLeast(1).toDouble())
+        })
         list.add(badge("pit_scoreless_start", "ゼロ行進", P, SI, "先発マウンドで無失点の快投を披露した。", "無失点先発登板 1試合以上", 1.0, "試合") { it.scorelessStarts.toDouble() })
         return list
     }

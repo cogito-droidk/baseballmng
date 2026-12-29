@@ -236,4 +236,55 @@ class UmpireViewModelCoreTest {
         assertEquals(Int.MIN_VALUE, stepClampedValue(Int.MIN_VALUE + 1, -5, Int.MIN_VALUE, 0))
         assertEquals(10, stepClampedValue(5, 1, 10, 20))
     }
+
+    @Test
+    fun pitchLimitDefaults_andIncrementNotifiesOnceWithGeCheck() {
+        val vm = UmpireViewModel()
+        assertEquals(com.example.baseballscoresheet.data.TournamentRuleConfig.DEFAULT_PITCH_LIMIT_WARNING, vm.pitchLimit1)
+        assertEquals(com.example.baseballscoresheet.data.TournamentRuleConfig.DEFAULT_PITCH_LIMIT_MAX, vm.pitchLimit2)
+
+        vm.pitchLimit1 = 5
+        vm.pitchLimit2 = 10
+        vm.homePitchCount = 6 // 既に5超過でも >= で一度通知される（初期状態は表・後攻守備）
+        assertEquals(7, vm.incrementPitchCount())
+        assertEquals(null, vm.incrementPitchCount()) // 再通知されない
+        assertEquals(null, vm.incrementPitchCount()) // 9
+        assertEquals(10, vm.incrementPitchCount()) // 上限到達
+        assertEquals(null, vm.incrementPitchCount()) // 再通知されない
+    }
+
+    @Test
+    fun adjustCurrentInningScore_noOpBeyond15DoesNotSaveHistory_andRestoreStateClamps() {
+        val vm = UmpireViewModel()
+        vm.inning = 18
+        vm.adjustCurrentInningScore(-1) // 0のままなので履歴を積まない
+        vm.undo() // 例外が出ず変化しないこと
+        assertEquals(0, vm.currentHalfInningScore())
+
+        val invalid = vm.exportSavedState().copy(
+            strikes = 9,
+            balls = -3,
+            outs = 5,
+            batterNumber = 0,
+            inning = 0,
+            pitchLimit1 = 999,
+            maxInnings = 99,
+            durationMinutes = 5
+        )
+        vm.announced10Min = true
+        vm.announced5Min = true
+        vm.announcedEnd = true
+        vm.restoreState(invalid)
+        assertEquals(2, vm.strikes)
+        assertEquals(0, vm.balls)
+        assertEquals(2, vm.outs)
+        assertEquals(1, vm.batterNumber)
+        assertEquals(1, vm.inning)
+        assertEquals(com.example.baseballscoresheet.data.TournamentRuleConfig.MAX_PITCH_LIMIT, vm.pitchLimit1)
+        assertEquals(com.example.baseballscoresheet.data.TournamentRuleConfig.MAX_INNINGS, vm.maxInnings)
+        assertEquals(com.example.baseballscoresheet.data.TournamentRuleConfig.MIN_DURATION_MINUTES, vm.durationMinutes)
+        assertFalse(vm.announced10Min)
+        assertFalse(vm.announced5Min)
+        assertFalse(vm.announcedEnd)
+    }
 }

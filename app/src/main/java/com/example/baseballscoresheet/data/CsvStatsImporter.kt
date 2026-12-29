@@ -157,29 +157,31 @@ object CsvStatsImporter {
         mode: CsvImportMode,
         myPlayers: List<Player>
     ): CsvParseResult {
-        val lines = splitRecords(rawText.replace("\uFEFF", "")) // BOM除去
+        val indexedLines = splitRecordsWithLineNumbers(rawText.replace("\uFEFF", "")) // BOM除去・元行番号保持
 
-        if (lines.size < 2) {
+        if (indexedLines.size < 2) {
             return CsvParseResult(
                 mode = mode,
                 warnings = listOf("ヘッダー行とデータ行（2行以上）が必要です。")
             )
         }
 
-        val delimiter = detectDelimiter(lines.first())
-        val rawHeaders = splitLine(lines.first(), delimiter)
+        val headerLine = indexedLines.first().second
+        val delimiter = detectDelimiter(headerLine)
+        val rawHeaders = splitLine(headerLine, delimiter)
         val headers = rawHeaders.map { normalizeHeader(it) }
         val warnings = mutableListOf<String>()
+        val dataLines = indexedLines.drop(1)
 
         return when (mode) {
-            CsvImportMode.GAME_RESULTS -> parseGameResults(lines.drop(1), headers, delimiter, warnings)
-            CsvImportMode.BATTING -> parseBatting(lines.drop(1), headers, delimiter, myPlayers, warnings)
-            CsvImportMode.PITCHING -> parsePitching(lines.drop(1), headers, delimiter, myPlayers, warnings)
+            CsvImportMode.GAME_RESULTS -> parseGameResults(dataLines, headers, delimiter, warnings)
+            CsvImportMode.BATTING -> parseBatting(dataLines, headers, delimiter, myPlayers, warnings)
+            CsvImportMode.PITCHING -> parsePitching(dataLines, headers, delimiter, myPlayers, warnings)
         }
     }
 
     private fun parseGameResults(
-        dataLines: List<String>,
+        dataLines: List<Pair<Int, String>>,
         headers: List<String>,
         delimiter: Char,
         warnings: MutableList<String>
@@ -216,22 +218,23 @@ object CsvStatsImporter {
         if (idxOpponent < 0) warnings.add("「対戦相手」列が見つかりません。")
         if (idxMyScore < 0 || idxOppScore < 0) warnings.add("「得点」「失点」列が見つかりません。")
 
-        val rows = dataLines.mapIndexedNotNull { idx, raw ->
+        val rows = dataLines.mapNotNull { (lineNumber, raw) ->
             val cols = splitLine(raw, delimiter)
-            if (cols.all { it.isBlank() }) return@mapIndexedNotNull null
+            if (cols.all { it.isBlank() }) return@mapNotNull null
 
             val rawDate = cols.getOrNull(idxDate)?.trim().orEmpty()
             val normalizedDate = normalizeDate(rawDate)
             val opponent = cols.getOrNull(idxOpponent)?.trim().orEmpty()
             val myScoreRaw = cols.getOrNull(idxMyScore)?.trim().orEmpty()
             val oppScoreRaw = cols.getOrNull(idxOppScore)?.trim().orEmpty()
-            val myScore = myScoreRaw.toIntOrNull()
-            val oppScore = oppScoreRaw.toIntOrNull()
+            val myScore = parseOptionalScoreInt(myScoreRaw)
+            val oppScore = parseOptionalScoreInt(oppScoreRaw)
             val rawTournament = cols.getOrNull(idxTournament)?.trim().orEmpty()
             val rawCategory = cols.getOrNull(idxCategory)?.trim().orEmpty()
             val tournament = normalizeTournamentName(rawTournament, rawCategory)
             val location = cols.getOrNull(idxLocation)?.trim().orEmpty()
-            val isHome = parseIsHome(cols.getOrNull(idxHomeAway))
+            val rawHomeAway = cols.getOrNull(idxHomeAway)
+            val parsedIsHome = parseIsHomeOrNull(rawHomeAway)
             val gameType = parseGameType(cols.getOrNull(idxGameType))
             val rawMemo = cols.getOrNull(idxMemo)?.trim().orEmpty()
             val videoUrl = cols.getOrNull(idxVideoUrl)?.trim().orEmpty()
@@ -248,18 +251,19 @@ object CsvStatsImporter {
                 opponent.isBlank() -> "対戦相手が空です"
                 myScore == null || oppScore == null -> "得点・失点は数値で入力してください"
                 myScore < 0 || oppScore < 0 -> "得点・失点は0以上の数値で入力してください"
+                parsedIsHome == null -> "ホーム/アウェイの値が不正です: ${rawHomeAway?.trim().orEmpty()}"
                 else -> null
             }
 
             ParsedGameResultCsvRow(
-                rowIndex = idx + 2,
+                rowIndex = lineNumber,
                 date = normalizedDate ?: rawDate,
                 opponentName = opponent,
                 myTeamScore = (myScore ?: 0).coerceAtLeast(0),
                 opponentScore = (oppScore ?: 0).coerceAtLeast(0),
                 tournamentName = tournament,
                 location = location,
-                isHome = isHome,
+                isHome = parsedIsHome ?: true,
                 gameType = gameType,
                 memo = memo,
                 divisionName = divisionName,
@@ -285,7 +289,7 @@ object CsvStatsImporter {
     }
 
     private fun parseBatting(
-        dataLines: List<String>,
+        dataLines: List<Pair<Int, String>>,
         headers: List<String>,
         delimiter: Char,
         myPlayers: List<Player>,
@@ -343,14 +347,17 @@ object CsvStatsImporter {
         if (idxPa < 0 && idxAb >= 0) {
             warnings.add("「打席」列がないため、「打数」＋四死球・犠打・犠飛から打席数を自動補完します。")
         }
+        if (idxHits >= 0 && idxSingles >= 0) {
+            warnings.add("「単打」列と「安打」列が両方存在するため、「単打」列を優先して使用します。")
+        }
 
-        val rows = dataLines.mapIndexedNotNull { idx, raw ->
+        val rows = dataLines.mapNotNull { (lineNumber, raw) ->
             val cols = splitLine(raw, delimiter)
-            if (cols.all { it.isBlank() }) return@mapIndexedNotNull null
+            if (cols.all { it.isBlank() }) return@mapNotNull null
 
             val numberStr = cols.getOrNull(idxNumber)?.trim().orEmpty()
             val nameStr = cols.getOrNull(idxName)?.trim().orEmpty()
-            val label = buildRowLabel(numberStr, nameStr, idx + 2)
+            val label = buildRowLabel(numberStr, nameStr, lineNumber)
             val matched = matchPlayer(numberStr, nameStr, myPlayers, label, warnings)
 
             val rawDate = cols.getOrNull(idxDate)?.trim().orEmpty()
@@ -426,7 +433,7 @@ object CsvStatsImporter {
             }
 
             ParsedBatterCsvRow(
-                rowIndex = idx + 2,
+                rowIndex = lineNumber,
                 rawLabel = label,
                 matchedPlayer = matched,
                 line = ManualBatterLine(
@@ -470,7 +477,7 @@ object CsvStatsImporter {
     }
 
     private fun parsePitching(
-        dataLines: List<String>,
+        dataLines: List<Pair<Int, String>>,
         headers: List<String>,
         delimiter: Char,
         myPlayers: List<Player>,
@@ -512,13 +519,13 @@ object CsvStatsImporter {
             warnings.add("「背番号」または「選手名」列が見つかりません。")
         }
 
-        val rows = dataLines.mapIndexedNotNull { idx, raw ->
+        val rows = dataLines.mapNotNull { (lineNumber, raw) ->
             val cols = splitLine(raw, delimiter)
-            if (cols.all { it.isBlank() }) return@mapIndexedNotNull null
+            if (cols.all { it.isBlank() }) return@mapNotNull null
 
             val numberStr = cols.getOrNull(idxNumber)?.trim().orEmpty()
             val nameStr = cols.getOrNull(idxName)?.trim().orEmpty()
-            val label = buildRowLabel(numberStr, nameStr, idx + 2)
+            val label = buildRowLabel(numberStr, nameStr, lineNumber)
             val matched = matchPlayer(numberStr, nameStr, myPlayers, label, warnings)
 
             val rawDate = cols.getOrNull(idxDate)?.trim().orEmpty()
@@ -557,7 +564,7 @@ object CsvStatsImporter {
             }
 
             ParsedPitcherCsvRow(
-                rowIndex = idx + 2,
+                rowIndex = lineNumber,
                 rawLabel = label,
                 matchedPlayer = matched,
                 line = ManualPitcherLine(
@@ -616,13 +623,21 @@ object CsvStatsImporter {
         }
     }
 
-    private fun parseIsHome(raw: String?): Boolean {
+    private fun parseOptionalScoreInt(raw: String): Int? {
+        val cleaned = raw.trim().replace(",", "")
+        if (cleaned.isEmpty()) return null
+        return cleaned.toIntOrNull()
+    }
+
+    private fun parseIsHomeOrNull(raw: String?): Boolean? {
         val text = raw?.trim()?.lowercase().orEmpty()
         if (text.isEmpty()) return true
         return when {
             text.contains("アウェイ") || text.contains("ビジター") || text.contains("away") ||
                 text.contains("visitor") || text.contains("先攻") || text == "表" -> false
-            else -> true
+            text.contains("ホーム") || text.contains("home") ||
+                text.contains("後攻") || text == "裏" -> true
+            else -> null
         }
     }
 
@@ -748,13 +763,15 @@ object CsvStatsImporter {
     }
 
     /**
-     * RFC4180 準拠でレコード分割する。ダブルクォート内の改行は保持し、空レコードを除外する。
+     * RFC4180 準拠でレコード分割する。ダブルクォート内の改行は保持し、空レコードを除外しつつ元 CSV の開始行番号（1始まり）を保持する。
      */
-    private fun splitRecords(text: String): List<String> {
-        val records = mutableListOf<String>()
+    private fun splitRecordsWithLineNumbers(text: String): List<Pair<Int, String>> {
+        val records = mutableListOf<Pair<Int, String>>()
         val sb = StringBuilder()
         var inQuotes = false
         var atFieldStart = true
+        var currentLineNo = 1
+        var recordStartLineNo = 1
         var i = 0
         while (i < text.length) {
             val c = text[i]
@@ -783,14 +800,22 @@ object CsvStatsImporter {
                     }
                     val rec = sb.toString()
                     if (rec.isNotBlank()) {
-                        records.add(rec)
+                        records.add(recordStartLineNo to rec)
                     }
                     sb.clear()
+                    currentLineNo++
+                    recordStartLineNo = currentLineNo
                     atFieldStart = true
                 }
                 else -> {
                     sb.append(c)
-                    if (!inQuotes && !c.isWhitespace()) {
+                    if (inQuotes && (c == '\n' || c == '\r')) {
+                        if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') {
+                            i++
+                            sb.append('\n')
+                        }
+                        currentLineNo++
+                    } else if (!inQuotes && !c.isWhitespace()) {
                         atFieldStart = false
                     }
                 }
@@ -799,7 +824,7 @@ object CsvStatsImporter {
         }
         val tail = sb.toString()
         if (tail.isNotBlank()) {
-            records.add(tail)
+            records.add(recordStartLineNo to tail)
         }
         return records
     }

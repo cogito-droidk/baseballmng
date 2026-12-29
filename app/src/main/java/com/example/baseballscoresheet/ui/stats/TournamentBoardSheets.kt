@@ -482,15 +482,57 @@ fun TournamentBoardCreateSheet(
                     }
                 }
             } else {
-                Text("山組サイズ", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(4, 8, 16).forEach { size ->
-                        FilterChip(
-                            selected = bracketSize == size,
-                            onClick = { bracketSize = size; validationError = null },
-                            label = { Text("${size}チーム") }
-                        )
-                    }
+                Text("山組サイズ（2〜64チーム）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            bracketSize = (bracketSize - 4).coerceAtLeast(TournamentBracketLogic.MIN_BRACKET_SIZE)
+                            validationError = null
+                        },
+                        enabled = bracketSize > TournamentBracketLogic.MIN_BRACKET_SIZE,
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("-4") }
+                    OutlinedButton(
+                        onClick = {
+                            bracketSize = (bracketSize - 1).coerceAtLeast(TournamentBracketLogic.MIN_BRACKET_SIZE)
+                            validationError = null
+                        },
+                        enabled = bracketSize > TournamentBracketLogic.MIN_BRACKET_SIZE,
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("-1") }
+                    Text(
+                        text = "${bracketSize}チーム",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = AppSpacing.xs)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            bracketSize = (bracketSize + 1).coerceAtMost(TournamentBracketLogic.MAX_BRACKET_SIZE)
+                            validationError = null
+                        },
+                        enabled = bracketSize < TournamentBracketLogic.MAX_BRACKET_SIZE,
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("+1") }
+                    OutlinedButton(
+                        onClick = {
+                            bracketSize = (bracketSize + 4).coerceAtMost(TournamentBracketLogic.MAX_BRACKET_SIZE)
+                            validationError = null
+                        },
+                        enabled = bracketSize < TournamentBracketLogic.MAX_BRACKET_SIZE,
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("+4") }
+                }
+                if (bracketSize in 33..TournamentBracketLogic.MAX_BRACKET_SIZE) {
+                    Text(
+                        text = "大規模表示（横スクロール広め）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

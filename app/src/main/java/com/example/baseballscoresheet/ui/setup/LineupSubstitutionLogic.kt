@@ -91,9 +91,10 @@ object LineupSubstitutionLogic {
         }
 
         if (results.isEmpty()) {
-            // 形式2: "山田 太郎: 投 → 遊"
-            val regexColon = Regex("""([^\s:]+(?:\s+[^\s:]+)*)\s*:\s*([^→]+)→\s*([^\s\(\)]+)""")
-            for (match in regexColon.findAll(bodyWithoutOrderTag)) {
+            // 形式2: "山田 太郎: 投 → 遊" / "交代: 山田 太郎：投 → 遊"
+            val bodyWithoutPrefix = cleanName(bodyWithoutOrderTag)
+            val regexColon = Regex("""([^\s:：]+(?:\s+[^\s:：]+)*)\s*[:：]\s*([^→]+)→\s*([^\s\(\)]+)""")
+            for (match in regexColon.findAll(bodyWithoutPrefix)) {
                 val name = cleanName(match.groupValues[1])
                 val fromPos = match.groupValues[2].trim()
                 val toPos = match.groupValues[3].trim()
@@ -122,13 +123,13 @@ object LineupSubstitutionLogic {
             return starterLineups.map { it.copy() }
         }
 
-        val targetInningNum = inningNumber(targetInning) ?: 99
+        val targetSortValue = inningSortValue(targetInning)
         val effectiveMap = starterLineups.associate { it.playerId to it.copy() }.toMutableMap()
 
         val pastSteps = subSteps
             .filter { step ->
-                val stepInningNum = inningNumber(step.inning) ?: return@filter false
-                stepInningNum <= targetInningNum
+                if (inningNumber(step.inning) == null) return@filter false
+                inningSortValue(step.inning) <= targetSortValue
             }
             .sortedWith(compareBy<SubStep> { inningSortValue(it.inning) }.thenBy { it.id })
 

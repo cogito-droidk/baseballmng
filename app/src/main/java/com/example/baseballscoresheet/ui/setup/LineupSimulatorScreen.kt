@@ -230,7 +230,7 @@ fun LineupSimulatorScreen(
                 allPlayers = allPlayers,
                 positions = positions,
                 simulatorLineups = simulatorLineups,
-                onUseDhDetected = { useDH = it }
+                onUseDhDetected = { detected -> useDH = detected || (currentPlan?.useDH == true) }
             )
             savedSnapshot = computeCurrentSnapshot()
         }

@@ -305,12 +305,23 @@ class PracticeUtilsTest {
     @Test
     fun findActivePracticeItem_handlesOvernightWrapPastMidnight() {
         val items = listOf(PracticeItem(id = "1", title = "夜間整理", durationMinutes = 90))
+        // 当日 00:30 は誤ヒットしないこと
+        assertNull(
+            findActivePracticeItem(
+                planDate = "2026-06-01",
+                startTime = "23:30",
+                items = items,
+                currentDateStr = "2026-06-01",
+                currentMinuteOfDay = 30
+            )
+        )
+        // 翌日（planDate + 1日）の 00:30 にヒットすること
         val status = findActivePracticeItem(
             planDate = "2026-06-01",
             startTime = "23:30",
             items = items,
-            currentDateStr = "2026-06-01",
-            currentMinuteOfDay = 30 // 翌日 00:30
+            currentDateStr = "2026-06-02",
+            currentMinuteOfDay = 30
         )
         assertEquals(0, status?.itemIndex)
         assertEquals(30, status?.remainingMinutes)

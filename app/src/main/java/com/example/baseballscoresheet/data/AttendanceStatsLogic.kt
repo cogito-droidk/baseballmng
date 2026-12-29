@@ -96,15 +96,12 @@ object AttendanceStatsLogic {
                 seasonId = seasonId,
                 divisionIds = targetDivisionIds
             )
-            val effectivePlayers = if (selectedDivisionId == null) {
-                val eligibleIds = eligiblePlayers.map { it.id }.toSet()
-                val fallbackPlayers = record.playerStatuses.keys
-                    .filter { it !in eligibleIds }
-                    .mapNotNull { id -> allPlayerMap[id]?.takeIf { !it.isTemporary } }
-                eligiblePlayers + fallbackPlayers
-            } else {
-                eligiblePlayers
-            }
+            val effectivePlayers = AttendanceLogic.resolveEffectivePlayers(
+                record = record,
+                eligiblePlayers = eligiblePlayers,
+                allPlayerMap = allPlayerMap,
+                includeFallbackResponded = selectedDivisionId == null
+            )
             val eligibleCoaches = AttendanceLogic.resolveEligibleCoaches(
                 coaches = coaches,
                 seasonCoaches = seasonCoaches,

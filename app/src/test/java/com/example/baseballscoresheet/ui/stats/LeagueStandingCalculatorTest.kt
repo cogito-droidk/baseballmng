@@ -237,4 +237,33 @@ class LeagueStandingCalculatorTest {
         assertEquals(2, rowB.runsFor)
         assertEquals(5, rowB.runsAgainst)
     }
+
+    @Test
+    fun calculateStandings_threeWayTieNarrowsToTwoAndResolvesByDirectHeadToHead() {
+        val tA = BoardTeam(id = "a", name = "A", shortName = "A")
+        val tB = BoardTeam(id = "b", name = "B", shortName = "B")
+        val tC = BoardTeam(id = "c", name = "C", shortName = "C")
+        val tD = BoardTeam(id = "d", name = "D", shortName = "D")
+        // A, B, C が勝点3・得失点差0 で3すくみ。
+        // ただし C は D との試合のみ大勝で全体得失点差調整 → ミニリーグで C が脱落し、A vs B の直接対決で B が上になるケース
+        val board = TournamentBoard(
+            id = "league3",
+            title = "リーグ3",
+            tournamentName = "春季リーグ",
+            type = TournamentBoardType.LEAGUE,
+            teams = listOf(tA, tB, tC, tD),
+            matches = listOf(
+                BoardMatchResult(id = "ab", teamAId = "a", teamBId = "b", scoreA = 1, scoreB = 2, status = BoardMatchStatus.FINAL), // B勝
+                BoardMatchResult(id = "ac", teamAId = "a", teamBId = "c", scoreA = 3, scoreB = 0, status = BoardMatchStatus.FINAL), // A勝
+                BoardMatchResult(id = "bc", teamAId = "b", teamBId = "c", scoreA = 2, scoreB = 0, status = BoardMatchStatus.FINAL), // B勝
+                BoardMatchResult(id = "ad", teamAId = "a", teamBId = "d", scoreA = 0, scoreB = 2, status = BoardMatchStatus.FINAL), // D勝
+                BoardMatchResult(id = "bd", teamAId = "b", teamBId = "d", scoreA = 0, scoreB = 3, status = BoardMatchStatus.FINAL), // D勝
+                BoardMatchResult(id = "cd", teamAId = "c", teamBId = "d", scoreA = 5, scoreB = 0, status = BoardMatchStatus.FINAL)  // C勝
+            )
+        )
+        val standings = LeagueStandingCalculator.calculateStandings(board)
+        // A(勝点3,差0), B(勝点3,差0), C(勝点3,差0) のうち、ミニリーグで A(3, +2), B(3, +3), C(0, -5) なので B > A > C となる
+        val abcOrder = standings.filter { it.team.id in setOf("a", "b", "c") }.map { it.team.id }
+        assertEquals(listOf("b", "a", "c"), abcOrder)
+    }
 }

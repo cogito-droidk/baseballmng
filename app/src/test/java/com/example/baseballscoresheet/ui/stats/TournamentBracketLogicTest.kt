@@ -119,9 +119,19 @@ class TournamentBracketLogicTest {
     }
 
     @Test
-    fun normalizeBracketSize_supports32Teams() {
+    fun normalizeBracketSize_supports2To64Teams() {
+        assertEquals(2, TournamentBracketLogic.normalizeBracketSize(2))
+        assertEquals(1, TournamentBracketLogic.totalRounds(2))
         assertEquals(32, TournamentBracketLogic.normalizeBracketSize(17))
         assertEquals(5, TournamentBracketLogic.totalRounds(32))
+        assertEquals(64, TournamentBracketLogic.normalizeBracketSize(33))
+        assertEquals(6, TournamentBracketLogic.totalRounds(64))
+
+        val twoTeams = listOf(
+            BoardTeam(id = "a", name = "A", shortName = "A"),
+            BoardTeam(id = "b", name = "B", shortName = "B")
+        )
+        assertEquals(1, TournamentBracketLogic.buildInitialBracketMatches(twoTeams, bracketSize = 2).size)
     }
 
     @Test
@@ -135,9 +145,9 @@ class TournamentBracketLogicTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun buildInitialBracketMatches_rejectsMoreThan32Teams() {
-        val teams = (1..33).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
-        TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 32)
+    fun buildInitialBracketMatches_rejectsMoreThan64Teams() {
+        val teams = (1..65).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
+        TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 64)
     }
 
     @Test

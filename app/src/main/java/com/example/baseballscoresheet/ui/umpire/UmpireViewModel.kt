@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.baseballscoresheet.data.GameQuickMemo
+import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.data.UmpireGameHistory
 import com.example.baseballscoresheet.data.UmpireSavedState
 import com.example.baseballscoresheet.data.PitcherStateSerializable
@@ -100,8 +101,10 @@ class UmpireViewModel : ViewModel() {
     // 設定項目
     var isMuted by mutableStateOf(true)
     var isVibrationEnabled by mutableStateOf(true)
-    var pitchLimit1 by mutableStateOf(50)
-    var pitchLimit2 by mutableStateOf(70)
+    var pitchLimit1 by mutableStateOf(TournamentRuleConfig.DEFAULT_PITCH_LIMIT_WARNING)
+    var pitchLimit2 by mutableStateOf(TournamentRuleConfig.DEFAULT_PITCH_LIMIT_MAX)
+    private val notifiedLimit1Keys = mutableSetOf<String>()
+    private val notifiedLimit2Keys = mutableSetOf<String>()
     var maxInnings by mutableStateOf(7) // 追加：最大イニング数
     var changeRuleText by mutableStateOf("") // 追加：攻守交代ルール
     var isSimpleScoreMode by mutableStateOf(false) // 簡易スコアモード（得点・イニング・タイマーに集中）
@@ -175,14 +178,24 @@ class UmpireViewModel : ViewModel() {
         }
 
     fun incrementPitchCount(): Int? {
+        val pitcherKey: String
         val newCount = if (isHomePitching) {
+            pitcherKey = "H:$homeCurrentPitcherIndex"
             homePitchCount++
             homePitchCount
         } else {
+            pitcherKey = "V:$visitorCurrentPitcherIndex"
             visitorPitchCount++
             visitorPitchCount
         }
-        return if (newCount == pitchLimit1 || newCount == pitchLimit2) newCount else null
+        return when {
+            pitchLimit2 > 0 && newCount >= pitchLimit2 && notifiedLimit2Keys.add(pitcherKey) -> {
+                notifiedLimit1Keys.add(pitcherKey)
+                newCount
+            }
+            pitchLimit1 > 0 && newCount >= pitchLimit1 && notifiedLimit1Keys.add(pitcherKey) -> newCount
+            else -> null
+        }
     }
 
     fun handleOut(incrementPitch: Boolean = true): Int? {
@@ -236,7 +249,7 @@ class UmpireViewModel : ViewModel() {
         val currentList = if (isVisitorBatting) visitorInningScores else homeInningScores
         val currentVal = currentList.getOrNull(idx) ?: 0
         val newVal = (currentVal + delta).coerceAtLeast(0)
-        if (newVal == currentVal && idx < currentList.size) return
+        if (newVal == currentVal) return
 
         saveHistory()
         val updated = currentList.toMutableList()
@@ -460,42 +473,52 @@ class UmpireViewModel : ViewModel() {
         announced10Min = false
         announced5Min = false
         announcedEnd = false
+        notifiedLimit1Keys.clear()
+        notifiedLimit2Keys.clear()
         quickMemos = emptyList()
     }
 
     fun restoreState(state: UmpireSavedState) {
-        strikes = state.strikes
-        balls = state.balls
-        outs = state.outs
-        batterNumber = state.batterNumber
+        strikes = state.strikes.coerceIn(0, 2)
+        balls = state.balls.coerceIn(0, 3)
+        outs = state.outs.coerceIn(0, 2)
+        batterNumber = state.batterNumber.coerceAtLeast(1)
         isTopInning = state.isTopInning
         isHomeBattingFirst = state.isHomeBattingFirst
         
         visitorPitchers = state.visitorPitchers
-            .map { PitcherState(it.uniformNumber, it.pitchCount) }
+            .map { PitcherState(it.uniformNumber, it.pitchCount.coerceAtLeast(0)) }
             .ifEmpty { listOf(PitcherState()) }
         visitorCurrentPitcherIndex = state.visitorCurrentPitcherIndex.coerceIn(0, visitorPitchers.lastIndex)
 
         homePitchers = state.homePitchers
-            .map { PitcherState(it.uniformNumber, it.pitchCount) }
+            .map { PitcherState(it.uniformNumber, it.pitchCount.coerceAtLeast(0)) }
             .ifEmpty { listOf(PitcherState()) }
         homeCurrentPitcherIndex = state.homeCurrentPitcherIndex.coerceIn(0, homePitchers.lastIndex)
         
-        visitorInningScores = state.visitorInningScores
-        homeInningScores = state.homeInningScores
-        inning = state.inning
-        maxInningReached = state.maxInningReached
+        visitorInningScores = state.visitorInningScores.map { it.coerceAtLeast(0) }.ifEmpty { List(15) { 0 } }
+        homeInningScores = state.homeInningScores.map { it.coerceAtLeast(0) }.ifEmpty { List(15) { 0 } }
+        inning = state.inning.coerceAtLeast(1)
+        maxInningReached = state.maxInningReached.coerceAtLeast(1)
         maxIsTopReached = state.maxIsTopReached
         isVibrationEnabled = state.isVibrationEnabled
         changeRuleText = state.changeRuleText
         
         isMuted = state.isMuted
-        pitchLimit1 = state.pitchLimit1
-        pitchLimit2 = state.pitchLimit2
-        maxInnings = state.maxInnings
-        durationMinutes = state.durationMinutes
-        startTimeHour = state.startTimeHour
-        startTimeMinute = state.startTimeMinute
+        pitchLimit1 = state.pitchLimit1.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
+        pitchLimit2 = state.pitchLimit2.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
+        maxInnings = state.maxInnings.coerceIn(TournamentRuleConfig.MIN_INNINGS, TournamentRuleConfig.MAX_INNINGS)
+        durationMinutes = state.durationMinutes.coerceIn(
+            TournamentRuleConfig.MIN_DURATION_MINUTES,
+            TournamentRuleConfig.MAX_DURATION_MINUTES
+        )
+        startTimeHour = state.startTimeHour?.coerceIn(0, 23)
+        startTimeMinute = state.startTimeMinute?.coerceIn(0, 59)
+        announced10Min = false
+        announced5Min = false
+        announcedEnd = false
+        notifiedLimit1Keys.clear()
+        notifiedLimit2Keys.clear()
         isLocked = state.isLocked
         homeTeamName = state.homeTeamName.ifBlank { defaultHomeTeamName }
         visitorTeamName = state.visitorTeamName

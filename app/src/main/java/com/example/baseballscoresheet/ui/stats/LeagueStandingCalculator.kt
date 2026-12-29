@@ -87,94 +87,85 @@ object LeagueStandingCalculator {
             }
         }
 
-        // 勝点・勝率・得失点差でグループ化し、推移律を満たすタイブレークを適用する
-        fun winRate(s: MutableTeamStat): Double =
-            if (s.wins + s.losses > 0) s.wins.toDouble() / (s.wins + s.losses) else 0.0
+        // 勝点・勝率（整数交差積と同値の既約分数）・得失点差でグループ化し、推移律を満たすタイブレークを適用する
+        fun gcd(a: Int, b: Int): Int {
+            var x = kotlin.math.abs(a)
+            var y = kotlin.math.abs(b)
+            while (y != 0) {
+                val t = x % y
+                x = y
+                y = t
+            }
+            return if (x == 0) 1 else x
+        }
 
-        val sortedGroups = statsMap.values
-            .groupBy { Triple(it.points, winRate(it), it.runsFor - it.runsAgainst) }
-            .entries
-            .sortedWith(
-                compareByDescending<Map.Entry<Triple<Int, Double, Int>, List<MutableTeamStat>>> { it.key.first }
-                    .thenByDescending { it.key.second }
-                    .thenByDescending { it.key.third }
-            )
+        fun winRateKey(s: MutableTeamStat): Pair<Int, Int> {
+            val decided = s.wins + s.losses
+            if (decided <= 0) return 0 to 1
+            val g = gcd(s.wins, decided)
+            return (s.wins / g) to (decided / g)
+        }
 
-        val sorted = sortedGroups.flatMap { (_, group) ->
-            when {
-                group.size <= 1 -> group
-                group.size == 2 -> {
-                    val x = group[0]
-                    val y = group[1]
-                    val xy = h2h[x.team.id to y.team.id] ?: 0
-                    val yx = h2h[y.team.id to x.team.id] ?: 0
-                    when {
-                        xy > yx -> listOf(x, y)
-                        yx > xy -> listOf(y, x)
-                        else -> group.sortedBy { it.originalOrder }
-                    }
-                }
-                else -> {
-                    // 3チーム以上の同率はグループ内ミニリーグ勝点→得失点差のスカラー値で比較
-                    val groupIds = group.map { it.team.id }.toSet()
-                    val miniPoints = groupIds.associateWith { 0 }.toMutableMap()
-                    val miniDiff = groupIds.associateWith { 0 }.toMutableMap()
-                    board.matches.forEach { m ->
-                        if (!m.isPlayed) return@forEach
-                        val aId = m.teamAId ?: return@forEach
-                        val bId = m.teamBId ?: return@forEach
-                        if (aId !in groupIds || bId !in groupIds) return@forEach
-                        when (m.status) {
-                            BoardMatchStatus.UNPLAYED -> Unit
-                            BoardMatchStatus.FORFEIT_A -> {
-                                miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
-                                miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
-                                val a = m.scoreA
-                                val b = m.scoreB
-                                if (a != null && b != null) {
-                                    miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
-                                    miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
-                                }
-                            }
-                            BoardMatchStatus.FORFEIT_B -> {
-                                miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
-                                miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
-                                val a = m.scoreA
-                                val b = m.scoreB
-                                if (a != null && b != null) {
-                                    miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
-                                    miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
-                                }
-                            }
-                            BoardMatchStatus.FINAL -> {
-                                val a = m.scoreA ?: return@forEach
-                                val b = m.scoreB ?: return@forEach
-                                miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
-                                miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
-                                when {
-                                    a > b -> {
-                                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
-                                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
-                                    }
-                                    b > a -> {
-                                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
-                                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
-                                    }
-                                    else -> {
-                                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.drawPoints
-                                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.drawPoints
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    group.sortedWith(
-                        compareByDescending<MutableTeamStat> { miniPoints[it.team.id] ?: 0 }
-                            .thenByDescending { miniDiff[it.team.id] ?: 0 }
-                            .thenBy { it.originalOrder }
-                    )
+        fun compareWinRateDesc(a: Pair<Int, Int>, b: Pair<Int, Int>): Int {
+            val lhs = a.first.toLong() * b.second.toLong()
+            val rhs = b.first.toLong() * a.second.toLong()
+            return rhs.compareTo(lhs)
+        }
+
+        fun resolveTiedGroup(group: List<MutableTeamStat>, allowMiniLeague: Boolean): List<MutableTeamStat> {
+            if (group.size <= 1) return group
+            if (group.size == 2) {
+                val x = group[0]
+                val y = group[1]
+                val xy = h2h[x.team.id to y.team.id] ?: 0
+                val yx = h2h[y.team.id to x.team.id] ?: 0
+                return when {
+                    xy > yx -> listOf(x, y)
+                    yx > xy -> listOf(y, x)
+                    else -> group.sortedBy { it.originalOrder }
                 }
             }
+            if (!allowMiniLeague) return group.sortedBy { it.originalOrder }
+
+            val groupIds = group.map { it.team.id }.toSet()
+            val miniPoints = groupIds.associateWith { 0 }.toMutableMap()
+            val miniDiff = groupIds.associateWith { 0 }.toMutableMap()
+            board.matches.forEach { m ->
+                if (!m.isPlayed) return@forEach
+                val aId = m.teamAId ?: return@forEach
+                val bId = m.teamBId ?: return@forEach
+                if (aId !in groupIds || bId !in groupIds) return@forEach
+                applyMiniLeagueMatch(m, aId, bId, rule, miniPoints, miniDiff)
+            }
+            val subGroups = group
+                .groupBy { (miniPoints[it.team.id] ?: 0) to (miniDiff[it.team.id] ?: 0) }
+                .entries
+                .sortedWith(
+                    compareByDescending<Map.Entry<Pair<Int, Int>, List<MutableTeamStat>>> { it.key.first }
+                        .thenByDescending { it.key.second }
+                )
+            return subGroups.flatMap { (_, sub) ->
+                if (sub.size < group.size) {
+                    resolveTiedGroup(sub, allowMiniLeague = true)
+                } else {
+                    sub.sortedBy { it.originalOrder }
+                }
+            }
+        }
+
+        val sortedGroups = statsMap.values
+            .groupBy { Triple(it.points, winRateKey(it), it.runsFor - it.runsAgainst) }
+            .entries
+            .sortedWith { e1, e2 ->
+                val pCmp = e2.key.first.compareTo(e1.key.first)
+                if (pCmp != 0) return@sortedWith pCmp
+                val wCmp = compareWinRateDesc(e1.key.second, e2.key.second)
+                if (wCmp != 0) return@sortedWith wCmp
+                e2.key.third.compareTo(e1.key.third)
+            }
+
+        val sorted = sortedGroups.flatMap { (_, group) ->
+            resolveTiedGroup(group, allowMiniLeague = true)
         }
 
         return sorted.mapIndexed { idx, s ->
@@ -189,6 +180,51 @@ object LeagueStandingCalculator {
                 runsAgainst = s.runsAgainst,
                 points = s.points
             )
+        }
+    }
+
+    private fun applyMiniLeagueMatch(
+        m: BoardMatchResult,
+        aId: String,
+        bId: String,
+        rule: PointRule,
+        miniPoints: MutableMap<String, Int>,
+        miniDiff: MutableMap<String, Int>
+    ) {
+        val a = m.scoreA
+        val b = m.scoreB
+        if (m.status == BoardMatchStatus.UNPLAYED) return
+        if (a != null && b != null) {
+            miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
+            miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
+        }
+        when (m.status) {
+            BoardMatchStatus.UNPLAYED -> Unit
+            BoardMatchStatus.FORFEIT_A -> {
+                miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
+                miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
+            }
+            BoardMatchStatus.FORFEIT_B -> {
+                miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
+                miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
+            }
+            BoardMatchStatus.FINAL -> {
+                if (a == null || b == null) return
+                when {
+                    a > b -> {
+                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.winPoints
+                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.lossPoints
+                    }
+                    b > a -> {
+                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.winPoints
+                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.lossPoints
+                    }
+                    else -> {
+                        miniPoints[aId] = (miniPoints[aId] ?: 0) + rule.drawPoints
+                        miniPoints[bId] = (miniPoints[bId] ?: 0) + rule.drawPoints
+                    }
+                }
+            }
         }
     }
 

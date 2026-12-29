@@ -173,4 +173,37 @@ class LineupSimulatorViewModelTest {
         )
         assertEquals(1, repo.lineups.value.count { it.gameId == 9002L })
     }
+
+    @Test
+    fun saveSimulatorLineup_persistsUseDhFlag() = runBlocking {
+        val repo = createRepo()
+        val myTeamId = repo.teams.value.first { it.isMyTeam }.id
+        val vm = LineupSimulatorViewModel(repo)
+
+        val plan = LineupPlan(id = 9100L, teamId = myTeamId, date = "2026-07-12", title = "DH案", createdAt = 3000L)
+        repo.insertLineupPlan(plan)
+
+        vm.saveSimulatorLineup(
+            lineups = emptyList(),
+            subSteps = emptyList(),
+            currentPlan = plan,
+            isTeeBall = false,
+            isTossBall = false,
+            useDH = true,
+            plannedInnings = 7,
+            divisionId = null
+        )
+        assertTrue(repo.lineupPlans.value.first { it.id == 9100L }.useDH)
+    }
+
+    @Test
+    fun battingOrderModeLabelAndMaxFielders_coverStandardTenAndAllBat() {
+        assertEquals("標準", LineupSimulatorViewModel.resolveBattingOrderModeLabel(9, isTeeBall = false, isTossBall = false))
+        assertEquals("10人打ち(EP)", LineupSimulatorViewModel.resolveBattingOrderModeLabel(10, isTeeBall = false, isTossBall = false))
+        assertEquals("全員打ち", LineupSimulatorViewModel.resolveBattingOrderModeLabel(12, isTeeBall = false, isTossBall = false))
+        assertEquals("10人守備", LineupSimulatorViewModel.resolveBattingOrderModeLabel(10, isTeeBall = true, isTossBall = false))
+        assertEquals("全員打ち", LineupSimulatorViewModel.resolveBattingOrderModeLabel(11, isTeeBall = false, isTossBall = true))
+        assertEquals(9, LineupSimulatorViewModel.maxFieldersFor(isTeeBall = false, isTossBall = false))
+        assertEquals(10, LineupSimulatorViewModel.maxFieldersFor(isTeeBall = true, isTossBall = false))
+    }
 }
