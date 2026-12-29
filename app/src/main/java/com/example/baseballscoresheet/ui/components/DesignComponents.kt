@@ -71,10 +71,14 @@ fun SectionLabel(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val refined = LocalRefinedUi.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = AppSpacing.sm, bottom = AppSpacing.xs),
+            .padding(
+                top = if (refined) 2.dp else AppSpacing.sm,
+                bottom = if (refined) 0.dp else AppSpacing.xs
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -105,6 +109,7 @@ fun NeutralTag(
     dotColor: Color? = null,
     accent: Boolean = false
 ) {
+    val refined = LocalRefinedUi.current
     val containerColor = if (accent) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -128,7 +133,10 @@ fun NeutralTag(
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.sm,
+                vertical = if (refined) 3.dp else AppSpacing.xs
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
@@ -142,7 +150,11 @@ fun NeutralTag(
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelSmall,
+                style = if (refined) {
+                    MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                } else {
+                    MaterialTheme.typography.labelSmall
+                },
                 fontWeight = FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,

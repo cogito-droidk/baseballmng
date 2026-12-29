@@ -45,6 +45,7 @@ import com.example.baseballscoresheet.ui.components.DivisionFilterBar
 import com.example.baseballscoresheet.ui.components.DivisionTagBadge
 import com.example.baseballscoresheet.ui.components.EmptyStateView
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.GameOutcomeBadge
 import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
@@ -237,7 +238,7 @@ fun ScoreModeScreen(
                         .fillMaxSize()
                         .weight(1f),
                     contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (LocalRefinedUi.current) 6.dp else 8.dp)
                 ) {
                     groupedGames.forEach { section ->
                         val isExpanded = expandedMonths[section.key] == true
@@ -251,6 +252,7 @@ fun ScoreModeScreen(
                         }
                         if (isExpanded) {
                             items(section.items, key = { it.id }) { game ->
+                        val refined = LocalRefinedUi.current
                         val homeTeam = teams.find { it.id == game.homeTeamId }
                         val visitorTeam = teams.find { it.id == game.visitorTeamId }
                         val scoreSummary = scoreSummaries[game.id]
@@ -259,12 +261,17 @@ fun ScoreModeScreen(
                         FlatSectionCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 2.dp)
+                                .padding(vertical = if (refined) 1.dp else 2.dp)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = AppSpacing.lg, top = AppSpacing.md, end = AppSpacing.xs, bottom = AppSpacing.md),
+                                    .padding(
+                                        start = AppSpacing.lg,
+                                        top = if (refined) 8.dp else AppSpacing.md,
+                                        end = AppSpacing.xs,
+                                        bottom = if (refined) 8.dp else AppSpacing.md
+                                    ),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -291,7 +298,11 @@ fun ScoreModeScreen(
                                         ) {
                                             Text(
                                                 text = game.date,
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = if (refined) {
+                                                    MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                                                } else {
+                                                    MaterialTheme.typography.labelMedium
+                                                },
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -312,7 +323,7 @@ fun ScoreModeScreen(
                                             compact = true
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(AppSpacing.sm))
+                                    Spacer(modifier = Modifier.height(if (refined) 4.dp else AppSpacing.sm))
                                     val matchupText = buildAnnotatedString {
                                         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
                                             append(visitorTeam?.name ?: "ビジター")
@@ -344,7 +355,11 @@ fun ScoreModeScreen(
                                         Spacer(modifier = Modifier.width(AppSpacing.sm))
                                         Text(
                                             text = GameOutcomeBadgeLogic.formatScoreText(scoreSummary),
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = if (refined) {
+                                                MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+                                            } else {
+                                                MaterialTheme.typography.titleMedium
+                                            },
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
