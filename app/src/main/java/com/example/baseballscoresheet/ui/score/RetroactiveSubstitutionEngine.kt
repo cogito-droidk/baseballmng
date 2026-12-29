@@ -272,9 +272,9 @@ object RetroactiveSubstitutionEngine {
         return when (type) {
             RetroactiveSubType.PITCHER -> detail.contains("投手") || detail == "P"
             RetroactiveSubType.DEFENSE -> when {
+                detail == "守備交代" || detail == "守備変更" -> true
                 targetPosition.isNotBlank() && detail.contains(targetPosition) -> true
                 targetPosition == "ピッチャー" -> detail.contains("投手") || detail == "P"
-                detail == "守備交代" || detail == "守備変更" -> true
                 targetPosition.isNotBlank() -> false
                 else -> detail.contains("守備") || detail.contains("投手")
             }

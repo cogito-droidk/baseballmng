@@ -1916,19 +1916,10 @@ class ScoreEntryViewModel(
     /**
      * 試合開始・終了予定時刻を更新する
      */
-    fun updateGameTime(startTime: String, scheduledEndTime: String) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val latestGame = repository.games.value.find { it.id == gameId }
-                    ?: uiState.value.game
-                    ?: return@withLock
-                repository.insertGame(
-                    latestGame.copy(
-                        startTime = startTime,
-                        scheduledEndTime = scheduledEndTime
-                    )
-                )
-            }
+    fun updateGameTime(startTime: String, scheduledEndTime: String) = viewModelScope.launch {
+        recordMutex.withLock {
+            val latestGame = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+            repository.insertGame(latestGame.copy(startTime = startTime, scheduledEndTime = scheduledEndTime))
         }
     }
 
@@ -1954,55 +1945,33 @@ class ScoreEntryViewModel(
         }
     }
 
-    /**
-     * 打席途中のファウルフライ落球エラーを記録する（打席・走者は継続し、守備側チーム失策数 E に +1 加算）。
-     */
-    fun recordFoulFlyDropError(errorFielder: Int, memo: String = "") {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val state = currentSnapshot()
-                val live = state.liveState
-                val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                val record = buildFoulFlyDropErrorRecord(
-                    id = nextUniqueId(),
-                    gameId = gameId,
-                    state = state,
-                    errorFielder = errorFielder,
-                    statusBits = statusBits,
-                    memo = memo
-                )
-                insertPitchRecordAndClearRedoUnlocked(record)
-            }
+    /** 打席途中のファウルフライ落球エラーを記録する（守備側チーム失策数 E に +1 加算）。 */
+    fun recordFoulFlyDropError(errorFielder: Int, memo: String = "") = viewModelScope.launch {
+        recordMutex.withLock {
+            val state = currentSnapshot()
+            val live = state.liveState
+            val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+            val record = buildFoulFlyDropErrorRecord(nextUniqueId(), gameId, state, errorFielder, statusBits, memo)
+            insertPitchRecordAndClearRedoUnlocked(record)
         }
     }
 
-    /**
-     * 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）
-     */
-    fun finishGame(endReason: String = "", onFinished: () -> Unit) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
-                val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
-                    game.endTime
-                } else {
-                    val cal = java.util.Calendar.getInstance()
-                    val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-                    ScoreStatsUtils.formatClockTime(nowMinutes)
-                }
-                repository.insertGame(
-                    game.copy(
-                        isFinished = true,
-                        endReason = endReason.trim(),
-                        endTime = resolvedEndTime
-                    )
-                )
-                onFinished()
+    /** 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）。 */
+    fun finishGame(endReason: String = "", onFinished: () -> Unit) = viewModelScope.launch {
+        recordMutex.withLock {
+            val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+            val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
+                game.endTime
+            } else {
+                val cal = java.util.Calendar.getInstance()
+                val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                ScoreStatsUtils.formatClockTime(nowMinutes)
             }
+            repository.insertGame(game.copy(isFinished = true, endReason = endReason.trim(), endTime = resolvedEndTime))
+            onFinished()
         }
     }
 
-    private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String {
-        return "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
-    }
+    private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String =
+        "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
 }

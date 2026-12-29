@@ -464,13 +464,25 @@ object PitchRecordEditHelper {
                 record.secondaryErrorFielder
             else -> null
         }
+        val wasNonEarnedAtBat = !isRunnerEvent &&
+            (record.playResultType == "エラー" || record.playResultDetail == "打撃妨害")
+        val isNowNonEarnedAtBat = !isRunnerEvent &&
+            (resolvedType == "エラー" || newDetail == "打撃妨害")
+        val defaultEarnedForEdit = if (wasNonEarnedAtBat && !isNowNonEarnedAtBat && isEarnedRun == record.isEarnedRun) {
+            true
+        } else {
+            isEarnedRun
+        }
+        val effectiveCauses = record.runnerMovements.map {
+            if (it.fromBase == 0 && resolvedType != "エラー" && it.cause == "E") "" else it.cause
+        }
         val resolvedIsEarnedRun = if (!isRunnerEvent) {
             PlayClassification.resolveAtBatIsEarnedRun(
                 playResultType = resolvedType,
                 playResultDetail = newDetail,
                 memo = record.memo,
-                movementCauses = record.runnerMovements.map { it.cause },
-                defaultValue = isEarnedRun
+                movementCauses = effectiveCauses,
+                defaultValue = defaultEarnedForEdit
             )
         } else {
             isEarnedRun
@@ -563,14 +575,17 @@ object PitchRecordEditHelper {
             baseMovements
         }
 
-        // runsScored 手動増減時に runnerMovements の生還走者数と同期（本塁打時は走者を3塁へ戻さない）
+        // runsScored 手動増減時に runnerMovements の生還走者数と同期（非HR→HR変更時は走者を3塁へ戻さない）
         val isHomeRunDetail = !isRunnerEvent && (newDetail == "本塁打" || newDetail == "ランニング本塁打")
-        val desiredRuns = if (isHomeRunDetail && workingMovements.isNotEmpty()) {
+        val wasHomeRunRecord = !isRunnerEvent &&
+            (record.playResultDetail == "本塁打" || record.playResultDetail == "ランニング本塁打")
+        val preserveAllHomeRunScorers = isHomeRunDetail && !wasHomeRunRecord
+        val desiredRuns = if (preserveAllHomeRunScorers && workingMovements.isNotEmpty()) {
             workingMovements.count { !it.isOut && it.toBase == 4 }.coerceAtLeast(runsScored.coerceAtLeast(0))
         } else {
             runsScored.coerceAtLeast(0)
         }
-        if (workingMovements.isNotEmpty() && !isHomeRunDetail && desiredRuns != record.runsScored) {
+        if (workingMovements.isNotEmpty() && !preserveAllHomeRunScorers && desiredRuns != record.runsScored) {
             val mutable = workingMovements.toMutableList()
             val currentScoredCount = mutable.count { !it.isOut && it.toBase == 4 }
             if (desiredRuns > currentScoredCount) {
