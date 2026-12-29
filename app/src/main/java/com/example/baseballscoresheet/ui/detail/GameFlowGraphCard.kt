@@ -84,11 +84,13 @@ fun GameFlowGraphCard(
                 )
 
                 val pts = summary.points
+                if (w <= 0f || h <= 12f || pts.isEmpty()) return@Canvas
                 val stepX = if (pts.size > 1) w / (pts.size - 1) else w
                 val path = Path()
                 pts.forEachIndexed { i, p ->
                     val x = i * stepX
-                    val y = ((1.0 - p.winProbability) * (h - 12f) + 6f).toFloat()
+                    val safeWp = if (p.winProbability.isFinite()) p.winProbability.coerceIn(0.0, 1.0) else 0.5
+                    val y = ((1.0 - safeWp) * (h - 12f) + 6f).toFloat()
                     if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 drawPath(
@@ -98,8 +100,10 @@ fun GameFlowGraphCard(
                 )
 
                 summary.shadowMvpPlay?.let { mvp ->
-                    val mx = mvp.index * stepX
-                    val my = ((1.0 - mvp.winProbability) * (h - 12f) + 6f).toFloat()
+                    val safeIdx = mvp.index.coerceIn(0, pts.lastIndex)
+                    val safeWp = if (mvp.winProbability.isFinite()) mvp.winProbability.coerceIn(0.0, 1.0) else 0.5
+                    val mx = safeIdx * stepX
+                    val my = ((1.0 - safeWp) * (h - 12f) + 6f).toFloat()
                     drawCircle(color = markerColor, radius = 9f, center = Offset(mx, my))
                 }
             }

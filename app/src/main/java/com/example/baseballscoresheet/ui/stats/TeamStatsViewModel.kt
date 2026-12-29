@@ -431,19 +431,6 @@ class TeamStatsViewModel(
                 if (summary.primaryTrend?.direction == TrendDirection.UP) add(id)
             }
         }
-        val runningBonusByPlayerId = buildMap {
-            val enabledIds = aux.practiceToolsData.applyRunningSpeedToAbilityPlayerIds
-            if (enabledIds.isNotEmpty() && aux.practiceToolsData.baseRunningRecords.isNotEmpty()) {
-                for (pid in enabledIds) {
-                    val bonus = PracticeToolsLogic.computeRunningAbilityBonus(
-                        records = aux.practiceToolsData.baseRunningRecords,
-                        enabledPlayerIds = enabledIds,
-                        playerId = pid
-                    )
-                    if (bonus > 0) put(pid, bonus)
-                }
-            }
-        }
         val abilityProfiles = PlayerAbilityCalculator.calculateAll(
             teams = raw.teams,
             players = raw.players,
@@ -455,8 +442,7 @@ class TeamStatsViewModel(
             filter = filter,
             snapshot = snap,
             risingPlayerIds = risingPlayerIds,
-            currentSeason = currentSeason,
-            runningAbilityBonusByPlayerId = runningBonusByPlayerId
+            currentSeason = currentSeason
         )
         val growthSummary = TeamGrowthQuestCalculator.calculate(
             teams = raw.teams,

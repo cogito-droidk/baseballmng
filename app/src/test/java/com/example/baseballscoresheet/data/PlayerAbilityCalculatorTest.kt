@@ -593,43 +593,6 @@ class PlayerAbilityCalculatorTest {
     }
 
     @Test
-    fun calculateAll_appliesRunningAbilityBonus() {
-        val myTeam = Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
-        val oppTeam = Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)
-        val runner = samplePlayer(id = 1L, name = "俊足").copy(teamId = 1L)
-        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
-        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
-        val snap = StatsCalculator.calculate(listOf(myTeam, oppTeam), listOf(runner), listOf(game), emptyList(), filter)
-
-        val withoutBonus = PlayerAbilityCalculator.calculateAll(
-            teams = listOf(myTeam, oppTeam),
-            players = listOf(runner),
-            games = listOf(game),
-            pitchRecords = emptyList(),
-            lineups = emptyList(),
-            substitutions = emptyList(),
-            attendanceRecords = emptyList(),
-            filter = filter,
-            snapshot = snap
-        )
-        val withBonus = PlayerAbilityCalculator.calculateAll(
-            teams = listOf(myTeam, oppTeam),
-            players = listOf(runner),
-            games = listOf(game),
-            pitchRecords = emptyList(),
-            lineups = emptyList(),
-            substitutions = emptyList(),
-            attendanceRecords = emptyList(),
-            filter = filter,
-            snapshot = snap,
-            runningAbilityBonusByPlayerId = mapOf(runner.id to 8)
-        )
-        val baseSpeed = withoutBonus[runner.id]?.radar?.speed ?: 0
-        val boostedSpeed = withBonus[runner.id]?.radar?.speed ?: 0
-        assertTrue("Expected speed radar to increase with runningAbilityBonus ($baseSpeed -> $boostedSpeed)", boostedSpeed > baseSpeed)
-    }
-
-    @Test
     fun calculateAll_countsMidCenterFielderAsOutfieldGame() {
         val myTeam = Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
         val oppTeam = Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)

@@ -19,48 +19,54 @@ internal class PracticeToolsDataStore(
     val data: StateFlow<PracticeToolsData> = _data.asStateFlow()
 
     fun loadAll() {
-        _data.value = store.readObject<PracticeToolsData>(dataFile) ?: PracticeToolsData()
+        val loaded = store.readObject<PracticeToolsData>(dataFile) ?: PracticeToolsData()
+        _data.value = PracticeToolsLogic.migrateLegacyRecordsIfNeeded(loaded)
     }
 
-    suspend fun addSpeedGunRecord(record: SpeedGunRecord) = withContext(ioDispatcher) {
+    suspend fun saveSpeedGunSession(
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        measuredAt: Long = System.currentTimeMillis()
+    ) = withContext(ioDispatcher) {
+        if (playerId <= 0L || sessionSpeedsKmh.isEmpty()) return@withContext
         mutex.withLock {
             val current = _data.value
-            val nextId = if (record.id > 0L) record.id else {
-                (current.speedGunRecords.maxOfOrNull { it.id } ?: 0L) + 1L
-            }
-            val updatedList = (listOf(record.copy(id = nextId)) + current.speedGunRecords)
-                .take(MAX_RECORDS_PER_TOOL)
-            val updated = current.copy(speedGunRecords = updatedList)
+            val updatedSummaries = PracticeToolsLogic.upsertSpeedGunSummary(
+                existing = current.speedGunSummaries,
+                playerId = playerId,
+                distanceMeters = distanceMeters,
+                sessionSpeedsKmh = sessionSpeedsKmh,
+                measuredAt = measuredAt
+            )
+            if (updatedSummaries === current.speedGunSummaries) return@withLock
+            val updated = current.copy(speedGunSummaries = updatedSummaries)
             if (store.writeObject(dataFile, updated)) {
                 _data.value = updated
             }
         }
     }
 
-    suspend fun addBaseRunningRecord(record: BaseRunningRecord) = withContext(ioDispatcher) {
+    suspend fun saveBaseRunningSession(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int,
+        sessionMillis: List<Long>,
+        measuredAt: Long = System.currentTimeMillis()
+    ) = withContext(ioDispatcher) {
+        if (playerId <= 0L || sessionMillis.isEmpty()) return@withContext
         mutex.withLock {
             val current = _data.value
-            val nextId = if (record.id > 0L) record.id else {
-                (current.baseRunningRecords.maxOfOrNull { it.id } ?: 0L) + 1L
-            }
-            val updatedList = (listOf(record.copy(id = nextId)) + current.baseRunningRecords)
-                .take(MAX_RECORDS_PER_TOOL)
-            val updated = current.copy(baseRunningRecords = updatedList)
-            if (store.writeObject(dataFile, updated)) {
-                _data.value = updated
-            }
-        }
-    }
-
-    suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = _data.value
-            val updatedIds = if (enabled) {
-                current.applyRunningSpeedToAbilityPlayerIds + playerId
-            } else {
-                current.applyRunningSpeedToAbilityPlayerIds - playerId
-            }
-            val updated = current.copy(applyRunningSpeedToAbilityPlayerIds = updatedIds)
+            val updatedSummaries = PracticeToolsLogic.upsertBaseRunningSummary(
+                existing = current.baseRunningSummaries,
+                playerId = playerId,
+                baseLengthMeters = baseLengthMeters,
+                baseCount = baseCount,
+                sessionMillis = sessionMillis,
+                measuredAt = measuredAt
+            )
+            if (updatedSummaries === current.baseRunningSummaries) return@withLock
+            val updated = current.copy(baseRunningSummaries = updatedSummaries)
             if (store.writeObject(dataFile, updated)) {
                 _data.value = updated
             }
@@ -70,17 +76,14 @@ internal class PracticeToolsDataStore(
     suspend fun replaceFromBackup(newData: PracticeToolsData): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val prev = _data.value
-            val ok = store.writeObject(dataFile, newData)
+            val migrated = PracticeToolsLogic.migrateLegacyRecordsIfNeeded(newData)
+            val ok = store.writeObject(dataFile, migrated)
             if (ok) {
-                _data.value = newData
+                _data.value = migrated
             } else {
                 store.writeObject(dataFile, prev)
             }
             ok
         }
-    }
-
-    private companion object {
-        const val MAX_RECORDS_PER_TOOL = 200
     }
 }

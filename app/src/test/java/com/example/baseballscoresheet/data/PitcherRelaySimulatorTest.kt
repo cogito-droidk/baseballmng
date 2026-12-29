@@ -27,4 +27,20 @@ class PitcherRelaySimulatorTest {
         assertFalse(sim.planA.segments.any { it.playerId == 4L })
         assertEquals(1, sim.planB.segments.first().endInning) // 初回26球超過想定で1回降板
     }
+
+    @Test
+    fun simulate_warnsWhenLastPitcherExceedsWeeklyLimit() {
+        val candidates = listOf(
+            PitcherRelayCandidate(1L, "最後の投手", avgPitchesPerInning = 20.0, weeklyPitchesUsed = 170)
+        )
+        val sim = PitcherRelaySimulator.simulate(
+            candidates = candidates,
+            totalInnings = 1,
+            dailyLimit = 60,
+            weeklyLimit = 180,
+            forbidPitcherCatcherSameGame = true
+        )
+        val segWarn = sim.planA.segments.firstOrNull()?.warning
+        assertTrue("Expected weekly limit warning, got $segWarn", segWarn?.contains("週次") == true)
+    }
 }

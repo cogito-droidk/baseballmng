@@ -41,11 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.baseballscoresheet.data.BaseRunningRecord
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolTab
-import com.example.baseballscoresheet.data.SpeedGunRecord
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
@@ -140,9 +138,15 @@ fun PracticeToolsHubScreen(
                     PracticeToolTab.SPEED_GUN -> {
                         SpeedGunTab(
                             players = myPlayers,
-                            records = toolsData.speedGunRecords,
-                            onSaveRecord = { rec: SpeedGunRecord ->
-                                scope.launch { repository.addSpeedGunRecord(rec) }
+                            summaries = toolsData.speedGunSummaries,
+                            onSaveSession = { playerId, distanceMeters, sessionSpeedsKmh ->
+                                scope.launch {
+                                    repository.saveSpeedGunSession(
+                                        playerId = playerId,
+                                        distanceMeters = distanceMeters,
+                                        sessionSpeedsKmh = sessionSpeedsKmh
+                                    )
+                                }
                             }
                         )
                     }
@@ -150,13 +154,16 @@ fun PracticeToolsHubScreen(
                     PracticeToolTab.STOPWATCH -> {
                         BaseRunningStopwatchTab(
                             players = myPlayers,
-                            records = toolsData.baseRunningRecords,
-                            enabledAbilityPlayerIds = toolsData.applyRunningSpeedToAbilityPlayerIds,
-                            onSaveRecord = { rec: BaseRunningRecord ->
-                                scope.launch { repository.addBaseRunningRecord(rec) }
-                            },
-                            onToggleApplyToAbility = { playerId, enabled ->
-                                scope.launch { repository.setApplyRunningSpeedToAbility(playerId, enabled) }
+                            summaries = toolsData.baseRunningSummaries,
+                            onSaveSession = { playerId, baseLengthMeters, baseCount, sessionMillis ->
+                                scope.launch {
+                                    repository.saveBaseRunningSession(
+                                        playerId = playerId,
+                                        baseLengthMeters = baseLengthMeters,
+                                        baseCount = baseCount,
+                                        sessionMillis = sessionMillis
+                                    )
+                                }
                             }
                         )
                     }

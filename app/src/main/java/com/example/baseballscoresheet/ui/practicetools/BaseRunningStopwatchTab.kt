@@ -8,11 +8,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,28 +33,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.BaseCourse
 import com.example.baseballscoresheet.data.BaseLengthPreset
-import com.example.baseballscoresheet.data.BaseRunningRecord
+import com.example.baseballscoresheet.data.BaseRunningSummary
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolsLogic
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
-import com.example.baseballscoresheet.ui.components.NeutralTag
-import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlinx.coroutines.delay
+
+private const val RUNNING_SESSION_TARGET = 2
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BaseRunningStopwatchTab(
     players: List<Player>,
-    records: List<BaseRunningRecord>,
-    enabledAbilityPlayerIds: Set<Long>,
-    onSaveRecord: (BaseRunningRecord) -> Unit,
-    onToggleApplyToAbility: (Long, Boolean) -> Unit,
+    summaries: List<BaseRunningSummary>,
+    onSaveSession: (playerId: Long, baseLengthMeters: Double, baseCount: Int, sessionMillis: List<Long>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var basePresetName by rememberSaveable { mutableStateOf(BaseLengthPreset.ELEMENTARY.name) }
     var courseName by rememberSaveable { mutableStateOf(BaseCourse.TO_FIRST.name) }
+    var sessionMillisCsv by rememberSaveable { mutableStateOf("") }
 
     val basePreset = remember(basePresetName) {
         BaseLengthPreset.entries.find { it.name == basePresetName } ?: BaseLengthPreset.ELEMENTARY
@@ -60,10 +65,21 @@ internal fun BaseRunningStopwatchTab(
     }
     val totalDistance = basePreset.meters * course.baseCount
 
+    val sessionMillis = remember(sessionMillisCsv) {
+        if (sessionMillisCsv.isBlank()) {
+            emptyList()
+        } else {
+            sessionMillisCsv.split(',').mapNotNull { it.toLongOrNull()?.takeIf { v -> v > 0L } }
+        }
+    }
+    val setSessionMillis: (List<Long>) -> Unit = { updated ->
+        sessionMillisCsv = updated.joinToString(",")
+    }
+
     var isRunning by rememberSaveable { mutableStateOf(false) }
     var startRealtimeMs by rememberSaveable { mutableLongStateOf(0L) }
     var elapsedMillis by rememberSaveable { mutableLongStateOf(0L) }
-    var isNewPb by remember { mutableStateOf(false) }
+    var hintMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(isRunning) {
         if (isRunning) {
@@ -74,10 +90,15 @@ internal fun BaseRunningStopwatchTab(
         }
     }
 
-    val currentPb = remember(records, selectedPlayerId, basePreset, course) {
+    val sessionAvgMs = remember(sessionMillis) { PracticeToolsLogic.calculateSessionAverageMillis(sessionMillis) }
+    val sessionBestMs = remember(sessionMillis) { PracticeToolsLogic.calculateSessionBestMillis(sessionMillis) }
+    val selectedPlayer = remember(players, selectedPlayerId) {
+        selectedPlayerId?.let { pid -> players.find { it.id == pid } }
+    }
+    val savedSummary = remember(summaries, selectedPlayerId, basePreset, course) {
         val pid = selectedPlayerId ?: return@remember null
-        PracticeToolsLogic.findBaseRunningPersonalBest(
-            records = records,
+        PracticeToolsLogic.findBaseRunningSummary(
+            summaries = summaries,
             playerId = pid,
             baseLengthMeters = basePreset.meters,
             baseCount = course.baseCount
@@ -90,7 +111,6 @@ internal fun BaseRunningStopwatchTab(
             elapsedMillis = elapsedMillis
         )
     }
-    val applyToAbility = selectedPlayerId != null && selectedPlayerId in enabledAbilityPlayerIds
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -106,14 +126,10 @@ internal fun BaseRunningStopwatchTab(
                 OptionalPlayerSelector(
                     players = players,
                     selectedPlayerId = selectedPlayerId,
-                    onSelectPlayer = { pid ->
-                        selectedPlayerId = pid
-                        isNewPb = false
-                    }
+                    onSelectPlayer = { selectedPlayerId = it }
                 )
-
                 Text(
-                    text = "塁間距離プリセット",
+                    text = "塁間距離",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -124,14 +140,14 @@ internal fun BaseRunningStopwatchTab(
                     BaseLengthPreset.entries.forEach { preset ->
                         FilterChip(
                             selected = basePreset == preset,
-                            onClick = { if (!isRunning) basePresetName = preset.name },
-                            label = { Text(preset.label) }
+                            onClick = { basePresetName = preset.name },
+                            enabled = !isRunning,
+                            label = { Text(preset.shortLabel) }
                         )
                     }
                 }
-
                 Text(
-                    text = "コース",
+                    text = "計測区間",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -142,7 +158,8 @@ internal fun BaseRunningStopwatchTab(
                     BaseCourse.entries.forEach { c ->
                         FilterChip(
                             selected = course == c,
-                            onClick = { if (!isRunning) courseName = c.name },
+                            onClick = { courseName = c.name },
+                            enabled = !isRunning,
                             label = { Text(c.label) }
                         )
                     }
@@ -150,50 +167,141 @@ internal fun BaseRunningStopwatchTab(
             }
         }
 
+        // 平均 ＋ ベスト 2枚カード並列表示
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            FlatSectionCard(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "平均（安定値）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = sessionAvgMs?.let { String.format(Locale.US, "%.2f", it / 1000.0) } ?: "--.--",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "秒 ・ ${sessionMillis.size} / $RUNNING_SESSION_TARGET 本",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            FlatSectionCard(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "ベスト（最速）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = sessionBestMs?.let { String.format(Locale.US, "%.2f", it / 1000.0) } ?: "--.--",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = savedSummary?.let {
+                            String.format(Locale.US, "自己ベスト %.2f秒", it.pbBestMillis / 1000.0)
+                        } ?: "秒",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 各本チップ（個別 × 削除）
+        if (sessionMillis.isNotEmpty()) {
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text(
+                        text = "計測結果（タップで削除）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        sessionMillis.forEachIndexed { idx, ms ->
+                            InputChip(
+                                selected = false,
+                                onClick = {
+                                    setSessionMillis(sessionMillis.filterIndexed { i, _ -> i != idx })
+                                },
+                                label = {
+                                    Text(
+                                        text = String.format(Locale.US, "%d本: %.2f秒", idx + 1, ms / 1000.0),
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "この計測を削除",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ライブタイマー表示
         FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(AppSpacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (isNewPb) {
-                    NeutralTag(text = "自己ベスト更新！", accent = true)
-                }
                 Text(
-                    text = String.format(Locale.US, "計測距離 %.1f m（%s）", totalDistance, course.label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = String.format(Locale.US, "%05.2f", elapsedMillis / 1000.0),
-                    style = MaterialTheme.typography.displayMedium,
+                    text = String.format(Locale.US, "%.2f 秒", elapsedMillis / 1000.0),
+                    style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (liveMetrics != null) {
-                        String.format(
-                            Locale.US,
-                            "推定走速: %.1f m/s / %.1f km/h",
-                            liveMetrics.speedMps,
-                            liveMetrics.speedKmh
-                        )
-                    } else {
-                        "推定走速: -.- m/s / -.- km/h"
-                    },
+                    text = liveMetrics?.let {
+                        String.format(Locale.US, "距離 %.1fm ・ 推定 %.2f m/s", it.distanceMeters, it.speedMps)
+                    } ?: String.format(Locale.US, "距離 %.1fm", totalDistance),
                     style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                currentPb?.let { pb ->
+                hintMessage?.let { msg ->
                     Text(
-                        text = String.format(Locale.US, "PB: %.2f 秒（%.1f m/s）", pb.elapsedMillis / 1000.0, pb.speedMps),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -205,7 +313,12 @@ internal fun BaseRunningStopwatchTab(
         ) {
             Button(
                 onClick = {
-                    if (isRunning) {
+                    if (!isRunning) {
+                        hintMessage = null
+                        elapsedMillis = 0L
+                        startRealtimeMs = SystemClock.elapsedRealtime()
+                        isRunning = true
+                    } else {
                         val finalMs = (SystemClock.elapsedRealtime() - startRealtimeMs).coerceAtLeast(0L)
                         isRunning = false
                         elapsedMillis = finalMs
@@ -214,76 +327,102 @@ internal fun BaseRunningStopwatchTab(
                             baseCount = course.baseCount,
                             elapsedMillis = finalMs
                         )
-                        if (metrics != null) {
-                            val prevPbMs = currentPb?.elapsedMillis
-                            isNewPb = selectedPlayerId != null && (prevPbMs == null || finalMs < prevPbMs)
-                            onSaveRecord(
-                                BaseRunningRecord(
-                                    playerId = selectedPlayerId,
-                                    baseLengthMeters = basePreset.meters,
-                                    baseCount = course.baseCount,
-                                    elapsedMillis = finalMs,
-                                    speedMps = metrics.speedMps,
-                                    speedKmh = metrics.speedKmh,
-                                    measuredAt = System.currentTimeMillis()
-                                )
-                            )
+                        if (metrics == null) {
+                            hintMessage = "短すぎる計測のためスキップしました"
+                        } else {
+                            setSessionMillis(sessionMillis + finalMs)
+                            hintMessage = null
                         }
-                    } else {
-                        isNewPb = false
-                        startRealtimeMs = SystemClock.elapsedRealtime() - elapsedMillis
-                        isRunning = true
                     }
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text(if (isRunning) "ストップ" else "スタート")
+                Text(if (isRunning) "ストップ（記録）" else "スタート")
             }
             OutlinedButton(
                 onClick = {
                     isRunning = false
                     elapsedMillis = 0L
-                    isNewPb = false
+                    hintMessage = null
                 },
+                enabled = isRunning || elapsedMillis > 0L,
+                modifier = Modifier.weight(0.6f)
+            ) {
+                Text("クリア")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    isRunning = false
+                    elapsedMillis = 0L
+                    setSessionMillis(emptyList())
+                    hintMessage = null
+                },
+                enabled = sessionMillis.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             ) {
                 Text("リセット")
             }
+            Button(
+                onClick = {
+                    val target = selectedPlayer ?: return@Button
+                    if (sessionMillis.isEmpty()) return@Button
+                    onSaveSession(target.id, basePreset.meters, course.baseCount, sessionMillis)
+                    setSessionMillis(emptyList())
+                    elapsedMillis = 0L
+                    AppToast.show("${target.name}の走塁サマリーを保存しました")
+                },
+                enabled = selectedPlayer != null && sessionMillis.isNotEmpty() && !isRunning,
+                modifier = Modifier.weight(1.6f)
+            ) {
+                Text(
+                    text = if (selectedPlayer != null) {
+                        "${selectedPlayer.name}にまとめて保存"
+                    } else {
+                        "選手を選ぶと保存可"
+                    },
+                    maxLines = 1
+                )
+            }
         }
 
-        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+        savedSummary?.let { sum ->
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = "走力の補助値に反映（任意）",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = if (selectedPlayerId != null) {
-                            "自己ベストから能力レーダー「走力」に最大+10補助反映"
-                        } else {
-                            "選手を選択すると有効化できます"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "前回の保存記録（${course.label} / ${basePreset.shortLabel}）",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "前回平均 %.2f秒 ・ 前回最速 %.2f秒（%d本）",
+                            sum.latestAvgMillis / 1000.0,
+                            sum.latestBestMillis / 1000.0,
+                            sum.sampleCount
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = String.format(Locale.US, "自己ベスト: %.2f秒", sum.pbBestMillis / 1000.0),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-                Switch(
-                    checked = applyToAbility,
-                    enabled = selectedPlayerId != null,
-                    onCheckedChange = { checked ->
-                        selectedPlayerId?.let { pid ->
-                            onToggleApplyToAbility(pid, checked)
-                        }
-                    }
-                )
             }
         }
     }

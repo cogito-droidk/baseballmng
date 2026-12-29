@@ -170,9 +170,19 @@ interface DataRepository {
 
     val practiceToolsData: StateFlow<PracticeToolsData>
         get() = DefaultPracticeToolsDataFlow
-    suspend fun addSpeedGunRecord(record: SpeedGunRecord) {}
-    suspend fun addBaseRunningRecord(record: BaseRunningRecord) {}
-    suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) {}
+    suspend fun saveSpeedGunSession(
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        measuredAt: Long = System.currentTimeMillis()
+    ) {}
+    suspend fun saveBaseRunningSession(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int,
+        sessionMillis: List<Long>,
+        measuredAt: Long = System.currentTimeMillis()
+    ) {}
 
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
@@ -798,11 +808,23 @@ class DefaultDataRepository(
     override suspend fun insertUmpireHistory(history: UmpireGameHistory) = afterInitUnit { umpireStore.insertUmpireHistory(history) }
     override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
 
-    // --- 練習ツール（#123・#124） ---
-    override suspend fun addSpeedGunRecord(record: SpeedGunRecord) = afterInitUnit { practiceToolsStore.addSpeedGunRecord(record) }
-    override suspend fun addBaseRunningRecord(record: BaseRunningRecord) = afterInitUnit { practiceToolsStore.addBaseRunningRecord(record) }
-    override suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) = afterInitUnit {
-        practiceToolsStore.setApplyRunningSpeedToAbility(playerId, enabled)
+    // --- 練習ツール（#123・#124 サマリー上書き保存） ---
+    override suspend fun saveSpeedGunSession(
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        measuredAt: Long
+    ) = afterInitUnit {
+        practiceToolsStore.saveSpeedGunSession(playerId, distanceMeters, sessionSpeedsKmh, measuredAt)
+    }
+    override suspend fun saveBaseRunningSession(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int,
+        sessionMillis: List<Long>,
+        measuredAt: Long
+    ) = afterInitUnit {
+        practiceToolsStore.saveBaseRunningSession(playerId, baseLengthMeters, baseCount, sessionMillis, measuredAt)
     }
 
     // --- アプリ設定 ---

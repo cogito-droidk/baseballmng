@@ -84,14 +84,27 @@ object ScoreHealthCheckAnalyzer {
                 .filter { it.pitcherId > 0L && PlayClassification.isCountedPitch(it) }
                 .groupBy { it.pitcherId }
                 .mapValues { (_, list) -> list.size }
-            val overLimit = pitchesByPitcher.entries.firstOrNull { it.value > game.pitchLimitMax }
-            if (overLimit != null) {
+            val overLimitList = pitchesByPitcher.entries
+                .filter { it.value > game.pitchLimitMax }
+                .sortedByDescending { it.value }
+            if (overLimitList.isNotEmpty()) {
+                val maxRec = overLimitList.first()
+                val title = if (overLimitList.size == 1) {
+                    "確認推奨：投手交代忘れの可能性"
+                } else {
+                    "確認推奨：投手交代忘れの可能性（${overLimitList.size}名）"
+                }
+                val detail = if (overLimitList.size == 1) {
+                    "上限 ${game.pitchLimitMax}球 に対して ${maxRec.value}球 記録されています"
+                } else {
+                    "上限 ${game.pitchLimitMax}球 超過が ${overLimitList.size}名（最多 ${maxRec.value}球）記録されています"
+                }
                 items.add(
                     HealthCheckItem(
-                        id = "pitch_limit_${overLimit.key}",
+                        id = "pitch_limit_${maxRec.key}",
                         severity = HealthCheckSeverity.WARNING,
-                        title = "確認推奨：投手交代忘れの可能性",
-                        detail = "上限 ${game.pitchLimitMax}球 に対して ${overLimit.value}球 記録されています",
+                        title = title,
+                        detail = detail,
                         target = HealthCheckTarget.RETROACTIVE_SUB
                     )
                 )

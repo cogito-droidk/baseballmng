@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.PitcherRelayCandidate
@@ -51,6 +52,8 @@ import com.example.baseballscoresheet.data.StatsCalculator
 import com.example.baseballscoresheet.data.StatsFilterConfig
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
+import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import java.util.Locale
 
 /**
@@ -113,18 +116,31 @@ fun PitcherRelayScreen(
         }
     }
 
-    var selectedCandidateIds by remember(candidates) {
-        mutableStateOf(
-            candidates.filter { !it.isAssignedCatcher }.take(4).map { it.playerId }.toSet()
-        )
+    var savedCandidateIds by rememberSaveable { mutableStateOf(LongArray(0)) }
+    var candidateSelectionInitialized by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(candidates) {
+        if (!candidateSelectionInitialized && candidates.isNotEmpty()) {
+            savedCandidateIds = candidates
+                .filter { !it.isAssignedCatcher }
+                .take(4)
+                .map { it.playerId }
+                .toLongArray()
+            candidateSelectionInitialized = true
+        }
+    }
+    val selectedCandidateIds: Set<Long> = savedCandidateIds.toSet()
+    val setSelectedCandidateIds: (Set<Long>) -> Unit = { updated ->
+        savedCandidateIds = updated.toLongArray()
+        candidateSelectionInitialized = true
     }
     var selectedInnings by rememberSaveable { mutableIntStateOf(6) }
     var dailyLimit by rememberSaveable { mutableIntStateOf(60) }
     var forbidCatcher by rememberSaveable { mutableStateOf(true) }
     var planTab by rememberSaveable { mutableIntStateOf(0) }
 
-    val selectedCandidates = remember(candidates, selectedCandidateIds) {
-        candidates.filter { it.playerId in selectedCandidateIds }
+    val selectedCandidates = remember(candidates, savedCandidateIds) {
+        val idSet = savedCandidateIds.toSet()
+        candidates.filter { it.playerId in idSet }
     }
     val simulation = remember(selectedCandidates, selectedInnings, dailyLimit, forbidCatcher) {
         PitcherRelaySimulator.simulate(
@@ -144,7 +160,10 @@ fun PitcherRelayScreen(
                 title = {
                     Text(
                         text = "投手リレー自動パズル",
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -158,14 +177,19 @@ fun PitcherRelayScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        ResponsiveContentContainer(
+            maxWidth = ResponsiveMaxWidth.Form,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
             FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -235,11 +259,13 @@ fun PitcherRelayScreen(
                                     if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier.clickable {
-                                    selectedCandidateIds = if (checked) {
-                                        selectedCandidateIds - c.playerId
-                                    } else {
-                                        selectedCandidateIds + c.playerId
-                                    }
+                                    setSelectedCandidateIds(
+                                        if (checked) {
+                                            selectedCandidateIds - c.playerId
+                                        } else {
+                                            selectedCandidateIds + c.playerId
+                                        }
+                                    )
                                 }
                             ) {
                                 Row(
@@ -249,11 +275,13 @@ fun PitcherRelayScreen(
                                     Checkbox(
                                         checked = checked,
                                         onCheckedChange = { isChecked ->
-                                            selectedCandidateIds = if (isChecked) {
-                                                selectedCandidateIds + c.playerId
-                                            } else {
-                                                selectedCandidateIds - c.playerId
-                                            }
+                                            setSelectedCandidateIds(
+                                                if (isChecked) {
+                                                    selectedCandidateIds + c.playerId
+                                                } else {
+                                                    selectedCandidateIds - c.playerId
+                                                }
+                                            )
                                         }
                                     )
                                     Text(
@@ -280,6 +308,7 @@ fun PitcherRelayScreen(
 
             RelayPlanCard(plan = activePlan)
             Spacer(modifier = Modifier.height(16.dp))
+        }
         }
     }
 }

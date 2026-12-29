@@ -81,6 +81,7 @@ fun GrowthGhostRadarSection(
                     val cx = size.width / 2f
                     val cy = size.height / 2f
                     val maxRadius = (minOf(size.width, size.height) / 2f) - 16f
+                    if (maxRadius <= 0f) return@Canvas
 
                     fun polygonPath(values: List<Int>): Path {
                         val path = Path()
