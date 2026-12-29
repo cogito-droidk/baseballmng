@@ -33,14 +33,14 @@ object LineupExpectedRunsImageExporter {
         baseline: ExpectedRunsResult? = null,
         lockedSlotIndices: Set<Int> = emptySet(),
         exportDateText: String = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
-    ): Bitmap {
+    ): Bitmap? {
         val width = 1080
         val headerH = 148
         val footerH = 88
         val orderRowsH = (profiles.size.coerceAtLeast(1)) * 54
         val height = (headerH + 420 + orderRowsH + footerH).coerceAtLeast(980)
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
         val canvas = Canvas(bitmap)
         canvas.drawColor(COLOR_PAGE_BG)
 

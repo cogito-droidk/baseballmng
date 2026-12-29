@@ -47,7 +47,7 @@ object StatsImageExporter {
         customMetrics: List<CustomStatsMetric>,
         qualifiedBatters: List<BatterStats> = snapshot.batters,
         qualifiedPitchers: List<PitcherStats> = snapshot.pitchers
-    ): Bitmap {
+    ): Bitmap? {
         return when (kind) {
             StatsImageKind.TEAM_SUMMARY -> renderTeamSummaryBitmap(
                 snapshot = snapshot,
@@ -114,11 +114,11 @@ object StatsImageExporter {
         periodLabel: String,
         anonymizeNames: Boolean,
         qualifiedBatters: List<BatterStats> = snapshot.batters
-    ): Bitmap {
+    ): Bitmap? {
         val width = 1080
         val topBatters = qualifiedBatters.filter { it.ab > 0 }.sortedByDescending { it.avg ?: -1.0 }.take(5)
         val height = 1020 + if (topBatters.isNotEmpty()) (80 + topBatters.size * 52) else 0
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bmp = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
         val canvas = Canvas(bmp)
         canvas.drawColor(COLOR_BG)
 

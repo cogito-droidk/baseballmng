@@ -515,6 +515,9 @@ internal fun StatsImagePreviewDialog(
                 qualifiedPitchers = qualifiedPitchers
             )
         }
+        if (rendered == null) {
+            AppToast.show("画像生成に失敗しました（メモリ不足）")
+        }
         previewBitmap = rendered
         isRendering = false
     }

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -925,7 +926,7 @@ private fun TeamStatsScreenContent(
                     qualifiedBatters = uiState.filteredBatters,
                     qualifiedPitchers = uiState.filteredPitchers
                 )
-                createCsvLauncher.launch("baseball_stats_${kind.fileSuffix}.csv")
+                createCsvLauncher.safeLaunch("baseball_stats_${kind.fileSuffix}.csv", context)
                 showExportDialog = false
             },
             onShareText = { kind ->

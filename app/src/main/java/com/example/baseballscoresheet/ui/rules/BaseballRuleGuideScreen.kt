@@ -170,95 +170,123 @@ fun BaseballRuleGuideScreen(
                 )
             }
         } else {
-            key(reloadKey) {
+            var webViewInitError by remember(reloadKey) { mutableStateOf<String?>(null) }
+            if (webViewInitError != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(androidx.compose.ui.unit.Dp(24f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(12f))
+                    ) {
+                        Text(
+                            text = "ルール図解を表示できませんでした（WebViewの初期化に失敗しました）",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        androidx.compose.material3.Button(onClick = { reloadKey++ }) {
+                            Text("再試行")
+                        }
+                    }
+                }
+            } else key(reloadKey) {
                 AndroidView(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
                     factory = { ctx ->
-                        if (BuildConfig.DEBUG) {
-                            WebView.setWebContentsDebuggingEnabled(true)
-                        }
-                        WebView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                            setBackgroundColor(backgroundColorArgb)
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                allowFileAccess = false
-                                allowContentAccess = false
+                        try {
+                            if (BuildConfig.DEBUG) {
+                                WebView.setWebContentsDebuggingEnabled(true)
                             }
-                            webChromeClient = WebChromeClient()
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldInterceptRequest(
-                                    view: WebView,
-                                    request: WebResourceRequest
-                                ): WebResourceResponse? {
-                                    val url = request.url.toString()
-                                    if (BaseballRuleWebConfig.classify(url) != UrlAction.LOAD_IN_WEBVIEW) {
-                                        return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
-                                    }
-                                    return assetLoader.shouldInterceptRequest(request.url)
+                            WebView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                                setBackgroundColor(backgroundColorArgb)
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = true
+                                    allowFileAccess = false
+                                    allowContentAccess = false
                                 }
+                                webChromeClient = WebChromeClient()
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldInterceptRequest(
+                                        view: WebView,
+                                        request: WebResourceRequest
+                                    ): WebResourceResponse? {
+                                        val url = request.url.toString()
+                                        if (BaseballRuleWebConfig.classify(url) != UrlAction.LOAD_IN_WEBVIEW) {
+                                            return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                                        }
+                                        return assetLoader.shouldInterceptRequest(request.url)
+                                    }
 
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: WebResourceRequest
-                                ): Boolean {
-                                    val targetUrl = request.url.toString()
-                                    return when (BaseballRuleWebConfig.classify(targetUrl)) {
-                                        UrlAction.LOAD_IN_WEBVIEW -> false
-                                        UrlAction.OPEN_EXTERNAL -> {
-                                            if (SecurityUtils.isAllowedExternalUrl(targetUrl)) {
-                                                try {
-                                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url))
-                                                } catch (_: ActivityNotFoundException) {
-                                                    AppToast.show("ブラウザを開けませんでした")
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: WebResourceRequest
+                                    ): Boolean {
+                                        val targetUrl = request.url.toString()
+                                        return when (BaseballRuleWebConfig.classify(targetUrl)) {
+                                            UrlAction.LOAD_IN_WEBVIEW -> false
+                                            UrlAction.OPEN_EXTERNAL -> {
+                                                if (SecurityUtils.isAllowedExternalUrl(targetUrl)) {
+                                                    try {
+                                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                                                    } catch (_: ActivityNotFoundException) {
+                                                        AppToast.show("ブラウザを開けませんでした")
+                                                    }
                                                 }
+                                                true
                                             }
-                                            true
+                                            UrlAction.BLOCK -> true
                                         }
-                                        UrlAction.BLOCK -> true
                                     }
-                                }
 
-                                override fun onPageFinished(view: WebView, url: String?) {
-                                    super.onPageFinished(view, url)
-                                    if (BaseballRuleWebConfig.classify(url) == UrlAction.LOAD_IN_WEBVIEW) {
-                                        view.evaluateJavascript(BaseballRuleWebConfig.INJECT_EMBED_CSS_JS, null)
-                                        view.evaluateJavascript(
-                                            BaseballRuleWebConfig.buildApplyThemeJs(currentIsDark),
-                                            null
-                                        )
-                                    }
-                                }
-
-                                override fun onRenderProcessGone(
-                                    view: WebView,
-                                    detail: RenderProcessGoneDetail
-                                ): Boolean {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        themeScriptHolder[0]?.remove()
-                                        themeScriptHolder[0] = null
-                                        if (webView === view) {
-                                            webView = null
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        super.onPageFinished(view, url)
+                                        if (BaseballRuleWebConfig.classify(url) == UrlAction.LOAD_IN_WEBVIEW) {
+                                            view.evaluateJavascript(BaseballRuleWebConfig.INJECT_EMBED_CSS_JS, null)
+                                            view.evaluateJavascript(
+                                                BaseballRuleWebConfig.buildApplyThemeJs(currentIsDark),
+                                                null
+                                            )
                                         }
-                                        view.destroy()
-                                        AppToast.show("表示を再読み込みしました")
-                                        reloadKey++
-                                        return true
                                     }
-                                    return super.onRenderProcessGone(view, detail)
+
+                                    override fun onRenderProcessGone(
+                                        view: WebView,
+                                        detail: RenderProcessGoneDetail
+                                    ): Boolean {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            themeScriptHolder[0]?.remove()
+                                            themeScriptHolder[0] = null
+                                            if (webView === view) {
+                                                webView = null
+                                            }
+                                            view.destroy()
+                                            AppToast.show("表示を再読み込みしました")
+                                            reloadKey++
+                                            return true
+                                        }
+                                        return super.onRenderProcessGone(view, detail)
+                                    }
                                 }
+                                registerThemeScript(this, currentIsDark)
+                                loadUrl(BaseballRuleWebConfig.START_URL)
+                            }.also { created ->
+                                webView = created
                             }
-                            registerThemeScript(this, currentIsDark)
-                            loadUrl(BaseballRuleWebConfig.START_URL)
-                        }.also { created ->
-                            webView = created
+                        } catch (e: Throwable) {
+                            webViewInitError = e.message ?: "WebView init error"
+                            View(ctx)
                         }
                     },
                     update = { view ->

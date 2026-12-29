@@ -1117,6 +1117,10 @@ class ScoreEntryViewModel(
                 val live = state.liveState
                 val nextIsTop = !live.isTop
                 val nextInning = if (live.isTop) live.inning else live.inning + 1
+                if (nextInning > 30) {
+                    AppToast.show("記録可能な上限（30回）に達しています")
+                    return@withLock
+                }
 
                 val record = PitchRecord(
                     id = nextUniqueId(),
@@ -1956,10 +1960,14 @@ class ScoreEntryViewModel(
         }
     }
 
+    private var isFinishingGame = false
+
     /** 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）。 */
     fun finishGame(endReason: String = "", onFinished: () -> Unit) = viewModelScope.launch {
         recordMutex.withLock {
+            if (isFinishingGame) return@withLock
             val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+            isFinishingGame = true
             val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
                 game.endTime
             } else {

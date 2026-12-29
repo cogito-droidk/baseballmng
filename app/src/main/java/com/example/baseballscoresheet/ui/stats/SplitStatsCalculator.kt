@@ -307,10 +307,10 @@ fun renderSplitStatsBitmap(
     battingSplits: BattingSplitSummary,
     tactical: TeamTacticalSplit,
     isTeamMode: Boolean
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val height = if (isTeamMode) maxOf(980, 560 + tactical.inningSplits.size * 66) else 980
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)
 

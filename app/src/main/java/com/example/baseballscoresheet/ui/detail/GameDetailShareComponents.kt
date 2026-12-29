@@ -161,7 +161,7 @@ internal fun createTeamComparisonBitmap(
     homeStats: TeamBoxStats,
     totalVisitor: Int,
     totalHome: Int
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val rows = listOf(
         Triple("得点 (R)", "${visitorStats.runs}", "${homeStats.runs}"),
@@ -178,7 +178,7 @@ internal fun createTeamComparisonBitmap(
     )
     val rowH = 54
     val height = 250 + rows.size * rowH + 60
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.WHITE)
 
@@ -255,7 +255,7 @@ internal fun createTeamStatsSummaryBitmap(
     battingRows: List<com.example.baseballscoresheet.ui.score.ScoreSheetRow>,
     teamBattingTotal: TeamBoxStats,
     pitchers: List<Pair<Player, com.example.baseballscoresheet.ui.score.PitcherGameStats>>
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val battingRowH = 44
     val pitchingRowH = 46
@@ -263,8 +263,8 @@ internal fun createTeamStatsSummaryBitmap(
     val height = maxOf(
         760,
         210 + (battingRows.size + 1) * battingRowH + 150 + pitcherRowCount * pitchingRowH + 100
-    )
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    ).coerceAtMost(8192)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.WHITE)
 
