@@ -73,6 +73,7 @@ fun LineupPlanListScreen(
     repository: DataRepository,
     onNavigateToSimulator: (planId: Long, teamId: Long) -> Unit,
     onBack: () -> Unit,
+    onNavigateToPitcherRelay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -162,6 +163,11 @@ fun LineupPlanListScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onNavigateToPitcherRelay) {
+                        Text("投手リレー")
                     }
                 }
             )
