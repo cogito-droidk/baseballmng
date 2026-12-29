@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
+      pages: write
 
     steps:
       - name: Checkout repository
@@ -166,3 +167,75 @@ jobs:
               --title "$RELEASE_TITLE" \
               --notes "$NOTES"
           fi
+
+      - name: Update docs/version.json and Pages version labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # 注釈付きタグのメッセージからリリース要約を取得（無ければ最新コミット件名を使用）
+          TAG_MSG="$(git for-each-ref "refs/tags/${TAG_NAME}" --format='%(contents:subject)')"
+          if [ -z "$TAG_MSG" ] || [[ "$TAG_MSG" =~ ^Release[[:space:]]+${TAG_NAME}$ ]]; then
+            LATEST_SUBJECT="$(git log -1 --no-merges --pretty=format:'%s' "${TAG_NAME}" 2>/dev/null || true)"
+            if [ -n "$LATEST_SUBJECT" ]; then
+              SUMMARY="${TAG_NAME}: ${LATEST_SUBJECT}"
+            else
+              SUMMARY="ベボマネ ${TAG_NAME} をリリースしました"
+            fi
+          else
+            SUMMARY="$TAG_MSG"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch "$AUTH_URL" main
+          git checkout -B main FETCH_HEAD
+
+          export VERSION_NAME SUMMARY
+          python3 - <<'PY'
+          import json, os, pathlib, re
+
+          version = os.environ["VERSION_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          summary = os.environ["SUMMARY"].strip()
+
+          # docs/version.json を更新
+          vj_path = pathlib.Path("docs/version.json")
+          data = {
+              "latestVersion": version,
+              "releaseUrl": f"https://github.com/{repo}/releases/latest",
+              "summary": summary,
+          }
+          vj_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          # docs/index.html 内のバージョン表記バッジを更新（存在する場合のみ）
+          idx_path = pathlib.Path("docs/index.html")
+          if idx_path.exists():
+              html = idx_path.read_text(encoding="utf-8")
+              updated = re.sub(r">v\d+\.\d+\.\d+</span>", f">v{version}</span>", html)
+              updated = re.sub(r"最新バージョン v\d+\.\d+\.\d+", f"最新バージョン v{version}", updated)
+              updated = re.sub(r"最新版 v\d+\.\d+\.\d+", f"最新版 v{version}", updated)
+              if updated != html:
+                  idx_path.write_text(updated, encoding="utf-8")
+          PY
+
+          git add docs/version.json
+          if [ -f docs/index.html ]; then
+            git add docs/index.html
+          fi
+
+          if git diff --cached --quiet; then
+            echo "No changes to docs/version.json or docs/index.html."
+            exit 0
+          fi
+
+          git commit -m "docs: ${TAG_NAME} リリースに合わせて version.json と Pages 表記を更新"
+          git push "$AUTH_URL" main
+
+          # GITHUB_TOKEN での push は Pages 自動ビルドを起動しない場合があるため明示的にリビルド要求
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null 2>&1 || \
+            echo "::warning::Failed to trigger GitHub Pages rebuild via API; please verify Pages deployment."
+

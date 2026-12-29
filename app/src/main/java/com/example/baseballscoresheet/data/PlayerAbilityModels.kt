@@ -30,7 +30,9 @@ data class PlayerRadarParams(
     val eye: Int,
     val defense: Int,
     val pitchingOrContribution: Int,
-    val isPitcherAxis: Boolean
+    val isPitcherAxis: Boolean,
+    val isLowSample: Boolean = false,
+    val samplePlateAppearances: Int = 0
 ) {
     val overallScore: Int
         get() = ((contact + power + speed + eye + defense + pitchingOrContribution) / 6.0)
@@ -128,7 +130,9 @@ data class PlayerAbilityInput(
     val attendanceRate: Double = 0.0,
     val isRisingTrend: Boolean = false,
     val seasonGamesTotal: Int = 0,
-    val baseInnings: Int = 7
+    val baseInnings: Int = 7,
+    val weightedCounts: WeightedBatterCounts? = null,
+    val lowerOrderPrior: LowerOrderPrior? = null
 ) {
     val extraBaseHits: Int
         get() = (batterStats?.doubles ?: 0) +

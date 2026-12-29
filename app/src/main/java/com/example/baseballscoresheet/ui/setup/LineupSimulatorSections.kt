@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.setup
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -431,11 +431,7 @@ internal fun TeamOptionsCard(
                             AssistChip(
                                 onClick = {
                                     onSelectPlannedInnings(preset.maxInnings.coerceIn(1, 12))
-                                    Toast.makeText(
-                                        context,
-                                        "プリセット「${preset.name}」（${preset.maxInnings}回）を適用しました",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    AppToast.show("プリセット「${preset.name}」（${preset.maxInnings}回）を適用しました")
                                 },
                                 label = { Text("${preset.name}(${preset.maxInnings}回)", fontSize = 11.sp) },
                                 modifier = Modifier.height(30.dp)
@@ -820,7 +816,8 @@ internal fun BattingOrderTabContent(
     onEmptySlotTapped: (Int) -> Unit,
     onPositionClick: (Int) -> Unit,
     benchContent: @Composable () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenSimulationClick: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -843,14 +840,28 @@ internal fun BattingOrderTabContent(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
-            FilledTonalButton(
-                onClick = onShareClick,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.height(30.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("画像共有", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (onOpenSimulationClick != null) {
+                    FilledTonalButton(
+                        onClick = onOpenSimulationClick,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text("期待得点", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onShareClick,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(30.dp)
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("画像共有", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Text(

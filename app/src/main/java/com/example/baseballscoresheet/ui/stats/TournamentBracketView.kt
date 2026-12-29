@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -32,8 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.theme.AppSpacing
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 
 /**
  * トーナメント山組描画 UI（横スクロール対応・各試合枠タップで結果入力）。
@@ -192,48 +189,35 @@ private fun BracketTeamRow(
  * トーナメント表を PNG 画像として書き出して共有する。
  */
 object TournamentBracketImageExporter {
-    fun shareBracketPng(
-        context: Context,
-        board: TournamentBoard
-    ): Boolean {
-        val bitmap = renderBitmap(board)
-        val fileName = ShareFormatUtils.buildExportFileName(
-            prefix = "tournament_bracket",
-            timestamp = System.currentTimeMillis().toString(),
-            extension = "png"
-        )
-        return ShareFileHelper.shareBitmap(
-            context = context,
-            bitmap = bitmap,
-            fileName = fileName,
-            chooserTitle = "${board.title} トーナメント表を共有",
-            cacheSubDir = "shared_stats"
-        )
-    }
-
-    private fun renderBitmap(board: TournamentBoard): Bitmap {
+    fun renderBitmap(board: TournamentBoard): Bitmap {
         val rounds = TournamentBracketLogic.roundsOf(board)
         val maxRound = rounds.size.coerceAtLeast(1)
         val firstRoundCount = rounds.firstOrNull()?.size ?: 2
-        val margin = 40
+        val margin = 44
+        val headerH = 140
+        val footerH = 88
         val colWidth = 260
         val colGap = 56
         val cardH = 92
         val cardGap = 24
-        val width = margin * 2 + maxRound * colWidth + (maxRound - 1) * colGap
-        val height = margin * 2 + 120 + firstRoundCount * (cardH + cardGap)
+        val width = (margin * 2 + maxRound * colWidth + (maxRound - 1) * colGap).coerceAtLeast(920)
+        val height = headerH + 64 + firstRoundCount * (cardH + cardGap) + margin + footerH
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(AndroidColor.WHITE)
+        canvas.drawColor(0xFFF4F6F4.toInt())
 
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF1B5E20.toInt()
-            textSize = 36f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val subtitle = buildString {
+            append("トーナメント表（${board.bracketSize}チーム）")
+            if (board.tournamentName.isNotBlank()) append(" ・ ${board.tournamentName}")
+            append(" ・ 参加${board.teams.size}チーム")
         }
+        StatsImageExporter.drawExportHeader(canvas, width, board.title, subtitle)
+
+        val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFAFAFA.toInt() }
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF374151.toInt()
+            color = 0xFF1B5E20.toInt()
             textSize = 22f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -242,15 +226,29 @@ object TournamentBracketImageExporter {
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
+        val winnerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF1B5E20.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+        }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF111827.toInt()
             textSize = 20f
         }
+        val winnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF1B5E20.toInt()
+            textSize = 20f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
 
-        canvas.drawText(board.title, margin.toFloat(), (margin + 36).toFloat(), titlePaint)
-        canvas.drawText("トーナメント表（${board.bracketSize}チーム）", margin.toFloat(), (margin + 68).toFloat(), labelPaint)
+        val panelLeft = 24f
+        val panelTop = (headerH + 20).toFloat()
+        val panelRight = (width - 24).toFloat()
+        val panelBottom = (height - footerH - 16).toFloat()
+        canvas.drawRoundRect(panelLeft, panelTop, panelRight, panelBottom, 20f, 20f, panelPaint)
+        canvas.drawRoundRect(panelLeft, panelTop, panelRight, panelBottom, 20f, 20f, borderPaint)
 
-        val topBase = margin + 110f
+        val topBase = panelTop + 56f
         val fullAreaH = (firstRoundCount * (cardH + cardGap)).toFloat()
 
         rounds.forEachIndexed { rIdx, matches ->
@@ -258,24 +256,45 @@ object TournamentBracketImageExporter {
             canvas.drawText(
                 TournamentBracketLogic.roundLabel(rIdx + 1, maxRound),
                 x,
-                topBase - 12f,
+                topBase - 14f,
                 labelPaint
             )
             val step = fullAreaH / matches.size.coerceAtLeast(1)
             matches.forEachIndexed { mIdx, m ->
                 val y = topBase + mIdx * step + (step - cardH) / 2f
-                canvas.drawRoundRect(x, y, x + colWidth, y + cardH, 12f, 12f, borderPaint)
+                val winnerId = m.winnerTeamId()
+                canvas.drawRoundRect(x, y, x + colWidth, y + cardH, 12f, 12f, cardPaint)
+                canvas.drawRoundRect(
+                    x,
+                    y,
+                    x + colWidth,
+                    y + cardH,
+                    12f,
+                    12f,
+                    if (winnerId != null) winnerBorderPaint else borderPaint
+                )
                 canvas.drawLine(x, y + cardH / 2f, x + colWidth, y + cardH / 2f, borderPaint)
 
                 val aName = board.teamById(m.teamAId)?.shortName ?: if (m.isSeedBye) "（シード）" else "未定"
                 val bName = board.teamById(m.teamBId)?.shortName ?: if (m.isSeedBye) "（シード）" else "未定"
                 val aScore = if (m.status == BoardMatchStatus.FINAL) " ${m.scoreA ?: "-"}" else ""
                 val bScore = if (m.status == BoardMatchStatus.FINAL) " ${m.scoreB ?: "-"}" else ""
-                canvas.drawText("$aName$aScore", x + 14f, y + 32f, textPaint)
-                canvas.drawText("$bName$bScore", x + 14f, y + 72f, textPaint)
+                canvas.drawText(
+                    "$aName$aScore",
+                    x + 14f,
+                    y + 32f,
+                    if (winnerId != null && winnerId == m.teamAId) winnerPaint else textPaint
+                )
+                canvas.drawText(
+                    "$bName$bScore",
+                    x + 14f,
+                    y + 72f,
+                    if (winnerId != null && winnerId == m.teamBId) winnerPaint else textPaint
+                )
             }
         }
 
+        StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
     }
 }

@@ -102,8 +102,10 @@ fun AbilityGradeBadge(
 @Composable
 fun PlayerAbilityRadarChart(
     radar: PlayerRadarParams,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animationProgress: Float = 1f
 ) {
+    val safeProgress = animationProgress.coerceIn(0f, 1f)
     val primaryColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val axisColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
@@ -121,18 +123,42 @@ fun PlayerAbilityRadarChart(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "総合パラメータ",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = "6軸バランス評価",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text(
+                        text = "6軸バランス評価",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (radar.isLowSample) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            )
+                        ) {
+                            Text(
+                                text = "参考値（打席数少）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -201,27 +227,29 @@ fun PlayerAbilityRadarChart(
             val dataPath = Path()
             val dataPoints = mutableListOf<Offset>()
             for (i in 0 until axisCount) {
-                val ratio = (values[i] / 99f).coerceIn(0.05f, 1.0f)
+                val ratio = (values[i] / 99f).coerceIn(0.05f, 1.0f) * safeProgress
                 val pt = vertexOffset(i, ratio)
                 dataPoints.add(pt)
                 if (i == 0) dataPath.moveTo(pt.x, pt.y) else dataPath.lineTo(pt.x, pt.y)
             }
             dataPath.close()
 
+            val fillAlpha = if (radar.isLowSample) 0.12f else 0.24f
+            val strokeColor = if (radar.isLowSample) primaryColor.copy(alpha = 0.55f) else primaryColor
             drawPath(
                 path = dataPath,
-                color = primaryColor.copy(alpha = 0.24f)
+                color = primaryColor.copy(alpha = fillAlpha)
             )
             drawPath(
                 path = dataPath,
-                color = primaryColor,
+                color = strokeColor,
                 style = Stroke(width = 2.5.dp.toPx())
             )
 
             // 頂点ドット
             for (pt in dataPoints) {
                 drawCircle(
-                    color = primaryColor,
+                    color = strokeColor,
                     radius = 4.dp.toPx(),
                     center = pt
                 )

@@ -3,7 +3,7 @@ package com.example.baseballscoresheet.ui.setup
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -137,12 +137,12 @@ fun LineupOcrImportDialog(
                     if (disposed) return@addOnFailureListener
                     activeRecognizer = null
                     isRecognizing = false
-                    Toast.makeText(context, "OCR読み取りに失敗しました。画像を確認して再度お試しください", Toast.LENGTH_LONG).show()
+                    AppToast.show("OCR読み取りに失敗しました。画像を確認して再度お試しください", longDuration = true)
                 }
         } catch (_: Exception) {
             isRecognizing = false
             deleteTempCaptureFile(tempFileToDelete)
-            Toast.makeText(context, "画像の読み込みに失敗しました。別の画像でお試しください", Toast.LENGTH_LONG).show()
+            AppToast.show("画像の読み込みに失敗しました。別の画像でお試しください", longDuration = true)
         }
     }
 
@@ -175,7 +175,7 @@ fun LineupOcrImportDialog(
             deleteTempCaptureFile(file)
             pendingCaptureFile = null
             pendingCaptureUri = null
-            Toast.makeText(context, "カメラを起動できませんでした", Toast.LENGTH_LONG).show()
+            AppToast.show("カメラを起動できませんでした", longDuration = true)
         }
     }
 
@@ -207,7 +207,7 @@ fun LineupOcrImportDialog(
                             onClick = {
                                 val valid = editableRows.filter { it.name.isNotBlank() }
                                 if (valid.isEmpty()) {
-                                    Toast.makeText(context, "登録する選手がありません", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("登録する選手がありません")
                                 } else {
                                     onConfirmImport(valid)
                                 }

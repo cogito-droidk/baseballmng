@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.settings
 
 import android.content.Intent
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -70,7 +70,7 @@ internal fun AutoBackupSettingsCard(
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(uri, flags)
         } catch (_: SecurityException) {
-            Toast.makeText(context, "保存先フォルダへの書き込み権限を取得できませんでした", Toast.LENGTH_SHORT).show()
+            AppToast.show("保存先フォルダへの書き込み権限を取得できませんでした")
             return@rememberLauncherForActivityResult
         }
 
@@ -86,10 +86,10 @@ internal fun AutoBackupSettingsCard(
                 try {
                     when (val result = defaultRepo.autoBackupManager.syncNow(context)) {
                         is AutoBackupSyncResult.Success -> {
-                            Toast.makeText(context, "自動バックアップ先を設定し、初回書き出しを完了しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("自動バックアップ先を設定し、初回書き出しを完了しました")
                         }
                         is AutoBackupSyncResult.Failure -> {
-                            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                            AppToast.show(result.message)
                         }
                         is AutoBackupSyncResult.Skipped -> Unit
                     }
@@ -97,7 +97,7 @@ internal fun AutoBackupSettingsCard(
                     isSyncing = false
                 }
             } else {
-                Toast.makeText(context, "自動バックアップ先を設定しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("自動バックアップ先を設定しました")
             }
         }
     }
@@ -212,13 +212,13 @@ internal fun AutoBackupSettingsCard(
                                 try {
                                     when (val result = defaultRepo.autoBackupManager.syncNow(context)) {
                                         is AutoBackupSyncResult.Success -> {
-                                            Toast.makeText(context, "自動バックアップを書き出しました", Toast.LENGTH_SHORT).show()
+                                            AppToast.show("自動バックアップを書き出しました")
                                         }
                                         is AutoBackupSyncResult.Failure -> {
-                                            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                            AppToast.show(result.message)
                                         }
                                         is AutoBackupSyncResult.Skipped -> {
-                                            Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
+                                            AppToast.show(result.reason)
                                         }
                                     }
                                 } finally {
@@ -265,7 +265,7 @@ internal fun AutoBackupSettingsCard(
                                 folderLabel = ""
                             )
                             repository.dismissAutoBackupPrompt()
-                            Toast.makeText(context, "自動バックアップ設定を解除しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("自動バックアップ設定を解除しました")
                         }
                     }
                 ) {

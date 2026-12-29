@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.practice
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -225,7 +225,7 @@ internal fun PracticePlanEditOverlays(
             onResetStationTemplates = {
                 scope.launch {
                     repository.resetRotationStationTemplatesToDefault()
-                    Toast.makeText(context, "練習テンプレを初期状態に戻しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("練習テンプレを初期状態に戻しました")
                 }
             },
             onDismiss = { dialogState.showRotationDialog = false },
@@ -278,7 +278,7 @@ internal fun PracticePlanEditOverlays(
             onResetDefault = {
                 scope.launch {
                     repository.resetPracticePresetsToDefault()
-                    Toast.makeText(context, "定番メニューを初期状態に戻しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("定番メニューを初期状態に戻しました")
                 }
             },
             onDismiss = { dialogState.showPresetManagerDialog = false }
@@ -325,11 +325,7 @@ internal fun PracticePlanEditOverlays(
                 guestPlayerNames.clear()
                 guestPlayerNames.addAll(imported.guestPlayerNames)
                 dialogState.showAttendanceImportDialog = false
-                Toast.makeText(
-                    context,
-                    "出欠を反映しました（選手 ${imported.participatingPlayerIds.size}名・指導者 ${imported.participatingCoachNames.size}名）",
-                    Toast.LENGTH_SHORT
-                ).show()
+                AppToast.show("出欠を反映しました（選手 ${imported.participatingPlayerIds.size}名・指導者 ${imported.participatingCoachNames.size}名）")
             },
             onDismiss = { dialogState.showAttendanceImportDialog = false }
         )

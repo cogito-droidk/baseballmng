@@ -87,11 +87,51 @@ class ReleaseQualityGuardTest {
 
     @Test
     fun productionCode_usesToastNotSnackbar() {
-        val bad = Regex("""\bSnackbarHost\b|\bshowSnackbar\b|\bSnackbar\(""")
-        val hits = productionKotlinFiles()
-            .filter { bad.containsMatchIn(it.readText()) }
+        val badSnackbar = Regex("""\bSnackbarHost\b|\bshowSnackbar\b|\bSnackbar\(""")
+        val snackbarHits = productionKotlinFiles()
+            .filter { badSnackbar.containsMatchIn(it.readText()) }
             .map { it.name }
-        assertTrue("Snackbar usage found (use Toast instead): $hits", hits.isEmpty())
+        assertTrue("Snackbar usage found (use AppToast instead): $snackbarHits", snackbarHits.isEmpty())
+
+        val allowedToastFiles = setOf("AppToast.kt")
+        val badToast = Regex("""\bToast\.makeText\b""")
+        val toastHits = productionKotlinFiles()
+            .filter { it.name !in allowedToastFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { badToast.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue("Direct Toast.makeText usage found (use AppToast instead): $toastHits", toastHits.isEmpty())
+    }
+
+    @Test
+    fun productionCode_shareBitmapOnlyCalledFromAllowedShareComponents() {
+        val allowedFiles = setOf(
+            "ShareFileHelper.kt",
+            "ShareDialogScaffold.kt",
+            "StatsImageExporter.kt",
+            "PlayerCardImageExporter.kt",
+            "DispatchImageExporter.kt",
+            "AttendanceChartsImageExporter.kt",
+            "PracticeShareDialog.kt",
+            "LineupShareDialog.kt",
+            "UmpireShareDialog.kt"
+        )
+        val shareBitmapRegex = Regex("""\bShareFileHelper\.shareBitmap\b""")
+        val hits = productionKotlinFiles()
+            .filter { it.name !in allowedFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { shareBitmapRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "ShareFileHelper.shareBitmap called directly outside allowed share dialogs/exporters (use BitmapSharePreviewDialog instead): $hits",
+            hits.isEmpty()
+        )
     }
 
     @Test
@@ -549,6 +589,71 @@ class ReleaseQualityGuardTest {
         assertTrue(
             "SharedPreferences store is not registered in BackupCoordinator.kt (or add to deviceLocalPrefsAllowlist if device-local only): $missingPrefsStores",
             missingPrefsStores.isEmpty()
+        )
+    }
+
+    @Test
+    fun productionCode_listCardsUseIconButtonInsteadOfTextEditOrDelete() {
+        val allowedDialogFiles = setOf(
+            "DeleteConfirmDialog.kt",
+            "UnsavedChangesDialog.kt"
+        )
+        val textButtonEditDeleteRegex = Regex(
+            """\bTextButton\s*\([^)]*\)\s*\{\s*Text\(\s*"(編集|削除)"""",
+            setOf(RegexOption.DOT_MATCHES_ALL)
+        )
+        val hits = productionKotlinFiles()
+            .filter { it.name !in allowedDialogFiles }
+            .filter { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                textButtonEditDeleteRegex.containsMatchIn(withoutComments)
+            }
+            .map { it.name }
+        assertTrue(
+            "Use IconButton(Icons.Outlined.Edit / Delete) instead of TextButton(\"編集\"/\"削除\") in list cards: $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun appEditScreenScaffoldFiles_mustUseUnsavedChangesDialog() {
+        val scaffoldCallRegex = Regex("""\bAppEditScreenScaffold\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name != "AppEditScreenScaffold.kt" }
+            .filter { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                scaffoldCallRegex.containsMatchIn(withoutComments) &&
+                    !withoutComments.contains("UnsavedChangesDialog")
+            }
+            .map { it.name }
+        assertTrue(
+            "Files using AppEditScreenScaffold must guard unsaved edits with UnsavedChangesDialog: $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun uiCode_pointerInputKeysDoNotIncludeCallbackLambdas() {
+        val pointerInputRegex = Regex("""\.pointerInput\s*\(([^)]*)\)""")
+        val forbiddenKeyRegex = Regex("""\b(onMoveItem|moveTeamToIndex|onReorder\w*|onApply\w*|onSelect\w*)\b""")
+        val hits = mutableListOf<String>()
+        productionKotlinFiles()
+            .filter { it.path.replace('\\', '/').contains("/ui/") }
+            .forEach { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                pointerInputRegex.findAll(withoutComments).forEach { match ->
+                    val keys = match.groupValues[1]
+                    if (forbiddenKeyRegex.containsMatchIn(keys)) {
+                        hits.add("${file.name}: pointerInput($keys)")
+                    }
+                }
+            }
+        assertTrue(
+            "pointerInput keys must not contain callback lambdas (use rememberUpdatedState instead): $hits",
+            hits.isEmpty()
         )
     }
 }

@@ -36,6 +36,15 @@ object TournamentBracketLogic {
         else -> "${round}回戦"
     }
 
+    fun effectiveBracketSize(teamCount: Int, requestedBracketSize: Int): Int {
+        val normalized = normalizeBracketSize(maxOf(requestedBracketSize, teamCount))
+        return if (teamCount > 0 && teamCount <= normalized / 2) {
+            normalizeBracketSize(teamCount)
+        } else {
+            normalized
+        }
+    }
+
     /**
      * 初期トーナメント試合スロットを構築する。
      * シード（不戦勝）指定チームや参加人数不足の空き枠は1回戦で不戦勝扱いとし、次ラウンドへ自動勝ち上がりさせる。
@@ -48,45 +57,55 @@ object TournamentBracketLogic {
         require(teams.size <= MAX_BRACKET_SIZE) {
             "トーナメント表は最大${MAX_BRACKET_SIZE}チームまで対応しています (${teams.size})"
         }
-        val size = normalizeBracketSize(maxOf(bracketSize, teams.size))
+        val size = effectiveBracketSize(teams.size, bracketSize)
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()
-
-        // シード指定チームを優先的に別々の1回戦ペア（teamA 側）に配置し、残りを空き枠へ埋める
-        val seeded = teams.filter { it.id in seedSet }
-        val nonSeeded = teams.filterNot { it.id in seedSet }
 
         val firstRoundCount = size / 2
         val slotsA = arrayOfNulls<BoardTeam>(firstRoundCount)
         val slotsB = arrayOfNulls<BoardTeam>(firstRoundCount)
 
-        // 1. シードチームは各試合の A 側へ（余剰シードは remaining へ合流させて脱落防止）
-        var seedIdx = 0
-        val overflowSeeds = mutableListOf<BoardTeam>()
-        seeded.forEach { t ->
-            if (seedIdx < firstRoundCount) {
-                slotsA[seedIdx] = t
-                seedIdx += 1
-            } else {
-                overflowSeeds.add(t)
+        // 空き枠（bye）が同一1回戦カードに2つ固まらないよう、
+        // シード指定チーム優先→不足分は末尾側の非シードチームへ自動割り当てし、null vs null を構造的に防ぐ。
+        val totalByes = (size - teams.size).coerceAtLeast(0)
+        val byeTeamIds = mutableSetOf<String>()
+        if (totalByes > 0) {
+            for (team in teams) {
+                if (byeTeamIds.size >= totalByes) break
+                if (team.id in seedSet) byeTeamIds.add(team.id)
+            }
+            if (byeTeamIds.size < totalByes) {
+                for (team in teams.asReversed()) {
+                    if (byeTeamIds.size >= totalByes) break
+                    if (team.id !in byeTeamIds) byeTeamIds.add(team.id)
+                }
             }
         }
 
-        // 2. 非シードチーム（＋余剰シード）はまず空いている A 側へ、次にシードでない B 側、最後に残りの B 側へ
-        val remaining = (nonSeeded + overflowSeeds).toMutableList()
-        for (i in 0 until firstRoundCount) {
-            if (slotsA[i] == null && remaining.isNotEmpty()) {
-                slotsA[i] = remaining.removeAt(0)
-            }
-        }
-        for (i in 0 until firstRoundCount) {
-            if (slotsA[i]?.id !in seedSet && slotsB[i] == null && remaining.isNotEmpty()) {
-                slotsB[i] = remaining.removeAt(0)
-            }
-        }
-        for (i in 0 until firstRoundCount) {
-            if (slotsB[i] == null && remaining.isNotEmpty()) {
-                slotsB[i] = remaining.removeAt(0)
+        // 並べた順（上から順）に直感的に対戦を組む（例: 1 vs 2, 3 vs 4）。
+        var slotCursor = 0
+        var waitingSlotForB: Int? = null
+        teams.forEach { team ->
+            val isByeTeam = team.id in byeTeamIds
+            val openSlot = waitingSlotForB
+            when {
+                isByeTeam && slotCursor < firstRoundCount -> {
+                    slotsA[slotCursor] = team
+                    slotCursor += 1
+                }
+                openSlot != null -> {
+                    slotsB[openSlot] = team
+                    waitingSlotForB = null
+                }
+                slotCursor < firstRoundCount -> {
+                    slotsA[slotCursor] = team
+                    waitingSlotForB = slotCursor
+                    slotCursor += 1
+                }
+                else -> {
+                    val emptyB = slotsB.indexOfFirst { it == null }
+                    if (emptyB >= 0) slotsB[emptyB] = team
+                }
             }
         }
 

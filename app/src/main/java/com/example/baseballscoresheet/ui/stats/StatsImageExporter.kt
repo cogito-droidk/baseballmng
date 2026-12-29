@@ -428,7 +428,10 @@ object StatsImageExporter {
         return bmp
     }
 
-    private fun drawHeader(canvas: Canvas, width: Int, title: String, subtitle: String): Float {
+    private fun drawHeader(canvas: Canvas, width: Int, title: String, subtitle: String): Float =
+        drawExportHeader(canvas, width, title, subtitle)
+
+    internal fun drawExportHeader(canvas: Canvas, width: Int, title: String, subtitle: String): Float {
         val headerH = 140f
         val bg = Paint().apply { color = COLOR_HEADER_BG }
         canvas.drawRect(0f, 0f, width.toFloat(), headerH, bg)
@@ -445,6 +448,37 @@ object StatsImageExporter {
         drawFittedText(canvas, title, 40f, 68f, (width - 80f).coerceAtLeast(100f), titlePaint)
         drawFittedText(canvas, subtitle, 40f, 110f, (width - 80f).coerceAtLeast(100f), subPaint)
         return headerH
+    }
+
+    internal fun drawExportFooter(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        summaryText: String? = null,
+        exportDateText: String = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date())
+    ) {
+        val linePaint = Paint().apply {
+            color = COLOR_BORDER
+            strokeWidth = 2f
+        }
+        val footerTop = height - 64f
+        canvas.drawLine(40f, footerTop, width - 40f, footerTop, linePaint)
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_TEXT_SUB
+            textSize = 22f
+            textAlign = Paint.Align.LEFT
+        }
+        if (!summaryText.isNullOrBlank()) {
+            drawFittedText(canvas, summaryText, 40f, height - 24f, width * 0.62f, subPaint)
+        }
+
+        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_TEXT_SUB
+            textSize = 22f
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("出力日: $exportDateText ・ ベボマネ", width - 40f, height - 24f, brandPaint)
     }
 
     private fun drawSectionCard(

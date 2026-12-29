@@ -43,7 +43,7 @@ data class GameSetupRuleState(
  */
 object TournamentRuleLogic {
 
-    private val RUNS_LIMIT_REGEX = Regex("(\\d+)点(?!差)(?:交代|チェンジ|打ち切り)?")
+    private val RUNS_LIMIT_REGEX = Regex("(\\d+)点(?:で)?(?:交代|チェンジ|打ち切り)")
     private val CALLED_GAME_REGEX = Regex("\\d+点差|コールド")
 
     /**

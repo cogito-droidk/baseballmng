@@ -18,7 +18,7 @@ enum class RetroactiveStartMode(val label: String) {
 }
 
 enum class RetroactiveEndMode(val label: String) {
-    AUTO_STOP("次の公式交代の手前まで自動停止"),
+    AUTO_STOP("次の交代の前まで修正（おすすめ）"),
     INNING_END("指定イニング末まで")
 }
 
@@ -110,17 +110,25 @@ object RetroactiveSubstitutionEngine {
             .drop(1)
             .filter { rec ->
                 (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") &&
-                    isMatchingOfficialSubRecord(rec, request.type)
+                    isMatchingOfficialSubRecord(rec, request.type, request.position)
             }
             .map { it.inning }
             .toSet()
+
+        val matchesDefenseTarget: (GameSubstitution) -> Boolean = { sub ->
+            val posMatch = request.position.isNotBlank() &&
+                (sub.newPosition == request.position || sub.oldPosition == request.position)
+            val playerMatch = (request.oldPlayerId > 0L && (sub.outPlayerId == request.oldPlayerId || sub.inPlayerId == request.oldPlayerId)) ||
+                (request.newPlayerId > 0L && (sub.outPlayerId == request.newPlayerId || sub.inPlayerId == request.newPlayerId))
+            posMatch || playerMatch
+        }
 
         val sameInningNoMarkerSubs = allSubstitutions
             .filter { it.gameId == request.gameId && it.teamId == request.defenseTeamId }
             .filter { sub ->
                 when (request.type) {
                     RetroactiveSubType.PITCHER -> sub.type == "投手交代"
-                    RetroactiveSubType.DEFENSE -> sub.type == "守備交代" || sub.type == "投手交代"
+                    RetroactiveSubType.DEFENSE -> (sub.type == "守備交代" || sub.type == "投手交代") && matchesDefenseTarget(sub)
                 }
             }
             .filter { sub ->
@@ -133,7 +141,7 @@ object RetroactiveSubstitutionEngine {
             .filter { sub ->
                 when (request.type) {
                     RetroactiveSubType.PITCHER -> sub.type == "投手交代"
-                    RetroactiveSubType.DEFENSE -> sub.type == "守備交代" || sub.type == "投手交代"
+                    RetroactiveSubType.DEFENSE -> (sub.type == "守備交代" || sub.type == "投手交代") && matchesDefenseTarget(sub)
                 }
             }
             .filter { sub -> sub.inning >= firstRecord.inning }
@@ -174,7 +182,7 @@ object RetroactiveSubstitutionEngine {
                 } else {
                     null
                 }
-                if (isSubEvent && isMatchingOfficialSubRecord(rec, request.type)) {
+                if (isSubEvent && isMatchingOfficialSubRecord(rec, request.type, request.position)) {
                     stoppedRecord = rec
                     shouldStop = true
                 } else if (sameInningSwitchSub != null) {
@@ -262,11 +270,20 @@ object RetroactiveSubstitutionEngine {
         return "${ordinal}人目 $batterName（${record.pitchNumberInAtBat}球目・$resultText）"
     }
 
-    private fun isMatchingOfficialSubRecord(rec: PitchRecord, type: RetroactiveSubType): Boolean {
+    private fun isMatchingOfficialSubRecord(
+        rec: PitchRecord,
+        type: RetroactiveSubType,
+        targetPosition: String = ""
+    ): Boolean {
         val detail = rec.playResultDetail.orEmpty()
         return when (type) {
             RetroactiveSubType.PITCHER -> detail.contains("投手") || detail == "P"
-            RetroactiveSubType.DEFENSE -> detail.contains("守備") || detail.contains("投手")
+            RetroactiveSubType.DEFENSE -> when {
+                targetPosition.isNotBlank() && detail.contains(targetPosition) -> true
+                targetPosition == "ピッチャー" -> detail.contains("投手") || detail == "P"
+                targetPosition.isNotBlank() -> false
+                else -> detail.contains("守備") || detail.contains("投手")
+            }
         }
     }
 

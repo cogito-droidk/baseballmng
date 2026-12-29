@@ -2,14 +2,17 @@ package com.example.baseballscoresheet.ui.settings
 
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -32,10 +37,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.baseballscoresheet.data.TournamentBallFormat
 import com.example.baseballscoresheet.data.TournamentBattingOrderRule
 import com.example.baseballscoresheet.data.TournamentRuleConfig
@@ -58,6 +67,8 @@ import com.example.baseballscoresheet.data.TournamentRulePresets
 import com.example.baseballscoresheet.data.TournamentTieBreakerDefault
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
+import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 
@@ -86,13 +97,14 @@ internal fun TournamentMasterManageSheet(
     var renamingItem by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var editTarget by remember { mutableStateOf<TournamentRuleEditTarget?>(null) }
+    var tournamentToDelete by remember { mutableStateOf<String?>(null) }
 
     fun submitQuickAdd() {
         val trimmed = inputText.trim()
         if (trimmed.isNotEmpty()) {
             onAddTournamentName(trimmed)
             inputText = ""
-            Toast.makeText(context, "「$trimmed」を追加しました", Toast.LENGTH_SHORT).show()
+            AppToast.show("「$trimmed」を追加しました")
         }
     }
 
@@ -212,7 +224,7 @@ internal fun TournamentMasterManageSheet(
                                     hasExistingRule = matchedRule != null
                                 )
                             },
-                            onRemove = { onRemoveTournament(name) }
+                            onRemove = { tournamentToDelete = name }
                         )
                     }
                 }
@@ -228,25 +240,32 @@ internal fun TournamentMasterManageSheet(
                 onSaveTournamentRule(savedRule, target.originalName)
                 editTarget = null
                 inputText = ""
-                Toast.makeText(
-                    context,
-                    "「${savedRule.tournamentName}」の大会ルールを保存しました",
-                    Toast.LENGTH_SHORT
-                ).show()
+                AppToast.show("「${savedRule.tournamentName}」の大会ルールを保存しました")
             },
             onClearRule = if (target.hasExistingRule && target.originalName != null) {
                 {
                     onClearTournamentRule(target.originalName)
                     editTarget = null
-                    Toast.makeText(
-                        context,
-                        "「${target.originalName}」のルール設定を解除しました",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    AppToast.show("「${target.originalName}」のルール設定を解除しました")
                 }
             } else {
                 null
             }
+        )
+    }
+
+    tournamentToDelete?.let { targetName ->
+        DeleteConfirmDialog(
+            content = DeleteConfirmContent(
+                title = "大会を削除しますか？",
+                message = "「$targetName」を大会マスタから削除します。過去の試合記録は削除されません。",
+                confirmLabel = "削除"
+            ),
+            onConfirm = {
+                onRemoveTournament(targetName)
+                tournamentToDelete = null
+            },
+            onDismiss = { tournamentToDelete = null }
         )
     }
 }
@@ -382,8 +401,10 @@ private fun TournamentMasterRow(
 }
 
 /**
- * 1つの大会に紐づく標準ルール一式を編集するボトムシート。
+ * 1つの大会に紐づく標準ルール一式を編集する全画面ダイアログ。
+ * ModalBottomSheet が戻る操作で先に閉じてしまう問題を回避するため全画面 Dialog + BackHandler とする。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TournamentRuleEditSheet(
     target: TournamentRuleEditTarget,
@@ -460,19 +481,60 @@ private fun TournamentRuleEditSheet(
         }
     }
 
-    AppFormBottomSheet(
-        title = if (target.originalName == null) "大会ルールの新規作成" else "大会ルール設定",
-        subtitle = TournamentRuleLogic.formatRuleSummary(draftConfig),
-        onDismiss = requestDismiss,
-        confirmText = "保存",
-        confirmEnabled = tournamentName.isNotBlank(),
-        onConfirm = { onSave(draftConfig) }
+    Dialog(
+        onDismissRequest = requestDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
-        ) {
-            // 定番プリセットから一括入力
+        BackHandler(enabled = hasUnsavedChanges) {
+            showDiscardConfirm = true
+        }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = if (target.originalName == null) "大会ルールの新規作成" else "大会ルール設定",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = TournamentRuleLogic.formatRuleSummary(draftConfig),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = requestDismiss) {
+                            Icon(Icons.Outlined.Close, contentDescription = "閉じる")
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = { onSave(draftConfig) },
+                            enabled = tournamentName.isNotBlank()
+                        ) {
+                            Text("保存", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
+                // 定番プリセットから一括入力
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                 Text(
                     text = "定番プリセットを適用",
@@ -725,17 +787,18 @@ private fun TournamentRuleEditSheet(
                     )
                 }
             }
+            }
         }
-    }
 
-    if (showDiscardConfirm) {
-        UnsavedChangesDialog(
-            onDiscard = {
-                showDiscardConfirm = false
-                onDismiss()
-            },
-            onDismiss = { showDiscardConfirm = false }
-        )
+        if (showDiscardConfirm) {
+            UnsavedChangesDialog(
+                onDiscard = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                },
+                onDismiss = { showDiscardConfirm = false }
+            )
+        }
     }
 }
 

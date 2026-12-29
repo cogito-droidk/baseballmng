@@ -335,7 +335,8 @@ internal fun EditPlayRecordDialog(
         isPending: Boolean,
         newRunnerEventDetail: String?,
         newPlayResultDetail: String?
-    ) -> Unit
+    ) -> Unit,
+    onBattedBallChanged: ((battedBallType: String?, hitLocation: String?) -> Unit)? = null
 ) {
     val initialFielders = remember(record.id, record.playSequence, record.fielderInvolved) {
         val parsed = extractFielderNumbers(record.playSequence)
@@ -348,6 +349,11 @@ internal fun EditPlayRecordDialog(
     }
     var memoText by remember(record.id) { mutableStateOf(record.memo) }
     var isPending by remember(record.id) { mutableStateOf(record.isPending) }
+    var selectedBattedBallType by remember(record.id) { mutableStateOf(record.battedBallType) }
+    var selectedHitLocation by remember(record.id) { mutableStateOf(record.hitLocation) }
+    var editScopeMode by remember(record.id) { mutableIntStateOf(0) } // 0=アウト数不変, 1=アウト数変化
+    var outDeltaConfirmed by remember(record.id) { mutableStateOf(false) }
+
     val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
     val isAtBatEditable = !isRunnerEvent &&
         record.eventType != PitchRecord.EVENT_INNING_CHANGE &&
@@ -356,6 +362,17 @@ internal fun EditPlayRecordDialog(
     val hasRunnerOut = record.runnerMovements.any { it.isOut } || record.playResultType == "アウト"
     var runnerEventDetail by remember(record.id) { mutableStateOf(record.playResultDetail.orEmpty()) }
     var playResultDetail by remember(record.id) { mutableStateOf(record.playResultDetail.orEmpty()) }
+    val initialOutCount = remember(record.id, record.playResultDetail) {
+        PitchRecordEditHelper.estimateOutCountForDetail(record.playResultDetail.orEmpty())
+    }
+    val newOutCount = remember(playResultDetail) {
+        PitchRecordEditHelper.estimateOutCountForDetail(playResultDetail)
+    }
+    val outDelta = if (isAtBatEditable) newOutCount - initialOutCount else 0
+    LaunchedEffect(outDelta) {
+        if (outDelta == 0) outDeltaConfirmed = false
+    }
+
     val editableRunnerChoices = remember(isRunnerEvent, hasRunnerOut, record.id) {
         if (!isRunnerEvent) {
             emptyList()
@@ -369,10 +386,14 @@ internal fun EditPlayRecordDialog(
             if (current.isNotBlank() && current !in base) listOf(current) + base else base
         }
     }
-    val editablePlayChoices = remember(record.id) {
+    val editablePlayChoices = remember(record.id, editScopeMode, initialOutCount, isAtBatEditable) {
         val base = PitchRecordEditHelper.editableResultDetails.map { it.first }
         val current = record.playResultDetail.orEmpty()
-        if (isAtBatEditable && current.isNotBlank() && current !in base) listOf(current) + base else base
+        val all = if (isAtBatEditable && current.isNotBlank() && current !in base) listOf(current) + base else base
+        all.filter { choice ->
+            val sameOuts = PitchRecordEditHelper.estimateOutCountForDetail(choice) == initialOutCount
+            if (editScopeMode == 0) sameOuts else !sameOuts
+        }.ifEmpty { all }
     }
 
     val quickRoutes = remember {
@@ -390,7 +411,11 @@ internal fun EditPlayRecordDialog(
         title = "スコア内容修正",
         onDismiss = onDismiss,
         confirmText = if (isPending) "更新する" else "確認済みで保存",
+        confirmEnabled = outDelta == 0 || outDeltaConfirmed,
         onConfirm = {
+            if (isAtBatEditable) {
+                onBattedBallChanged?.invoke(selectedBattedBallType, selectedHitLocation)
+            }
             onSave(
                 selectedFielders.toList(),
                 memoText,
@@ -418,8 +443,25 @@ internal fun EditPlayRecordDialog(
             }
 
             if (isAtBatEditable) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = editScopeMode == 0,
+                        onClick = { editScopeMode = 0 },
+                        label = { Text("アウト数が変わらない修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = editScopeMode == 1,
+                        onClick = { editScopeMode = 1 },
+                        label = { Text("アウト数が変わる修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Text(
-                    text = "打撃結果の変更（ヒット⇔エラー・野選など）",
+                    text = if (editScopeMode == 0) "打撃結果の変更（安打⇔エラー・野選など）" else "打撃結果の変更（ヒット⇔アウト・併殺打など）",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -438,6 +480,21 @@ internal fun EditPlayRecordDialog(
                         )
                     }
                 }
+                if (outDelta != 0) {
+                    com.example.baseballscoresheet.ui.detail.OutDeltaGuardCard(
+                        outDelta = outDelta,
+                        confirmed = outDeltaConfirmed,
+                        onConfirmedChange = { outDeltaConfirmed = it }
+                    )
+                }
+                com.example.baseballscoresheet.ui.detail.BattedBallQualityAndLocationEditor(
+                    battedBallType = selectedBattedBallType,
+                    onBattedBallTypeChange = { selectedBattedBallType = if (selectedBattedBallType == it) null else it },
+                    hitLocation = selectedHitLocation,
+                    onHitLocationChange = { code ->
+                        selectedHitLocation = if (selectedHitLocation == code) null else code
+                    }
+                )
             }
 
             if (isRunnerEvent && editableRunnerChoices.isNotEmpty()) {
@@ -482,10 +539,17 @@ internal fun EditPlayRecordDialog(
                     selectedFielders.clear()
                     selectedFielders.addAll(chain)
                 },
+                showOutfieldGapButtons = isAtBatEditable,
+                hitLocation = if (isAtBatEditable) selectedHitLocation else null,
+                onGapTapped = { gap ->
+                    selectedFielders.clear()
+                    selectedFielders.addAll(gap)
+                    selectedHitLocation = "GAP"
+                },
                 helperHint = if (preservedPlaySequence != null) {
                     "未変更のため元の表記（$preservedPlaySequence）を保持します"
                 } else {
-                    "送球経路・失策野手をタップ／なぞって修正（任意）"
+                    "送球経路・失策野手・打球方向をタップ／なぞって修正（任意）"
                 }
             )
 

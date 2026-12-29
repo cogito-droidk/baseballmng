@@ -2,7 +2,7 @@ package com.example.baseballscoresheet.ui.practice
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,13 +139,9 @@ fun PracticeShareDialog(
                                 bitmap = bitmap,
                                 fileName = "${teamName}_${plan.date}_practice.png"
                             )
-                            Toast.makeText(
-                                context,
-                                if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            AppToast.show(if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました")
                         } catch (e: Exception) {
-                            Toast.makeText(context, "画像の保存に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                            AppToast.show("画像の保存に失敗しました: ${e.message}")
                         } finally {
                             isSharing = false
                         }
@@ -165,7 +161,7 @@ fun PracticeShareDialog(
                             val title = "${teamName}_${plan.date}_練習メニュー"
                             sharePracticeBitmap(context, bitmap, title)
                         } catch (e: Exception) {
-                            Toast.makeText(context, "画像の生成に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                            AppToast.show("画像の生成に失敗しました: ${e.message}")
                         } finally {
                             isSharing = false
                         }
@@ -400,7 +396,7 @@ fun PracticeShareDialog(
                                     val title = "${teamName}_${plan.date}_練習メニュー"
                                     sharePracticeBitmap(context, bitmap, title)
                                 } catch (e: Exception) {
-                                    Toast.makeText(context, "画像の生成に失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("画像の生成に失敗しました: ${e.message}")
                                 } finally {
                                     isSharing = false
                                 }
@@ -1297,7 +1293,7 @@ private fun sharePracticeBitmap(context: Context, bitmap: Bitmap, title: String)
         cacheSubDir = "shared_images"
     )
     if (!ok) {
-        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+        AppToast.show("画像の共有に失敗しました")
     }
 }
 

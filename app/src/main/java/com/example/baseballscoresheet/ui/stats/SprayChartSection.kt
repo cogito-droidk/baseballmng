@@ -1,7 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
 import android.provider.Settings
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -41,8 +41,6 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.SectionLabel
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 
 /**
  * 統計画面（グラフタブ）に表示する打球方向スプレーチャートセクション。
@@ -166,40 +164,8 @@ fun SprayChartSection(
                                 label = { Text("安打のみ") }
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            TextButton(onClick = { replayTrigger++ }) {
-                                Text("再生", style = MaterialTheme.typography.labelMedium)
-                            }
-                            TextButton(
-                                onClick = {
-                                    val bitmap = renderSprayChartBitmap(
-                                        data = chartData,
-                                        title = "打球方向スプレーチャート（$targetLabel）",
-                                        subtitle = if (hitsOnly) "安打のみ" else "全打球"
-                                    )
-                                    val shared = try {
-                                        ShareFileHelper.shareBitmap(
-                                            context = context,
-                                            bitmap = bitmap,
-                                            fileName = ShareFormatUtils.buildExportFileName(
-                                                prefix = "spray_chart",
-                                                timestamp = System.currentTimeMillis().toString(),
-                                                extension = "png"
-                                            ),
-                                            chooserTitle = "スプレーチャートを共有",
-                                            cacheSubDir = "shared_stats"
-                                        )
-                                    } finally {
-                                        bitmap.recycle()
-                                    }
-                                    if (!shared) {
-                                        Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                enabled = chartData.totalCount > 0
-                            ) {
-                                Text("PNG共有", style = MaterialTheme.typography.labelMedium)
-                            }
+                        TextButton(onClick = { replayTrigger++ }) {
+                            Text("再生", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 

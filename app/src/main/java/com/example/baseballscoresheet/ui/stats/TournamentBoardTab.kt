@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.widget.Toast
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,10 +46,13 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.data.TeamSeason
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.share.BitmapSharePreviewDialog
 
 /**
  * 成績画面（TeamStatsScreen）の「大会表」タブ。
@@ -62,14 +66,51 @@ fun TournamentBoardTab(
     allGames: List<Game>,
     allPitchRecords: List<PitchRecord>,
     savedTournaments: List<String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    seasons: List<TeamSeason> = emptyList(),
+    selectedSeasonId: Long? = null,
+    selectedTournamentFilter: String = "",
+    selectedTeamIdFilter: Long? = null
 ) {
     val context = LocalContext.current
     var boards by remember { mutableStateOf(TournamentBoardStore.loadBoards(context)) }
     var selectedBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
+    var editingBoard by remember { mutableStateOf<TournamentBoard?>(null) }
     var editingMatch by remember { mutableStateOf<BoardMatchResult?>(null) }
     var boardToDelete by remember { mutableStateOf<TournamentBoard?>(null) }
+    var sharePreview by remember { mutableStateOf<Pair<TournamentBoard, Bitmap>?>(null) }
+    var showAllBoards by rememberSaveable { mutableStateOf(false) }
+
+    val seasonNameById = remember(seasons) {
+        seasons.associate { it.id to it.name }
+    }
+    val hasActiveFilter = selectedSeasonId != null ||
+        selectedTournamentFilter.isNotBlank() ||
+        selectedTeamIdFilter != null
+
+    val displayedBoards = remember(
+        boards,
+        selectedSeasonId,
+        selectedTournamentFilter,
+        selectedTeamIdFilter,
+        showAllBoards
+    ) {
+        if (showAllBoards || !hasActiveFilter) {
+            boards
+        } else {
+            val normTournament = TournamentBoardHelpers.normalizeName(selectedTournamentFilter)
+            boards.filter { board ->
+                val seasonOk = selectedSeasonId == null || board.seasonId == selectedSeasonId
+                val tournamentOk = normTournament.isEmpty() ||
+                    TournamentBoardHelpers.normalizeName(board.tournamentName) == normTournament ||
+                    TournamentBoardHelpers.normalizeName(board.title).contains(normTournament)
+                val teamOk = selectedTeamIdFilter == null ||
+                    board.teams.any { it.linkedTeamId == selectedTeamIdFilter }
+                seasonOk && tournamentOk && teamOk
+            }
+        }
+    }
 
     val opponentTeams = remember(allTeams, myTeam?.id) {
         allTeams.filter { it.isSelectableOpponent }
@@ -109,7 +150,7 @@ fun TournamentBoardTab(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         IconButton(onClick = { selectedBoardId = null }) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "一覧へ戻る")
@@ -123,21 +164,30 @@ fun TournamentBoardTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${activeBoard.type.label} ・ ${activeBoard.teams.size}チーム",
+                                text = buildString {
+                                    append(activeBoard.type.label)
+                                    append(" ・ ${activeBoard.teams.size}チーム")
+                                    activeBoard.seasonId?.let { sId ->
+                                        seasonNameById[sId]?.let { append(" ・ $it") }
+                                    }
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        IconButton(onClick = { editingBoard = activeBoard }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "大会表を編集")
                         }
                         IconButton(
                             onClick = {
-                                val ok = if (activeBoard.type == TournamentBoardType.LEAGUE) {
-                                    LeagueBoardImageExporter.shareBoardPng(context, activeBoard, standings)
+                                val bmp = if (activeBoard.type == TournamentBoardType.LEAGUE) {
+                                    LeagueBoardImageExporter.renderBitmap(activeBoard, standings)
                                 } else {
-                                    TournamentBracketImageExporter.shareBracketPng(context, activeBoard)
+                                    TournamentBracketImageExporter.renderBitmap(activeBoard)
                                 }
-                                if (!ok) {
-                                    Toast.makeText(context, "PNG共有に失敗しました", Toast.LENGTH_SHORT).show()
-                                }
+                                sharePreview = activeBoard to bmp
                             }
                         ) {
                             Icon(Icons.Outlined.Share, contentDescription = "PNG共有")
@@ -181,7 +231,7 @@ fun TournamentBoardTab(
                                             candidates = gameCandidates
                                         )
                                         boards = TournamentBoardStore.upsertBoard(context, synced)
-                                        Toast.makeText(context, "${count}件の試合結果を反映しました", Toast.LENGTH_SHORT).show()
+                                        AppToast.show("${count}件の試合結果を反映しました")
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -223,14 +273,18 @@ fun TournamentBoardTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "作成済みの大会表（${boards.size}）",
+                            text = if (hasActiveFilter && !showAllBoards) {
+                                "大会表（${displayedBoards.size} / ${boards.size}）"
+                            } else {
+                                "作成済みの大会表（${boards.size}）"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Button(
                             onClick = {
                                 if (myTeam == null) {
-                                    Toast.makeText(context, "先に自チームを設定してください", Toast.LENGTH_SHORT).show()
+                                    AppToast.show("先に自チームを設定してください")
                                 } else {
                                     showCreateSheet = true
                                 }
@@ -244,7 +298,7 @@ fun TournamentBoardTab(
                     }
                 }
 
-                if (boards.isEmpty()) {
+                if (displayedBoards.isEmpty()) {
                     item(key = "empty_boards") {
                         Card(
                             shape = RoundedCornerShape(12.dp),
@@ -260,28 +314,41 @@ fun TournamentBoardTab(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "まだ大会表がありません",
+                                    text = if (boards.isEmpty()) "まだ大会表がありません" else "条件に一致する大会表がありません",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "リーグ星取表やトーナメント表を作成して、登録済みの試合結果と連動できます。",
+                                    text = if (boards.isEmpty()) {
+                                        "リーグ星取表やトーナメント表を作成して、登録済みの試合結果と連動できます。"
+                                    } else {
+                                        "年度や大会の絞り込み条件を変更するか、「すべて表示」で全件を確認できます。"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                OutlinedButton(
-                                    onClick = {
-                                        if (myTeam != null) showCreateSheet = true
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("＋ 大会表を作成")
+                                if (boards.isEmpty()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (myTeam != null) showCreateSheet = true
+                                        },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("＋ 大会表を作成")
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { showAllBoards = true },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("すべての大会表を表示")
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
-                    items(boards, key = { it.id }) { board ->
+                    items(displayedBoards, key = { it.id }) { board ->
                         Card(
                             onClick = { selectedBoardId = board.id },
                             shape = RoundedCornerShape(12.dp),
@@ -292,7 +359,7 @@ fun TournamentBoardTab(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -309,6 +376,9 @@ fun TournamentBoardTab(
                                             append(board.type.label)
                                             append(" ・ ")
                                             append("${board.teams.size}チーム")
+                                            board.seasonId?.let { sId ->
+                                                seasonNameById[sId]?.let { append(" ・ $it") }
+                                            }
                                             if (board.tournamentName.isNotBlank()) {
                                                 append(" ・ ")
                                                 append(board.tournamentName)
@@ -320,8 +390,26 @@ fun TournamentBoardTab(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                TextButton(onClick = { boardToDelete = board }) {
-                                    Text("削除", color = MaterialTheme.colorScheme.error)
+                                IconButton(
+                                    onClick = { editingBoard = board },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "編集",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { boardToDelete = board },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "削除",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -331,17 +419,35 @@ fun TournamentBoardTab(
         }
     }
 
-    if (showCreateSheet && myTeam != null) {
+    if ((showCreateSheet || editingBoard != null) && myTeam != null) {
         TournamentBoardCreateSheet(
             myTeam = myTeam,
             opponentTeams = opponentTeams,
             savedTournaments = savedTournaments,
-            onCreate = { created ->
-                boards = TournamentBoardStore.upsertBoard(context, created)
-                selectedBoardId = created.id
+            seasons = seasons,
+            defaultSeasonId = selectedSeasonId,
+            initialBoard = editingBoard,
+            onCreate = { saved ->
+                boards = TournamentBoardStore.upsertBoard(context, saved)
+                selectedBoardId = saved.id
                 showCreateSheet = false
+                editingBoard = null
             },
-            onDismiss = { showCreateSheet = false }
+            onDismiss = {
+                showCreateSheet = false
+                editingBoard = null
+            }
+        )
+    }
+
+    sharePreview?.let { (board, bitmap) ->
+        BitmapSharePreviewDialog(
+            title = if (board.type == TournamentBoardType.LEAGUE) "${board.title} 星取表" else "${board.title} トーナメント表",
+            subtitle = "${board.type.label} ・ ${board.teams.size}チーム",
+            bitmap = bitmap,
+            filePrefix = if (board.type == TournamentBoardType.LEAGUE) "league_standing" else "tournament_bracket",
+            chooserTitle = "${board.title} を共有",
+            onDismiss = { sharePreview = null }
         )
     }
 

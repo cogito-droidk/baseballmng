@@ -138,8 +138,9 @@ data class RunnerMovement(
     val toBase: Int,   // 0=アウト/変化なし, 1=1塁, 2=2塁, 3=3塁, 4=本塁(生還)
     val isOut: Boolean = false,
     val outCount: Int? = null, // 1, 2, 3
-    val cause: String = "",    // 例: "S", "WP", "PB", "BK", "E", "FC", "TO", "CS", "DP" 等
-    val scoredByError: Boolean = false // 安打＋追加エラー時のエラー生還（非自責）フラグ
+    val cause: String = "",    // 例: "S", "WP", "PB", "BK", "E", "FC", "TO", "CS", "DP", "TB" 等
+    val scoredByError: Boolean = false, // 安打＋追加エラー時のエラー生還（非自責）フラグ
+    val isTieBreakerRunner: Boolean = false // タイブレーク自動配置走者フラグ（非自責点管理用・後方互換デフォルトfalse）
 )
 
 @Serializable

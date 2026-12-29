@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.dispatch
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -65,11 +65,7 @@ fun DispatchShareDialog(
             val saved = withContext(Dispatchers.IO) {
                 ShareFileHelper.saveBitmapToUri(context, uri, previewBitmap)
             }
-            Toast.makeText(
-                context,
-                if (saved) "配車表画像を保存しました" else "画像の保存に失敗しました",
-                Toast.LENGTH_SHORT
-            ).show()
+            AppToast.show(if (saved) "配車表画像を保存しました" else "画像の保存に失敗しました")
         }
     }
 
@@ -123,7 +119,7 @@ fun DispatchShareDialog(
                                 title = plan.title.ifBlank { plan.date }
                             )
                             if (!ok) {
-                                Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
+                                AppToast.show("画像の共有に失敗しました")
                             }
                         }
                     )

@@ -1122,6 +1122,22 @@ class ScoreEntryViewModel(
      * タイブレーク開始（継続打順で直前の打者を塁上に配置し、必要に応じ1アウトを設定）
      */
     fun startTieBreaker(mode: TieBreakerMode) {
+        val preset = when (mode) {
+            TieBreakerMode.NO_OUT_FIRST_SECOND -> TieBreakerPreset.NO_OUT_FIRST_SECOND
+            TieBreakerMode.ONE_OUT_BASES_LOADED -> TieBreakerPreset.ONE_OUT_BASES_LOADED
+        }
+        startTieBreakerPreset(preset = preset)
+    }
+
+    /**
+     * タイブレーク開始（プリセットおよび任意打順開始に対応）。
+     * 自動配置走者には `isTieBreakerRunner = true` と `cause = "TB"` を付与し、投手の非自責点として管理する。
+     */
+    fun startTieBreakerPreset(
+        preset: TieBreakerPreset,
+        customStartBatterIndex: Int? = null,
+        customInitialOuts: Int? = null
+    ) {
         viewModelScope.launch {
             recordMutex.withLock {
                 val state = currentSnapshot()
@@ -1135,57 +1151,31 @@ class ScoreEntryViewModel(
                 val activeOrder = GameStateReducer.getTeamOrder(state.lineups, attackTeamId)
                 if (activeOrder.isEmpty()) return@withLock
 
-                val orderSize = activeOrder.size
                 val curIdx = (if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex)
                     .coerceIn(0, activeOrder.lastIndex)
-                fun prevPlayerId(offset: Int): Long {
-                    val idx = ((curIdx - offset) % orderSize + orderSize) % orderSize
-                    return activeOrder[idx].playerId
+                val movements = TieBreakerGuideLogic.buildRunnerMovements(
+                    preset = preset,
+                    activeOrder = activeOrder,
+                    currentBatterIndex = curIdx,
+                    customStartBatterIndex = customStartBatterIndex
+                )
+                val initialOuts = if (preset == TieBreakerPreset.CUSTOM_ORDER && customInitialOuts != null) {
+                    customInitialOuts.coerceIn(0, 1)
+                } else {
+                    preset.initialOuts
                 }
-
-                val movements = when (mode) {
-                    TieBreakerMode.NO_OUT_FIRST_SECOND -> buildList {
-                        if (orderSize >= 2) {
-                            add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
-                        }
-                        add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
-                    }
-                    TieBreakerMode.ONE_OUT_BASES_LOADED -> buildList {
-                        if (orderSize >= 3) {
-                            add(RunnerMovement(playerId = prevPlayerId(3), fromBase = 0, toBase = 3, isOut = false, cause = "TB"))
-                        }
-                        if (orderSize >= 2) {
-                            add(RunnerMovement(playerId = prevPlayerId(2), fromBase = 0, toBase = 2, isOut = false, cause = "TB"))
-                        }
-                        add(RunnerMovement(playerId = prevPlayerId(1), fromBase = 0, toBase = 1, isOut = false, cause = "TB"))
-                    }
-                }
-                val a1 = movements.any { it.toBase == 1 }
-                val a2 = movements.any { it.toBase == 2 }
-                val a3 = movements.any { it.toBase == 3 }
-                val record = PitchRecord(
+                val record = TieBreakerGuideLogic.buildTieBreakerPitchRecord(
                     id = nextUniqueId(),
                     gameId = gameId,
                     inning = live.inning,
                     isTop = live.isTop,
                     batterId = state.currentBatter?.id ?: -1L,
                     pitcherId = state.currentPitcher?.id ?: -1L,
-                    pitchNumberInAtBat = 0,
-                    pitchResult = "走塁イベント",
-                    playResultType = "その他",
-                    playResultDetail = "タイブレーク配置",
-                    outsBefore = live.outs,
-                    outsRecorded = 0,
-                    rbi = 0,
-                    runsScored = 0,
-                    runnerStatusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null),
-                    runnerStatusAfter = runnerBits(a1, a2, a3),
-                    eventType = PitchRecord.EVENT_RUNNER,
-                    battingOrder = state.currentBattingOrderNumber,
-                    runnerMovements = movements,
-                    isPitchCounted = false,
-                    isEarnedRun = false,
-                    memo = mode.memoLabel
+                    battingOrderNumber = state.currentBattingOrderNumber,
+                    preset = preset,
+                    movements = movements,
+                    initialOuts = initialOuts,
+                    runnerStatusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
                 )
 
                 insertPitchRecordAndClearRedoUnlocked(record)
@@ -1210,6 +1200,9 @@ class ScoreEntryViewModel(
         }
     }
 
+    /** 直前のUndo対象が遡及交代スナップショットかどうかを返す。 */
+    fun isTopUndoRetroactive(): Boolean = _undoStack.value.lastOrNull()?.retroactiveSnapshot != null
+
     /**
      * 1プレイ戻す（Undo）
      */
@@ -1224,7 +1217,18 @@ class ScoreEntryViewModel(
                     hasUserActionOccurred = true
                     _undoRemaining.update { (it - 1).coerceAtLeast(0) }
                     _redoStack.update { (it + topRetro).takeLast(MAX_UNDO_STEPS) }
+                    val restoredCount = retro.pitchRecordsBefore.size
+                    val firstRec = retro.pitchRecordsBefore.minWithOrNull(compareBy({ it.inning }, { if (it.isTop) 0 else 1 }, { it.id }))
+                    val lastRec = retro.pitchRecordsBefore.maxWithOrNull(compareBy({ it.inning }, { if (it.isTop) 0 else 1 }, { it.id }))
                     restoreRetroactiveSnapshot(repository, retro)
+                    val scopeLabel = if (firstRec != null && lastRec != null) {
+                        val s = "${firstRec.inning}回${if (firstRec.isTop) "表" else "裏"}"
+                        val e = "${lastRec.inning}回${if (lastRec.isTop) "表" else "裏"}"
+                        if (s == e) "$s・${restoredCount}件を復元" else "${s}〜${e}・${restoredCount}件を復元"
+                    } else {
+                        "${restoredCount}件を復元"
+                    }
+                    com.example.baseballscoresheet.ui.components.AppToast.info("遡及交代を元に戻しました（$scopeLabel）")
                     return@withLock
                 }
 

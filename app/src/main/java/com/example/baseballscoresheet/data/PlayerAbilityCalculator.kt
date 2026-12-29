@@ -148,6 +148,17 @@ object PlayerAbilityCalculator {
         }
         val seasonGamesTotal = snapshot.filteredGameCount.coerceAtLeast(filteredGames.size)
         val gameOrderAsc = sortedGamesAsc.map { it.id }
+        val filteredGameIdSet = filteredGames.map { it.id }.toSet()
+        val weightedCountsMap = BattingSkillEstimator.aggregateFromRecords(
+            pitchRecords = pitchRecords.filter { it.gameId in filteredGameIdSet },
+            games = filteredGames,
+            teamId = myTeam.id,
+            useTimeDecay = true
+        )
+        val lowerOrderPrior = BattingSkillEstimator.computeLowerOrderPrior(
+            countsMap = weightedCountsMap,
+            teamPlayerIds = myPlayers.map { it.id }.toSet()
+        )
 
         return myPlayers.associate { player ->
             val acc = accMap[player.id] ?: MutableExtraAcc()
@@ -183,7 +194,9 @@ object PlayerAbilityCalculator {
                 caughtStealingAssists = acc.caughtStealingAssists, catcherPassedBalls = acc.catcherPassedBalls, attendanceCount = presentCount,
                 attendanceTotalEvents = totalEvents, attendanceRate = attendanceRate,
                 isRisingTrend = player.id in risingPlayerIds, seasonGamesTotal = seasonGamesTotal,
-                baseInnings = filter.baseInnings
+                baseInnings = filter.baseInnings,
+                weightedCounts = weightedCountsMap[player.id],
+                lowerOrderPrior = lowerOrderPrior
             )
 
             val radar = computeRadar(input)
@@ -445,47 +458,104 @@ object PlayerAbilityCalculator {
 
     /**
      * 6軸レーダーパラメータを 0..99 の範囲で算出する。
-     * 少数打席・少数登板での S / 99 カンストを防ぐため、サンプル数による補正（ベイズ平滑化・信頼度係数）を適用する。
+     * 少数打席・少数登板での S / 99 カンストを防ぐため、共通 [BattingSkillEstimator] のベイズ平滑化・下位打線基準を適用する。
      */
     fun computeRadar(input: PlayerAbilityInput): PlayerRadarParams {
         val b = input.batterStats
         val p = input.pitcherStats
+        val wc = input.weightedCounts
+        val prior = input.lowerOrderPrior ?: LowerOrderPrior.DEFAULT
 
-        val contact = if (b != null && b.ab > 0) {
-            val effectiveAvg = (b.hits + 10.0 * 0.230) / (b.ab + 10.0)
-            val effectiveKRate = (b.strikeouts + 10.0 * 0.25) / (b.pa.coerceAtLeast(b.ab) + 10.0)
+        val wPa = wc?.weightedPa ?: (b?.pa?.toDouble() ?: 0.0)
+        val wAb = wc?.weightedAb ?: (b?.ab?.toDouble() ?: 0.0)
+        val wHits = wc?.weightedHits ?: (b?.hits?.toDouble() ?: 0.0)
+        val wTotalBases = wc?.weightedTotalBases
+            ?: ((b?.singles ?: 0) + (b?.doubles ?: 0) * 2 + (b?.triples ?: 0) * 3 + (b?.homeRuns ?: 0) * 4).toDouble()
+        val wWalks = wc?.weightedWalksAndHbp ?: (b?.bbAndHbp?.toDouble() ?: 0.0)
+        val wStrikeouts = wc?.weightedStrikeouts ?: (b?.strikeouts?.toDouble() ?: 0.0)
+        val wSteals = wc?.weightedStolenBases ?: (b?.stolenBases?.toDouble() ?: 0.0)
+        val wReach = (wc?.weightedReachCount ?: ((b?.singles ?: 0) + (b?.bbAndHbp ?: 0)).toDouble()).coerceAtLeast(0.0)
+        val samplePa = wc?.rawPa ?: (b?.pa ?: 0)
+
+        val contact = if (wAb > 0.0 || (b != null && b.ab > 0)) {
+            val effectiveAvg = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wHits,
+                weightedTrials = wAb,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_CONTACT,
+                priorRate = prior.avg
+            )
+            val effectiveKRate = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wStrikeouts,
+                weightedTrials = maxOf(wPa, wAb),
+                dummyTrials = BattingSkillEstimator.M_ABILITY_CONTACT,
+                priorRate = prior.kRate
+            )
             val avgScore = (effectiveAvg / 0.480).coerceIn(0.0, 1.0) * 52.0
             val kBonus = ((0.30 - effectiveKRate).coerceIn(0.0, 0.30) / 0.30) * 14.0
-            val volumeBonus = (b.hits / 35.0).coerceIn(0.0, 1.0) * 13.0
+            val volumeBonus = ((b?.hits ?: 0) / 35.0).coerceIn(0.0, 1.0) * 13.0
             (20.0 + avgScore + kBonus + volumeBonus).roundToInt().coerceIn(0, 99)
         } else 30
 
-        val power = if (b != null && b.ab > 0) {
-            val totalBases = b.singles + b.doubles * 2 + b.triples * 3 + b.homeRuns * 4
-            val effectiveSlg = (totalBases + 10.0 * 0.300) / (b.ab + 10.0)
-            val effectiveIso = ((totalBases - b.hits).coerceAtLeast(0) + 10.0 * 0.060) / (b.ab + 10.0)
+        val power = if (wAb > 0.0 || (b != null && b.ab > 0)) {
+            val extraBases = (wTotalBases - wHits).coerceAtLeast(0.0)
+            val effectiveSlg = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wTotalBases,
+                weightedTrials = wAb,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_POWER,
+                priorRate = prior.slg,
+                maxValue = 4.0
+            )
+            val effectiveIso = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = extraBases,
+                weightedTrials = wAb,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_POWER,
+                priorRate = prior.iso,
+                maxValue = 3.0
+            )
             val slgScore = (effectiveSlg / 0.850).coerceIn(0.0, 1.0) * 44.0
             val isoScore = (effectiveIso / 0.380).coerceIn(0.0, 1.0) * 19.0
-            val hrBonus = (b.homeRuns * 4.5 + input.extraBaseHits * 0.9).coerceAtMost(18.0)
+            val hrBonus = ((b?.homeRuns ?: 0) * 4.5 + input.extraBaseHits * 0.9).coerceAtMost(18.0)
             (18.0 + slgScore + isoScore + hrBonus).roundToInt().coerceIn(0, 99)
         } else 28
 
         val speed = if (b != null && (b.games > 0 || input.gamesPlayed > 0)) {
             val games = maxOf(b.games, input.gamesPlayed, 1)
-            val effectiveSbPerGame = (b.stolenBases + 6.0 * 0.20) / (games + 6.0)
-            val sbScore = (effectiveSbPerGame / 1.4).coerceIn(0.0, 1.0) * 34.0
+            val effectiveSbRate = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wSteals,
+                weightedTrials = wReach,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_SPEED,
+                priorRate = prior.stealRate
+            )
+            val effectiveSbPerGame = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wSteals,
+                weightedTrials = games.toDouble(),
+                dummyTrials = BattingSkillEstimator.M_ABILITY_SPEED,
+                priorRate = prior.stealRate,
+                maxValue = 4.0
+            )
+            val sbScore = ((effectiveSbPerGame / 1.4) * 0.6 + (effectiveSbRate / 0.45) * 0.4).coerceIn(0.0, 1.0) * 34.0
             val sbTotalBonus = (b.stolenBases / 25.0).coerceIn(0.0, 1.0) * 24.0
             val extraSpeed = (b.triples * 5.0 + input.infieldHits * 3.0 + b.runs * 0.45).coerceAtMost(21.0)
             (20.0 + sbScore + sbTotalBonus + extraSpeed).roundToInt().coerceIn(0, 99)
         } else 30
 
-        val eye = if (b != null && b.pa > 0) {
-            val effectiveObp = (b.hits + b.bbAndHbp + 10.0 * 0.300) / (b.pa + 10.0)
-            val effectiveBbRate = (b.bbAndHbp + 10.0 * 0.08) / (b.pa + 10.0)
+        val eye = if (wPa > 0.0 || (b != null && b.pa > 0)) {
+            val effectiveObp = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wHits + wWalks,
+                weightedTrials = wPa,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_EYE,
+                priorRate = prior.obp
+            )
+            val effectiveBbRate = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wWalks,
+                weightedTrials = wPa,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_EYE,
+                priorRate = prior.bbRate
+            )
             val obpScore = (effectiveObp / 0.600).coerceIn(0.0, 1.0) * 42.0
             val bbScore = (effectiveBbRate / 0.28).coerceIn(0.0, 1.0) * 25.0
-            val paConfidence = (b.pa / 20.0).coerceIn(0.0, 1.0)
-            val pitchBonus = (((b.pitchesPerPa?.takeIf { it.isFinite() } ?: 3.2) - 2.6).coerceIn(0.0, 2.2) / 2.2) * 12.0 * paConfidence
+            val paConfidence = ((b?.pa ?: samplePa) / 20.0).coerceIn(0.0, 1.0)
+            val pitchBonus = (((b?.pitchesPerPa?.takeIf { it.isFinite() } ?: 3.2) - 2.6).coerceIn(0.0, 2.2) / 2.2) * 12.0 * paConfidence
             (20.0 + obpScore + bbScore + pitchBonus).roundToInt().coerceIn(0, 99)
         } else 30
 
@@ -514,15 +584,36 @@ object PlayerAbilityCalculator {
         } else {
             val rbiRuns = (b?.rbi ?: 0) + (b?.runs ?: 0)
             val smallBall = (b?.sacHits ?: 0) + (b?.sacFlies ?: 0)
-            val prodScore = (rbiRuns / 40.0).coerceIn(0.0, 1.0) * 34.0
-            val smallScore = (smallBall * 3.5).coerceAtMost(15.0)
+            val effectiveRisp = BattingSkillEstimator.smoothRate(
+                weightedSuccesses = wc?.weightedRispHits ?: 0.0,
+                weightedTrials = wc?.weightedRispAb ?: 0.0,
+                dummyTrials = BattingSkillEstimator.M_ABILITY_RISP,
+                priorRate = prior.rispAvg
+            )
+            val rispScore = (effectiveRisp / 0.450).coerceIn(0.0, 1.0) * 14.0
+            val prodScore = (rbiRuns / 40.0).coerceIn(0.0, 1.0) * 24.0
+            val smallScore = (smallBall * 3.5).coerceAtMost(13.0)
             val attendConfidence = (input.attendanceTotalEvents / 10.0).coerceIn(0.0, 1.0)
-            val attendScore = (input.attendanceRate * 16.0 * attendConfidence).coerceIn(0.0, 16.0)
-            val gamesScore = (input.gamesPlayed / 25.0).coerceIn(0.0, 1.0) * 14.0
-            (20.0 + prodScore + smallScore + attendScore + gamesScore).roundToInt().coerceIn(0, 99)
+            val attendScore = (input.attendanceRate * 15.0 * attendConfidence).coerceIn(0.0, 15.0)
+            val gamesScore = (input.gamesPlayed / 25.0).coerceIn(0.0, 1.0) * 13.0
+            (20.0 + prodScore + rispScore + smallScore + attendScore + gamesScore).roundToInt().coerceIn(0, 99)
         }
 
-        return PlayerRadarParams(contact, power, speed, eye, defense, sixthAxis, isPitcherAxis)
+        val hasEnoughBatting = samplePa >= BattingSkillEstimator.LOW_SAMPLE_PA_THRESHOLD
+        val hasEnoughPitching = isPitcherAxis && p != null && p.inningsPitched >= BattingSkillEstimator.LOW_SAMPLE_IP_THRESHOLD
+        val isLowSample = !hasEnoughBatting && !hasEnoughPitching
+
+        return PlayerRadarParams(
+            contact = contact,
+            power = power,
+            speed = speed,
+            eye = eye,
+            defense = defense,
+            pitchingOrContribution = sixthAxis,
+            isPitcherAxis = isPitcherAxis,
+            isLowSample = isLowSample,
+            samplePlateAppearances = samplePa
+        )
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.Game
@@ -39,8 +38,6 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.SectionLabel
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
 
 /**
  * 統計画面（グラフタブ）に表示する状況別スプリット成績セクション。
@@ -60,7 +57,6 @@ fun SplitStatsSection(
     showAccordionHeader: Boolean = true,
     battingOnly: Boolean = false
 ) {
-    val context = LocalContext.current
     var expanded by rememberSaveable(showAccordionHeader, initiallyExpanded) {
         mutableStateOf(if (showAccordionHeader) initiallyExpanded else true)
     }
@@ -153,38 +149,6 @@ fun SplitStatsSection(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        TextButton(
-                            onClick = {
-                                val effectiveTeamMode = !battingOnly && mode == 1
-                                val bitmap = renderSplitStatsBitmap(
-                                    title = "状況別スプリット成績",
-                                    subtitle = if (!effectiveTeamMode) "打撃：$targetName" else "チーム戦術",
-                                    battingSplits = battingSplits,
-                                    tactical = tacticalSplits,
-                                    isTeamMode = effectiveTeamMode
-                                )
-                                val shared = try {
-                                    ShareFileHelper.shareBitmap(
-                                        context = context,
-                                        bitmap = bitmap,
-                                        fileName = ShareFormatUtils.buildExportFileName(
-                                            prefix = "split_stats",
-                                            timestamp = System.currentTimeMillis().toString(),
-                                            extension = "png"
-                                        ),
-                                        chooserTitle = "スプリット成績を共有",
-                                        cacheSubDir = "shared_stats"
-                                    )
-                                } finally {
-                                    bitmap.recycle()
-                                }
-                                if (!shared) {
-                                    Toast.makeText(context, "画像の共有に失敗しました", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        ) {
-                            Text("PNG共有", style = MaterialTheme.typography.labelMedium)
-                        }
                     }
 
                     if (battingOnly || mode == 0) {
@@ -232,9 +196,16 @@ fun SplitStatsSection(
 }
 
 @Composable
-private fun BattingSplitBarRow(row: BattingSplitRow) {
+private fun BattingSplitBarRow(
+    row: BattingSplitRow,
+    animationProgress: Float = 1f
+) {
     val barColor = MaterialTheme.colorScheme.primary
-    val fraction = (row.avg ?: 0.0).coerceIn(0.0, 1.0).toFloat()
+    val oneShot = com.example.baseballscoresheet.ui.components.rememberOneShotProgress(
+        playKey = "split_bar_${row.label}",
+        durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_SPLIT_CHART_MS
+    )
+    val fraction = ((row.avg ?: 0.0).coerceIn(0.0, 1.0).toFloat() * oneShot * animationProgress.coerceIn(0f, 1f))
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -351,8 +322,15 @@ private fun TacticalMetricTile(
 }
 
 @Composable
-private fun InningSplitBarChart(points: List<InningSplitPoint>) {
+private fun InningSplitBarChart(
+    points: List<InningSplitPoint>,
+    animationProgress: Float = 1f
+) {
     val maxRuns = points.maxOfOrNull { maxOf(it.runsScored, it.runsAllowed) }?.coerceAtLeast(1) ?: 1
+    val oneShot = com.example.baseballscoresheet.ui.components.rememberOneShotProgress(
+        playKey = "split_inning_chart",
+        durationMillis = com.example.baseballscoresheet.ui.components.UiAnimationHelper.DURATION_SPLIT_CHART_MS
+    ) * animationProgress.coerceIn(0f, 1f)
     val scoreColor = MaterialTheme.colorScheme.primary
     val allowColor = MaterialTheme.colorScheme.error
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -372,8 +350,8 @@ private fun InningSplitBarChart(points: List<InningSplitPoint>) {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    SplitDualBar(pt.runsScored.toFloat() / maxRuns, scoreColor)
-                    SplitDualBar(pt.runsAllowed.toFloat() / maxRuns, allowColor)
+                    SplitDualBar((pt.runsScored.toFloat() / maxRuns) * oneShot, scoreColor)
+                    SplitDualBar((pt.runsAllowed.toFloat() / maxRuns) * oneShot, allowColor)
                 }
                 Text(
                     text = "得${pt.runsScored}/失${pt.runsAllowed}",

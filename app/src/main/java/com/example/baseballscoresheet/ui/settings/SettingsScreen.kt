@@ -6,7 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -125,9 +125,9 @@ fun SettingsScreen(
                         out.write(jsonText.toByteArray(Charsets.UTF_8))
                     } ?: error("保存先を開けませんでした")
                 }
-                Toast.makeText(context, "バックアップを保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("バックアップを保存しました")
             } catch (_: Exception) {
-                Toast.makeText(context, "バックアップの保存に失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("バックアップの保存に失敗しました")
             } finally {
                 isProcessing = false
             }
@@ -148,14 +148,14 @@ fun SettingsScreen(
                 }
                 val parsed = jsonText?.let { viewModel.parseBackupData(it) }
                 if (parsed == null) {
-                    Toast.makeText(context, "バックアップファイルの形式が正しくありません", Toast.LENGTH_SHORT).show()
+                    AppToast.show("バックアップファイルの形式が正しくありません")
                 } else {
                     pendingImportBackup = parsed
                 }
             } catch (_: InputSizeLimitExceededException) {
-                Toast.makeText(context, "ファイルサイズが大きすぎます（上限 20MB）", Toast.LENGTH_SHORT).show()
+                AppToast.show("ファイルサイズが大きすぎます（上限 20MB）")
             } catch (_: Exception) {
-                Toast.makeText(context, "バックアップファイルの読み込みに失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("バックアップファイルの読み込みに失敗しました")
             } finally {
                 isProcessing = false
             }
@@ -200,10 +200,10 @@ fun SettingsScreen(
                                 availableUpdateDialogInfo = result.info
                             }
                             AppUpdateCheckResult.UpToDate -> {
-                                Toast.makeText(context, "最新バージョンです", Toast.LENGTH_SHORT).show()
+                                AppToast.show("最新バージョンです")
                             }
                             AppUpdateCheckResult.Failed -> {
-                                Toast.makeText(context, "更新を確認できませんでした", Toast.LENGTH_SHORT).show()
+                                AppToast.show("更新を確認できませんでした")
                             }
                         }
                     } finally {
@@ -229,7 +229,7 @@ fun SettingsScreen(
         onCopyVersionInfo = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText("アプリバージョン情報", appVersionInfo.copyText))
-            Toast.makeText(context, "バージョン情報をコピーしました", Toast.LENGTH_SHORT).show()
+            AppToast.show("バージョン情報をコピーしました")
         },
         modifier = modifier
     )
@@ -279,7 +279,7 @@ fun SettingsScreen(
                             }
                             context.startActivity(Intent.createChooser(sendIntent, "バックアップファイルを共有"))
                         } catch (_: Exception) {
-                            Toast.makeText(context, "バックアップの共有に失敗しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("バックアップの共有に失敗しました")
                         } finally {
                             isProcessing = false
                         }
@@ -345,11 +345,7 @@ fun SettingsScreen(
                     isProcessing = true
                     val ok = viewModel.importSelectedData(target, selectedCats)
                     isProcessing = false
-                    Toast.makeText(
-                        context,
-                        if (ok) "選択した${selectedCats.size}項目を復元しました" else "復元に失敗しました",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    AppToast.show(if (ok) "選択した${selectedCats.size}項目を復元しました" else "復元に失敗しました")
                 }
             },
             onDismiss = { pendingImportBackup = null }
@@ -364,7 +360,7 @@ fun SettingsScreen(
             onSave = { updated ->
                 viewModel.updateScorebookSymbols(updated)
                 editingSymbolCategory = null
-                Toast.makeText(context, "スコアブック記号を保存しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("スコアブック記号を保存しました")
             }
         )
     }
@@ -411,7 +407,7 @@ fun SettingsScreen(
                     onClick = {
                         viewModel.resetScorebookSymbols()
                         showResetSymbolsDialog = false
-                        Toast.makeText(context, "記号を初期値に戻しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("記号を初期値に戻しました")
                     }
                 ) {
                     Text("初期値に戻す", color = MaterialTheme.colorScheme.error)
@@ -452,7 +448,7 @@ fun SettingsScreen(
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.releaseUrl))
                             context.startActivity(intent)
                         }.onFailure {
-                            Toast.makeText(context, "ブラウザを開けませんでした", Toast.LENGTH_SHORT).show()
+                            AppToast.show("ブラウザを開けませんでした")
                         }
                     }
                 ) {

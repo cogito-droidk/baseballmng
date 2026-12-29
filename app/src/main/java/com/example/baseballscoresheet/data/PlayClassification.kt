@@ -222,6 +222,19 @@ object PlayClassification {
     }
 
     /**
+     * タイブレークで自動配置された走者のムーブメントかどうか。
+     */
+    fun isTieBreakerRunnerMovement(movement: RunnerMovement): Boolean =
+        movement.isTieBreakerRunner || movement.cause == "TB"
+
+    /**
+     * タイブレーク走者配置イベントレコードかどうか。
+     */
+    fun isTieBreakerRecord(record: PitchRecord): Boolean =
+        record.playResultDetail == "タイブレーク配置" ||
+            record.runnerMovements.any { isTieBreakerRunnerMovement(it) }
+
+    /**
      * このプレーで投手に計上される自責点数を算出する。
      */
     fun computeEarnedRuns(

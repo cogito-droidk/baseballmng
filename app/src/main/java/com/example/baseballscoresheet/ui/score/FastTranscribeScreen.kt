@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -192,7 +192,7 @@ fun FastTranscribeScreen(
                     onSelectBase = { selectedRunnerBase = it },
                     onRecordRunnerEvent = { kind ->
                         vm.recordRunnerEvent(kind, effectiveRunnerBase)
-                        Toast.makeText(context, "${kind.label}を記録", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${kind.label}を記録")
                     }
                 )
             }
@@ -203,7 +203,7 @@ fun FastTranscribeScreen(
                     lastRecordSummary = formatRecordSummary(lastRec, state.allPlayers, includeInning = false),
                     onAdjust = { adjustKind ->
                         vm.adjustPreviousAtBat(adjustKind)
-                        Toast.makeText(context, "${adjustKind.label}を反映", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${adjustKind.label}を反映")
                     }
                 )
             }
@@ -329,7 +329,7 @@ fun FastTranscribeScreen(
             onApply = { subType, teamId, outId, inId, newPos, subBase ->
                 vm.applySubstitution(subType, teamId, outId, inId, newPos, subBase) { ok ->
                     if (ok) {
-                        Toast.makeText(context, "${subType.label}を挿入しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("${subType.label}を挿入しました")
                     }
                 }
             }
@@ -343,7 +343,7 @@ fun FastTranscribeScreen(
             onApply = { mode, pitcherId, inning, isTop, targetPitches ->
                 vm.applyPitchSupplement(mode, pitcherId, inning, isTop, targetPitches) { added ->
                     if (added > 0) {
-                        Toast.makeText(context, "投球数を+${added}球補完しました", Toast.LENGTH_SHORT).show()
+                        AppToast.show("投球数を+${added}球補完しました")
                     }
                 }
             }
@@ -362,7 +362,7 @@ fun FastTranscribeScreen(
                         isFinishing = true
                         showFinishConfirmDialog = false
                         vm.finishGame { id ->
-                            Toast.makeText(context, "試合を終了しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("試合を終了しました")
                             onGameFinished(id)
                         }
                     }
@@ -393,7 +393,7 @@ fun FastTranscribeScreen(
                     newPlayResultDetail = newPlayDetail
                 )
                 editingRecord = null
-                Toast.makeText(context, "記録を更新しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("記録を更新しました")
             }
         )
     }

@@ -77,13 +77,13 @@ object RetroactiveSubstitutionValidator {
                 val r = scope.autoStoppedAtRecord
                 val gameRecords = allPitchRecords.filter { it.gameId == request.gameId }
                 val ordinal = RetroactiveSubstitutionEngine.computeBatterOrdinalInHalf(gameRecords, r)
-                "次の公式交代（${r.inning}回${if (r.isTop) "表" else "裏"} ${ordinal}人目前）の手前で自動停止します。"
+                "${r.inning}回${if (r.isTop) "表" else "裏"} ${ordinal}人目の交代より前まで修正します（それ以降の交代はそのまま）。"
             }
             scope.autoStoppedAtSub != null -> {
                 val s = scope.autoStoppedAtSub
-                "次の公式交代（${s.inning}回${if (s.isTop) "表" else "裏"}）の手前で自動停止します。"
+                "${s.inning}回${if (s.isTop) "表" else "裏"}の交代より前まで修正します（それ以降の交代はそのまま）。"
             }
-            else -> "以降の公式交代との衝突はありません（試合終了／指定範囲末まで適用）。"
+            else -> "以降の交代との衝突はありません（試合終了／指定範囲末まで修正します）。"
         }
 
         if (request.oldPlayerId <= 0L || request.newPlayerId <= 0L) {

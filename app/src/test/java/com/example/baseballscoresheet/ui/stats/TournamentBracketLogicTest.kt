@@ -149,4 +149,165 @@ class TournamentBracketLogicTest {
         val teams = (1..65).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
         TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 64)
     }
+
+    @Test
+    fun buildInitialBracketMatches_pairsTeamsInListOrder() {
+        val teams = makeTeams(4)
+        val matches = TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 4)
+        val r1 = matches.filter { it.round == 1 }.sortedBy { it.slotIndex }
+        assertEquals("t1", r1[0].teamAId)
+        assertEquals("t2", r1[0].teamBId)
+        assertEquals("t3", r1[1].teamAId)
+        assertEquals("t4", r1[1].teamBId)
+
+        val threeTeams = makeTeams(3)
+        val withTailSeed = TournamentBracketLogic.buildInitialBracketMatches(
+            teams = threeTeams,
+            bracketSize = 4,
+            seedTeamIds = listOf("t3")
+        ).filter { it.round == 1 }.sortedBy { it.slotIndex }
+        assertEquals("t1", withTailSeed[0].teamAId)
+        assertEquals("t2", withTailSeed[0].teamBId)
+        assertEquals("t3", withTailSeed[1].teamAId)
+        assertTrue(withTailSeed[1].isSeedBye)
+    }
+
+    @Test
+    fun buildInitialBracketMatches_fuzzNoGhostMatchesAndAllTeamsReachFinal() {
+        val rng = kotlin.random.Random(20261228L)
+        var patternCount = 0
+        for (teamCount in 2..16) {
+            val teams = makeTeams(teamCount)
+            val sizes = listOf(4, 8, 16).filter { it >= teamCount }
+            for (bracketSize in sizes) {
+                repeat(6) {
+                    patternCount++
+                    val maxSeed = (teamCount / 2).coerceAtLeast(1)
+                    val seedCount = rng.nextInt(0, maxSeed + 1)
+                    val seeds = teams.shuffled(rng).take(seedCount).map { it.id }
+                    val matches = TournamentBracketLogic.buildInitialBracketMatches(
+                        teams = teams,
+                        bracketSize = bracketSize,
+                        seedTeamIds = seeds
+                    )
+                    val r1 = matches.filter { it.round == 1 }
+                    // null vs null のゴースト試合は常に0件
+                    val ghostMatches = r1.count { it.teamAId == null && it.teamBId == null }
+                    assertEquals(
+                        "Ghost match found for teams=$teamCount size=$bracketSize seeds=$seeds",
+                        0,
+                        ghostMatches
+                    )
+                    // 全参加チームがちょうど1回ずつ1回戦に配置されている
+                    val placed = r1.flatMap { listOfNotNull(it.teamAId, it.teamBId) }
+                    assertEquals(teams.map { it.id }.toSet(), placed.toSet())
+                    assertEquals(teamCount, placed.size)
+
+                    // ランダムに勝者を決めて決勝まで伝播し、必ず優勝者が確定する
+                    val effectiveBracketSize = r1.size * 2
+                    var board = TournamentBracketLogic.propagateBracketResults(
+                        TournamentBoard(
+                            id = "fuzz_${teamCount}_${bracketSize}_$patternCount",
+                            title = "Fuzz",
+                            tournamentName = "",
+                            type = TournamentBoardType.BRACKET,
+                            bracketSize = effectiveBracketSize,
+                            teams = teams,
+                            seedTeamIds = seeds,
+                            matches = matches
+                        )
+                    )
+                    val maxRound = TournamentBracketLogic.totalRounds(effectiveBracketSize)
+                    for (round in 1..maxRound) {
+                        val roundMatches = board.matches.filter { it.round == round }.sortedBy { it.slotIndex }
+                        roundMatches.forEach { m ->
+                            if (!m.isSeedBye) {
+                                assertTrue(
+                                    "Round $round slot ${m.slotIndex} missing participant for teams=$teamCount size=$bracketSize",
+                                    m.teamAId != null && m.teamBId != null
+                                )
+                                board = TournamentBracketLogic.updateMatchAndPropagate(
+                                    board,
+                                    m.copy(
+                                        scoreA = 3,
+                                        scoreB = 1,
+                                        status = BoardMatchStatus.FINAL
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    val finalMatch = board.matches.first { it.round == maxRound }
+                    assertTrue(finalMatch.winnerTeamId() != null)
+                }
+            }
+        }
+        assertTrue(patternCount >= 100)
+    }
+
+    @Test
+    fun fuzz_2to32TeamsWithEffectiveBracketSize_neverProducesGhostMatches() {
+        val rng = java.util.Random(2026L)
+        val requestedSizes = listOf(4, 8, 16, 32)
+        var verified = 0
+        for (teamCount in 2..32) {
+            for (reqSize in requestedSizes) {
+                val effectiveSize = TournamentBracketLogic.effectiveBracketSize(teamCount, reqSize)
+                val teams = (1..teamCount).map { idx ->
+                    BoardTeam(id = "t$idx", name = "チーム$idx", shortName = "T$idx", isMyTeam = idx == 1)
+                }
+                val maxSeeds = ((effectiveSize - teamCount).coerceAtLeast(0)).coerceAtMost(effectiveSize / 2)
+                val seedIds = if (maxSeeds > 0) {
+                    teams.shuffled(rng).take(rng.nextInt(maxSeeds + 1)).map { it.id }
+                } else {
+                    emptyList()
+                }
+                val initialMatches = TournamentBracketLogic.buildInitialBracketMatches(
+                    teams = teams,
+                    bracketSize = effectiveSize,
+                    seedTeamIds = seedIds
+                )
+                val rawBoard = TournamentBoard(
+                    id = "fuzz_${teamCount}_$reqSize",
+                    title = "fuzz",
+                    tournamentName = "",
+                    type = TournamentBoardType.BRACKET,
+                    pointRule = PointRule.WIN3_DRAW1_LOSS0,
+                    bracketSize = effectiveSize,
+                    teams = teams,
+                    seedTeamIds = seedIds,
+                    matches = initialMatches,
+                    updatedAt = 0L
+                )
+                val propagated = TournamentBracketLogic.propagateBracketResults(rawBoard)
+                val maxRound = TournamentBracketLogic.totalRounds(effectiveSize)
+                val r1 = propagated.matches.filter { it.round == 1 }
+                r1.forEach { m ->
+                    assertTrue(
+                        "1回戦ゴースト試合 (null vs null) 検出: teams=$teamCount req=$reqSize eff=$effectiveSize slot=${m.slotIndex}",
+                        m.teamAId != null || m.teamBId != null
+                    )
+                }
+                var simBoard = propagated
+                for (round in 1..maxRound) {
+                    val roundMatches = simBoard.matches.filter { it.round == round }.sortedBy { it.slotIndex }
+                    roundMatches.forEach { m ->
+                        if (!m.isSeedBye) {
+                            assertTrue(
+                                "Round $round slot ${m.slotIndex} missing participant for teams=$teamCount req=$reqSize eff=$effectiveSize",
+                                m.teamAId != null && m.teamBId != null
+                            )
+                            simBoard = TournamentBracketLogic.updateMatchAndPropagate(
+                                simBoard,
+                                m.copy(scoreA = 2, scoreB = 1, status = BoardMatchStatus.FINAL)
+                            )
+                        }
+                    }
+                }
+                assertTrue(simBoard.matches.first { it.round == maxRound }.winnerTeamId() != null)
+                verified++
+            }
+        }
+        assertTrue(verified == 31 * 4)
+    }
 }

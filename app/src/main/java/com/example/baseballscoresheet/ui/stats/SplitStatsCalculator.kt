@@ -372,16 +372,24 @@ fun renderSplitStatsBitmap(
         y += 30f
         val maxRuns = tactical.inningSplits.maxOfOrNull { maxOf(it.runsScored, it.runsAllowed) }?.coerceAtLeast(1) ?: 1
         val allowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#C62828") }
+        val maxBarWidth = (width - 380f).coerceAtLeast(120f)
         tactical.inningSplits.forEach { pt ->
             canvas.drawText("${pt.inning}回", 56f, y, labelPaint)
-            val w1 = ((width - 300f) * pt.runsScored / maxRuns)
-            val w2 = ((width - 300f) * pt.runsAllowed / maxRuns)
+            val w1 = (maxBarWidth * pt.runsScored / maxRuns)
+            val w2 = (maxBarWidth * pt.runsAllowed / maxRuns)
             canvas.drawRoundRect(160f, y - 24f, 160f + w1, y - 6f, 6f, 6f, barFillPaint)
             canvas.drawRoundRect(160f, y - 2f, 160f + w2, y + 16f, 6f, 6f, allowPaint)
             canvas.drawText("得${pt.runsScored}/失${pt.runsAllowed}", width - 190f, y, valuePaint)
             y += 66f
         }
     }
+
+    StatsImageExporter.drawExportFooter(
+        canvas = canvas,
+        width = width,
+        height = height,
+        summaryText = subtitle
+    )
 
     return bitmap
 }

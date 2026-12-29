@@ -1,6 +1,5 @@
 package com.example.baseballscoresheet.ui.stats
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -15,19 +14,39 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,14 +55,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.baseballscoresheet.theme.AppSpacing
-import com.example.baseballscoresheet.ui.share.ShareFileHelper
-import com.example.baseballscoresheet.ui.share.ShareFormatUtils
+import com.example.baseballscoresheet.ui.icons.outlined.ZoomIn
 import java.util.Locale
 
 /**
- * リーグ星取表（総当たりマトリクス）＋自動順位表＋PNG 書き出し。
+ * リーグ星取表（2軸固定総当たりマトリクス・拡大表示・チーム別切替）＋自動順位表＋PNG 書き出し。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeagueStandingView(
     board: TournamentBoard,
@@ -52,15 +73,19 @@ fun LeagueStandingView(
     modifier: Modifier = Modifier
 ) {
     val teams = board.teams
-    val cellWidth = 62.dp
-    val headerWidth = 68.dp
-    val rowHeight = 46.dp
+    var viewMode by rememberSaveable(board.id) { mutableIntStateOf(0) } // 0=星取り表, 1=チーム別
+    var selectedTeamId by rememberSaveable(board.id) {
+        mutableStateOf(teams.firstOrNull { it.isMyTeam }?.id ?: teams.firstOrNull()?.id)
+    }
+    var highlightedRowId by remember(board.id) { mutableStateOf<String?>(null) }
+    var highlightedColId by remember(board.id) { mutableStateOf<String?>(null) }
+    var showFullscreenMatrix by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
-        // 1. 総当たりマトリクス
+        // 1. 総当たりマトリクス / チーム別対戦リスト
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -69,116 +94,131 @@ fun LeagueStandingView(
         ) {
             Column(
                 modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "星取表（マスをタップして結果入力）",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    Column {
-                        // ヘッダ行
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .width(headerWidth)
-                                    .height(32.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("チーム", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                            teams.forEach { colTeam ->
-                                Box(
-                                    modifier = Modifier
-                                        .width(cellWidth)
-                                        .height(32.dp)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = colTeam.shortName,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = viewMode == 0,
+                            onClick = { viewMode = 0 },
+                            label = { Text("星取り表", maxLines = 1, softWrap = false) }
+                        )
+                        FilterChip(
+                            selected = viewMode == 1,
+                            onClick = { viewMode = 1 },
+                            label = { Text("チーム別", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                    if (viewMode == 0) {
+                        TextButton(onClick = { showFullscreenMatrix = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.ZoomIn,
+                                contentDescription = "拡大表示",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("拡大", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+
+                if (viewMode == 0) {
+                    Text(
+                        text = "マスをタップして結果入力（選択行・列をハイライト）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FrozenLeagueMatrix(
+                        board = board,
+                        highlightedRowId = highlightedRowId,
+                        highlightedColId = highlightedColId,
+                        maxBodyHeight = 320.dp,
+                        onCellClick = { rowId, colId, match ->
+                            highlightedRowId = rowId
+                            highlightedColId = colId
+                            onMatchClick(match)
+                        },
+                        onHeaderClick = { rowId, colId ->
+                            highlightedRowId = rowId
+                            highlightedColId = colId
+                        }
+                    )
+                } else {
+                    val activeTeam = teams.firstOrNull { it.id == selectedTeamId } ?: teams.firstOrNull()
+                    if (activeTeam != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            teams.forEach { team ->
+                                FilterChip(
+                                    selected = team.id == activeTeam.id,
+                                    onClick = { selectedTeamId = team.id },
+                                    label = {
+                                        Text(
+                                            text = if (team.isMyTeam) "${team.shortName}(自)" else team.shortName,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                )
                             }
                         }
-
-                        // 各チーム行
-                        teams.forEach { rowTeam ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(headerWidth)
-                                        .height(rowHeight)
-                                        .background(
-                                            if (rowTeam.isMyTeam) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surface
-                                            }
-                                        )
-                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                        .padding(horizontal = 4.dp),
-                                    contentAlignment = Alignment.CenterStart
+                        val opponents = teams.filter { it.id != activeTeam.id }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            opponents.forEach { opp ->
+                                val match = LeagueStandingCalculator.findMatchForPair(board, activeTeam.id, opp.id)
+                                val cell = resolveMatrixCell(match, activeTeam.id)
+                                Surface(
+                                    onClick = { if (match != null) onMatchClick(match) },
+                                    enabled = match != null,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = rowTeam.shortName,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (rowTeam.isMyTeam) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                teams.forEach { colTeam ->
-                                    if (rowTeam.id == colTeam.id) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(cellWidth)
-                                                .height(rowHeight)
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text("―", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "vs ${opp.name}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (match?.isPlayed == true) "タップして修正" else "未対戦・タップして結果入力",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                    } else {
-                                        val match = LeagueStandingCalculator.findMatchForPair(board, rowTeam.id, colTeam.id)
-                                        val cell = resolveMatrixCell(match, rowTeam.id)
-                                        Box(
-                                            modifier = Modifier
-                                                .width(cellWidth)
-                                                .height(rowHeight)
-                                                .background(cell.bgColor)
-                                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                                .clickable(enabled = match != null) {
-                                                    if (match != null) onMatchClick(match)
-                                                },
-                                            contentAlignment = Alignment.Center
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (match?.isPlayed == true) cell.bgColor else MaterialTheme.colorScheme.surfaceContainerHigh
                                         ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(
-                                                    text = cell.symbol,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = cell.fgColor
-                                                )
-                                                if (cell.scoreText.isNotEmpty()) {
-                                                    Text(
-                                                        text = cell.scoreText,
-                                                        fontSize = 10.sp,
-                                                        color = cell.fgColor,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
+                                            Text(
+                                                text = if (match?.isPlayed == true) {
+                                                    "${cell.symbol} ${cell.scoreText}".trim()
+                                                } else {
+                                                    "入力"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (match?.isPlayed == true) cell.fgColor else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -280,7 +320,228 @@ fun LeagueStandingView(
             }
         }
     }
+
+    if (showFullscreenMatrix) {
+        Dialog(
+            onDismissRequest = { showFullscreenMatrix = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = "${board.title} 星取表",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { showFullscreenMatrix = false }) {
+                                Icon(Icons.Outlined.Close, contentDescription = "閉じる")
+                            }
+                        }
+                    )
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(AppSpacing.md)
+                ) {
+                    FrozenLeagueMatrix(
+                        board = board,
+                        highlightedRowId = highlightedRowId,
+                        highlightedColId = highlightedColId,
+                        maxBodyHeight = null,
+                        onCellClick = { rowId, colId, match ->
+                            highlightedRowId = rowId
+                            highlightedColId = colId
+                            onMatchClick(match)
+                        },
+                        onHeaderClick = { rowId, colId ->
+                            highlightedRowId = rowId
+                            highlightedColId = colId
+                        }
+                    )
+                }
+            }
+        }
+    }
 }
+
+@Composable
+private fun FrozenLeagueMatrix(
+    board: TournamentBoard,
+    highlightedRowId: String?,
+    highlightedColId: String?,
+    maxBodyHeight: androidx.compose.ui.unit.Dp?,
+    onCellClick: (rowId: String, colId: String, match: BoardMatchResult) -> Unit,
+    onHeaderClick: (rowId: String?, colId: String?) -> Unit
+) {
+    val teams = board.teams
+    val cellWidth = 58.dp
+    val headerWidth = 68.dp
+    val rowHeight = 46.dp
+    val headerHeight = 34.dp
+
+    val horizontalScrollState = rememberScrollState()
+    val verticalScrollState = rememberScrollState()
+    val crosshairBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // 固定ヘッダ行（左上コーナー固定 ＋ 上列ヘッダ横追従）
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(headerWidth)
+                    .height(headerHeight)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("チーム", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(horizontalScrollState),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                teams.forEach { colTeam ->
+                    val isColHighlighted = colTeam.id == highlightedColId
+                    Box(
+                        modifier = Modifier
+                            .width(cellWidth)
+                            .height(headerHeight)
+                            .background(
+                                if (isColHighlighted) crosshairBg else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            .clickable { onHeaderClick(null, colTeam.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = colTeam.shortName,
+                            fontSize = 11.sp,
+                            fontWeight = if (isColHighlighted) FontWeight.ExtraBold else FontWeight.Bold,
+                            color = if (isColHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // 本体エリア（左チーム名列縦追従 ＋ セル2軸追従）
+        val bodyModifier = if (maxBodyHeight != null) {
+            Modifier
+                .heightIn(max = maxBodyHeight)
+                .verticalScroll(verticalScrollState)
+        } else {
+            Modifier.verticalScroll(verticalScrollState)
+        }
+
+        Row(modifier = bodyModifier) {
+            // 左端固定チーム名列
+            Column {
+                teams.forEach { rowTeam ->
+                    val isRowHighlighted = rowTeam.id == highlightedRowId
+                    Box(
+                        modifier = Modifier
+                            .width(headerWidth)
+                            .height(rowHeight)
+                            .background(
+                                when {
+                                    isRowHighlighted -> crosshairBg
+                                    rowTeam.isMyTeam -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    else -> MaterialTheme.colorScheme.surface
+                                }
+                            )
+                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            .clickable { onHeaderClick(rowTeam.id, null) }
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = rowTeam.shortName,
+                            fontSize = 11.sp,
+                            fontWeight = if (rowTeam.isMyTeam || isRowHighlighted) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (isRowHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // 右側セルマトリクス（横スクロール共有）
+            Column(modifier = Modifier.horizontalScroll(horizontalScrollState)) {
+                teams.forEach { rowTeam ->
+                    val isRowHighlighted = rowTeam.id == highlightedRowId
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        teams.forEach { colTeam ->
+                            val isColHighlighted = colTeam.id == highlightedColId
+                            if (rowTeam.id == colTeam.id) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(cellWidth)
+                                        .height(rowHeight)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("―", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                }
+                            } else {
+                                val match = LeagueStandingCalculator.findMatchForPair(board, rowTeam.id, colTeam.id)
+                                val cell = resolveMatrixCell(match, rowTeam.id)
+                                val bg = when {
+                                    cell.bgColor != Color.Transparent -> cell.bgColor
+                                    isRowHighlighted || isColHighlighted -> crosshairBg
+                                    else -> Color.Transparent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(cellWidth)
+                                        .height(rowHeight)
+                                        .background(bg)
+                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        .clickable(enabled = match != null) {
+                                            if (match != null) {
+                                                onCellClick(rowTeam.id, colTeam.id, match)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = cell.symbol,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = cell.fgColor
+                                        )
+                                        if (cell.scoreText.isNotEmpty()) {
+                                            Text(
+                                                text = cell.scoreText,
+                                                fontSize = 10.sp,
+                                                color = cell.fgColor,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 private data class MatrixCellDisplay(
     val symbol: String,
@@ -322,27 +583,7 @@ private fun resolveMatrixCell(match: BoardMatchResult?, rowTeamId: String): Matr
  * リーグ星取表＋順位表を PNG 画像として書き出して共有する。
  */
 object LeagueBoardImageExporter {
-    fun shareBoardPng(
-        context: Context,
-        board: TournamentBoard,
-        standings: List<LeagueStandingRow>
-    ): Boolean {
-        val bitmap = renderBitmap(board, standings)
-        val fileName = ShareFormatUtils.buildExportFileName(
-            prefix = "league_standing",
-            timestamp = System.currentTimeMillis().toString(),
-            extension = "png"
-        )
-        return ShareFileHelper.shareBitmap(
-            context = context,
-            bitmap = bitmap,
-            fileName = fileName,
-            chooserTitle = "${board.title} 星取表を共有",
-            cacheSubDir = "shared_stats"
-        )
-    }
-
-    private fun renderBitmap(
+    fun renderBitmap(
         board: TournamentBoard,
         standings: List<LeagueStandingRow>
     ): Bitmap {
@@ -350,48 +591,49 @@ object LeagueBoardImageExporter {
         val cellW = 104
         val headerW = 140
         val rowH = 64
-        val margin = 40
-        val width = (margin * 2 + headerW + cellW * teamCount).coerceAtLeast(900)
+        val margin = 44
+        val headerH = 140
+        val footerH = 88
+        val width = (margin * 2 + headerW + cellW * teamCount).coerceAtLeast(960)
         val matrixHeight = 48 + rowH * teamCount
-        val standingHeight = 80 + standings.size * 48
-        val height = margin * 2 + 96 + matrixHeight + 40 + standingHeight
+        val standingHeight = 76 + standings.size * 48
+        val height = headerH + margin + matrixHeight + 36 + standingHeight + margin + footerH
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(AndroidColor.WHITE)
+        canvas.drawColor(0xFFF4F6F4.toInt())
 
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF1B5E20.toInt()
-            textSize = 36f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val subtitle = buildString {
+            append("リーグ星取表（${board.pointRule.label}）")
+            if (board.tournamentName.isNotBlank()) append(" ・ ${board.tournamentName}")
+            append(" ・ ${board.teams.size}チーム")
         }
-        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF4B5563.toInt()
-            textSize = 22f
-        }
+        StatsImageExporter.drawExportHeader(canvas, width, board.title, subtitle)
+
+        val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFD1D5DB.toInt()
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF111827.toInt()
             textSize = 20f
             textAlign = Paint.Align.CENTER
         }
 
-        var y = margin + 40f
-        canvas.drawText(board.title, margin.toFloat(), y, titlePaint)
-        y += 32f
-        canvas.drawText("形式: リーグ星取表（${board.pointRule.label}）", margin.toFloat(), y, subPaint)
-        y += 28f
+        val left = margin.toFloat()
+        val cardRight = (width - margin).toFloat()
+        val cardTop = (headerH + 24).toFloat()
+        val cardBottom = (height - footerH - 16).toFloat()
+        canvas.drawRoundRect(left - 16f, cardTop, cardRight + 16f, cardBottom, 20f, 20f, cardBgPaint)
+        canvas.drawRoundRect(left - 16f, cardTop, cardRight + 16f, cardBottom, 20f, 20f, borderPaint)
+
+        var y = cardTop + 28f
 
         // マトリクスヘッダ
-        val left = margin.toFloat()
-        fillPaint.color = 0xFFF3F4F6.toInt()
+        fillPaint.color = 0xFFE8F5E9.toInt()
         canvas.drawRect(left, y, left + headerW + cellW * teamCount, y + 48f, fillPaint)
         canvas.drawRect(left, y, left + headerW, y + 48f, borderPaint)
         textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -442,12 +684,14 @@ object LeagueBoardImageExporter {
         }
 
         // 順位表
-        y += 40f
+        y += 38f
         textPaint.textAlign = Paint.Align.LEFT
+        textPaint.color = 0xFF1B5E20.toInt()
         textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textPaint.textSize = 24f
         canvas.drawText("順位表", left, y, textPaint)
-        y += 32f
+        y += 34f
+        textPaint.color = 0xFF111827.toInt()
         textPaint.textSize = 20f
         standings.forEach { row ->
             val line = String.format(
@@ -467,6 +711,7 @@ object LeagueBoardImageExporter {
             y += 44f
         }
 
+        StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
     }
 }

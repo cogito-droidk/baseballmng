@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.attendance
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -199,15 +199,15 @@ fun AttendanceListScreen(
                     }
                 }
                 if (bytes == null || bytes.isEmpty()) {
-                    Toast.makeText(context, "CSVファイルを読み込めませんでした", Toast.LENGTH_SHORT).show()
+                    AppToast.show("CSVファイルを読み込めませんでした")
                 } else {
                     forceTransposed = null
                     pendingCsvBytes = bytes
                 }
             } catch (_: InputSizeLimitExceededException) {
-                Toast.makeText(context, "ファイルサイズが上限（5MB）を超えています", Toast.LENGTH_SHORT).show()
+                AppToast.show("ファイルサイズが上限（5MB）を超えています")
             } catch (_: Exception) {
-                Toast.makeText(context, "CSVファイルの読み込みに失敗しました", Toast.LENGTH_SHORT).show()
+                AppToast.show("CSVファイルの読み込みに失敗しました")
             }
         }
     }
@@ -302,13 +302,9 @@ fun AttendanceListScreen(
                             if (aliasesToSave.isNotEmpty()) {
                                 repository.upsertAttendanceImportAliases(aliasesToSave)
                             }
-                            Toast.makeText(
-                                context,
-                                "${recordsToSave.size}件の出欠を取り込みました",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            AppToast.show("${recordsToSave.size}件の出欠を取り込みました")
                         } catch (_: Exception) {
-                            Toast.makeText(context, "出欠の保存に失敗しました", Toast.LENGTH_SHORT).show()
+                            AppToast.show("出欠の保存に失敗しました")
                         }
                     }
                 }
@@ -329,7 +325,7 @@ fun AttendanceListScreen(
             onConfirm = {
                 scope.launch {
                     repository.deleteAttendanceRecord(target.id)
-                    Toast.makeText(context, "出欠レコードを削除しました", Toast.LENGTH_SHORT).show()
+                    AppToast.show("出欠レコードを削除しました")
                 }
                 recordToDelete = null
             },
