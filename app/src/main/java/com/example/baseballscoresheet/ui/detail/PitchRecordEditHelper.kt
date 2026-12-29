@@ -1,6 +1,6 @@
 package com.example.baseballscoresheet.ui.detail
 
-import android.widget.Toast
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
@@ -19,7 +19,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1211,7 +1210,6 @@ fun PitchRecordEditDialog(
     var batterMenuExpanded by remember { mutableStateOf(false) }
     var pitcherMenuExpanded by remember { mutableStateOf(false) }
 
-    val context = LocalContext.current
     val confirmAllowed = outDelta == 0 || outDeltaConfirmed
     AppFormBottomSheet(
         title = "${record.inning}回${if (record.isTop) "表" else "裏"} の記録を修正",
@@ -1231,7 +1229,7 @@ fun PitchRecordEditDialog(
             )
             val err = outcome.errorMessage
             if (err != null) {
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                AppToast.show(err)
             } else {
                 val finalRecord = outcome.record.copy(
                     battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
