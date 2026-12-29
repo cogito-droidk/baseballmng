@@ -184,7 +184,8 @@ object PracticeToolsLogic {
         sessionMillis: List<Long>,
         measuredAt: Long
     ): List<BaseRunningSummary> {
-        if (playerId <= 0L || !baseLengthMeters.isFinite() || baseLengthMeters <= 0.0 || baseCount <= 0) {
+        val invalidLength = !baseLengthMeters.isFinite() || baseLengthMeters <= 0.0
+        if (playerId <= 0L || invalidLength || baseCount <= 0) {
             return existing
         }
         val valid = sessionMillis.filter { it > 0L }
