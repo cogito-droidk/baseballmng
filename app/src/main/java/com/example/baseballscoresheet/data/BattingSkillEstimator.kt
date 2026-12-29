@@ -411,7 +411,8 @@ object BattingSkillEstimator {
                 val bb = line.walks.coerceAtLeast(0) + line.hbp.coerceAtLeast(0)
                 val so = line.strikeouts.coerceAtLeast(0)
                 val sb = line.stolenBases.coerceAtLeast(0)
-                val ab = (effectivePa - bb - line.sacHits.coerceAtLeast(0) - line.sacFlies.coerceAtLeast(0)).coerceAtLeast(0)
+                val sf = line.sacFlies.coerceAtLeast(0)
+                val ab = (effectivePa - bb - line.sacHits.coerceAtLeast(0) - sf).coerceAtLeast(0)
                 acc.rawPa += effectivePa
                 acc.rawAb += ab
                 acc.rawSingles += s
@@ -423,7 +424,7 @@ object BattingSkillEstimator {
                 acc.rawStolenBases += sb
                 acc.weightedPa += effectivePa * weight
                 acc.weightedAb += ab * weight
-                acc.weightedObpDenom += (ab + bb) * weight
+                acc.weightedObpDenom += (ab + bb + sf) * weight
                 acc.weightedSingles += s * weight
                 acc.weightedDoubles += d * weight
                 acc.weightedTriples += t * weight

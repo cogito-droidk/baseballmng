@@ -243,15 +243,20 @@ fun BitmapSharePreviewDialog(
                         extension = "png"
                     )
                     scope.launch {
-                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            ShareFileHelper.shareBitmap(
+                        val cachedFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ShareFileHelper.saveBitmapToCache(
                                 context = context,
                                 bitmap = bitmap,
                                 fileName = fileName,
-                                chooserTitle = chooserTitle,
                                 cacheSubDir = cacheSubDir
                             )
                         }
+                        val ok = cachedFile != null && ShareFileHelper.shareFile(
+                            context = context,
+                            file = cachedFile,
+                            mimeType = "image/png",
+                            chooserTitle = chooserTitle
+                        )
                         if (!ok) {
                             com.example.baseballscoresheet.ui.components.AppToast.error("画像の共有に失敗しました")
                         }

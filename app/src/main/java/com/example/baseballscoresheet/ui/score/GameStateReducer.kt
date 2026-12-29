@@ -577,7 +577,7 @@ object GameStateReducer {
                         runner2 = applied.r2
                         runner3 = applied.r3
                         if (record.outsBefore >= 1 || record.memo.contains("一死")) {
-                            outs = maxOf(outs, 1)
+                            outs = maxOf(outs, record.outsBefore.coerceIn(1, 2))
                         }
                     } else if (record.runnerMovements.isNotEmpty()) {
                         val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)

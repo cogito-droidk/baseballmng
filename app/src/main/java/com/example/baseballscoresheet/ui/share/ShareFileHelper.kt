@@ -113,6 +113,31 @@ object ShareFileHelper {
     }
 
     /**
+     * Bitmap を一時キャッシュ（`cacheDir/shared/<cacheSubDir>`）へ PNG 書き出しして返す。
+     */
+    fun saveBitmapToCache(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String,
+        cacheSubDir: String = "shared_images"
+    ): File? {
+        return try {
+            val file = createSharedFile(
+                context = context,
+                subDir = cacheSubDir,
+                rawFileName = fileName,
+                extension = "png"
+            )
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            file
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * Bitmap を一時キャッシュ（`cacheDir/shared/<cacheSubDir>`）へ PNG 書き出しし、
      * FileProvider 経由で共有インテントを発行する。
      */
@@ -125,27 +150,15 @@ object ShareFileHelper {
         text: String? = null,
         cacheSubDir: String = "shared_images"
     ): Boolean {
-        return try {
-            val file = createSharedFile(
-                context = context,
-                subDir = cacheSubDir,
-                rawFileName = fileName,
-                extension = "png"
-            )
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            shareFile(
-                context = context,
-                file = file,
-                mimeType = "image/png",
-                chooserTitle = chooserTitle,
-                subject = subject,
-                text = text
-            )
-        } catch (_: Exception) {
-            false
-        }
+        val file = saveBitmapToCache(context, bitmap, fileName, cacheSubDir) ?: return false
+        return shareFile(
+            context = context,
+            file = file,
+            mimeType = "image/png",
+            chooserTitle = chooserTitle,
+            subject = subject,
+            text = text
+        )
     }
 
     /**
