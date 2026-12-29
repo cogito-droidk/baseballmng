@@ -56,11 +56,13 @@ data class BoardMatchResult(
     val memo: String = ""
 ) {
     val isPlayed: Boolean
-        get() = status != BoardMatchStatus.UNPLAYED
+        get() = status == BoardMatchStatus.FORFEIT_A ||
+            status == BoardMatchStatus.FORFEIT_B ||
+            (status == BoardMatchStatus.FINAL && scoreA != null && scoreB != null)
 
     /** teamAId が勝者なら teamAId、teamBId が勝者なら teamBId、引き分け/未消化は null */
     fun winnerTeamId(): String? {
-        if (isSeedBye) return teamAId ?: teamBId
+        if (isSeedBye && (teamAId == null || teamBId == null)) return teamAId ?: teamBId
         return when (status) {
             BoardMatchStatus.UNPLAYED -> null
             BoardMatchStatus.FORFEIT_A -> teamAId
@@ -206,9 +208,29 @@ object TournamentBoardHelpers {
         return allCandidates.filter { cand ->
             val tournamentMatches = normBoardTournament.isEmpty() ||
                 normalizeName(cand.tournamentName) == normBoardTournament
-            val opponentMatches = (opponent.linkedTeamId != null && opponent.linkedTeamId == cand.opponentTeamId) ||
+            val opponentMatches = if (opponent.linkedTeamId != null) {
+                opponent.linkedTeamId == cand.opponentTeamId
+            } else {
                 normalizeName(cand.opponentName) == normOpponentName
+            }
             tournamentMatches && opponentMatches
+        }
+    }
+
+    /**
+     * 試合候補（同点時の抽選勝ち/抽選負けを含む）から BoardMatchStatus を決定する単一ヘルパー。
+     */
+    fun resolveBoardMatchStatusForCandidate(
+        candidate: BoardGameCandidate,
+        aIsMyTeam: Boolean
+    ): BoardMatchStatus {
+        val isTieLottery = candidate.myScore == candidate.opponentScore &&
+            (candidate.endReason == "抽選勝ち" || candidate.endReason == "抽選負け")
+        return if (isTieLottery) {
+            val myWon = candidate.endReason == "抽選勝ち"
+            if (aIsMyTeam == myWon) BoardMatchStatus.FORFEIT_A else BoardMatchStatus.FORFEIT_B
+        } else {
+            BoardMatchStatus.FINAL
         }
     }
 

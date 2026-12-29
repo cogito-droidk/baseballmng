@@ -228,6 +228,7 @@ data class LineupPlan(
     val subNotes: String = "", // 途中交代メモ（自由テキスト）
     val isTeeBall: Boolean = false, // Tボール (10人制・外野4人)
     val isTossBall: Boolean = false, // トスボール (10人制・中セン)
+    val useDH: Boolean = false, // DH制（指名打者）
     val seasonId: Long? = null, // 紐づく自チーム年度ID
     val plannedInnings: Int? = null, // 想定イニング数（未設定時はアプリ設定の基本イニング数）
     val divisionId: Long? = null // 紐づく自チーム部門ID（null = 全体・未設定）

@@ -1207,8 +1207,8 @@ fun DispatchPlanEditScreen(
     // ── 臨時車追加ダイアログ ──
     if (showAddTempVehicleDialog) {
         AddTempVehicleDialog(
-            onAdd = { name, driver ->
-                viewModel.addTempVehicle(name, driver)
+            onAdd = { name, driver, overrideCap ->
+                viewModel.addTempVehicle(name, driver, overrideCap)
                 showAddTempVehicleDialog = false
             },
             onDismiss = { showAddTempVehicleDialog = false }

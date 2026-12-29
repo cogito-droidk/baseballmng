@@ -130,6 +130,7 @@ data class PlayerAbilityInput(
     val attendanceRate: Double = 0.0,
     val isRisingTrend: Boolean = false,
     val seasonGamesTotal: Int = 0,
+    val baseInnings: Int = 7,
     val weightedCounts: WeightedBatterCounts? = null,
     val lowerOrderPrior: LowerOrderPrior? = null,
     val runningAbilityBonus: Int = 0

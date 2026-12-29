@@ -859,9 +859,9 @@ class TeamStatsViewModel(
                 pitcherLines = matchedPitchers,
                 sourceLabel = "csv_import",
                 gameCountOverride = gameCount.coerceAtLeast(0),
-                winsOverride = wins,
-                lossesOverride = losses,
-                drawsOverride = draws
+                winsOverride = wins?.coerceAtLeast(0),
+                lossesOverride = losses?.coerceAtLeast(0),
+                drawsOverride = draws?.coerceAtLeast(0)
             )
         )
         repository.insertGame(game)
@@ -954,6 +954,10 @@ class TeamStatsViewModel(
                         targetDivisionId = resolvedDivisionId,
                         excludeGameIds = processedGameIds
                     )
+                    if (existing != null && duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING) {
+                        processedGameIds.add(existing.id)
+                        continue
+                    }
                     val updatedGame = if (existing != null) {
                         val prevStats = existing.manualStats ?: ManualGameStats()
                         existing.copy(
@@ -1223,11 +1227,10 @@ class TeamStatsViewModel(
             grouped[line.playerId] = if (prev == null) {
                 line
             } else {
-                val mergedEr = when {
-                    prev.earnedRuns == null && line.earnedRuns == null -> null
-                    prev.earnedRuns == null -> prev.runsAllowed + (line.earnedRuns ?: line.runsAllowed)
-                    line.earnedRuns == null -> prev.earnedRuns + line.runsAllowed
-                    else -> prev.earnedRuns + line.earnedRuns
+                val mergedEr = if (prev.earnedRuns != null && line.earnedRuns != null) {
+                    prev.earnedRuns + line.earnedRuns
+                } else {
+                    null
                 }
                 prev.copy(
                     gamesPitched = prev.gamesPitched + line.gamesPitched,
@@ -1308,14 +1311,12 @@ class TeamStatsViewModel(
     }
 
     private fun compareNullableDouble(a: Double?, b: Double?, desc: Boolean): Int {
-        val aInvalid = a == null || a.isNaN()
-        val bInvalid = b == null || b.isNaN()
+        val aInvalid = a == null || !a.isFinite()
+        val bInvalid = b == null || !b.isFinite()
         if (aInvalid && bInvalid) return 0
-        if (aInvalid) return 1 // null / NaN は常に末尾
+        if (aInvalid) return 1 // null / NaN / ±Infinity は常に末尾
         if (bInvalid) return -1
-        val va = a ?: return 1
-        val vb = b ?: return -1
-        return if (desc) vb.compareTo(va) else va.compareTo(vb)
+        return if (desc) b.compareTo(a) else a.compareTo(b)
     }
 
     private fun batterMetric(s: BatterStats, key: BatterSortKey): Double? = when (key) {

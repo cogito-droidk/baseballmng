@@ -158,10 +158,7 @@ object RetroactiveSubstitutionValidator {
             matchingRecords.forEach { rec ->
                 if (posNum != null && rec.errorFielder == posNum) errors += 1
                 if (posNum != null && rec.secondaryErrorFielder == posNum) errors += 1
-                val seq = rec.playSequence
-                    ?.split("-", "→")
-                    ?.mapNotNull { it.trim().toIntOrNull() }
-                    .orEmpty()
+                val seq = extractFielderNumbers(rec.playSequence)
                 val outsRecorded = PlayClassification.computeOutsRecorded(rec)
                 if (posNum != null && seq.isNotEmpty()) {
                     if (outsRecorded >= 2 && seq.size >= outsRecorded) {
@@ -217,6 +214,7 @@ object RetroactiveSubstitutionValidator {
         "レフト" -> 7
         "センター" -> 8
         "ライト" -> 9
+        "中セン", "中堅" -> 10
         else -> null
     }
 }

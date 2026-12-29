@@ -113,6 +113,31 @@ object ShareFileHelper {
     }
 
     /**
+     * Bitmap を一時キャッシュ（`cacheDir/shared/<cacheSubDir>`）へ PNG 書き出しして返す。
+     */
+    fun saveBitmapToCache(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String,
+        cacheSubDir: String = "shared_images"
+    ): File? {
+        return try {
+            val file = createSharedFile(
+                context = context,
+                subDir = cacheSubDir,
+                rawFileName = fileName,
+                extension = "png"
+            )
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            file
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * Bitmap を一時キャッシュ（`cacheDir/shared/<cacheSubDir>`）へ PNG 書き出しし、
      * FileProvider 経由で共有インテントを発行する。
      */
@@ -125,27 +150,15 @@ object ShareFileHelper {
         text: String? = null,
         cacheSubDir: String = "shared_images"
     ): Boolean {
-        return try {
-            val file = createSharedFile(
-                context = context,
-                subDir = cacheSubDir,
-                rawFileName = fileName,
-                extension = "png"
-            )
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            shareFile(
-                context = context,
-                file = file,
-                mimeType = "image/png",
-                chooserTitle = chooserTitle,
-                subject = subject,
-                text = text
-            )
-        } catch (_: Exception) {
-            false
-        }
+        val file = saveBitmapToCache(context, bitmap, fileName, cacheSubDir) ?: return false
+        return shareFile(
+            context = context,
+            file = file,
+            mimeType = "image/png",
+            chooserTitle = chooserTitle,
+            subject = subject,
+            text = text
+        )
     }
 
     /**
@@ -226,11 +239,31 @@ object ShareFileHelper {
         text: String,
         toastMessage: String? = "クリップボードにコピーしました"
     ) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         if (!toastMessage.isNullOrBlank()) {
             AppToast.show(toastMessage)
         }
+    }
+
+    /**
+     * ギャラリー保存用に拡張子（例: .png）を保持しつつベース名のみをサニタイズ・短縮する。
+     */
+    internal fun buildSafeGalleryFileName(
+        fileName: String,
+        fallbackBase: String = "image",
+        defaultExtension: String = ".png",
+        maxBaseLength: Int = 56
+    ): String {
+        val trimmed = fileName.trim()
+        val lastDot = trimmed.lastIndexOf('.')
+        val hasExtension = lastDot >= 0 && lastDot < trimmed.length - 1
+        val rawBase = if (hasExtension) trimmed.substring(0, lastDot) else trimmed
+        val rawExt = if (hasExtension) trimmed.substring(lastDot + 1) else defaultExtension.removePrefix(".")
+        val validExt = rawExt.takeIf { Regex("^[a-zA-Z0-9]{1,12}$").matches(it) }?.lowercase()
+            ?: defaultExtension.removePrefix(".").ifBlank { "png" }
+        val safeBase = ShareFormatUtils.sanitizeFileName(rawBase, maxLength = maxBaseLength, fallback = fallbackBase)
+        return "$safeBase.$validExt"
     }
 
     /**
@@ -243,7 +276,7 @@ object ShareFileHelper {
         fileName: String,
         relativeSubDir: String = "BaseballScoreSheet"
     ): Boolean {
-        val safeFileName = ShareFormatUtils.sanitizeFileName(fileName, fallback = "image.png")
+        val safeFileName = buildSafeGalleryFileName(fileName)
         val safeSubDir = ShareFormatUtils.sanitizeFileName(relativeSubDir, fallback = "BaseballScoreSheet")
         var insertedUri: Uri? = null
         return try {
@@ -285,6 +318,7 @@ object ShareFileHelper {
         uri: Uri,
         bitmap: Bitmap
     ): Boolean {
+        if (bitmap.isRecycled) return false
         return try {
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)

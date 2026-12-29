@@ -912,7 +912,11 @@ object PracticePdfExporter {
                 " (時間指定: $pStr)"
             } else ""
             val fullCoachesLine = "👤 指導者: $coachesText"
-            val fullPlayersLine = "👥 参加選手: ${plan.participatingPlayerIds.size}名$attSuffix"
+            val regularParticipantIds = plan.participatingPlayerIds.filter { id ->
+                val p = allPlayers.find { it.id == id }
+                p != null && !p.isTemporary && !p.isPreEnrolled()
+            }
+            val fullPlayersLine = "👥 参加選手: ${regularParticipantIds.size}名$attSuffix"
 
             val infoLines = mutableListOf<Triple<String, Int, Boolean>>()
             infoLines.add(Triple("⏰ 時間: ${plan.startTime} 〜 ${plan.endTime}    📍 場所: ${plan.location.ifBlank { "グラウンド" }}", android.graphics.Color.parseColor("#374151"), false))
@@ -1009,11 +1013,21 @@ object PracticePdfExporter {
                 // 担当・場所
                 paint.color = android.graphics.Color.parseColor("#4B5563")
                 paint.isFakeBoldText = false
-                val rawItemCoach = item.coachName.ifBlank { "-" }
-                val itemCoachAtt = if (rawItemCoach != "-" && plan.coachAttendances.containsKey(rawItemCoach)) " [${plan.coachAttendances[rawItemCoach]}]" else ""
-                val coachDisplay = if (isRotation) "${item.stations.size}箇所ローテ" else "$rawItemCoach$itemCoachAtt"
+                val rawItemCoaches = item.coachName
+                    .split("・", "、", ",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .ifEmpty { listOf("-") }
+                val coachWithAtt = rawItemCoaches.joinToString("・") { cName ->
+                    val att = if (cName != "-" && plan.coachAttendances.containsKey(cName)) " [${plan.coachAttendances[cName]}]" else ""
+                    "$cName$att"
+                }
+                val coachDisplayRaw = if (isRotation) "${item.stations.size}箇所ローテ" else coachWithAtt
+                val coachDisplay = if (coachDisplayRaw.length > 14) coachDisplayRaw.take(14) + "…" else coachDisplayRaw
+                val locRaw = item.location.ifBlank { "-" }
+                val locDisplay = if (locRaw.length > 16) locRaw.take(16) + "…" else locRaw
                 canvas.drawText(coachDisplay, 350f, currentY + 14f, paint)
-                canvas.drawText(item.location.ifBlank { "-" }, 440f, currentY + 14f, paint)
+                canvas.drawText(locDisplay, 440f, currentY + 14f, paint)
 
                 currentY += 22f
 

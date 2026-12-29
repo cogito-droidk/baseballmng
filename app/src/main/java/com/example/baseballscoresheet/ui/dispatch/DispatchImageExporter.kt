@@ -68,7 +68,7 @@ object DispatchImageExporter {
         val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
             kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
         } else 1f
-        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
     }
 
     fun renderBitmap(
@@ -679,12 +679,17 @@ object DispatchImageExporter {
     }
 
     private fun wrapLines(text: String, maxCharsPerLine: Int): List<String> {
+        if (maxCharsPerLine <= 0) return emptyList()
         val result = mutableListOf<String>()
         text.lines().forEach { rawLine ->
             var remaining = rawLine.trim()
             while (remaining.length > maxCharsPerLine) {
-                result.add(remaining.substring(0, maxCharsPerLine))
-                remaining = remaining.substring(maxCharsPerLine)
+                var cut = maxCharsPerLine
+                if (cut > 1 && Character.isHighSurrogate(remaining[cut - 1])) {
+                    cut--
+                }
+                result.add(remaining.substring(0, cut))
+                remaining = remaining.substring(cut)
             }
             if (remaining.isNotEmpty()) result.add(remaining)
         }
@@ -692,9 +697,13 @@ object DispatchImageExporter {
     }
 
     private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
         if (paint.measureText(text) <= maxWidth) return text
         var end = text.length
         while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        if (end > 1 && Character.isHighSurrogate(text[end - 1])) {
             end--
         }
         return text.substring(0, end) + "…"

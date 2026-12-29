@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -232,14 +233,22 @@ fun DrillImageZoomDialog(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.92f))
         ) {
+            var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onSizeChanged { containerSize = it }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 5f)
-                            if (scale > 1f) {
-                                offset += pan
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = newScale
+                            if (newScale > 1f) {
+                                val maxX = ((containerSize.width * (newScale - 1f)) / 2f).coerceAtLeast(0f)
+                                val maxY = ((containerSize.height * (newScale - 1f)) / 2f).coerceAtLeast(0f)
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                )
                             } else {
                                 offset = Offset.Zero
                             }

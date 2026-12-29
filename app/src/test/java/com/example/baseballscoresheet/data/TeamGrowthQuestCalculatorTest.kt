@@ -506,4 +506,77 @@ class TeamGrowthQuestCalculatorTest {
         assertEquals(1, summary.growthTimeline.single().wins)
         assertEquals(0, summary.growthTimeline.single().losses)
     }
+
+    @Test
+    fun accumulateGameIntoPeriod_clampsHalfInningOutsAndUsesResponsibilityTracker() {
+        val game = Game(
+            id = 60L,
+            date = "2026-06-15",
+            homeTeamId = myTeam.id,
+            visitorTeamId = oppTeam.id,
+            location = "G",
+            memo = "",
+            isFinished = true
+        )
+        // 同一半イニング（1回表）にエラー出塁後、2死で本塁打、さらにアウトを4つ記録する異常データ
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 60L, inning = 1, isTop = true, batterId = 101L, pitcherId = 1L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "エラー",
+                playResultDetail = "エラー", errorFielder = 6,
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                runnerMovements = listOf(RunnerMovement(101L, 0, 1, false)),
+                eventType = PitchRecord.EVENT_AT_BAT
+            ),
+            PitchRecord(
+                id = 2L, gameId = 60L, inning = 1, isTop = true, batterId = 102L, pitcherId = 1L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+                playResultDetail = "ゴロ", outsRecorded = 1,
+                runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_AT_BAT
+            ),
+            PitchRecord(
+                id = 3L, gameId = 60L, inning = 1, isTop = true, batterId = 103L, pitcherId = 1L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+                playResultDetail = "ゴロ", outsRecorded = 1,
+                runnerStatusBefore = "100", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_AT_BAT
+            ),
+            PitchRecord(
+                id = 4L, gameId = 60L, inning = 1, isTop = true, batterId = 104L, pitcherId = 1L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打",
+                playResultDetail = "本塁打", runsScored = 2,
+                runnerStatusBefore = "100", runnerStatusAfter = "000",
+                runnerMovements = listOf(
+                    RunnerMovement(101L, 1, 4, false),
+                    RunnerMovement(104L, 0, 4, false)
+                ),
+                eventType = PitchRecord.EVENT_AT_BAT
+            ),
+            PitchRecord(
+                id = 5L, gameId = 60L, inning = 1, isTop = true, batterId = 105L, pitcherId = 1L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+                playResultDetail = "ゴロ", outsRecorded = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT
+            ),
+            PitchRecord(
+                id = 6L, gameId = 60L, inning = 1, isTop = true, batterId = 106L, pitcherId = 1L,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+                playResultDetail = "ゴロ", outsRecorded = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT
+            )
+        )
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val players = listOf(samplePlayer(1L, "投手1"))
+        val snapshot = StatsCalculator.calculate(teams, players, listOf(game), records, filter)
+        val summary = TeamGrowthQuestCalculator.calculate(
+            teams = teams,
+            players = players,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = filter,
+            snapshot = snapshot,
+            referenceDate = refCalendar()
+        )
+        // 半イニング最大3アウトかつエラー延命後の2失点は非自責なので、異常値にならず評価されること
+        assertTrue(summary.growthTimeline.single().power.pitching >= 0)
+    }
 }

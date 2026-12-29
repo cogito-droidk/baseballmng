@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.score
 import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
@@ -121,15 +122,22 @@ internal fun resolveRunnerEventContextForPlay(playDetail: String): RunnerEventCo
 /**
  * 走者（および打者走者）の目的地で、後位走者が前位走者を追い越しているか判定する。
  * アウト(0)の走者は追い越し判定から除外し、本塁生還(4)同士は同時生還として許容する。
+ * 目的地が null の暗黙据え置き走者は、hasRunner1/2/3 が true の場合に開始塁へ据え置きとして扱う。
  */
 internal fun hasRunnerOvertake(
     batterDest: Int?,
     runner1Dest: Int?,
     runner2Dest: Int?,
-    runner3Dest: Int?
+    runner3Dest: Int?,
+    hasRunner1: Boolean = runner1Dest != null,
+    hasRunner2: Boolean = runner2Dest != null,
+    hasRunner3: Boolean = runner3Dest != null
 ): Boolean {
+    val effectiveRunner3 = if (hasRunner3) runner3Dest ?: 3 else null
+    val effectiveRunner2 = if (hasRunner2) runner2Dest ?: 2 else null
+    val effectiveRunner1 = if (hasRunner1) runner1Dest ?: 1 else null
     // 前位走者から後位走者の順に並べる（3塁 → 2塁 → 1塁 → 打者）
-    val orderedDests = listOf(runner3Dest, runner2Dest, runner1Dest, batterDest)
+    val orderedDests = listOf(effectiveRunner3, effectiveRunner2, effectiveRunner1, batterDest)
         .filterNotNull()
         .filter { it in 1..4 }
     for (i in 0 until orderedDests.size) {
@@ -241,9 +249,10 @@ internal fun applyPlayRecordEdit(
     memo: String,
     isPending: Boolean,
     newRunnerEventDetail: String? = null,
-    newPlayResultDetail: String? = null
+    newPlayResultDetail: String? = null,
+    maxFielders: Int = 10
 ): PitchRecord {
-    val cleanedFielders = selectedFielders.filter { it in 1..9 }
+    val cleanedFielders = selectedFielders.filter { it in 1..maxFielders }
     val newSequence = if (
         !record.playSequence.isNullOrBlank() &&
         cleanedFielders == extractFielderNumbers(record.playSequence)
@@ -290,10 +299,21 @@ internal fun applyPlayRecordEdit(
             record.secondaryErrorFielder
         else -> null
     }
-    val isUnearnedAtBatDetail = updatedPlayResultType == "エラー" ||
-        updatedDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
-    val wasUnearnedAtBatDetail = record.playResultType == "エラー" ||
-        record.playResultDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
+    val movementCauses = record.runnerMovements.map { it.cause }
+    val isUnearnedAtBatDetail = !PlayClassification.resolveAtBatIsEarnedRun(
+        playResultType = updatedPlayResultType,
+        playResultDetail = updatedDetail,
+        memo = memo.trim(),
+        movementCauses = movementCauses,
+        defaultValue = true
+    )
+    val wasUnearnedAtBatDetail = !PlayClassification.resolveAtBatIsEarnedRun(
+        playResultType = record.playResultType,
+        playResultDetail = record.playResultDetail,
+        memo = record.memo,
+        movementCauses = movementCauses,
+        defaultValue = true
+    )
     val isUnearnedRunnerDetail = isRunnerErrorEvent || updatedDetail == "捕逸"
     val wasUnearnedRunnerDetail = record.playResultDetail in setOf(
         "けん制悪送球", "盗塁+送球エラー", "送球エラー進塁", "挟殺エラー", "捕逸"
@@ -470,14 +490,17 @@ internal fun buildPitcherSubstitutions(
     }
 }
 
-private val FIELDER_NUM_REGEX = Regex("[1-9]")
+private val FIELDER_NUM_REGEX = Regex("""\d+""")
 
 /**
- * 守備経路文字列（例: "1・4-3", "6.2.5.1.4-5", "-6", "3-1A"）から野手番号(1..9)を安全に抽出する。
+ * 守備経路文字列（例: "1・4-3", "6.2.5.1.4-5", "3-10", "-6", "3-1A"）から野手番号(1..maxFielders)を安全に抽出する。
  */
-internal fun extractFielderNumbers(sequence: String?): List<Int> {
+internal fun extractFielderNumbers(sequence: String?, maxFielders: Int = 10): List<Int> {
     if (sequence.isNullOrBlank()) return emptyList()
-    return FIELDER_NUM_REGEX.findAll(sequence).mapNotNull { it.value.toIntOrNull() }.toList()
+    return FIELDER_NUM_REGEX.findAll(sequence)
+        .mapNotNull { it.value.toIntOrNull() }
+        .filter { it in 1..maxFielders }
+        .toList()
 }
 
 /**
@@ -488,9 +511,10 @@ internal fun extractFielderNumbers(sequence: String?): List<Int> {
 internal fun formatRundownSequence(
     fielders: List<Int>,
     isErrorSafe: Boolean,
-    symbols: ScorebookSymbols = ScorebookConfig.symbols
+    symbols: ScorebookSymbols = ScorebookConfig.symbols,
+    maxFielders: Int = 10
 ): String {
-    val cleaned = fielders.filter { it in 1..9 }
+    val cleaned = fielders.filter { it in 1..maxFielders }
     if (cleaned.isEmpty()) {
         return if (isErrorSafe) symbols.error else symbols.touchOut
     }
@@ -507,9 +531,10 @@ internal fun formatRundownSequence(
  */
 internal fun formatOverrunOutSequence(
     fielder: Int?,
-    symbols: ScorebookSymbols = ScorebookConfig.symbols
+    symbols: ScorebookSymbols = ScorebookConfig.symbols,
+    maxFielders: Int = 10
 ): String {
-    return if (fielder in 1..9) "-$fielder ${symbols.touchOut}" else symbols.touchOut
+    return if (fielder in 1..maxFielders) "-$fielder ${symbols.touchOut}" else symbols.touchOut
 }
 
 /**
@@ -609,16 +634,19 @@ private val VALID_BASE_COVER_SUFFIXES = setOf("A", "B", "C", "H")
 internal fun formatPlaySequenceWithDeflections(
     selectedFielders: List<Int>,
     deflectedBoundaryIndices: Set<Int> = emptySet(),
-    baseCoverSuffix: String? = null
+    baseCoverSuffix: String? = null,
+    maxFielders: Int = 10
 ): String? {
-    val cleaned = selectedFielders.filter { it in 1..9 }
-    if (cleaned.isEmpty()) return null
+    val keptIndices = selectedFielders.indices.filter { selectedFielders[it] in 1..maxFielders }
+    if (keptIndices.isEmpty()) return null
     val baseRoute = buildString {
-        cleaned.forEachIndexed { idx, fielder ->
-            if (idx > 0) {
-                append(if ((idx - 1) in deflectedBoundaryIndices) "・" else "-")
+        keptIndices.forEachIndexed { newIdx, origIdx ->
+            if (newIdx > 0) {
+                val prevOrigIdx = keptIndices[newIdx - 1]
+                val hasDeflectionBetween = (prevOrigIdx until origIdx).any { it in deflectedBoundaryIndices }
+                append(if (hasDeflectionBetween) "・" else "-")
             }
-            append(fielder)
+            append(selectedFielders[origIdx])
         }
     }
     val suffix = baseCoverSuffix?.trim()?.uppercase()?.takeIf { it in VALID_BASE_COVER_SUFFIXES }
@@ -692,29 +720,16 @@ internal fun shouldAllowFollowUpRunnerEvent(
 
 /**
  * 打撃結果記録時の自責点フラグ（isEarnedRun）を解決する。
- * エラー・打撃妨害および捕逸由来の振り逃げ(セーフ)は false、暴投由来の振り逃げ(セーフ)は true、その他は入力値を尊重する。
+ * PlayClassification.resolveAtBatIsEarnedRun に委譲する。
  */
 internal fun resolvePlayResultIsEarnedRun(
     normalizedType: String,
     input: PlayResultInput,
     movements: List<RunnerMovement>
-): Boolean {
-    val isDroppedThirdStrikeSafe = input.detail == "振り逃げ(セーフ)" || input.detail == "振り逃げ"
-    val isPassedBallDts = isDroppedThirdStrikeSafe && (
-        input.memo.contains("捕逸") ||
-            input.memo.contains("パスボール") ||
-            input.memo.contains("PB") ||
-            movements.any { it.cause.contains("PB") }
-        )
-    val isWildPitchDts = isDroppedThirdStrikeSafe && (
-        input.memo.contains("暴投") ||
-            input.memo.contains("WP") ||
-            movements.any { it.cause.contains("WP") }
-        )
-    return when {
-        normalizedType == "エラー" || input.detail == "打撃妨害" -> false
-        isPassedBallDts -> false
-        isWildPitchDts -> true
-        else -> input.isEarnedRun
-    }
-}
+): Boolean = PlayClassification.resolveAtBatIsEarnedRun(
+    playResultType = normalizedType,
+    playResultDetail = input.detail,
+    memo = input.memo,
+    movementCauses = movements.map { it.cause },
+    defaultValue = input.isEarnedRun
+)

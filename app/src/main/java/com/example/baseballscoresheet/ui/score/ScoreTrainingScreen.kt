@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.ScoreInputMode
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.ButtonBall
 import com.example.baseballscoresheet.theme.ButtonBatting
@@ -426,12 +427,14 @@ private fun TrainingCommentaryBanner(
     isHintVisible: Boolean,
     onToggleHint: () -> Unit
 ) {
+    val refined = LocalRefinedUi.current
     val progress = (playNumber.toFloat() / totalPlays.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (refined) 0.dp else 1.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -445,12 +448,16 @@ private fun TrainingCommentaryBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(if (refined) 6.dp else 999.dp),
                     color = MaterialTheme.colorScheme.primary
                 ) {
                     Text(
                         text = "プレー $playNumber / $totalPlays",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = if (refined) {
+                            MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                        } else {
+                            MaterialTheme.typography.labelSmall
+                        },
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -578,9 +585,11 @@ private fun TrainingMiniStatusPanel(
     state: TrainingGameState,
     modifier: Modifier = Modifier
 ) {
+    val refined = LocalRefinedUi.current
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = ScoreboardBg),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (refined) 0.dp else 1.dp),
         modifier = modifier
     ) {
         Column(
@@ -594,13 +603,21 @@ private fun TrainingMiniStatusPanel(
             ) {
                 Text(
                     text = "${state.inning}回${if (state.isTop) "表" else "裏"}",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (refined) {
+                        MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
                     fontWeight = FontWeight.ExtraBold,
                     color = ScoreboardHighlight
                 )
                 Text(
                     text = "${state.visitorTeamName} ${state.visitorScore}-${state.homeScore} ${state.homeTeamName}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = if (refined) {
+                        MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                    } else {
+                        MaterialTheme.typography.labelSmall
+                    },
                     color = ScoreboardText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -834,6 +851,7 @@ private fun TrainingCompletedSummaryView(
     onBackToGame: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val refined = LocalRefinedUi.current
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
@@ -843,6 +861,7 @@ private fun TrainingCompletedSummaryView(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             ),
+            elevation = CardDefaults.cardElevation(defaultElevation = if (refined) 0.dp else 1.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth()
         ) {

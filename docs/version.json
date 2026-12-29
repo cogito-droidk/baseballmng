@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.2.2",
+  "latestVersion": "1.4.0",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "内野安打アーチ描画の位置修正、試合後編集・集計コア・バックアップ・OCR・練習/出欠・配車・画像/共有・オフラインWebViewの品質監査不具合を多数修正"
+  "summary": "打順・期待得点シミュレーター追加/刷新（ベスト3自動探索・1000通り探索・3打席閾値）、大会表UI/共有PNG・ドラッグ並び替え刷新、タイブレーク開始ガイド、任意X点交代、多数の監査バグ修正"
 }

@@ -527,4 +527,146 @@ class ScoreStatsUtilsTest {
         // 通常の日中（12:00 -> 10:00 終了済み）は0分
         assertEquals(0, ScoreStatsUtils.calculateRemainingMinutes("10:00", 12 * 60))
     }
+
+    @Test
+    fun extractFielderNumbers_preservesTenFielderWithoutSplitting() {
+        assertEquals(listOf(3, 10), extractFielderNumbers("3-10"))
+        assertEquals(listOf(10, 4, 3), extractFielderNumbers("10・4-3"))
+        assertEquals(listOf(3), extractFielderNumbers("3-10", maxFielders = 9))
+        assertEquals(listOf(6, 10), extractFielderNumbers("6→10"))
+    }
+
+    @Test
+    fun hasRunnerOvertake_detectsImplicitStayOnBaseWhenDestIsNull() {
+        // 2塁走者が暗黙据え置き(dest=null, hasRunner2=true)、1塁走者が3塁へ → 追い越し
+        assertTrue(
+            hasRunnerOvertake(
+                batterDest = null,
+                runner1Dest = 3,
+                runner2Dest = null,
+                runner3Dest = null,
+                hasRunner1 = true,
+                hasRunner2 = true,
+                hasRunner3 = false
+            )
+        )
+        // 1塁走者が暗黙据え置き(dest=null, hasRunner1=true)、打者が2塁へ → 追い越し
+        assertTrue(
+            hasRunnerOvertake(
+                batterDest = 2,
+                runner1Dest = null,
+                runner2Dest = null,
+                runner3Dest = null,
+                hasRunner1 = true,
+                hasRunner2 = false,
+                hasRunner3 = false
+            )
+        )
+        // 2塁に走者がいない(hasRunner2=false)なら1塁走者の3塁進塁は正常
+        assertFalse(
+            hasRunnerOvertake(
+                batterDest = null,
+                runner1Dest = 3,
+                runner2Dest = null,
+                runner3Dest = null,
+                hasRunner1 = true,
+                hasRunner2 = false,
+                hasRunner3 = false
+            )
+        )
+    }
+
+    @Test
+    fun resolveAtBatIsEarnedRun_unifiesDroppedThirdStrikeWildPitchAndPassedBall() {
+        // 捕逸由来は非自責
+        assertFalse(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "その他",
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "捕逸",
+                defaultValue = true
+            )
+        )
+        // 暴投由来は自責
+        assertTrue(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "その他",
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "暴投",
+                defaultValue = false
+            )
+        )
+        // 原因未指定は defaultValue を尊重
+        assertFalse(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "その他",
+                playResultDetail = "振り逃げ(セーフ)",
+                defaultValue = false
+            )
+        )
+        assertTrue(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "安打",
+                playResultDetail = "単打",
+                defaultValue = true
+            )
+        )
+        // 小文字 pb / wp も判定対象
+        assertFalse(
+            PlayClassification.resolveDroppedThirdStrikeIsEarnedRun(
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "pb",
+                defaultValue = true
+            )
+        )
+        assertTrue(
+            PlayClassification.resolveDroppedThirdStrikeIsEarnedRun(
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "wp",
+                defaultValue = false
+            )
+        )
+    }
+
+    @Test
+    fun fielderTenHelpers_preservePositionTenInFormattingAndEdits() {
+        assertEquals("-10 T.O", formatOverrunOutSequence(10))
+        assertEquals("10・4-3", formatPlaySequenceWithDeflections(listOf(10, 4, 3), setOf(0)))
+        val rec = sampleRecord(id = 99L, playResultType = "アウト", playResultDetail = "ゴロ", fielderInvolved = 6)
+        val edited = applyPlayRecordEdit(
+            record = rec,
+            selectedFielders = listOf(10, 3),
+            memo = "",
+            isPending = false
+        )
+        assertEquals("10-3", edited.playSequence)
+        assertEquals(10, edited.fielderInvolved)
+    }
+
+    @Test
+    fun formatPlaySequenceWithDeflections_remapsBoundaryIndicesWhenFilteringOutOfRange() {
+        // [6, 99, 4, 3] で 99 が除外された場合、6 と 4 の間の境界(0 or 1)が維持されて "6・4-3" になる
+        assertEquals(
+            "6・4-3",
+            formatPlaySequenceWithDeflections(
+                selectedFielders = listOf(6, 99, 4, 3),
+                deflectedBoundaryIndices = setOf(0)
+            )
+        )
+        assertEquals(
+            "6・4-3",
+            formatPlaySequenceWithDeflections(
+                selectedFielders = listOf(6, 99, 4, 3),
+                deflectedBoundaryIndices = setOf(1)
+            )
+        )
+        // 先頭が除外されても残存要素間に誤った中点が付かない
+        assertEquals(
+            "4-3",
+            formatPlaySequenceWithDeflections(
+                selectedFielders = listOf(99, 4, 3),
+                deflectedBoundaryIndices = setOf(0)
+            )
+        )
+    }
 }

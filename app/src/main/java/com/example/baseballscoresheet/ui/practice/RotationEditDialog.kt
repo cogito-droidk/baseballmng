@@ -68,12 +68,13 @@ fun RotationEditDialog(
     var restBetweenRoundsMinutes by remember { mutableIntStateOf(initialItem?.restBetweenRoundsMinutes ?: 2) }
     var groupCount by remember {
         mutableIntStateOf(
-            initialItem?.groups?.size?.coerceIn(2, 6)
-                ?: latestRotationSource?.groups?.size?.coerceIn(2, 6)
+            initialItem?.groups?.size?.coerceIn(1, 8)
+                ?: latestRotationSource?.groups?.size?.coerceIn(1, 8)
                 ?: 4
         )
     }
-    var rounds by remember { mutableIntStateOf(initialItem?.rounds ?: groupCount) }
+    var rounds by remember { mutableIntStateOf((initialItem?.rounds ?: groupCount).coerceIn(1, 8)) }
+    var linkRoundsToGroups by remember { mutableStateOf(initialItem == null || initialItem.rounds == groupCount) }
 
     // 0: 基本・時間, 1: メニュー・コーチ, 2: 班分け
     var activeTabIndex by remember { mutableIntStateOf(0) }
@@ -147,9 +148,11 @@ fun RotationEditDialog(
 
     // グループ数変更時の同期
     fun updateGroupCount(newCount: Int) {
-        val targetCount = newCount.coerceIn(2, 6)
+        val targetCount = newCount.coerceIn(1, 8)
         groupCount = targetCount
-        rounds = targetCount
+        if (linkRoundsToGroups) {
+            rounds = targetCount
+        }
         while (stations.size < targetCount) {
             val idx = stations.size + 1
             val defaultCoach = availableCoaches.getOrNull(idx - 1) ?: ""
@@ -190,7 +193,7 @@ fun RotationEditDialog(
     fun applyGroupsFromSource(source: PracticeItem) {
         val copied = copyRotationGroups(source.groups)
         if (copied.isEmpty()) return
-        val newCount = copied.size.coerceIn(2, 6)
+        val newCount = copied.size.coerceIn(1, 8)
         if (newCount != groupCount) {
             updateGroupCount(newCount)
         }
@@ -444,7 +447,12 @@ fun RotationEditDialog(
                         durationMinutes = durationMinutes,
                         onDurationMinutesChange = { durationMinutes = it.filter(Char::isDigit) },
                         rounds = rounds,
-                        onRoundsChange = { rounds = it.coerceAtLeast(1) },
+                        onRoundsChange = { rounds = it.coerceIn(1, 8) },
+                        linkRoundsToGroups = linkRoundsToGroups,
+                        onLinkRoundsToGroupsChange = { checked ->
+                            linkRoundsToGroups = checked
+                            if (checked) rounds = groupCount
+                        },
                         restBetweenRoundsMinutes = restBetweenRoundsMinutes,
                         onRestBetweenRoundsChange = { restBetweenRoundsMinutes = it },
                         onNextTab = { activeTabIndex = 1 }

@@ -35,7 +35,7 @@ class ManualGameEntryValidationTest {
         assertEquals(2L, issues[0].playerId)
         assertEquals("佐藤", issues[0].playerName)
         assertEquals(2, issues[0].currentPa)
-        assertEquals(4, issues[0].requiredPa)
+        assertEquals(4, issues[0].requiredPa.toInt())
 
         assertTrue(validateManualBatterLines(listOf(valid)).isEmpty())
     }
@@ -55,7 +55,7 @@ class ManualGameEntryValidationTest {
         val line = ManualBatterLine(playerId = 3L, pa = 4, singles = 2, strikeouts = 3)
         val issues = validateManualBatterLines(listOf(line), mapOf(3L to "鈴木"))
         assertEquals(1, issues.size)
-        assertEquals(5, issues[0].requiredPa)
+        assertEquals(5, issues[0].requiredPa.toInt())
 
         val corrected = autoCorrectManualBatterLines(listOf(line))
         assertEquals(5, corrected.single().pa)
@@ -69,5 +69,21 @@ class ManualGameEntryValidationTest {
         assertEquals(false, isValidManualPitcherLine(ManualPitcherLine(playerId = 1L, runsAllowed = 1, earnedRuns = 2)))
         assertEquals(false, isValidManualPitcherLine(ManualPitcherLine(playerId = 1L, outsRecorded = -1)))
         assertEquals(true, isValidManualPitcherLine(ManualPitcherLine(playerId = 1L, outsRecorded = 3, runsAllowed = 2, earnedRuns = 1)))
+    }
+
+    @Test
+    fun validateAndAutoCorrect_usesLongWithoutOverflow() {
+        val huge = ManualBatterLine(
+            playerId = 9L,
+            pa = 10,
+            walks = Int.MAX_VALUE,
+            hbp = 5
+        )
+        val issues = validateManualBatterLines(listOf(huge))
+        assertEquals(1, issues.size)
+        assertEquals(Int.MAX_VALUE.toLong() + 5L, issues.single().requiredPa)
+
+        val corrected = autoCorrectManualBatterLines(listOf(huge))
+        assertEquals(Int.MAX_VALUE, corrected.single().pa)
     }
 }

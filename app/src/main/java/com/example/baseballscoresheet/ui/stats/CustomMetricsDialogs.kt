@@ -68,8 +68,10 @@ fun CustomMetricsManageDialog(
     var showCreateDialog by remember { mutableStateOf(false) }
     var deletingMetric by remember { mutableStateOf<CustomStatsMetric?>(null) }
 
+    val isAtLimit = metrics.size >= CustomMetricEvaluator.MAX_CUSTOM_METRICS
+
     AppFormBottomSheet(
-        title = "カスタム成績指標",
+        title = "カスタム成績指標（${metrics.size} / ${CustomMetricEvaluator.MAX_CUSTOM_METRICS}件）",
         subtitle = "既存データを使った独自の計算式を追加できます。登録した指標は個人成績表・選手詳細・エクスポートに反映されます。",
         onDismiss = onDismiss,
         dismissText = "閉じる"
@@ -80,6 +82,7 @@ fun CustomMetricsManageDialog(
         ) {
             OutlinedButton(
                 onClick = { showCreateDialog = true },
+                enabled = !isAtLimit,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
@@ -88,7 +91,7 @@ fun CustomMetricsManageDialog(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(AppSpacing.xs))
-                Text("新しい指標を追加")
+                Text(if (isAtLimit) "登録上限（20件）に達しています" else "新しい指標を追加")
             }
 
             if (metrics.isEmpty()) {
@@ -212,10 +215,16 @@ private fun CustomMetricEditorDialog(
     var format by remember { mutableStateOf(initial?.format ?: CustomMetricFormat.DECIMAL2) }
     var higherIsBetter by remember { mutableStateOf(initial?.higherIsBetter ?: true) }
     val variables = remember(target) { CustomMetricEvaluator.variablesFor(target) }
+    val isFormulaTooLong = formula.length > CustomMetricEvaluator.MAX_FORMULA_LENGTH
     val validationError = remember(formula, target) {
-        if (formula.isBlank()) null else CustomMetricEvaluator.validate(formula, target)
+        when {
+            formula.isBlank() -> null
+            formula.length > CustomMetricEvaluator.MAX_FORMULA_LENGTH ->
+                "計算式は${CustomMetricEvaluator.MAX_FORMULA_LENGTH}文字以内で入力してください"
+            else -> CustomMetricEvaluator.validate(formula, target)
+        }
     }
-    val canSave = name.isNotBlank() && formula.isNotBlank() && validationError == null
+    val canSave = name.isNotBlank() && formula.isNotBlank() && !isFormulaTooLong && validationError == null
 
     AppFormBottomSheet(
         title = if (initial == null) "カスタム指標を追加" else "カスタム指標を編集",
@@ -254,10 +263,11 @@ private fun CustomMetricEditorDialog(
                 label = { Text("計算式（例: (H + BB) / PA）") },
                 isError = validationError != null,
                 supportingText = {
+                    val countLabel = "${formula.length} / ${CustomMetricEvaluator.MAX_FORMULA_LENGTH}文字"
                     if (validationError != null) {
-                        Text(validationError)
+                        Text("$validationError ($countLabel)")
                     } else {
-                        Text("四則演算 (+ - * /) と括弧 () が使えます")
+                        Text("四則演算 (+ - * /) と括弧 () が使えます（$countLabel）")
                     }
                 },
                 singleLine = true,

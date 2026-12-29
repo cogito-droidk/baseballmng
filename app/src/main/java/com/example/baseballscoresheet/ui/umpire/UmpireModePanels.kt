@@ -64,8 +64,11 @@ import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.theme.PitchWarningOrange
+import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.ClockTimePickerDialog
+import com.example.baseballscoresheet.ui.icons.outlined.Schedule
 import java.util.Calendar
 import java.util.Locale
 
@@ -234,78 +237,94 @@ internal fun UmpireModeBottomBar(
     onOpenQuickMemo: () -> Unit,
     onOpenHistory: () -> Unit
 ) {
+    val refined = LocalRefinedUi.current
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = onOpenQuickMemo,
+            ClampFontScale(maxFontScale = if (refined) 1.06f else 1.15f) {
+                Row(
                     modifier = Modifier
-                        .weight(1.6f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.EditNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (quickMemoCount > 0) {
-                            "振り返りメモ ($quickMemoCount)"
-                        } else {
-                            "振り返りメモを書く"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenHistory,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.History,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (historyCount > 0) {
-                            "履歴 ($historyCount)"
-                        } else {
-                            "履歴"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    val btnShape = RoundedCornerShape(if (refined) 8.dp else 12.dp)
+                    OutlinedButton(
+                        onClick = onOpenQuickMemo,
+                        modifier = Modifier
+                            .weight(1.6f)
+                            .height(48.dp),
+                        shape = btnShape,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.EditNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(if (refined) 16.dp else 20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (quickMemoCount > 0) {
+                                "振り返りメモ ($quickMemoCount)"
+                            } else {
+                                "振り返りメモを書く"
+                            },
+                            style = if (refined) {
+                                MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = btnShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(if (refined) 16.dp else 18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (historyCount > 0) {
+                                "履歴 ($historyCount)"
+                            } else {
+                                "履歴"
+                            },
+                            style = if (refined) {
+                                MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            },
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -317,29 +336,33 @@ internal fun UmpireModeToggleBar(
     isSimpleScoreMode: Boolean,
     onSelectSimpleScoreMode: (Boolean) -> Unit
 ) {
+    val refined = LocalRefinedUi.current
+    val outerShape = RoundedCornerShape(if (refined) 8.dp else 10.dp)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = outerShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            UmpireModeToggleOption(
-                label = "通常",
-                selected = !isSimpleScoreMode,
-                onClick = { onSelectSimpleScoreMode(false) }
-            )
-            UmpireModeToggleOption(
-                label = "簡易スコア",
-                selected = isSimpleScoreMode,
-                onClick = { onSelectSimpleScoreMode(true) }
-            )
+        ClampFontScale(maxFontScale = if (refined) 1.06f else 1.15f) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UmpireModeToggleOption(
+                    label = "通常",
+                    selected = !isSimpleScoreMode,
+                    onClick = { onSelectSimpleScoreMode(false) }
+                )
+                UmpireModeToggleOption(
+                    label = "簡易スコア",
+                    selected = isSimpleScoreMode,
+                    onClick = { onSelectSimpleScoreMode(true) }
+                )
+            }
         }
     }
 }
@@ -350,13 +373,15 @@ private fun RowScope.UmpireModeToggleOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val refined = LocalRefinedUi.current
+    val innerShape = RoundedCornerShape(if (refined) 6.dp else 8.dp)
     Surface(
         modifier = Modifier
             .weight(1f)
             .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(innerShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = innerShape,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -369,7 +394,9 @@ private fun RowScope.UmpireModeToggleOption(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -592,28 +619,52 @@ internal fun UmpireScheduleCard(
                 }
 
                 // 終了予定・残り時間
+                val refined = LocalRefinedUi.current
                 Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (refined) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
                             text = "終了 ",
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
                             text = endStr,
-                            fontSize = 16.sp,
+                            style = if (refined) {
+                                MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontSize = 15.sp)
+                            } else {
+                                MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp)
+                            },
                             fontWeight = FontWeight.Bold,
                             color = if (hasTime) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     if (hasTime && remainingMinutes != null) {
                         Text(
                             text = if (remainingMinutes > 0) "あと${remainingMinutes}分" else "時間終了",
-                            fontSize = 11.sp,
+                            style = if (refined) {
+                                MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 11.sp)
+                            } else {
+                                MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
+                            },
                             fontWeight = FontWeight.SemiBold,
                             color = remainingColor,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

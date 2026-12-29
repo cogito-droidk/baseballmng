@@ -119,9 +119,19 @@ class TournamentBracketLogicTest {
     }
 
     @Test
-    fun normalizeBracketSize_supports32Teams() {
+    fun normalizeBracketSize_supports2To64Teams() {
+        assertEquals(2, TournamentBracketLogic.normalizeBracketSize(2))
+        assertEquals(1, TournamentBracketLogic.totalRounds(2))
         assertEquals(32, TournamentBracketLogic.normalizeBracketSize(17))
         assertEquals(5, TournamentBracketLogic.totalRounds(32))
+        assertEquals(64, TournamentBracketLogic.normalizeBracketSize(33))
+        assertEquals(6, TournamentBracketLogic.totalRounds(64))
+
+        val twoTeams = listOf(
+            BoardTeam(id = "a", name = "A", shortName = "A"),
+            BoardTeam(id = "b", name = "B", shortName = "B")
+        )
+        assertEquals(1, TournamentBracketLogic.buildInitialBracketMatches(twoTeams, bracketSize = 2).size)
     }
 
     @Test
@@ -135,9 +145,9 @@ class TournamentBracketLogicTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun buildInitialBracketMatches_rejectsMoreThan32Teams() {
-        val teams = (1..33).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
-        TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 32)
+    fun buildInitialBracketMatches_rejectsMoreThan64Teams() {
+        val teams = (1..65).map { BoardTeam(id = "t$it", name = "T$it", shortName = "T$it") }
+        TournamentBracketLogic.buildInitialBracketMatches(teams, bracketSize = 64)
     }
 
     @Test
@@ -299,5 +309,43 @@ class TournamentBracketLogicTest {
             }
         }
         assertTrue(verified == 31 * 4)
+    }
+
+    @Test
+    fun buildInitialBracketMatches_returnsEmptyForEmptyTeams() {
+        assertTrue(TournamentBracketLogic.buildInitialBracketMatches(emptyList(), bracketSize = 4).isEmpty())
+    }
+
+    @Test
+    fun boardMatchResult_checksIsPlayedAndSeedWinnerAndLinkedTeamIdPriority() {
+        val finalNullScore = BoardMatchResult(
+            id = "m1", teamAId = "a", teamBId = "b",
+            scoreA = null, scoreB = null, status = BoardMatchStatus.FINAL
+        )
+        assertTrue(!finalNullScore.isPlayed)
+
+        val forfeitLottery = BoardMatchResult(
+            id = "m2", teamAId = "a", teamBId = "b",
+            scoreA = 3, scoreB = 3, status = BoardMatchStatus.FORFEIT_B
+        )
+        assertTrue(forfeitLottery.isPlayed)
+        assertEquals("b", forfeitLottery.winnerTeamId())
+
+        val seedWithBoth = BoardMatchResult(
+            id = "m3", teamAId = "a", teamBId = "b",
+            scoreA = null, scoreB = null, status = BoardMatchStatus.UNPLAYED, isSeedBye = true
+        )
+        assertEquals(null, seedWithBoth.winnerTeamId())
+
+        // linkedTeamId がある場合は同名でも別IDを誤マッチしない
+        val my = BoardTeam(id = "my", name = "自チーム", shortName = "自", isMyTeam = true)
+        val opp = BoardTeam(id = "o", name = "イーグルス", shortName = "イ", linkedTeamId = 10L)
+        val candidates = listOf(
+            BoardGameCandidate(gameId = 1L, date = "2026-05-01", tournamentName = "杯", opponentTeamId = 99L, opponentName = "イーグルス", myScore = 5, opponentScore = 1),
+            BoardGameCandidate(gameId = 2L, date = "2026-05-02", tournamentName = "杯", opponentTeamId = 10L, opponentName = "別表記", myScore = 3, opponentScore = 3, endReason = "抽選勝ち")
+        )
+        val matched = TournamentBoardHelpers.matchCandidatesForPair("杯", my, opp, candidates)
+        assertEquals(listOf(2L), matched.map { it.gameId })
+        assertEquals(BoardMatchStatus.FORFEIT_A, TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(matched.single(), aIsMyTeam = true))
     }
 }

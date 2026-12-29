@@ -83,6 +83,12 @@ class SettingsViewModel(private val repository: DataRepository) : ViewModel() {
         }
     }
 
+    fun updateUseRefinedUi(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateUseRefinedUi(enabled)
+        }
+    }
+
     fun updateAutoCheckAppUpdate(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateAutoCheckAppUpdate(enabled)

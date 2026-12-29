@@ -1,60 +1,95 @@
 package com.example.baseballscoresheet.ui.stats
 
 import android.content.Context
+import com.example.baseballscoresheet.data.JsonFileStore
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import java.io.File
 
 /**
- * 大会表（リーグ星取表・トーナメント表）の軽量永続化ストア。
+ * 大会表（リーグ星取表・トーナメント表）の永続化ストア（JsonFileStore ベース）。
  * 既存の GameDataStore / TeamDataStore / 通算成績ロジックには一切書き込まない。
+ *
+ * - 破損時は JsonFileStore が `.corrupted.<epochMs>` へ退避し、空リスト上書きによる無言全消しを防止する。
+ * - 初回読み込み時、JSON ファイル未存在かつ旧 SharedPreferences にデータがある場合は自動マイグレーションする。
  *
  * ProGuard: TournamentBoard 系はすべて com.example.baseballscoresheet.** 配下の
  * @Serializable クラスであるため app/proguard-rules.pro で自動 -keep 対象。
  */
 object TournamentBoardStore {
-    private const val PREFS_NAME = "tournament_boards_store"
-    private const val KEY_BOARDS_JSON = "boards_json"
+    private const val LEGACY_PREFS_NAME = "tournament_boards_store"
+    private const val LEGACY_KEY_BOARDS_JSON = "boards_json"
+    private const val BOARDS_FILENAME = "tournament_boards.json"
 
-    private val json = Json {
+    private val legacyJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
     private val listSerializer = ListSerializer(TournamentBoard.serializer())
 
-    fun loadBoards(context: Context): List<TournamentBoard> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_BOARDS_JSON, null).orEmpty()
-        if (raw.isBlank()) return emptyList()
-        return runCatching {
-            json.decodeFromString(listSerializer, raw)
-        }.getOrElse { emptyList() }
+    @Volatile
+    private var cachedStore: JsonFileStore? = null
+
+    private fun storeFor(context: Context): JsonFileStore {
+        val baseDir = context.applicationContext.filesDir
+        val existing = cachedStore
+        if (existing != null && existing.baseDir == baseDir) return existing
+        return synchronized(this) {
+            val current = cachedStore
+            if (current != null && current.baseDir == baseDir) {
+                current
+            } else {
+                JsonFileStore(baseDir).also { cachedStore = it }
+            }
+        }
     }
 
-    fun saveBoards(context: Context, boards: List<TournamentBoard>) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val encoded = json.encodeToString(listSerializer, boards)
-        prefs.edit().putString(KEY_BOARDS_JSON, encoded).apply()
+    private fun boardsFile(store: JsonFileStore): File = store.file(BOARDS_FILENAME)
+
+    private fun migrateLegacyPrefsIfNeeded(context: Context, store: JsonFileStore) {
+        val file = boardsFile(store)
+        if (file.exists()) return
+        val prefs = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(LEGACY_KEY_BOARDS_JSON, null).orEmpty()
+        if (raw.isBlank()) return
+        val migrated = runCatching { legacyJson.decodeFromString(listSerializer, raw) }.getOrNull() ?: return
+        if (store.writeList(file, migrated)) {
+            prefs.edit().remove(LEGACY_KEY_BOARDS_JSON).apply()
+        }
+    }
+
+    fun loadBoards(context: Context): List<TournamentBoard> {
+        val store = storeFor(context)
+        migrateLegacyPrefsIfNeeded(context, store)
+        return store.readList(boardsFile(store))
+    }
+
+    fun saveBoards(context: Context, boards: List<TournamentBoard>): Boolean {
+        val store = storeFor(context)
+        return store.writeList(boardsFile(store), boards)
     }
 
     fun replaceFromBackup(context: Context, boards: List<TournamentBoard>): Boolean {
-        return runCatching {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val encoded = json.encodeToString(listSerializer, boards)
-            prefs.edit().putString(KEY_BOARDS_JSON, encoded).commit()
-        }.getOrDefault(false)
+        val store = storeFor(context)
+        val written = store.writeList(boardsFile(store), boards)
+        if (written) {
+            context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(LEGACY_KEY_BOARDS_JSON)
+                .apply()
+        }
+        return written
     }
 
     fun upsertBoard(context: Context, board: TournamentBoard): List<TournamentBoard> {
-        val current = loadBoards(context).toMutableList()
-        val idx = current.indexOfFirst { it.id == board.id }
         val updated = board.copy(updatedAt = System.currentTimeMillis())
-        if (idx >= 0) {
-            current[idx] = updated
-        } else {
-            current.add(0, updated)
-        }
-        saveBoards(context, current)
-        return current
+        val merged = (listOf(updated) + loadBoards(context))
+            .groupBy { it.id }
+            .values
+            .mapNotNull { group -> group.maxByOrNull { it.updatedAt } }
+            .sortedByDescending { it.updatedAt }
+        saveBoards(context, merged)
+        return merged
     }
 
     fun deleteBoard(context: Context, boardId: String): List<TournamentBoard> {

@@ -394,8 +394,8 @@ private fun ManualGameEntryContent(
                 selectedOpponentId,
                 newOpponentName,
                 newOpponentAbbr,
-                myScoreStr.toIntOrNull() ?: 0,
-                oppScoreStr.toIntOrNull() ?: 0,
+                (myScoreStr.toIntOrNull() ?: 0).coerceIn(0, MAX_MANUAL_SCORE),
+                (oppScoreStr.toIntOrNull() ?: 0).coerceIn(0, MAX_MANUAL_SCORE),
                 gameType,
                 endReason,
                 tournamentName,
@@ -524,7 +524,7 @@ private fun ManualGameEntryContent(
                         ) {
                             OutlinedTextField(
                                 value = myScoreStr,
-                                onValueChange = { myScoreStr = it.filter(Char::isDigit) },
+                                onValueChange = { myScoreStr = it.filter(Char::isDigit).take(MAX_MANUAL_SCORE_DIGITS) },
                                 label = { Text("$myTeamName 得点") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -533,7 +533,7 @@ private fun ManualGameEntryContent(
                             )
                             OutlinedTextField(
                                 value = oppScoreStr,
-                                onValueChange = { oppScoreStr = it.filter(Char::isDigit) },
+                                onValueChange = { oppScoreStr = it.filter(Char::isDigit).take(MAX_MANUAL_SCORE_DIGITS) },
                                 label = { Text("相手得点") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -897,19 +897,26 @@ private fun ManualGameEntryContent(
     }
 }
 
+internal const val MAX_MANUAL_SCORE = 999
+internal const val MAX_MANUAL_SCORE_DIGITS = 3
+
 internal data class ManualBatterValidationIssue(
     val playerId: Long,
     val playerName: String,
     val currentPa: Int,
-    val requiredPa: Int
+    val requiredPa: Long
 )
+
+private fun computeRequiredPaLong(line: ManualBatterLine): Long =
+    line.walks.toLong() + line.hbp.toLong() + line.sacHits.toLong() +
+        line.sacFlies.toLong() + line.hits.toLong() + line.strikeouts.toLong()
 
 internal fun validateManualBatterLines(
     lines: List<ManualBatterLine>,
     playerNames: Map<Long, String> = emptyMap()
 ): List<ManualBatterValidationIssue> = lines.mapNotNull { line ->
-    val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits + line.strikeouts
-    if (line.pa < requiredPa) {
+    val requiredPa = computeRequiredPaLong(line)
+    if (line.pa.toLong() < requiredPa) {
         ManualBatterValidationIssue(
             playerId = line.playerId,
             playerName = playerNames[line.playerId] ?: "選手#${line.playerId}",
@@ -924,8 +931,12 @@ internal fun validateManualBatterLines(
 internal fun autoCorrectManualBatterLines(
     lines: List<ManualBatterLine>
 ): List<ManualBatterLine> = lines.map { line ->
-    val requiredPa = line.walks + line.hbp + line.sacHits + line.sacFlies + line.hits + line.strikeouts
-    if (line.pa < requiredPa) line.copy(pa = requiredPa) else line
+    val requiredPa = computeRequiredPaLong(line)
+    if (line.pa.toLong() < requiredPa) {
+        line.copy(pa = requiredPa.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    } else {
+        line
+    }
 }
 
 internal data class ManualPitcherValidationIssue(

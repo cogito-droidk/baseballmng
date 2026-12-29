@@ -638,7 +638,8 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
             6 to ("遊" to "遊撃"),
             7 to ("左" to "左翼"),
             8 to ("中" to "中堅"),
-            9 to ("右" to "右翼")
+            9 to ("右" to "右翼"),
+            10 to ("中セ" to "中セン")
         )
     }
     val posCoords = remember {
@@ -651,7 +652,8 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
             6 to Offset(0.35f, 0.42f),
             7 to Offset(0.18f, 0.22f),
             8 to Offset(0.50f, 0.14f),
-            9 to Offset(0.82f, 0.22f)
+            9 to Offset(0.82f, 0.22f),
+            10 to Offset(0.50f, 0.30f)
         )
     }
     val statByPos = remember(stats) { stats.associateBy { it.position } }
@@ -850,7 +852,8 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
                 }
 
                 val badgeSize = 36.dp
-                (1..9).forEach { pos ->
+                val displayedPositions = (1..9).toList() + (if (stats.any { it.position == 10 }) listOf(10) else emptyList())
+                displayedPositions.forEach { pos ->
                     val coord = posCoords[pos] ?: return@forEach
                     val st = statByPos[pos] ?: PositionErrorStat(pos, 0, 0, 0, 0)
                     val bgColor = when {
@@ -1113,10 +1116,10 @@ private fun BattingOrderProductivityCard(stats: List<BattingOrderStat>) {
 
     val sorted = remember(stats, sortCol, sortAsc) {
         fun compareNullableDouble(a: Double?, b: Double?, asc: Boolean): Int {
-            val aInvalid = a == null || a.isNaN()
-            val bInvalid = b == null || b.isNaN()
+            val aInvalid = a == null || a.isNaN() || a.isInfinite()
+            val bInvalid = b == null || b.isNaN() || b.isInfinite()
             if (aInvalid && bInvalid) return 0
-            if (aInvalid) return 1 // null / NaN は昇順・降順とも常に末尾
+            if (aInvalid) return 1 // null / NaN / ±Infinity は昇順・降順とも常に末尾
             if (bInvalid) return -1
             return if (asc) a.compareTo(b) else b.compareTo(a)
         }

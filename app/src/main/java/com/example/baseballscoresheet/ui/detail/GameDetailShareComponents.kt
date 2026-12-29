@@ -120,7 +120,7 @@ internal fun ScoreSheetShareDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(
-                        previewBitmap?.let { it.width.toFloat() / it.height.toFloat() }
+                        previewBitmap?.let { it.width.coerceAtLeast(1).toFloat() / it.height.coerceAtLeast(1).toFloat() }
                             ?: (ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
                     ),
                 onClick = onZoomPreview

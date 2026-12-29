@@ -47,7 +47,8 @@ data class VehicleAssignment(
     val parkingMemo: String = "",
     val playerIds: List<Long> = emptyList(),
     val coachIds: List<Long> = emptyList(),
-    val guestRiders: List<String> = emptyList() // 母・未所属兄弟など
+    val guestRiders: List<String> = emptyList(), // 母・未所属兄弟など
+    val overrideCapacity: Int? = null // 未登録の臨時車のみ使用（1..8名、null = 既定値）
 )
 
 @Serializable

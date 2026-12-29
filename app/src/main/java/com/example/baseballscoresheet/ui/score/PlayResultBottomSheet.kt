@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
@@ -39,7 +41,8 @@ fun PlayResultBottomSheet(
     runner3: Player?,
     onDismiss: () -> Unit,
     onConfirm: (PlayResultInput) -> Unit,
-    onConfirmAndContinueRunner: ((PlayResultInput) -> Unit)? = null
+    onConfirmAndContinueRunner: ((PlayResultInput) -> Unit)? = null,
+    maxFielders: Int = 9
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -390,12 +393,15 @@ fun PlayResultBottomSheet(
         )
         occupied.size != occupied.distinct().size
     }
-    val isOvertaken = remember(batterDest, runner1Dest, runner2Dest, runner3Dest) {
+    val isOvertaken = remember(batterDest, runner1Dest, runner2Dest, runner3Dest, runner1?.id, runner2?.id, runner3?.id) {
         hasRunnerOvertake(
             batterDest = batterDest,
             runner1Dest = runner1Dest,
             runner2Dest = runner2Dest,
-            runner3Dest = runner3Dest
+            runner3Dest = runner3Dest,
+            hasRunner1 = runner1 != null,
+            hasRunner2 = runner2 != null,
+            hasRunner3 = runner3 != null
         )
     }
     val isRunnerStateInvalid = isDuplicated || isOvertaken || isOutsExceeded || isInvalidThirdOutRun
@@ -503,9 +509,11 @@ fun PlayResultBottomSheet(
         )
     }
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -543,11 +551,21 @@ fun PlayResultBottomSheet(
                             )
                         }
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
+                    } else if (refined) {
+                        Icon(
+                            imageVector = Icons.Outlined.SportsBaseball,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
                         text = "打撃結果の記録（$batterName）",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = if (refined) FontWeight.SemiBold else FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 TermHelpIconButton(initialTab = TermHelpTab.BATTING)
@@ -640,6 +658,7 @@ fun PlayResultBottomSheet(
                     PlayInputStep.FIELD -> {
                         PlayResultFieldPickerSection(
                             scoreInputMode = scoreInputMode,
+                            maxFielders = maxFielders,
                             category = category,
                             detail = detail,
                             errorBattedBallType = errorBattedBallType,
@@ -752,6 +771,7 @@ fun PlayResultBottomSheet(
                     PlayInputStep.RUNNERS -> {
                         PlayResultRunnerAdvanceSection(
                             category = category,
+                            maxFielders = maxFielders,
                             detail = detail,
                             outs = outs,
                             batterName = batterName,

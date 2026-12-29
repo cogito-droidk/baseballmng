@@ -29,16 +29,19 @@ internal fun RotationBasicTimeTab(
     onDurationMinutesChange: (String) -> Unit,
     rounds: Int,
     onRoundsChange: (Int) -> Unit,
+    linkRoundsToGroups: Boolean = true,
+    onLinkRoundsToGroupsChange: (Boolean) -> Unit = {},
     restBetweenRoundsMinutes: Int,
     onRestBetweenRoundsChange: (Int) -> Unit,
     onNextTab: () -> Unit
 ) {
-    val dur = (durationMinutes.toIntOrNull() ?: 5).coerceAtLeast(0)
-    val safeRounds = rounds.coerceAtLeast(1)
-    val singleSetTotal = dur + restBetweenRoundsMinutes.coerceAtLeast(0)
-    val totalDuration = calculateRotationTotalMinutes(dur, restBetweenRoundsMinutes, safeRounds)
-    val restSummary = if (restBetweenRoundsMinutes > 0) {
-        "（練習${dur}分 + 給水${restBetweenRoundsMinutes}分）"
+    val dur = (durationMinutes.toIntOrNull() ?: 5).coerceIn(1, 60)
+    val safeRounds = rounds.coerceIn(1, 8)
+    val safeRest = restBetweenRoundsMinutes.coerceIn(0, 15)
+    val singleSetTotal = dur + safeRest
+    val totalDuration = calculateRotationTotalMinutes(dur, safeRest, safeRounds)
+    val restSummary = if (safeRest > 0) {
+        "（練習${dur}分 + 給水${safeRest}分）"
     } else {
         "${dur}分"
     }
@@ -137,56 +140,71 @@ internal fun RotationBasicTimeTab(
                     }
                 }
 
-                // 箇所数選択
+                // 箇所数選択（1..8）
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "ステーション数（班数）",
+                        text = "ステーション数（班数・1〜8）",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        (2..6).forEach { count ->
-                            val endLetter = ('A'.code + count - 1).toChar()
-                            CompactSelectChip(
-                                selected = groupCount == count,
-                                onClick = { onGroupCountChange(count) }
-                            ) {
-                                Text("${count}箇所 (A-$endLetter)", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
+                    com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                        valueText = "${groupCount}箇所 (A〜${('A'.code + groupCount - 1).toChar()}班)",
+                        onDecrement = { onGroupCountChange((groupCount - 1).coerceIn(1, 8)) },
+                        onIncrement = { onGroupCountChange((groupCount + 1).coerceIn(1, 8)) },
+                        canDecrement = groupCount > 1,
+                        canIncrement = groupCount < 8,
+                        decrementDescription = "班数を減らす",
+                        incrementDescription = "班数を増やす"
+                    )
                 }
 
-                // 1セット時間 ＆ 周回数
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = durationMinutes,
-                        onValueChange = { onDurationMinutesChange(it.filter(Char::isDigit)) },
-                        label = { Text("1セット時間 (分)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = AppInputFieldShape,
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = rounds.toString(),
-                        onValueChange = { raw ->
-                            val digits = raw.filter(Char::isDigit)
-                            onRoundsChange((digits.toIntOrNull() ?: 1).coerceAtLeast(1))
-                        },
-                        label = { Text("セット数 (周回)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = AppInputFieldShape,
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                // 1セット時間 (1..60分) ＆ ラウンド連動トグル・周回数 (1..8)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = durationMinutes,
+                            onValueChange = { raw ->
+                                val digits = raw.filter(Char::isDigit)
+                                val clamped = if (digits.isEmpty()) {
+                                    ""
+                                } else {
+                                    (digits.toIntOrNull() ?: 60).coerceIn(1, 60).toString()
+                                }
+                                onDurationMinutesChange(clamped)
+                            },
+                            label = { Text("1R時間 (1〜60分)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = AppInputFieldShape,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("班数と連動", style = MaterialTheme.typography.labelMedium)
+                            Switch(
+                                checked = linkRoundsToGroups,
+                                onCheckedChange = onLinkRoundsToGroupsChange
+                            )
+                        }
+                    }
+                    if (!linkRoundsToGroups) {
+                        com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                            valueText = "ラウンド数: ${safeRounds}回",
+                            onDecrement = { onRoundsChange((safeRounds - 1).coerceIn(1, 8)) },
+                            onIncrement = { onRoundsChange((safeRounds + 1).coerceIn(1, 8)) },
+                            canDecrement = safeRounds > 1,
+                            canIncrement = safeRounds < 8,
+                            decrementDescription = "ラウンド数を減らす",
+                            incrementDescription = "ラウンド数を増やす"
+                        )
+                    }
                 }
 
                 // セット間給水・移動
@@ -217,19 +235,15 @@ internal fun RotationBasicTimeTab(
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(0 to "なし", 1 to "1分", 2 to "2分(推奨)", 3 to "3分", 5 to "5分").forEach { (min, label) ->
-                                CompactSelectChip(
-                                    selected = restBetweenRoundsMinutes == min,
-                                    onClick = { onRestBetweenRoundsChange(min) }
-                                ) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
+                        com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                            valueText = if (safeRest == 0) "なし" else "${safeRest}分 / 回",
+                            onDecrement = { onRestBetweenRoundsChange((safeRest - 1).coerceIn(0, 15)) },
+                            onIncrement = { onRestBetweenRoundsChange((safeRest + 1).coerceIn(0, 15)) },
+                            canDecrement = safeRest > 0,
+                            canIncrement = safeRest < 15,
+                            decrementDescription = "移動時間を減らす",
+                            incrementDescription = "移動時間を増やす"
+                        )
                     }
                 }
 

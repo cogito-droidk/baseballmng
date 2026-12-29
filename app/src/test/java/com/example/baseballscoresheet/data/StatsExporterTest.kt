@@ -288,4 +288,11 @@ class StatsExporterTest {
         assertEquals("-", StatsFormatter.percent1(null))
         assertEquals("-", StatsFormatter.percent1(Double.POSITIVE_INFINITY))
     }
+
+    @Test
+    fun csvEscape_skipsUnicodeFormatCharsBeforeFormulaPrefix() {
+        assertEquals("'\u200C=SUM(A1)", StatsExporter.csvEscape("\u200C=SUM(A1)"))
+        assertEquals("'\u200D+1+1", StatsExporter.csvEscape("\u200D+1+1"))
+        assertEquals("'\u2060@cmd", StatsExporter.csvEscape("\u2060@cmd"))
+    }
 }

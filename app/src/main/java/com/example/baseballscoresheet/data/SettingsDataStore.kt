@@ -29,6 +29,8 @@ internal class SettingsDataStore(
 
     suspend fun updateThemeColor(color: AppThemeColor) = updateAndSave { it.copy(themeColor = color) }
 
+    suspend fun updateUseRefinedUi(enabled: Boolean) = updateAndSave { it.copy(useRefinedUi = enabled) }
+
     suspend fun updateAutoCheckAppUpdate(enabled: Boolean) = updateAndSave {
         it.copy(autoCheckAppUpdate = enabled)
     }
@@ -83,7 +85,7 @@ internal class SettingsDataStore(
     }
 
     suspend fun updateCustomStatsMetrics(metrics: List<CustomStatsMetric>) =
-        updateAndSave { it.copy(customStatsMetrics = metrics) }
+        updateAndSave { it.copy(customStatsMetrics = metrics.take(CustomMetricEvaluator.MAX_CUSTOM_METRICS)) }
 
     suspend fun updateStatsDisplaySettings(
         hiddenSummaryKeys: List<String>,

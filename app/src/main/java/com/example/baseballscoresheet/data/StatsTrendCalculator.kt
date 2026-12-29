@@ -125,11 +125,12 @@ object StatsTrendCalculator {
                     return@forEach
                 }
 
+                val eraScale = filter.baseInnings.coerceAtLeast(1).toDouble() / 7.0
                 val eraTrend = buildLowerBetterTrend(
                     metricLabel = "防御率",
                     baselineValue = baseline.era,
                     recentValue = recent.era,
-                    threshold = ERA_THRESHOLD,
+                    threshold = ERA_THRESHOLD * eraScale,
                     formatter = StatsFormatter::decimal2,
                     recentGameCount = recent.games,
                     sampleSize = recent.outsRecorded
@@ -173,11 +174,13 @@ object StatsTrendCalculator {
      */
     fun resolvePositiveCondition(
         batterTrend: BatterTrendSummary?,
-        pitcherTrend: PitcherTrendSummary?
+        pitcherTrend: PitcherTrendSummary?,
+        baseInnings: Int = 7
     ): PositiveConditionState {
         val avgTrend = batterTrend?.avgTrend
         val opsTrend = batterTrend?.opsTrend
         val eraTrend = pitcherTrend?.eraTrend
+        val scaledRedHotEraImprovement = RED_HOT_ERA_IMPROVEMENT * (baseInnings.coerceAtLeast(1).toDouble() / 7.0)
 
         val isRedHot =
             (avgTrend != null && avgTrend.delta + EPSILON >= RED_HOT_AVG_DELTA) ||
@@ -186,7 +189,7 @@ object StatsTrendCalculator {
                     avgTrend.direction == TrendDirection.UP &&
                     avgTrend.recentValue + EPSILON >= RED_HOT_RECENT_AVG) ||
                 (eraTrend != null &&
-                    (eraTrend.baselineValue - eraTrend.recentValue) + EPSILON >= RED_HOT_ERA_IMPROVEMENT)
+                    (eraTrend.baselineValue - eraTrend.recentValue) + EPSILON >= scaledRedHotEraImprovement)
 
         if (isRedHot) return PositiveConditionState.RED_HOT
 

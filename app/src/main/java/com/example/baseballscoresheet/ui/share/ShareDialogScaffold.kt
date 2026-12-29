@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -202,6 +203,7 @@ fun BitmapSharePreviewDialog(
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val imageBitmap = androidx.compose.runtime.remember(bitmap) { bitmap.asImageBitmap() }
     ShareFullScreenDialogScaffold(
         title = title,
@@ -217,15 +219,19 @@ fun BitmapSharePreviewDialog(
                         timestamp = System.currentTimeMillis().toString(),
                         extension = "png"
                     )
-                    val ok = ShareFileHelper.saveBitmapToGallery(
-                        context = context,
-                        bitmap = bitmap,
-                        fileName = fileName
-                    )
-                    if (ok) {
-                        com.example.baseballscoresheet.ui.components.AppToast.success("画像を端末に保存しました")
-                    } else {
-                        com.example.baseballscoresheet.ui.components.AppToast.error("画像の保存に失敗しました")
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ShareFileHelper.saveBitmapToGallery(
+                                context = context,
+                                bitmap = bitmap,
+                                fileName = fileName
+                            )
+                        }
+                        if (ok) {
+                            com.example.baseballscoresheet.ui.components.AppToast.success("画像を端末に保存しました")
+                        } else {
+                            com.example.baseballscoresheet.ui.components.AppToast.error("画像の保存に失敗しました")
+                        }
                     }
                 },
                 primaryLabel = "共有",
@@ -236,15 +242,24 @@ fun BitmapSharePreviewDialog(
                         timestamp = System.currentTimeMillis().toString(),
                         extension = "png"
                     )
-                    val ok = ShareFileHelper.shareBitmap(
-                        context = context,
-                        bitmap = bitmap,
-                        fileName = fileName,
-                        chooserTitle = chooserTitle,
-                        cacheSubDir = cacheSubDir
-                    )
-                    if (!ok) {
-                        com.example.baseballscoresheet.ui.components.AppToast.error("画像の共有に失敗しました")
+                    scope.launch {
+                        val cachedFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ShareFileHelper.saveBitmapToCache(
+                                context = context,
+                                bitmap = bitmap,
+                                fileName = fileName,
+                                cacheSubDir = cacheSubDir
+                            )
+                        }
+                        val ok = cachedFile != null && ShareFileHelper.shareFile(
+                            context = context,
+                            file = cachedFile,
+                            mimeType = "image/png",
+                            chooserTitle = chooserTitle
+                        )
+                        if (!ok) {
+                            com.example.baseballscoresheet.ui.components.AppToast.error("画像の共有に失敗しました")
+                        }
                     }
                 }
             )

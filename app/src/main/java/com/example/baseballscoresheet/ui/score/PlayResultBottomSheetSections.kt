@@ -348,7 +348,8 @@ internal fun PlayResultFieldPickerSection(
     onHitBattedBallTypeChanged: (String?) -> Unit,
     onBuntHitToggle: () -> Unit,
     onHitLocationChanged: (String?) -> Unit,
-    onTexasHitToggle: () -> Unit
+    onTexasHitToggle: () -> Unit,
+    maxFielders: Int = 9
 ) {
     val hint = when {
         detail == "エラー" && errorBattedBallType == "送球" -> "送球元をタップ（自動-3補完）：投げた野手のエラーになります"
@@ -373,7 +374,8 @@ internal fun PlayResultFieldPickerSection(
         showOutfieldGapButtons = category == PlayCategory.HIT,
         hitLocation = hitLocation,
         onGapTapped = onGapTapped,
-        helperHint = hint
+        helperHint = hint,
+        maxFielders = maxFielders
     )
 
     // かんたんモードでは詳細オプション（打球種別・落下位置・バント安打・はじき・ベースカバー）を非表示
@@ -582,7 +584,8 @@ internal fun PlayResultRunnerAdvanceSection(
     isHitWithExtraError: Boolean = false,
     scoredByErrorBases: Set<Int> = emptySet(),
     onToggleScoredByError: (Int) -> Unit = {},
-    onManualRbiChanged: (Int) -> Unit
+    onManualRbiChanged: (Int) -> Unit,
+    maxFielders: Int = 9
 ) {
     val hasAnyRunner = runner1 != null || runner2 != null || runner3 != null
     val runnerContextGuide = when {
@@ -757,7 +760,8 @@ internal fun PlayResultRunnerAdvanceSection(
                     onFielderTapped = onRunnerOutFielderTapped,
                     onUndo = onRunnerOutUndo,
                     onClear = onRunnerOutClear,
-                    onRouteSelected = onRunnerOutRouteSelected
+                    onRouteSelected = onRunnerOutRouteSelected,
+                    maxFielders = maxFielders
                 )
             }
 
@@ -787,7 +791,8 @@ internal fun PlayResultRunnerAdvanceSection(
                         onClose = {
                             onHitExtraErrorFielderChanged(null)
                             if (showExtraErrorCard) onToggleExtraErrorCard()
-                        }
+                        },
+                        maxFielders = maxFielders
                     )
                 }
             }
@@ -927,7 +932,8 @@ private fun PlayResultRunnerOutChainSection(
     onFielderTapped: (Int) -> Unit,
     onUndo: () -> Unit,
     onClear: () -> Unit,
-    onRouteSelected: (List<Int>) -> Unit
+    onRouteSelected: (List<Int>) -> Unit,
+    maxFielders: Int = 9
 ) {
     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
     Row(
@@ -1075,7 +1081,8 @@ private fun PlayResultRunnerOutChainSection(
             quickSuggestions = runnerOutSuggestions,
             onSuggestionSelected = onRouteSelected,
             onChainDragged = onRouteSelected,
-            helperHint = "走者をアウトにした送球経路をタップ／なぞって指定"
+            helperHint = "走者をアウトにした送球経路をタップ／なぞって指定",
+            maxFielders = maxFielders
         )
     } else {
         Row(
@@ -1100,7 +1107,7 @@ private fun PlayResultRunnerOutChainSection(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+            fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
                 AssistChip(
                     onClick = { onFielderTapped(num) },
                     enabled = runnerOutFielders.lastOrNull() != num,
@@ -1190,7 +1197,8 @@ internal fun PlayResultHitOptionsSection(
     hitLocation: String?,
     onBuntHitToggle: () -> Unit,
     onHitLocationChanged: (String?) -> Unit,
-    onTexasHitToggle: () -> Unit
+    onTexasHitToggle: () -> Unit,
+    maxFielders: Int = 9
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1255,13 +1263,14 @@ internal fun PlayResultExtraErrorCard(
     hitExtraErrorFielder: Int?,
     shouldHighlight: Boolean,
     onHitExtraErrorFielderChanged: (Int?) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    maxFielders: Int = 9
 ) {
-    val preferredSet = remember(selectedFielders.toList()) {
-        selectedFielders.filter { it in 1..9 }.toSet()
+    val preferredSet = remember(selectedFielders.toList(), maxFielders) {
+        selectedFielders.filter { it in 1..maxFielders }.toSet()
     }
-    val orderedFielders = remember(selectedFielders.toList()) {
-        ScoreInputAssist.prioritizeExtraErrorFielders(selectedFielders)
+    val orderedFielders = remember(selectedFielders.toList(), maxFielders) {
+        ScoreInputAssist.prioritizeExtraErrorFielders(selectedFielders, maxFielders = maxFielders)
     }
 
     val borderColor = when {
@@ -1329,7 +1338,7 @@ internal fun PlayResultExtraErrorCard(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     rowItems.forEach { num ->
-                        val baseLabel = FIELDER_CHIP_OPTIONS.find { it.first == num }?.second ?: num.toString()
+                        val baseLabel = fielderChipOptions(maxFielders = maxFielders).find { it.first == num }?.second ?: num.toString()
                         val isPreferred = num in preferredSet
                         val prefix = if (isPreferred) "★" else ""
                         HitOptionToggleCell(
@@ -1402,17 +1411,19 @@ internal fun PlayResultSheetFooter(
     onConfirm: () -> Unit,
     onConfirmAndContinueRunner: () -> Unit
 ) {
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
+    val footerBtnShape = RoundedCornerShape(if (refined) 10.dp else 12.dp)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.lg, vertical = 10.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = if (refined) 8.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (nextStepLabel != null && onNextStep != null) {
             OutlinedButton(
                 onClick = onNextStep,
-                shape = RoundedCornerShape(12.dp),
+                shape = footerBtnShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
@@ -1420,7 +1431,10 @@ internal fun PlayResultSheetFooter(
                 Text(
                     text = nextStepLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1428,7 +1442,7 @@ internal fun PlayResultSheetFooter(
         Button(
             onClick = onConfirm,
             enabled = !isRunnerStateInvalid,
-            shape = RoundedCornerShape(12.dp),
+            shape = footerBtnShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -1438,6 +1452,7 @@ internal fun PlayResultSheetFooter(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }

@@ -9,11 +9,13 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.GamePreset
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
 import com.example.baseballscoresheet.ui.toPositionShort
@@ -96,7 +98,7 @@ class ScoreEntryViewModel(
         var isUpdateExisting = false
         _undoStack.update { stack ->
             val existingIdx = stack.indexOfLast { it.record.id == record.id }
-            if (existingIdx >= 0) {
+            if (existingIdx >= 0 && existingIdx == stack.lastIndex) {
                 isUpdateExisting = true
                 stack.toMutableList().apply {
                     this[existingIdx] = this[existingIdx].copy(record = record)
@@ -120,12 +122,16 @@ class ScoreEntryViewModel(
     ) = recordMutex.withLock {
         val currentGameRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
         val replacedRecords = currentGameRecords.map { if (it.id == after.id) after else it }
-        val normalizedChanged = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+        val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
             allRecords = replacedRecords,
             inning = after.inning,
             isTop = after.isTop,
             editedRecordId = after.id
         )
+        val normalizedChanged = impact.changedRecords
+        if (impact.neutralizedCount > 0) {
+            AppToast.show("3アウト到達後の後続${impact.neutralizedCount}件を無効化しました")
+        }
         val finalAfter = normalizedChanged.find { it.id == after.id } ?: after
         val normalizedAfter = normalizedChanged.filter { it.id != after.id }
         val normalizedBefore = normalizedAfter.mapNotNull { changed ->
@@ -148,7 +154,12 @@ class ScoreEntryViewModel(
     @Synchronized
     private fun nextUniqueId(): Long {
         val now = System.currentTimeMillis()
-        lastRecordTimestamp = if (now > lastRecordTimestamp) now else lastRecordTimestamp + 1
+        val maxExisting = maxOf(
+            repository.pitchRecords.value.maxOfOrNull { it.id } ?: 0L,
+            repository.substitutions.value.maxOfOrNull { it.id } ?: 0L
+        )
+        val base = maxOf(now, maxExisting + 1L)
+        lastRecordTimestamp = if (base > lastRecordTimestamp) base else lastRecordTimestamp + 1L
         return lastRecordTimestamp
     }
 
@@ -436,7 +447,12 @@ class ScoreEntryViewModel(
             pitchSubType = resolvedSubType,
             runnerMovements = movements,
             isPitchCounted = true,
-            isEarnedRun = true
+            isEarnedRun = PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = playResultType,
+                playResultDetail = playResultDetail,
+                movementCauses = movements.map { it.cause },
+                defaultValue = true
+            )
         )
 
         insertPitchRecordAndClearRedoUnlocked(record)
@@ -825,7 +841,12 @@ class ScoreEntryViewModel(
             runnerMovements = movements,
             isPitchCounted = input.countAsPitch,
             errorFielder = errorFielder,
-            secondaryErrorFielder = input.secondaryErrorFielder?.takeIf { it in 1..9 },
+            secondaryErrorFielder = input.secondaryErrorFielder?.takeIf {
+                it in PlayClassification.validFielderRange(
+                    isTeeBall = state.game?.isTeeBall == true,
+                    isTossBall = state.game?.isTossBall == true
+                )
+            },
             battedBallType = input.battedBallType,
             hitLocation = input.hitLocation,
             isBuntHit = input.isBuntHit,
@@ -892,7 +913,10 @@ class ScoreEntryViewModel(
         }
 
         val resolvedSecondaryErrorFielder = input.secondaryErrorFielder?.takeIf {
-            it in 1..9 && normalizedEventName in setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球")
+            it in PlayClassification.validFielderRange(
+                isTeeBall = state.game?.isTeeBall == true,
+                isTossBall = state.game?.isTossBall == true
+            ) && normalizedEventName in setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球")
         }
 
         val advanceCauseCode = resolveRunnerEventCauseCode(
@@ -1892,19 +1916,10 @@ class ScoreEntryViewModel(
     /**
      * 試合開始・終了予定時刻を更新する
      */
-    fun updateGameTime(startTime: String, scheduledEndTime: String) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val latestGame = repository.games.value.find { it.id == gameId }
-                    ?: uiState.value.game
-                    ?: return@withLock
-                repository.insertGame(
-                    latestGame.copy(
-                        startTime = startTime,
-                        scheduledEndTime = scheduledEndTime
-                    )
-                )
-            }
+    fun updateGameTime(startTime: String, scheduledEndTime: String) = viewModelScope.launch {
+        recordMutex.withLock {
+            val latestGame = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+            repository.insertGame(latestGame.copy(startTime = startTime, scheduledEndTime = scheduledEndTime))
         }
     }
 
@@ -1930,53 +1945,33 @@ class ScoreEntryViewModel(
         }
     }
 
-    /**
-     * 打席途中のファウルフライ落球エラーを記録する（打席・走者は継続し、守備側チーム失策数 E に +1 加算）。
-     */
-    fun recordFoulFlyDropError(errorFielder: Int, memo: String = "") {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val state = currentSnapshot()
-                val live = state.liveState
-                val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                val record = buildFoulFlyDropErrorRecord(
-                    id = nextUniqueId(),
-                    gameId = gameId,
-                    state = state,
-                    errorFielder = errorFielder,
-                    statusBits = statusBits,
-                    memo = memo
-                )
-                insertPitchRecordAndClearRedoUnlocked(record)
-            }
+    /** 打席途中のファウルフライ落球エラーを記録する（守備側チーム失策数 E に +1 加算）。 */
+    fun recordFoulFlyDropError(errorFielder: Int, memo: String = "") = viewModelScope.launch {
+        recordMutex.withLock {
+            val state = currentSnapshot()
+            val live = state.liveState
+            val statusBits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+            val record = buildFoulFlyDropErrorRecord(nextUniqueId(), gameId, state, errorFielder, statusBits, memo)
+            insertPitchRecordAndClearRedoUnlocked(record)
         }
     }
 
-    /**
-     * 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）
-     */
-    fun finishGame(endReason: String = "", onFinished: () -> Unit) {
-        val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return
-        val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
-            game.endTime
-        } else {
-            val cal = java.util.Calendar.getInstance()
-            val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-            ScoreStatsUtils.formatClockTime(nowMinutes)
-        }
-        viewModelScope.launch {
-            repository.insertGame(
-                game.copy(
-                    isFinished = true,
-                    endReason = endReason.trim(),
-                    endTime = resolvedEndTime
-                )
-            )
+    /** 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）。 */
+    fun finishGame(endReason: String = "", onFinished: () -> Unit) = viewModelScope.launch {
+        recordMutex.withLock {
+            val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+            val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
+                game.endTime
+            } else {
+                val cal = java.util.Calendar.getInstance()
+                val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                ScoreStatsUtils.formatClockTime(nowMinutes)
+            }
+            repository.insertGame(game.copy(isFinished = true, endReason = endReason.trim(), endTime = resolvedEndTime))
             onFinished()
         }
     }
 
-    private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String {
-        return "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
-    }
+    private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String =
+        "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
 }

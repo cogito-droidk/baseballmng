@@ -242,7 +242,7 @@ object PlayClassification {
         unearnedRunnerIds: Set<Long> = emptySet()
     ): Int {
         if (record.runsScored <= 0 || !record.isEarnedRun) return 0
-        if (record.playResultType == "エラー" || record.playResultDetail == "エラー") return 0
+        if (effectivePlayResultType(record) == "エラー" || record.playResultDetail == "エラー") return 0
         return if (record.runnerMovements.isNotEmpty()) {
             record.runnerMovements.count { mv ->
                 !mv.isOut && mv.toBase == 4 && !mv.scoredByError && mv.playerId !in unearnedRunnerIds
@@ -253,6 +253,93 @@ object PlayClassification {
     }
 
     /**
+     * 振り逃げ（セーフ出塁）かどうかを判定する。
+     */
+    fun isDroppedThirdStrikeSafe(record: PitchRecord): Boolean =
+        isDroppedThirdStrikeDetail(record.playResultDetail)
+
+    fun isDroppedThirdStrikeDetail(detail: String?): Boolean =
+        detail == "振り逃げ(セーフ)" || detail == "振り逃げ"
+
+    /**
+     * 振り逃げ（セーフ出塁）時の自責点フラグを単一ソースで解決する。
+     * 捕逸（PB）由来は false、暴投（WP）由来は true、その他は defaultValue を返す。
+     */
+    fun resolveDroppedThirdStrikeIsEarnedRun(
+        playResultDetail: String?,
+        memo: String = "",
+        movementCauses: Iterable<String> = emptyList(),
+        defaultValue: Boolean = false
+    ): Boolean {
+        if (!isDroppedThirdStrikeDetail(playResultDetail)) return defaultValue
+        val isPassedBall = memo.contains("捕逸") ||
+            memo.contains("パスボール") ||
+            memo.contains("PB", ignoreCase = true) ||
+            movementCauses.any { it.contains("PB", ignoreCase = true) }
+        if (isPassedBall) return false
+        val isWildPitch = memo.contains("暴投") ||
+            memo.contains("WP", ignoreCase = true) ||
+            movementCauses.any { it.contains("WP", ignoreCase = true) }
+        if (isWildPitch) return true
+        return defaultValue
+    }
+
+    /**
+     * 打席結果記録時の自責点フラグ（isEarnedRun）を単一ソースで解決する。
+     * エラー・打撃妨害は false、振り逃げ(セーフ)は捕逸=false / 暴投=true / その他=defaultValue。
+     */
+    fun resolveAtBatIsEarnedRun(
+        playResultType: String?,
+        playResultDetail: String?,
+        memo: String = "",
+        movementCauses: Iterable<String> = emptyList(),
+        defaultValue: Boolean = true
+    ): Boolean {
+        if (playResultType == "エラー" || playResultDetail == "打撃妨害") return false
+        if (isDroppedThirdStrikeDetail(playResultDetail)) {
+            return resolveDroppedThirdStrikeIsEarnedRun(
+                playResultDetail = playResultDetail,
+                memo = memo,
+                movementCauses = movementCauses,
+                defaultValue = defaultValue
+            )
+        }
+        return defaultValue
+    }
+
+    /**
+     * 打点（RBI）対象外となるプレー種別・詳細かどうかを判定する。
+     * SCOREBOOK_NOTATION.md 準拠（走塁イベント・エラー・併殺打・三重殺・三振/振り逃げ・守備妨害・反則打球）。
+     */
+    fun isNonRbiPlay(
+        isRunnerEvent: Boolean,
+        playResultType: String?,
+        playResultDetail: String?
+    ): Boolean {
+        if (isRunnerEvent) return true
+        val effType = if (playResultDetail == "エラー" || playResultDetail == "ファウル落球エラー") "エラー" else playResultType
+        if (effType == "エラー") return true
+        if (playResultDetail in STRIKEOUT_DETAILS || isDroppedThirdStrikeDetail(playResultDetail)) return true
+        return playResultDetail in NON_RBI_DETAILS
+    }
+
+    /**
+     * 標準打点（RBI）を算出する。
+     * 振り逃げ（三振系）およびエラー・併殺打・三重殺・守備妨害・反則打球・走塁イベントは 0。
+     */
+    fun computeStandardRbi(
+        isRunnerEvent: Boolean,
+        playResultType: String?,
+        playResultDetail: String?,
+        runsScored: Int
+    ): Int {
+        if (runsScored <= 0) return 0
+        return if (isNonRbiPlay(isRunnerEvent, playResultType, playResultDetail)) 0 else runsScored
+    }
+
+    private val NON_RBI_DETAILS: Set<String> = setOf("併殺打", "三重殺", "守備妨害", "反則打球")
+
+    /**
      * 安打として計上すべき打席結果かどうか。
      * 旧データで playResultType="安打" に誤分類された四死球・エラー・野選・妨害・犠打飛・三振を除外する。
      */
@@ -260,14 +347,12 @@ object PlayClassification {
         if (!isPlateAppearance(record)) return false
         val detail = record.playResultDetail
         if (detail in HIT_DETAILS) return true
-        if (detail in WALK_AND_HBP_DETAILS ||
-            detail == "エラー" ||
-            detail == "野選" ||
-            detail in INTERFERENCE_DETAILS ||
-            detail in SACRIFICE_DETAILS ||
-            detail in STRIKEOUT_DETAILS
-        ) return false
-        return record.playResultType == "安打"
+        val effType = effectivePlayResultType(record)
+        val isNonHitType = effType == "エラー" || effType == "野選"
+        val isNonHitDetail = detail in WALK_AND_HBP_DETAILS || detail in INTERFERENCE_DETAILS
+        val isOtherNonHit = detail in SACRIFICE_DETAILS || detail in STRIKEOUT_DETAILS
+        if (isNonHitType || isNonHitDetail || isOtherNonHit) return false
+        return effType == "安打"
     }
 
     fun isWalk(record: PitchRecord): Boolean = record.playResultDetail in WALK_DETAILS
@@ -295,4 +380,13 @@ object PlayClassification {
             movement.cause.startsWith("S+") ||
             movement.cause == "DS"
     }
+
+    /**
+     * 試合形式に応じた有効野手番号の上限（通常: 1..9、Tボール/トスボール: 1..10［10=中セン］）。
+     */
+    fun maxFieldersFor(isTeeBall: Boolean = false, isTossBall: Boolean = false): Int =
+        if (isTeeBall || isTossBall) 10 else 9
+
+    fun validFielderRange(isTeeBall: Boolean = false, isTossBall: Boolean = false): IntRange =
+        1..maxFieldersFor(isTeeBall, isTossBall)
 }

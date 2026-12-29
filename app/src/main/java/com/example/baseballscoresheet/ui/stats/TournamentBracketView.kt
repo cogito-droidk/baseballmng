@@ -108,7 +108,7 @@ private fun BracketMatchCard(
     val teamA = board.teamById(match.teamAId)
     val teamB = board.teamById(match.teamBId)
     val winnerId = match.winnerTeamId()
-    val canEdit = !match.isSeedBye && (teamA != null || teamB != null)
+    val canEdit = !match.isSeedBye && teamA != null && teamB != null
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -189,7 +189,20 @@ private fun BracketTeamRow(
  * トーナメント表を PNG 画像として書き出して共有する。
  */
 object TournamentBracketImageExporter {
-    fun renderBitmap(board: TournamentBoard): Bitmap {
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(MAX_BITMAP_DIM.toFloat() / rawWidth, MAX_BITMAP_DIM.toFloat() / rawHeight, 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else 1f
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
+    }
+
+    fun renderBitmap(board: TournamentBoard): Bitmap? {
         val rounds = TournamentBracketLogic.roundsOf(board)
         val maxRound = rounds.size.coerceAtLeast(1)
         val firstRoundCount = rounds.firstOrNull()?.size ?: 2
@@ -203,8 +216,18 @@ object TournamentBracketImageExporter {
         val width = (margin * 2 + maxRound * colWidth + (maxRound - 1) * colGap).coerceAtLeast(920)
         val height = headerH + 64 + firstRoundCount * (cardH + cardGap) + margin + footerH
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = computeSafeBitmapScale(width, height)
+        val bmpW = (width * scale).toInt().coerceAtLeast(1)
+        val bmpH = (height * scale).toInt().coerceAtLeast(1)
+        val bitmap = try {
+            Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fallbackW = (bmpW / 2).coerceAtLeast(1)
+            val fallbackH = (bmpH / 2).coerceAtLeast(1)
+            runCatching { Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        }
         val canvas = Canvas(bitmap)
+        canvas.scale(bitmap.width.toFloat() / width.toFloat(), bitmap.height.toFloat() / height.toFloat())
         canvas.drawColor(0xFFF4F6F4.toInt())
 
         val subtitle = buildString {
@@ -277,24 +300,36 @@ object TournamentBracketImageExporter {
 
                 val aName = board.teamById(m.teamAId)?.shortName ?: if (m.isSeedBye) "（シード）" else "未定"
                 val bName = board.teamById(m.teamBId)?.shortName ?: if (m.isSeedBye) "（シード）" else "未定"
-                val aScore = if (m.status == BoardMatchStatus.FINAL) " ${m.scoreA ?: "-"}" else ""
-                val bScore = if (m.status == BoardMatchStatus.FINAL) " ${m.scoreB ?: "-"}" else ""
-                canvas.drawText(
-                    "$aName$aScore",
-                    x + 14f,
-                    y + 32f,
-                    if (winnerId != null && winnerId == m.teamAId) winnerPaint else textPaint
-                )
-                canvas.drawText(
-                    "$bName$bScore",
-                    x + 14f,
-                    y + 72f,
-                    if (winnerId != null && winnerId == m.teamBId) winnerPaint else textPaint
-                )
+                val aScore = when (m.status) {
+                    BoardMatchStatus.FINAL -> " ${m.scoreA ?: "-"}"
+                    BoardMatchStatus.FORFEIT_A -> if (m.scoreA != null) " ${m.scoreA}(抽選)" else " 不戦勝"
+                    BoardMatchStatus.FORFEIT_B -> if (m.scoreA != null) " ${m.scoreA}" else ""
+                    BoardMatchStatus.UNPLAYED -> ""
+                }
+                val bScore = when (m.status) {
+                    BoardMatchStatus.FINAL -> " ${m.scoreB ?: "-"}"
+                    BoardMatchStatus.FORFEIT_B -> if (m.scoreB != null) " ${m.scoreB}(抽選)" else " 不戦勝"
+                    BoardMatchStatus.FORFEIT_A -> if (m.scoreB != null) " ${m.scoreB}" else ""
+                    BoardMatchStatus.UNPLAYED -> ""
+                }
+                val aPaint = if (winnerId != null && winnerId == m.teamAId) winnerPaint else textPaint
+                val bPaint = if (winnerId != null && winnerId == m.teamBId) winnerPaint else textPaint
+                canvas.drawText(ellipsizeText("$aName$aScore", aPaint, colWidth - 28f), x + 14f, y + 32f, aPaint)
+                canvas.drawText(ellipsizeText("$bName$bScore", bPaint, colWidth - 28f), x + 14f, y + 72f, bPaint)
             }
         }
 
         StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
+    }
+
+    private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
     }
 }

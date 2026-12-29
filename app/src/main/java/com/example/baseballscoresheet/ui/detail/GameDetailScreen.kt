@@ -58,6 +58,7 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppWindowWidthClass
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
@@ -203,6 +204,7 @@ fun GameDetailScreen(
     var showHighlightShareSheet by rememberSaveable { mutableStateOf(false) }
     var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingPlayEditImpact by remember { mutableStateOf<Triple<PitchRecord, List<PitchRecord>, Int>?>(null) }
     var showPendingCheckSheet by rememberSaveable { mutableStateOf(false) }
     var editingPendingRecord by remember { mutableStateOf<PitchRecord?>(null) }
     val pendingPlayCount = remember(pitchRecords) { countPendingPlays(pitchRecords) }
@@ -812,7 +814,7 @@ fun GameDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(
-                                        previewBitmap?.let { it.width.toFloat() / it.height.toFloat() }
+                                        previewBitmap?.let { it.width.coerceAtLeast(1).toFloat() / it.height.coerceAtLeast(1).toFloat() }
                                             ?: (ScoreSheetRenderer.PAGE_WIDTH.toFloat() / ScoreSheetRenderer.PAGE_HEIGHT.toFloat())
                                     )
                                     .padding(vertical = 8.dp),
@@ -839,6 +841,8 @@ fun GameDetailScreen(
                         }
 
                         val shareButtonSection: @Composable () -> Unit = {
+                            val refined = LocalRefinedUi.current
+                            val btnShape = RoundedCornerShape(if (refined) 10.dp else 16.dp)
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -846,25 +850,37 @@ fun GameDetailScreen(
                                 // 他画面と統一：共有画面を開くメイン導線（TopAppBarの共有アイコンからも同じ画面が開く）
                                 Button(
                                     onClick = { showShareDialog = true },
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = btnShape,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
                                 ) {
                                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("スコアシートを共有・保存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "スコアシートを共有・保存",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = if (refined) 1 else Int.MAX_VALUE,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = { showHighlightShareSheet = true },
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = btnShape,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
                                 ) {
                                     Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("試合ハイライト・LINE速報を作成", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "試合ハイライト・LINE速報を作成",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = if (refined) 1 else Int.MAX_VALUE,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -1166,26 +1182,54 @@ fun GameDetailScreen(
                     4 -> {
                         PlayHistoryEditTab(
                             pitchRecords = pitchRecords,
+                            maxFielders = com.example.baseballscoresheet.data.PlayClassification.maxFieldersFor(
+                                isTeeBall = game.isTeeBall,
+                                isTossBall = game.isTossBall
+                            ),
                             allPlayers = allPlayers,
                             visitorName = visitorTeam?.name ?: "先攻",
                             homeName = homeTeam?.name ?: "後攻",
                             isGameFinished = game.isFinished,
                             onResumeGameClick = { showResumeConfirmDialog = true },
                             onUpdateRecord = { updated ->
-                                coroutineScope.launch {
-                                    val previous = pitchRecords.find { it.id == updated.id }
-                                    repository.insertPitchRecord(updated)
-                                    val replacedList = pitchRecords.map { if (it.id == updated.id) updated else it }
-                                    val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
-                                        allRecords = replacedList,
-                                        inning = updated.inning,
-                                        isTop = updated.isTop,
-                                        oldBatterId = previous?.batterId,
-                                        newBatterId = updated.batterId,
-                                        editedRecordId = updated.id
-                                    )
-                                    normalized.forEach { rec -> repository.insertPitchRecord(rec) }
-                                    AppToast.show("記録を更新し、成績を再計算しました")
+                                val previous = pitchRecords.find { it.id == updated.id }
+                                val replacedList = pitchRecords.map { if (it.id == updated.id) updated else it }
+                                val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
+                                    allRecords = replacedList,
+                                    inning = updated.inning,
+                                    isTop = updated.isTop,
+                                    oldBatterId = previous?.batterId,
+                                    newBatterId = updated.batterId,
+                                    editedRecordId = updated.id
+                                )
+                                if (impact.neutralizedCount > 0) {
+                                    pendingPlayEditImpact = Triple(updated, impact.changedRecords, impact.neutralizedCount)
+                                } else {
+                                    coroutineScope.launch {
+                                        repository.insertPitchRecord(updated)
+                                        // batterId/pitcherId 変更時は同一半イニングで直前に連続する同一打者の未完了 EVENT_PITCH も追従更新
+                                        if (previous != null && (previous.batterId != updated.batterId || previous.pitcherId != updated.pitcherId)) {
+                                            val sameHalf = pitchRecords
+                                                .filter { it.inning == updated.inning && it.isTop == updated.isTop }
+                                                .sortedBy { it.id }
+                                            val targetIdx = sameHalf.indexOfFirst { it.id == updated.id }
+                                            var idx = targetIdx - 1
+                                            while (idx >= 0) {
+                                                val prevRec = sameHalf[idx]
+                                                val isUnfinishedPitch = prevRec.eventType == PitchRecord.EVENT_PITCH &&
+                                                    prevRec.playResultType.isNullOrBlank() &&
+                                                    prevRec.playResultDetail.isNullOrBlank() &&
+                                                    prevRec.batterId == previous.batterId
+                                                if (!isUnfinishedPitch) break
+                                                repository.insertPitchRecord(
+                                                    prevRec.copy(batterId = updated.batterId, pitcherId = updated.pitcherId)
+                                                )
+                                                idx--
+                                            }
+                                        }
+                                        impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
+                                        AppToast.show("記録を更新し、成績を再計算しました")
+                                    }
                                 }
                             },
                             onDeleteRecord = { recordId ->
@@ -1243,6 +1287,37 @@ fun GameDetailScreen(
             }
         }
         }
+    }
+
+    pendingPlayEditImpact?.let { (updated, normalizedChanges, neutralizedCount) ->
+        AlertDialog(
+            onDismissRequest = { pendingPlayEditImpact = null },
+            title = { Text("後続プレーが無効化されます") },
+            text = {
+                Text(
+                    "この編集により3アウトに達するため、後続の記録${neutralizedCount}件の得点・アウト・走者記録がクリアされます。このまま保存しますか？"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingPlayEditImpact = null
+                        coroutineScope.launch {
+                            repository.insertPitchRecord(updated)
+                            normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
+                            AppToast.show("記録を更新し、成績を再計算しました")
+                        }
+                    }
+                ) {
+                    Text("保存して再計算")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPlayEditImpact = null }) {
+                    Text("キャンセル")
+                }
+            }
+        )
     }
 
     if (showResumeConfirmDialog) {
@@ -1530,12 +1605,17 @@ fun GameDetailScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
+                    val imageAspect = if (zoomBitmap.width > 0 && zoomBitmap.height > 0) {
+                        zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat()
+                    } else {
+                        1f
+                    }
                     Image(
                         bitmap = zoomBitmap,
                         contentDescription = "スコアシート拡大",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat())
+                            .aspectRatio(imageAspect)
                             .graphicsLayer(
                                 scaleX = scale,
                                 scaleY = scale,
@@ -1600,28 +1680,36 @@ fun GameDetailScreen(
     }
 
     if (showRetroactiveSubSheet) {
-        val isTopDefense = exportStatsIsVisitor.not()
-        val defenseTeamId = if (isTopDefense) game.homeTeamId else game.visitorTeamId
-        val defenseTeamName = (if (isTopDefense) homeTeam else visitorTeam)?.name ?: "守備側"
-        val teamPlayers = allPlayers.filter { it.teamId == defenseTeamId }
+        var retroIsTopDefense by remember(gameId) { mutableStateOf(!exportStatsIsVisitor) }
+        val defenseTeamId = if (retroIsTopDefense) game.homeTeamId else game.visitorTeamId
+        val defenseTeamName = (if (retroIsTopDefense) homeTeam else visitorTeam)?.name ?: "守備側"
+        val gameLineupPlayerIds = remember(lineups) { lineups.map { it.playerId }.toSet() }
+        val teamPlayers = allPlayers.filter {
+            it.teamId == defenseTeamId && (!it.isTemporary || it.id in gameLineupPlayerIds)
+        }
         RetroactiveSubstitutionSheet(
             gameId = gameId,
             defenseTeamId = defenseTeamId,
             defenseTeamName = defenseTeamName,
-            isTopDefense = isTopDefense,
+            isTopDefense = retroIsTopDefense,
             allPitchRecords = pitchRecords,
             allSubstitutions = substitutions,
             allLineups = lineups,
             teamPlayers = teamPlayers,
             allPlayers = allPlayers,
+            isTenFielderGame = game.isTeeBall || game.isTossBall,
+            onSwitchDefenseSide = { retroIsTopDefense = it },
             onApply = { req ->
                 showRetroactiveSubSheet = false
                 coroutineScope.launch {
+                    val latestRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
+                    val latestSubs = repository.substitutions.value.filter { it.gameId == gameId }
+                    val latestLineups = repository.lineups.value.filter { it.gameId == gameId }
                     val result = RetroactiveSubstitutionEngine.applySubstitution(
                         request = req,
-                        allPitchRecords = pitchRecords,
-                        allSubstitutions = substitutions,
-                        allLineups = lineups
+                        allPitchRecords = latestRecords,
+                        allSubstitutions = latestSubs,
+                        allLineups = latestLineups
                     )
                     if (result.affectedRecordIds.isNotEmpty()) {
                         repository.replaceGamePitchAndSubs(

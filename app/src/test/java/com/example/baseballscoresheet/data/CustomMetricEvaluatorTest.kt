@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CustomMetricEvaluatorTest {
@@ -193,5 +194,42 @@ class CustomMetricEvaluatorTest {
         assertNotNull(CustomMetricEvaluator.validate("1 / (0)", CustomMetricTarget.BATTER))
         assertNotNull(CustomMetricEvaluator.validate("1 / -0", CustomMetricTarget.BATTER))
         assertNotNull(CustomMetricEvaluator.validate("1 / (1 - 1)", CustomMetricTarget.BATTER))
+    }
+
+    @Test
+    fun expandedVariablesAndMaxFormulaLength_workAsExpected() {
+        val batter = BatterStats(
+            playerId = 1L, playerName = "A", uniformNumber = 1,
+            games = 1, pa = 10, ab = 8, hits = 4, singles = 2, doubles = 1, triples = 0, homeRuns = 1,
+            walks = 1, hbp = 0, strikeouts = 2, sacHits = 0, sacFlies = 1
+        )
+        assertNotNull(CustomMetricEvaluator.evaluateBatter("ISO", batter))
+        assertNotNull(CustomMetricEvaluator.evaluateBatter("BABIP", batter))
+        assertEquals(20.0, requireNotNull(CustomMetricEvaluator.evaluateBatter("K%", batter)), 0.0001)
+        assertEquals(0.5, requireNotNull(CustomMetricEvaluator.evaluateBatter("BB/K", batter)), 0.0001)
+        assertEquals(1.0, requireNotNull(CustomMetricEvaluator.evaluateBatter("SF", batter)), 0.0001)
+        assertEquals(0.0, requireNotNull(CustomMetricEvaluator.evaluateBatter("SH", batter)), 0.0001)
+
+        val pitcher = PitcherStats(
+            playerId = 2L, playerName = "P", uniformNumber = 10,
+            games = 1, outsRecorded = 21, pitchCount = 100,
+            trackedPitches = 100, strikePitches = 60,
+            strikeouts = 7, walks = 2, hitsAllowed = 3, runsAllowed = 1, earnedRuns = 1
+        )
+        assertEquals(3.5, requireNotNull(CustomMetricEvaluator.evaluatePitcher("K/BB", pitcher)), 0.0001)
+        assertEquals(60.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("STRIKE_RATE", pitcher)), 0.0001)
+        assertEquals(7.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("K/7", pitcher)), 0.0001)
+        assertEquals(2.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("BB/7", pitcher)), 0.0001)
+
+        val tooLong = "H + ".repeat(40) + "H"
+        assertTrue(tooLong.length > CustomMetricEvaluator.MAX_FORMULA_LENGTH)
+        assertNotNull(CustomMetricEvaluator.validate(tooLong, CustomMetricTarget.BATTER))
+
+        // 末尾境界チェック: BB/70 や K/7.5 は特殊トークン BB/7・K/7 として誤分割せず通常除算として扱われる
+        assertNull(CustomMetricEvaluator.validate("BB/70", CustomMetricTarget.PITCHER))
+        assertEquals(2.0 / 70.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("BB/70", pitcher)), 0.0001)
+        val kErr = CustomMetricEvaluator.validate("K/7.5", CustomMetricTarget.PITCHER)
+        assertNotNull(kErr)
+        assertTrue(kErr.orEmpty().contains("K"))
     }
 }

@@ -143,7 +143,7 @@ class TeamStatsViewModelBatchCTest {
             assertEquals(50, pitchLine[0].pitchCount)
             assertEquals(3, pitchLine[0].hitsAllowed)
             assertEquals(3, pitchLine[0].runsAllowed)
-            assertEquals(3, pitchLine[0].earnedRuns) // 2(null側失点) + 1(明示的自責点)
+            assertNull(pitchLine[0].earnedRuns) // 片側 null 時は runsAllowed 補完を行わず null を維持
             assertEquals(5, pitchLine[0].strikeouts)
 
             // PITCHING 両方 earnedRuns null -> null のまま

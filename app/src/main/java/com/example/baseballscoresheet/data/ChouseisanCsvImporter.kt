@@ -96,15 +96,12 @@ object ChouseisanCsvImporter {
     fun decodeCsvBytes(bytes: ByteArray): Pair<String, String> {
         if (bytes.isEmpty()) return "" to "UTF-8"
 
-        // UTF-8 BOM (EF BB BF) の検出・除去
-        if (bytes.size >= 3 &&
+        // UTF-8 BOM (EF BB BF) の検出・除去（BOM 後も厳格な UTF-8 デコードを適用し、不正バイトは MS932/Shift_JIS フォールバック）
+        val hasUtf8Bom = bytes.size >= 3 &&
             bytes[0] == 0xEF.toByte() &&
             bytes[1] == 0xBB.toByte() &&
             bytes[2] == 0xBF.toByte()
-        ) {
-            val content = String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
-            return content to "UTF-8"
-        }
+        val offset = if (hasUtf8Bom) 3 else 0
 
         val utf8Decoder = StandardCharsets.UTF_8
             .newDecoder()
@@ -112,18 +109,20 @@ object ChouseisanCsvImporter {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
 
         return try {
-            val decoded = utf8Decoder.decode(ByteBuffer.wrap(bytes)).toString()
+            val decoded = utf8Decoder.decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
             decoded to "UTF-8"
         } catch (_: CharacterCodingException) {
             val sjisCharset = runCatching { Charset.forName("MS932") }
                 .getOrElse { Charset.forName("Shift_JIS") }
-            String(bytes, sjisCharset) to "Shift_JIS"
+            String(bytes, offset, bytes.size - offset, sjisCharset) to "Shift_JIS"
         }
     }
 
     /** RFC4180 準拠で CSV テキストを行・セルの2次元リストにパースする */
-    fun parseCsvRows(text: String): List<List<String>> {
-        if (text.isEmpty()) return emptyList()
+    fun parseCsvRows(text: String): List<List<String>> = parseCsvRowsWithWarning(text).first
+
+    private fun parseCsvRowsWithWarning(text: String): Pair<List<List<String>>, Boolean> {
+        if (text.isEmpty()) return emptyList<List<String>>() to false
         val rows = mutableListOf<List<String>>()
         val currentRow = mutableListOf<String>()
         val currentCell = StringBuilder()
@@ -190,7 +189,7 @@ object ChouseisanCsvImporter {
             }
         }
 
-        return rows
+        return rows to inQuotes
     }
 
     /**
@@ -207,7 +206,12 @@ object ChouseisanCsvImporter {
         teamId: Long? = null
     ): ParseResult {
         val (text, encoding) = decodeCsvBytes(bytes)
-        val rawRows = parseCsvRows(text)
+        val (rawRows, hasUnclosedQuote) = parseCsvRowsWithWarning(text)
+        val initialWarnings = if (hasUnclosedQuote) {
+            listOf("CSV内に閉じられていない引用符（\"）があります。一部のセルが意図せず結合されている可能性があります。")
+        } else {
+            emptyList()
+        }
         if (rawRows.isEmpty()) {
             return ParseResult(
                 detectedEncoding = encoding,
@@ -215,7 +219,7 @@ object ChouseisanCsvImporter {
                 eventTitle = "",
                 events = emptyList(),
                 members = emptyList(),
-                warnings = listOf("CSVデータが空です")
+                warnings = initialWarnings + "CSVデータが空です"
             )
         }
 
@@ -244,13 +248,13 @@ object ChouseisanCsvImporter {
                 eventTitle = eventTitle,
                 events = emptyList(),
                 members = emptyList(),
-                warnings = listOf("日程とメンバーの行・列が不足しています")
+                warnings = initialWarnings + "日程とメンバーの行・列が不足しています"
             )
         }
 
         val isTransposed = forceTransposed ?: detectTransposed(tableRows)
 
-        return if (!isTransposed) {
+        val result = if (!isTransposed) {
             parseStandardOrientation(
                 rows = tableRows,
                 encoding = encoding,
@@ -274,6 +278,11 @@ object ChouseisanCsvImporter {
                 savedAliases = savedAliases,
                 teamId = teamId
             )
+        }
+        return if (initialWarnings.isNotEmpty()) {
+            result.copy(warnings = initialWarnings + result.warnings)
+        } else {
+            result
         }
     }
 
@@ -636,15 +645,27 @@ object ChouseisanCsvImporter {
             return AttendanceStatus.ABSENT
         }
         if (t.startsWith("参加") || t.startsWith("出席")) {
-            val hasNegation = listOf(
-                "不可", "できない", "できません", "できぬ", "できず", "できなさそう",
-                "出来ません", "出来ない", "出来ず", "しない", "しません", "せず",
-                "NG", "ng", "欠", "×", "✕", "✖", "参加なし", "出席なし", "不参加", "無理", "むり"
-            ).any { t.contains(it) }
-            if (hasNegation) return AttendanceStatus.ABSENT
+            val isExplicitAbsentPrefix = listOf(
+                "参加不可", "参加NG", "参加ng", "出席不可", "出席NG", "出席ng",
+                "参加できません", "出席できません", "参加出来ません", "参加できない", "出席出来ません", "出席できない"
+            ).any { t.startsWith(it, ignoreCase = true) }
+            if (isExplicitAbsentPrefix) return AttendanceStatus.ABSENT
             val hasUndecided = listOf("未定", "保留", "調整", "？", "?", "△")
                 .any { t.contains(it) }
             if (hasUndecided) return AttendanceStatus.UNDECIDED
+            val hasPartialAttendance = t.contains("午前") && t.contains("午後")
+            if (hasPartialAttendance) return AttendanceStatus.PRESENT
+            val hasNegation = listOf(
+                "不可", "できない", "できません", "できぬ", "できず", "できなさそう",
+                "出来ません", "出来ない", "出来ず", "しない", "しません", "せず",
+                "NG", "ng", "欠席", "×", "✕", "✖", "参加なし", "出席なし", "不参加", "無理", "むり"
+            ).any { t.contains(it) }
+            if (hasNegation) return AttendanceStatus.ABSENT
+            return AttendanceStatus.PRESENT
+        }
+        val hasPartialKeyword = t.contains("欠席") || t.contains("早退") || t.contains("遅刻")
+        val hasAttendKeyword = t.contains("参加") || t.contains("出席")
+        if (hasPartialKeyword && hasAttendKeyword) {
             return AttendanceStatus.PRESENT
         }
         return AttendanceStatus.UNDECIDED
@@ -974,17 +995,11 @@ object ChouseisanCsvImporter {
                 val isTriangleWithComment = member.index in event.triangleColumnIndices && member.comment.isNotBlank()
                 when (val mapping = memberMappings[member.index] ?: member.defaultMapping) {
                     is MemberMapping.PlayerTarget -> {
-                        if (!seenPlayerIds.add(mapping.playerId)) {
-                            // 重複マッピング時は確定済みを UNDECIDED で上書きしない
-                            val current = playerStatuses[mapping.playerId]
-                            if (status != AttendanceStatus.UNDECIDED || current == null || current == AttendanceStatus.UNDECIDED) {
-                                playerStatuses[mapping.playerId] = status
-                            }
-                        } else {
-                            val current = playerStatuses[mapping.playerId]
-                            if (status != AttendanceStatus.UNDECIDED || current == null || current == AttendanceStatus.UNDECIDED) {
-                                playerStatuses[mapping.playerId] = status
-                            }
+                        seenPlayerIds.add(mapping.playerId)
+                        // 重複マッピング時は確定済みを UNDECIDED で上書きしない
+                        val current = playerStatuses[mapping.playerId]
+                        if (status != AttendanceStatus.UNDECIDED || current == null || current == AttendanceStatus.UNDECIDED) {
+                            playerStatuses[mapping.playerId] = status
                         }
                         if (isTriangleWithComment) {
                             appendNoteIfAbsent(playerNotes, mapping.playerId, member.comment)

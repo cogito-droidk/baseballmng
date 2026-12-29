@@ -667,7 +667,11 @@ private fun VehicleEditDialog(
                             .ifEmpty { cand.name }
                         InputChip(
                             selected = false,
-                            onClick = { driverCandidates.removeAt(idx) },
+                            onClick = {
+                                if (idx in driverCandidates.indices) {
+                                    driverCandidates.removeAt(idx)
+                                }
+                            },
                             label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                             trailingIcon = {
                                 Icon(

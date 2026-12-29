@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 
 /**
  * 線区切り・影なしのフラット標準カード。
@@ -70,10 +71,14 @@ fun SectionLabel(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val refined = LocalRefinedUi.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = AppSpacing.sm, bottom = AppSpacing.xs),
+            .padding(
+                top = if (refined) 2.dp else AppSpacing.sm,
+                bottom = if (refined) 0.dp else AppSpacing.xs
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -104,6 +109,7 @@ fun NeutralTag(
     dotColor: Color? = null,
     accent: Boolean = false
 ) {
+    val refined = LocalRefinedUi.current
     val containerColor = if (accent) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -127,7 +133,10 @@ fun NeutralTag(
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.sm,
+                vertical = if (refined) 3.dp else AppSpacing.xs
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
@@ -141,7 +150,11 @@ fun NeutralTag(
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelSmall,
+                style = if (refined) {
+                    MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                } else {
+                    MaterialTheme.typography.labelSmall
+                },
                 fontWeight = FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
@@ -207,6 +220,7 @@ fun AppFormBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    headerIcon: ImageVector? = null,
     confirmText: String? = null,
     onConfirm: (() -> Unit)? = null,
     confirmEnabled: Boolean = true,
@@ -216,11 +230,18 @@ fun AppFormBottomSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val refined = LocalRefinedUi.current
+    val sheetShape = if (refined) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    } else {
+        BottomSheetDefaults.ExpandedShape
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier,
+        shape = sheetShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -231,12 +252,26 @@ fun AppFormBottomSheet(
                 .imePadding()
         ) {
             // 固定ヘッダー
+            val headerPadding = if (refined) {
+                Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp)
+            } else {
+                Modifier.padding(start = AppSpacing.lg, end = AppSpacing.sm, bottom = AppSpacing.sm)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = AppSpacing.lg, end = AppSpacing.sm, bottom = AppSpacing.sm),
+                    .then(headerPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (refined && headerIcon != null) {
+                    Icon(
+                        imageVector = headerIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -272,11 +307,16 @@ fun AppFormBottomSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // 本文（既定で縦スクロール可能）
+            val bodyPadding = if (refined) {
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+            } else {
+                Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md)
+            }
             val bodyModifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md)
+                .then(bodyPadding)
 
             Column(
                 modifier = bodyModifier,
@@ -286,24 +326,41 @@ fun AppFormBottomSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // 下部固定アクションバー
+            val footerPadding = if (refined) {
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            } else {
+                Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+                    .then(footerPadding),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(dismissText)
+                    Text(
+                        text = dismissText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (confirmText != null && onConfirm != null) {
                     Spacer(modifier = Modifier.width(AppSpacing.sm))
                     Button(
                         onClick = onConfirm,
                         enabled = confirmEnabled,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(if (refined) 10.dp else 12.dp)
                     ) {
-                        Text(confirmText)
+                        if (refined) {
+                            Text(
+                                text = confirmText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(confirmText)
+                        }
                     }
                 }
             }

@@ -79,7 +79,7 @@ fun LeagueStandingView(
     }
     var highlightedRowId by remember(board.id) { mutableStateOf<String?>(null) }
     var highlightedColId by remember(board.id) { mutableStateOf<String?>(null) }
-    var showFullscreenMatrix by remember { mutableStateOf(false) }
+    var showFullscreenMatrix by remember(board.id) { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -583,10 +583,23 @@ private fun resolveMatrixCell(match: BoardMatchResult?, rowTeamId: String): Matr
  * リーグ星取表＋順位表を PNG 画像として書き出して共有する。
  */
 object LeagueBoardImageExporter {
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(MAX_BITMAP_DIM.toFloat() / rawWidth, MAX_BITMAP_DIM.toFloat() / rawHeight, 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else 1f
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
+    }
+
     fun renderBitmap(
         board: TournamentBoard,
         standings: List<LeagueStandingRow>
-    ): Bitmap {
+    ): Bitmap? {
         val teamCount = board.teams.size.coerceAtLeast(1)
         val cellW = 104
         val headerW = 140
@@ -599,8 +612,18 @@ object LeagueBoardImageExporter {
         val standingHeight = 76 + standings.size * 48
         val height = headerH + margin + matrixHeight + 36 + standingHeight + margin + footerH
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = computeSafeBitmapScale(width, height)
+        val bmpW = (width * scale).toInt().coerceAtLeast(1)
+        val bmpH = (height * scale).toInt().coerceAtLeast(1)
+        val bitmap = try {
+            Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fallbackW = (bmpW / 2).coerceAtLeast(1)
+            val fallbackH = (bmpH / 2).coerceAtLeast(1)
+            runCatching { Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        }
         val canvas = Canvas(bitmap)
+        canvas.scale(bitmap.width.toFloat() / width.toFloat(), bitmap.height.toFloat() / height.toFloat())
         canvas.drawColor(0xFFF4F6F4.toInt())
 
         val subtitle = buildString {
@@ -707,11 +730,21 @@ object LeagueBoardImageExporter {
                 row.points
             )
             textPaint.typeface = Typeface.create(Typeface.DEFAULT, if (row.team.isMyTeam) Typeface.BOLD else Typeface.NORMAL)
-            canvas.drawText(line, left, y, textPaint)
+            canvas.drawText(ellipsizeLine(line, textPaint, cardRight - left), left, y, textPaint)
             y += 44f
         }
 
         StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
+    }
+
+    private fun ellipsizeLine(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
     }
 }

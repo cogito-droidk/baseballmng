@@ -33,6 +33,7 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.DateInputField
 import com.example.baseballscoresheet.ui.components.DivisionSingleSelectRow
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
@@ -165,9 +166,6 @@ fun GameSetupScreen(
                 appliedTournamentRuleName = matchedRule.tournamentName
                 val applied = TournamentRuleLogic.applyTournamentRule(matchedRule)
                 applyRuleState(applied)
-                scope.launch {
-                    repository.updateDefaultSheetInnings(applied.maxInnings)
-                }
                 AppToast.show("「${matchedRule.tournamentName}」のルール（${TournamentRuleLogic.formatRuleSummary(applied)}）を自動反映しました")
             }
         } else if (appliedTournamentRuleName != null) {
@@ -874,10 +872,11 @@ fun GameSetupScreen(
             }
 
             // ── 試合開始ボタン（スタメン未設定でも自動補完で即開始可能！） ──
+            val refined = LocalRefinedUi.current
             Button(
                 onClick = { startGameNow() },
                 enabled = !isStarting,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(if (refined) 10.dp else 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
@@ -887,7 +886,9 @@ fun GameSetupScreen(
                 Text(
                     text = "$modePrefix$quickHint",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = if (refined) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))

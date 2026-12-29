@@ -231,8 +231,10 @@ fun calculateTeamTacticalSplits(
 
     var visitorGames = 0
     var visitorWins = 0
+    var visitorLosses = 0
     var homeGames = 0
     var homeWins = 0
+    var homeLosses = 0
     val runsByGame = scopedRecords.groupBy { it.gameId }
     games.forEach { game ->
         if (game.visitorTeamId == game.homeTeamId) return@forEach // 紅白戦は除外
@@ -245,13 +247,24 @@ fun calculateTeamTacticalSplits(
         if (isVisitor) {
             visitorGames++
             val outcome = com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic.resolveOutcome(visitorRuns, homeRuns, game.endReason)
-            if (outcome == com.example.baseballscoresheet.ui.components.GameResultBadgeType.WIN) visitorWins++
+            when (outcome) {
+                com.example.baseballscoresheet.ui.components.GameResultBadgeType.WIN -> visitorWins++
+                com.example.baseballscoresheet.ui.components.GameResultBadgeType.LOSS -> visitorLosses++
+                else -> Unit
+            }
         } else if (isHome) {
             homeGames++
             val outcome = com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic.resolveOutcome(homeRuns, visitorRuns, game.endReason)
-            if (outcome == com.example.baseballscoresheet.ui.components.GameResultBadgeType.WIN) homeWins++
+            when (outcome) {
+                com.example.baseballscoresheet.ui.components.GameResultBadgeType.WIN -> homeWins++
+                com.example.baseballscoresheet.ui.components.GameResultBadgeType.LOSS -> homeLosses++
+                else -> Unit
+            }
         }
     }
+
+    val visitorDecided = visitorWins + visitorLosses
+    val homeDecided = homeWins + homeLosses
 
     return TeamTacticalSplit(
         inningSplits = inningSplits,
@@ -267,10 +280,10 @@ fun calculateTeamTacticalSplits(
         },
         visitorGames = visitorGames,
         visitorWins = visitorWins,
-        visitorWinRatePercent = if (visitorGames > 0) ((visitorWins * 100.0) / visitorGames).roundToInt() else null,
+        visitorWinRatePercent = if (visitorDecided > 0) ((visitorWins * 100.0) / visitorDecided).roundToInt() else null,
         homeGames = homeGames,
         homeWins = homeWins,
-        homeWinRatePercent = if (homeGames > 0) ((homeWins * 100.0) / homeGames).roundToInt() else null
+        homeWinRatePercent = if (homeDecided > 0) ((homeWins * 100.0) / homeDecided).roundToInt() else null
     )
 }
 
@@ -282,7 +295,7 @@ private fun didBatterReachBase(record: PitchRecord): Boolean {
         PlayClassification.isInterference(record) ||
         effType == "エラー" ||
         effType == "野選" ||
-        detail == "振り逃げ(セーフ)"
+        PlayClassification.isDroppedThirdStrikeSafe(record)
 }
 
 /**
