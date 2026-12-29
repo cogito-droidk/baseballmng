@@ -367,7 +367,7 @@
             </h1>
 
             <p id="hero-main-desc" class="text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
-              出欠・配車・練習メニュー・スタメン検討・審判・早稲田式スコアブック・個人能力カード・ルール図解まで。
+              出欠・配車・練習メニュー＆紅白戦分け・球速/走塁/声出し計測ツール・スタメン期待得点試算・審判・早稲田式スコアブック・能力カード・ルール図解まで。
               <strong class="text-white">アカウント登録もチーム共有サーバーも不要</strong>。完全オフライン・無料で、必要な表や結果だけをLINEへ共有できます。
             </p>
 
@@ -541,8 +541,8 @@
             <div class="text-[10px] text-slate-400 mt-0.5 truncate">学年均等・練習班＆紅白戦</div>
           </button>
           <button type="button" data-exp-tab="practice" class="exp-tab-btn px-2.5 py-2.5 rounded-xl text-center border border-slate-700 bg-slate-900/80 text-slate-100 hover:border-turf-400 transition">
-            <div class="font-extrabold text-xs sm:text-sm">⏱️ 練習進行ナビ</div>
-            <div class="text-[10px] text-slate-400 mt-0.5 truncate">残り時間ハイライト・Aa拡大</div>
+            <div class="text-xs sm:text-sm font-extrabold">⏱️ 練習・計測・紅白戦</div>
+            <div class="text-[10px] text-slate-400 mt-0.5 truncate">進行・球速走塁・均等分け</div>
           </button>
           <button type="button" data-exp-tab="share" class="exp-tab-btn px-2.5 py-2.5 rounded-xl text-center border border-slate-700 bg-slate-900/80 text-slate-100 hover:border-turf-400 transition">
             <div class="font-extrabold text-xs sm:text-sm">📣 LINE共有＆匿名</div>
@@ -989,34 +989,118 @@
         <div id="exp-panel-practice" class="exp-panel hidden app-card shadow-2xl shadow-black/40 overflow-hidden">
           <div class="bg-turf-700 text-white px-5 sm:px-7 py-3.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-bold text-turf-100">練習メニュー（当日のグラウンド進行ビュー）</div>
-              <h3 class="text-base sm:text-lg font-extrabold mt-0.5">⏱️ 現在時刻ハイライト「残り○分」＆ Aa文字サイズ3段階切替</h3>
+              <div class="text-xs font-bold text-turf-100">練習計画・紅白戦チーム分け・現場計測ツール</div>
+              <h3 class="text-base sm:text-lg font-extrabold mt-0.5">⏱️ 練習進行ナビ・紅白戦均等分け・球速／走塁／声出し計測</h3>
             </div>
             <button type="button" data-pickup-screen="screen-7" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-white transition">07 練習メニューの実画面 →</button>
           </div>
-          <div class="p-5 sm:p-6 bg-[#e8efe9]">
-            <div class="bg-white rounded-2xl border-2 border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+
+          <!-- 3-Mode Sub-Switcher inside Tab 5 -->
+          <div class="bg-[#e8efe9] border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2">
+            <button type="button" data-prac-sub="nav" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-extrabold bg-turf-700 text-white shadow-xs transition">⏱️ 練習進行ナビ</button>
+            <button type="button" data-prac-sub="balancer" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:border-turf-500 transition">⚖️ 紅白戦チーム分け</button>
+            <button type="button" data-prac-sub="tools" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:border-turf-500 transition">⚡ 練習ツール（球速・走塁・声出し）</button>
+          </div>
+
+          <div class="p-4 sm:p-6 bg-[#f2f6f3]">
+            <!-- SUB-MODE 1: Live Practice Timetable -->
+            <div id="prac-sub-nav" class="prac-sub-panel bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="font-bold text-slate-500">現在時刻を切替:</span>
+                  <button type="button" data-prac-slot="0" class="prac-slot-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700">09:15</button>
+                  <button type="button" data-prac-slot="1" class="prac-slot-btn px-2.5 py-1 rounded-full font-extrabold bg-turf-700 text-white">09:45</button>
+                  <button type="button" data-prac-slot="2" class="prac-slot-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700">10:40</button>
+                </div>
+                <div class="flex items-center gap-1 text-xs">
+                  <span class="text-slate-500 font-bold mr-1">文字:</span>
+                  <button type="button" data-prac-scale="100" class="prac-scale-btn px-2 py-1 rounded bg-turf-700 text-white font-bold">Aa</button>
+                  <button type="button" data-prac-scale="115" class="prac-scale-btn px-2 py-1 rounded bg-slate-100 text-slate-700 font-bold">Aa+</button>
+                  <button type="button" data-prac-scale="130" class="prac-scale-btn px-2 py-1 rounded bg-slate-100 text-slate-700 font-bold">Aa++</button>
+                </div>
+              </div>
+              <div id="prac-timetable-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- SUB-MODE 2: Team Balancer (紅白戦チーム分け) -->
+            <div id="prac-sub-balancer" class="prac-sub-panel hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
-                  <div class="text-sm font-extrabold text-slate-900">📋 土曜午前練習タイムテーブル（出欠から1タップ取込済）</div>
-                  <div class="text-xs text-slate-500 mt-0.5">参加 14名 ・ 体験 1名 ・ 途中参加 1名（10:00〜）｜ベンチ掲示用PDF・LINE画像出力対応</div>
+                  <div class="text-xs font-extrabold text-turf-800">出欠から参加メンバー10名を自動読み込み済み</div>
+                  <p class="text-[11px] text-slate-600 mt-0.5">学年と能力スコアのバランスを自動最適化。バッテリー（投・捕）が片方に偏らない配慮もワンタップ。</p>
                 </div>
-                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-full">
-                  <span class="text-[10px] font-extrabold text-slate-500 px-1.5">Aa</span>
-                  <button type="button" data-aa-scale="100" class="prac-aa-btn px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-turf-700 text-white transition">標準</button>
-                  <button type="button" data-aa-scale="115" class="prac-aa-btn px-2.5 py-0.5 rounded-full text-[11px] font-bold text-slate-600 transition">やや大</button>
-                  <button type="button" data-aa-scale="130" class="prac-aa-btn px-2.5 py-0.5 rounded-full text-[11px] font-bold text-slate-600 transition">大</button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="tb-battery-toggle" type="button" class="px-3 py-1.5 rounded-full text-xs font-extrabold bg-turf-100 border border-turf-500 text-turf-800 transition">✓ 投・捕の偏りを抑える</button>
+                  <button id="tb-run-btn" type="button" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-turf-700 hover:bg-turf-600 text-white shadow-xs transition">⚖️ 均等にチーム分け</button>
+                  <button id="tb-shuffle-btn" type="button" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">🔀 もう一回</button>
                 </div>
               </div>
+              <div id="tb-result-grid" class="grid sm:grid-cols-2 gap-3 text-xs"></div>
+            </div>
 
-              <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                <span class="text-xs font-bold text-slate-500 mr-1">現在時刻を切替:</span>
-                <button type="button" data-prac-slot="0" class="prac-time-btn px-3 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">09:15 アップ</button>
-                <button type="button" data-prac-slot="1" class="prac-time-btn px-3 py-1 rounded-full font-extrabold bg-turf-700 text-white transition">09:45 守備ローテ</button>
-                <button type="button" data-prac-slot="2" class="prac-time-btn px-3 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">10:40 紅白戦</button>
+            <!-- SUB-MODE 3: Practice Tools (簡易スピードガン / 走塁ストップウォッチ / 声出しデシベル計) -->
+            <div id="prac-sub-tools" class="prac-sub-panel hidden grid md:grid-cols-3 gap-3">
+              <!-- Card A: 簡易スピードガン -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-slate-900">⚡ 簡易スピードガン</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-clay-700 border border-amber-200">PB記録対応</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    <button type="button" data-sg-dist="14.0" class="sg-dist-btn px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">低学年14m</button>
+                    <button type="button" data-sg-dist="16.0" class="sg-dist-btn px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-turf-700 text-white">学童16m</button>
+                    <button type="button" data-sg-dist="18.44" class="sg-dist-btn px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">中学18.44m</button>
+                  </div>
+                  <div class="bg-slate-900 text-white rounded-xl p-3 text-center">
+                    <div class="text-[10px] text-slate-400">推定球速</div>
+                    <div class="font-mono text-3xl font-black text-amber-300 leading-tight"><span id="sg-kmh-val">78.4</span> <span class="text-xs font-bold text-slate-300">km/h</span></div>
+                    <div id="sg-time-val" class="text-[10px] text-turf-200 mt-0.5">到達時間: 0.735 秒（16.0m）</div>
+                  </div>
+                </div>
+                <button id="sg-measure-btn" type="button" class="w-full py-2 rounded-xl bg-turf-700 hover:bg-turf-600 text-white text-xs font-extrabold active:scale-95 transition">⚾ 投球を計測してみる</button>
               </div>
 
-              <div id="prac-timetable-list" class="space-y-2.5 transition-all"></div>
+              <!-- Card B: 走塁ストップウォッチ -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-slate-900">🏃 走塁ストップウォッチ</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-turf-50 text-turf-800 border border-turf-200">走力反映OK</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    <button type="button" data-br-course="first" class="br-course-btn px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-turf-700 text-white">一塁 23m</button>
+                    <button type="button" data-br-course="lap" class="br-course-btn px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">ベース一周 92m</button>
+                  </div>
+                  <div class="bg-[#f4f7f4] border border-turf-200 rounded-xl p-3 text-center">
+                    <div class="text-[10px] text-slate-500">計測タイム / 平均スピード</div>
+                    <div id="br-time-val" class="font-mono text-2xl font-black text-turf-800 leading-tight">4.12 秒</div>
+                    <div id="br-speed-val" class="text-[11px] font-bold text-slate-700 mt-0.5">5.58 m/s（20.1 km/h）</div>
+                  </div>
+                </div>
+                <button id="br-measure-btn" type="button" class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold active:scale-95 transition">⏱ 走塁タイムを計測</button>
+              </div>
+
+              <!-- Card C: 声出しデシベル計 -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-slate-900">📢 声出しデシベル計</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">マイク計測</span>
+                  </div>
+                  <div class="text-[10px] text-slate-500">1人用(約1m・目標80dB) ／ みんなで(約2〜3m・目標85dB)</div>
+                  <div class="bg-[#f4f7f4] border border-slate-200 rounded-xl p-3 space-y-1.5">
+                    <div class="flex items-baseline justify-between">
+                      <span class="font-mono text-2xl font-black text-rose-600"><span id="db-val">84</span> <span class="text-xs text-slate-500">dB</span></span>
+                      <span id="db-meta" class="text-[10px] font-extrabold text-turf-700">目標80dB 達成!</span>
+                    </div>
+                    <div class="h-2.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                      <div id="db-bar" class="h-full rounded-full bg-gradient-to-r from-turf-500 via-amber-400 to-rose-500 transition-all duration-300" style="width:84%"></div>
+                    </div>
+                  </div>
+                </div>
+                <button id="db-test-btn" type="button" class="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold active:scale-95 transition">📣 声出し計測デモ</button>
+              </div>
             </div>
           </div>
         </div>
@@ -3129,7 +3213,165 @@
     renderPersona('manager');
     renderFeatureGrid('all');
     renderExpectedRunsSim();
+
+    // === TAB 5 SUB-SWITCHER + TEAM BALANCER + PRACTICE TOOLS (v1.4.0) ===
+    document.querySelectorAll('.prac-sub-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sub = btn.dataset.pracSub;
+        document.querySelectorAll('.prac-sub-panel').forEach(p => p.classList.add('hidden'));
+        const el = document.getElementById(`prac-sub-${sub}`);
+        if (el) {
+          el.classList.remove('hidden');
+          el.classList.remove('view-enter');
+          void el.offsetWidth;
+          el.classList.add('view-enter');
+        }
+        document.querySelectorAll('.prac-sub-btn').forEach(b => {
+          const act = b.dataset.pracSub === sub;
+          b.className = act
+            ? 'prac-sub-btn px-3 py-1.5 rounded-full text-xs font-extrabold bg-turf-700 text-white shadow-xs transition'
+            : 'prac-sub-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:border-turf-500 transition';
+        });
+      });
+    });
+
+    const TB_PLAYERS = [
+      { name: '佐藤 健太', grade: 6, pos: '投', score: 86 },
+      { name: '山田 太郎', grade: 6, pos: '捕', score: 82 },
+      { name: '田中 翔', grade: 5, pos: '遊', score: 79 },
+      { name: '鈴木 大輝', grade: 5, pos: '投', score: 75 },
+      { name: '中村 陸', grade: 5, pos: '捕', score: 73 },
+      { name: '伊藤 蒼空', grade: 4, pos: '外', score: 68 },
+      { name: '渡辺 陽翔', grade: 4, pos: '内', score: 65 },
+      { name: '高橋 蓮', grade: 4, pos: '外', score: 62 },
+      { name: '小林 颯', grade: 3, pos: '内', score: 56 },
+      { name: '加藤 湊', grade: 3, pos: '外', score: 54 }
+    ];
+    let tbBattery = true, tbSplitDone = false, tbSeed = 0;
+
+    function renderTeamBalancer() {
+      const grid = document.getElementById('tb-result-grid');
+      if (!grid) return;
+      if (!tbSplitDone) {
+        grid.innerHTML = `
+          <div class="sm:col-span-2 bg-[#f8faf8] border border-dashed border-slate-300 rounded-xl p-4 text-center space-y-2">
+            <div class="text-xs font-bold text-slate-600">参加メンバー 10名（6年×2 / 5年×3 / 4年×3 / 3年×2 ｜ 投×2・捕×2）</div>
+            <div class="flex flex-wrap justify-center gap-1.5">
+              ${TB_PLAYERS.map(p => `<span class="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700">${p.grade}年 ${p.name} <span class="text-turf-700">(${p.pos})</span></span>`).join('')}
+            </div>
+            <div class="text-[11px] text-turf-700 font-extrabold pt-1">▲「⚖️ 均等にチーム分け」を押すと紅組・白組へ自動配置します</div>
+          </div>
+        `;
+        return;
+      }
+      const list = TB_PLAYERS.slice();
+      if (tbSeed > 0) {
+        // Light seeded swap within same grade tier for variation
+        for (let i = 0; i < list.length - 1; i += 2) {
+          if ((i + tbSeed) % 2 === 1) [list[i], list[i+1]] = [list[i+1], list[i]];
+        }
+      }
+      const red = [], white = [];
+      let rSum = 0, wSum = 0, rBat = 0, wBat = 0;
+      list.forEach(p => {
+        const isBat = p.pos === '投' || p.pos === '捕';
+        const rCost = rSum + red.length * 15 + (tbBattery && isBat ? rBat * 45 : 0);
+        const wCost = wSum + white.length * 15 + (tbBattery && isBat ? wBat * 45 : 0);
+        if (rCost <= wCost) { red.push(p); rSum += p.score; if (isBat) rBat++; }
+        else { white.push(p); wSum += p.score; if (isBat) wBat++; }
+      });
+      const card = (title, badgeCls, arr, sum) => `
+        <div class="pop-in rounded-xl border border-slate-200 bg-[#fbfdfb] p-3 space-y-2">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <span class="font-extrabold text-sm ${badgeCls}">${title}（${arr.length}名）</span>
+            <span class="text-[11px] font-mono font-bold text-slate-600">平均スコア ${(sum/arr.length).toFixed(1)}</span>
+          </div>
+          <div class="space-y-1">
+            ${arr.map(p => `
+              <div class="flex items-center justify-between bg-white px-2.5 py-1 rounded-lg border border-slate-200/80">
+                <span class="font-bold text-slate-800">${p.grade}年 ${p.name}</span>
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded ${(p.pos==='投'||p.pos==='捕') ? 'bg-amber-100 text-clay-700' : 'bg-slate-100 text-slate-600'}">${p.pos} / ${p.score}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      grid.innerHTML = card('🔴 紅組', 'text-rose-700', red, rSum) + card('⚪ 白組', 'text-slate-800', white, wSum);
+    }
+
+    const tbBatBtn = document.getElementById('tb-battery-toggle');
+    if (tbBatBtn) tbBatBtn.addEventListener('click', () => {
+      tbBattery = !tbBattery;
+      tbBatBtn.textContent = tbBattery ? '✓ 投・捕の偏りを抑える' : '投・捕の偏りを抑える';
+      tbBatBtn.className = tbBattery
+        ? 'px-3 py-1.5 rounded-full text-xs font-extrabold bg-turf-100 border border-turf-500 text-turf-800 transition'
+        : 'px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 border border-slate-200 text-slate-600 transition';
+      if (tbSplitDone) renderTeamBalancer();
+    });
+    const tbRunBtn = document.getElementById('tb-run-btn');
+    if (tbRunBtn) tbRunBtn.addEventListener('click', () => { tbSplitDone = true; tbSeed = 0; renderTeamBalancer(); });
+    const tbShufBtn = document.getElementById('tb-shuffle-btn');
+    if (tbShufBtn) tbShufBtn.addEventListener('click', () => { tbSplitDone = true; tbSeed++; renderTeamBalancer(); });
+
+    // Practice Tools interactive demos
+    let sgDist = 16.0;
+    document.querySelectorAll('.sg-dist-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sgDist = Number(btn.dataset.sgDist);
+        document.querySelectorAll('.sg-dist-btn').forEach(b => {
+          const act = Number(b.dataset.sgDist) === sgDist;
+          b.className = act
+            ? 'sg-dist-btn px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-turf-700 text-white'
+            : 'sg-dist-btn px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700';
+        });
+        document.getElementById('sg-measure-btn').click();
+      });
+    });
+    const sgBtn = document.getElementById('sg-measure-btn');
+    if (sgBtn) sgBtn.addEventListener('click', () => {
+      const baseSec = sgDist === 14.0 ? 0.69 : (sgDist === 16.0 ? 0.72 : 0.76);
+      const sec = baseSec + (Math.random() * 0.10 - 0.05);
+      const kmh = (sgDist / sec) * 3.6;
+      const el = document.getElementById('sg-kmh-val');
+      el.textContent = kmh.toFixed(1);
+      el.classList.remove('score-bump'); void el.offsetWidth; el.classList.add('score-bump');
+      document.getElementById('sg-time-val').textContent = `到達時間: ${sec.toFixed(3)} 秒（${sgDist.toFixed(sgDist===18.44?2:1)}m）`;
+    });
+
+    let brCourse = 'first';
+    function runBrMeasure() {
+      const dist = brCourse === 'first' ? 23.0 : 92.0;
+      const sec = brCourse === 'first' ? (3.85 + Math.random() * 0.55) : (15.4 + Math.random() * 1.8);
+      const mps = dist / sec;
+      const kmh = mps * 3.6;
+      document.getElementById('br-time-val').textContent = `${sec.toFixed(2)} 秒`;
+      document.getElementById('br-speed-val').textContent = `${mps.toFixed(2)} m/s（${kmh.toFixed(1)} km/h）`;
+    }
+    document.querySelectorAll('.br-course-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        brCourse = btn.dataset.brCourse;
+        document.querySelectorAll('.br-course-btn').forEach(b => {
+          const act = b.dataset.brCourse === brCourse;
+          b.className = act
+            ? 'br-course-btn px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-turf-700 text-white'
+            : 'br-course-btn px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700';
+        });
+        runBrMeasure();
+      });
+    });
+    const brBtn = document.getElementById('br-measure-btn');
+    if (brBtn) brBtn.addEventListener('click', runBrMeasure);
+
+    const dbBtn = document.getElementById('db-test-btn');
+    if (dbBtn) dbBtn.addEventListener('click', () => {
+      const db = Math.floor(74 + Math.random() * 19);
+      document.getElementById('db-val').textContent = String(db);
+      document.getElementById('db-bar').style.width = `${Math.min(100, db)}%`;
+      document.getElementById('db-meta').textContent = db >= 85 ? '球場に響く大声! 🔥' : (db >= 80 ? '目標80dB 達成!' : 'あと少しで目標!');
+    });
+
     renderPracticeDemo();
+    renderTeamBalancer();
     renderLineReportDemo();
     resetLiveGame();
     renderFastTranscribe();
