@@ -15,6 +15,7 @@ object BackupCodec {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
+        coerceInputValues = true
     }
 
     fun encode(data: AppBackupData): String = json.encodeToString(data)
@@ -175,9 +176,7 @@ internal class BackupCoordinator(
                 dispatchPlans = snapshot.dispatchPlans
             )
         }
-        if (snapshot.tournamentBoards.isNotEmpty()) {
-            attempt("TournamentBoardStore") { tournamentBoardSaver(snapshot.tournamentBoards) }
-        }
+        attempt("TournamentBoardStore") { tournamentBoardSaver(snapshot.tournamentBoards) }
         if (practiceToolsStore != null && snapshot.practiceToolsData != null) {
             attempt("practiceToolsStore") { practiceToolsStore.replaceFromBackup(snapshot.practiceToolsData) }
         }
@@ -276,10 +275,20 @@ internal class BackupCoordinator(
             val includeUmpire = BackupCategory.UMPIRE in cats
             val includeSettings = BackupCategory.SETTINGS in cats
 
+            val cleanTeams = backup.teams.distinctBy { it.id }
+            val cleanPlayers = backup.players.distinctBy { it.id }
+            val cleanGames = backup.games.distinctBy { it.id }
+            val cleanPitchRecords = backup.pitchRecords.distinctBy { it.id }
+            val cleanSubstitutions = backup.substitutions.distinctBy { it.id }
+            val cleanLineupPlans = backup.lineupPlans.distinctBy { it.id }
+            val cleanAttendanceRecords = backup.attendanceRecords.distinctBy { it.id }
+            val cleanDispatchPlans = backup.dispatchPlans.distinctBy { it.id }
+            val cleanTournamentBoards = backup.tournamentBoards?.distinctBy { it.id }
+
             if (includeRoster) {
                 val ok = teamStore.replaceRosterFromBackup(
-                    teams = backup.teams,
-                    players = backup.players,
+                    teams = cleanTeams,
+                    players = cleanPlayers,
                     coaches = backup.coaches,
                     teamSeasons = backup.teamSeasons,
                     seasonPlayers = backup.seasonPlayers,
@@ -294,9 +303,9 @@ internal class BackupCoordinator(
 
             if (includeGames) {
                 val ok = gameStore.replaceGamesFromBackup(
-                    games = backup.games,
-                    pitchRecords = backup.pitchRecords,
-                    substitutions = backup.substitutions,
+                    games = cleanGames,
+                    pitchRecords = cleanPitchRecords,
+                    substitutions = cleanSubstitutions,
                     presets = backup.presets
                 )
                 if (!ok) {
@@ -306,7 +315,7 @@ internal class BackupCoordinator(
             }
 
             if (includeLineupPlans) {
-                val ok = gameStore.replaceLineupPlansFromBackup(backup.lineupPlans)
+                val ok = gameStore.replaceLineupPlansFromBackup(cleanLineupPlans)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
                     return@withLock failWithRollback("オーダー計画の書き込みに失敗しました", rollbackFailures)
@@ -314,16 +323,15 @@ internal class BackupCoordinator(
             }
 
             if (includeGames) {
-                val backupGameIds = backup.games.map { it.id }.toSet()
+                val backupGameIds = cleanGames.map { it.id }.toSet()
                 val importedGameLineups = backup.lineups.filter { it.gameId in backupGameIds }
                 val ok = gameStore.replaceLineupsFromBackup(importedGameLineups)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
                     return@withLock failWithRollback("試合オーダーの書き込みに失敗しました", rollbackFailures)
                 }
-                val importedBoards = backup.tournamentBoards
-                if (importedBoards != null) {
-                    val okBoards = tournamentBoardSaver(importedBoards)
+                if (cleanTournamentBoards != null) {
+                    val okBoards = tournamentBoardSaver(cleanTournamentBoards)
                     if (!okBoards) {
                         val rollbackFailures = restoreSnapshot(snapshot)
                         return@withLock failWithRollback("大会表データの書き込みに失敗しました", rollbackFailures)
@@ -332,8 +340,8 @@ internal class BackupCoordinator(
             }
 
             if (includeLineupPlans) {
-                val backupPlanIds = backup.lineupPlans.map { it.id }.toSet()
-                val backupGameIds = backup.games.map { it.id }.toSet()
+                val backupPlanIds = cleanLineupPlans.map { it.id }.toSet()
+                val backupGameIds = cleanGames.map { it.id }.toSet()
                 val rawPlanLineups = backup.planLineups
                     ?: run {
                         val collidingIds = backupPlanIds.intersect(backupGameIds)
@@ -396,7 +404,7 @@ internal class BackupCoordinator(
 
             if (includeAttendance) {
                 val ok = attendanceStore.replaceFromBackup(
-                    records = backup.attendanceRecords,
+                    records = cleanAttendanceRecords,
                     aliases = backup.attendanceImportAliases
                 )
                 if (!ok) {
@@ -409,7 +417,7 @@ internal class BackupCoordinator(
                 val ok = dispatchStore.replaceFromBackup(
                     vehicles = backup.teamVehicles,
                     seasonVehicles = backup.seasonVehicles,
-                    dispatchPlans = backup.dispatchPlans
+                    dispatchPlans = cleanDispatchPlans
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)

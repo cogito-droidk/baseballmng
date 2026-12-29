@@ -211,6 +211,9 @@ internal class PracticeDataStore(
         rotationStationTemplates: List<RotationStationTemplate>
     ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
+            val prevPlans = _practicePlans.value
+            val prevPresets = _practicePresets.value
+            val prevTemplates = _rotationStationTemplates.value
             val ok = store.writeList(practicePlansFile, practicePlans) &&
                 store.writeList(practicePresetsFile, practicePresets) &&
                 store.writeList(rotationStationTemplatesFile, rotationStationTemplates)
@@ -218,6 +221,10 @@ internal class PracticeDataStore(
                 _practicePlans.value = practicePlans
                 _practicePresets.value = practicePresets
                 _rotationStationTemplates.value = rotationStationTemplates
+            } else {
+                store.writeList(practicePlansFile, prevPlans)
+                store.writeList(practicePresetsFile, prevPresets)
+                store.writeList(rotationStationTemplatesFile, prevTemplates)
             }
             ok
         }

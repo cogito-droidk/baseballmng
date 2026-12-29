@@ -218,7 +218,15 @@ internal fun createTeamComparisonBitmap(
     canvas.drawText("チーム別成績表", 44f, y, titlePaint)
     y += 38f
     val endReasonSuffix = if (game.endReason.isNotBlank()) "（${game.endReason}）" else ""
-    canvas.drawText("${game.date}  $visitorName $totalVisitor - $totalHome $homeName$endReasonSuffix", 44f, y, subPaint)
+    val matchupText = "${game.date}  $visitorName $totalVisitor - $totalHome $homeName$endReasonSuffix"
+    val fittedSubPaint = android.graphics.Paint(subPaint).apply {
+        val maxW = width - 88f
+        val minSize = textSize * 0.6f
+        while (textSize > minSize && measureText(matchupText) > maxW) {
+            textSize -= 1f
+        }
+    }
+    canvas.drawText(matchupText, 44f, y, fittedSubPaint)
     y += 36f
 
     canvas.drawRect(44f, y, width - 44f, y + 48f, headerBgPaint)

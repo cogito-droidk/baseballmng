@@ -149,22 +149,25 @@ internal fun PracticeAddMenuBottomSheet(
                     Text("ローテ", fontSize = 12.5.sp, maxLines = 1)
                 }
 
+                val isDarkBtn = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                val twoTeamBg = if (isDarkBtn) Color(0xFF3C1E0C) else Color(0xFFFFEDD5)
+                val twoTeamFg = if (isDarkBtn) Color(0xFFFDBA74) else Color(0xFF9A3412)
                 FilledTonalButton(
                     onClick = onAddTwoTeamClick,
                     shape = typeBtnShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFFFEDD5))
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = twoTeamBg)
                 ) {
                     if (refined) {
                         Icon(
                             imageVector = Icons.Outlined.Groups,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
-                            tint = Color(0xFF9A3412)
+                            tint = twoTeamFg
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                     }
-                    Text("2班分け", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF9A3412), maxLines = 1)
+                    Text("2班分け", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = twoTeamFg, maxLines = 1)
                 }
             }
 
@@ -265,16 +268,17 @@ internal fun PracticeAddMenuBottomSheet(
                     ) {
                         items(filteredPresets, key = { it.id }) { preset ->
                             val label = preset.displayLabel.ifBlank { "${preset.title} (${preset.durationMinutes}分)" }
+                            val isDarkPreset = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
                             val containerColor = when {
                                 preset.type == PracticeItemType.ROTATION -> MaterialTheme.colorScheme.tertiaryContainer
-                                preset.type == PracticeItemType.TWO_TEAM -> Color(0xFFFFEDD5)
-                                isBreakCategory(preset.category) -> Color(0xFFE2E8F0)
+                                preset.type == PracticeItemType.TWO_TEAM -> if (isDarkPreset) Color(0xFF3C1E0C) else Color(0xFFFFEDD5)
+                                isBreakCategory(preset.category) -> if (isDarkPreset) Color(0xFF252E38) else Color(0xFFE2E8F0)
                                 else -> MaterialTheme.colorScheme.secondaryContainer
                             }
                             val contentColor = when {
                                 preset.type == PracticeItemType.ROTATION -> MaterialTheme.colorScheme.onTertiaryContainer
-                                preset.type == PracticeItemType.TWO_TEAM -> Color(0xFF9A3412)
-                                isBreakCategory(preset.category) -> Color(0xFF334155)
+                                preset.type == PracticeItemType.TWO_TEAM -> if (isDarkPreset) Color(0xFFFDBA74) else Color(0xFF9A3412)
+                                isBreakCategory(preset.category) -> if (isDarkPreset) Color(0xFFCBD5E1) else Color(0xFF334155)
                                 else -> MaterialTheme.colorScheme.onSecondaryContainer
                             }
                             FilledTonalButton(

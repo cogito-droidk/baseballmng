@@ -171,7 +171,10 @@ class AutoBackupManager internal constructor(
                         AutoBackupLogic.AUTO_BACKUP_BAK_FILENAME
                     )
                     if (bakUri != null) {
-                        copyStreamSafely(resolver, existingUri, bakUri)
+                        val bakOk = copyStreamSafely(resolver, existingUri, bakUri)
+                        if (!bakOk) {
+                            error("直前バックアップ(.bak.json)の退避に失敗したため上書きを中止しました")
+                        }
                     }
                 }
 
@@ -235,11 +238,9 @@ class AutoBackupManager internal constructor(
     private fun isReadableValidBackupStream(resolver: ContentResolver, uri: Uri): Boolean {
         return try {
             resolver.openInputStream(uri)?.use { stream ->
-                val sample = ByteArray(1024)
-                val read = stream.read(sample)
-                if (read <= 0) return@use false
-                val prefix = String(sample, 0, read, Charsets.UTF_8).trimStart()
-                prefix.startsWith("{") && !prefix.startsWith("{}")
+                val raw = stream.bufferedReader(Charsets.UTF_8).readText().removePrefix("\uFEFF").trim()
+                if (raw.isEmpty() || !raw.startsWith("{") || !raw.endsWith("}")) return@use false
+                BackupCodec.decode(raw) != null
             } ?: false
         } catch (_: Exception) {
             false

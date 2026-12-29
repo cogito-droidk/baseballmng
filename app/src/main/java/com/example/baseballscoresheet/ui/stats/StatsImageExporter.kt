@@ -520,15 +520,35 @@ object StatsImageExporter {
             textAlign = Paint.Align.RIGHT
         }
 
+        val maxContentW = width - (pad + innerPad) * 2f
+        val rowHeights = rows.map { (k, v) ->
+            if (keyPaint.measureText(k) + valPaint.measureText(v) + 24f > maxContentW) rowH * 1.55f else rowH
+        }
+        val totalCardH = 56f + rowHeights.sum() + innerPad
+        val fittedRect = RectF(pad, startY, width - pad, startY + totalCardH)
+        canvas.drawRoundRect(fittedRect, 16f, 16f, fillPaint)
+        canvas.drawRoundRect(fittedRect, 16f, 16f, strokePaint)
+
         var y = startY + 42f
         canvas.drawText(sectionTitle, pad + innerPad, y, secPaint)
         y += 14f
 
-        rows.forEach { (k, v) ->
-            y += rowH
-            canvas.drawText(k, pad + innerPad, y - 10f, keyPaint)
-            canvas.drawText(v, width - pad - innerPad, y - 10f, valPaint)
+        rows.forEachIndexed { idx, (k, v) ->
+            val h = rowHeights[idx]
+            if (h > rowH) {
+                // 2段レイアウト（上段：項目／選手名フル幅、下段右寄せ：数値）
+                val kp = Paint(keyPaint)
+                while (kp.textSize > 16f && kp.measureText(k) > maxContentW) kp.textSize -= 1f
+                canvas.drawText(k, pad + innerPad, y + rowH * 0.65f, kp)
+                val vp = Paint(valPaint)
+                while (vp.textSize > 16f && vp.measureText(v) > maxContentW) vp.textSize -= 1f
+                canvas.drawText(v, width - pad - innerPad, y + h - 10f, vp)
+            } else {
+                canvas.drawText(k, pad + innerPad, y + h - 10f, keyPaint)
+                canvas.drawText(v, width - pad - innerPad, y + h - 10f, valPaint)
+            }
+            y += h
         }
-        return startY + cardH
+        return startY + totalCardH
     }
 }

@@ -226,7 +226,8 @@ fun LineupSimulatorScreen(
         val notes = currentPlan?.subNotes ?: ""
         if (notes.startsWith("[{")) {
             try {
-                val list = Json.decodeFromString<List<SubStep>>(notes)
+                val simJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+                val list = simJson.decodeFromString<List<SubStep>>(notes)
                 subSteps.clear()
                 subSteps.addAll(list)
                 savedSnapshot = computeCurrentSnapshot()

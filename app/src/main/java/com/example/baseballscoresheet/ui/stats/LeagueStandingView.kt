@@ -550,30 +550,41 @@ private data class MatrixCellDisplay(
     val fgColor: Color
 )
 
-private fun resolveMatrixCell(match: BoardMatchResult?, rowTeamId: String): MatrixCellDisplay {
+private fun resolveMatrixCell(
+    match: BoardMatchResult?,
+    rowTeamId: String,
+    isDark: Boolean = false
+): MatrixCellDisplay {
+    val unplayedFg = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
+    val winBg = if (isDark) Color(0xFF143522) else Color(0xFFDCFCE7)
+    val winFg = if (isDark) Color(0xFF86EFAC) else Color(0xFF166534)
+    val lossBg = if (isDark) Color(0xFF3D161A) else Color(0xFFFEE2E2)
+    val lossFg = if (isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+    val drawBg = if (isDark) Color(0xFF3B280A) else Color(0xFFFEF3C7)
+    val drawFg = if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E)
     if (match == null || !match.isPlayed) {
-        return MatrixCellDisplay("・", "", Color.Transparent, Color(0xFF6B7280))
+        return MatrixCellDisplay("・", "", Color.Transparent, unplayedFg)
     }
     val rowIsA = match.teamAId == rowTeamId
     return when (match.status) {
-        BoardMatchStatus.UNPLAYED -> MatrixCellDisplay("・", "", Color.Transparent, Color(0xFF6B7280))
+        BoardMatchStatus.UNPLAYED -> MatrixCellDisplay("・", "", Color.Transparent, unplayedFg)
         BoardMatchStatus.FORFEIT_A -> if (rowIsA) {
-            MatrixCellDisplay("○", "不戦勝", Color(0xFFDCFCE7), Color(0xFF166534))
+            MatrixCellDisplay("○", "不戦勝", winBg, winFg)
         } else {
-            MatrixCellDisplay("●", "不戦敗", Color(0xFFFEE2E2), Color(0xFF991B1B))
+            MatrixCellDisplay("●", "不戦敗", lossBg, lossFg)
         }
         BoardMatchStatus.FORFEIT_B -> if (!rowIsA) {
-            MatrixCellDisplay("○", "不戦勝", Color(0xFFDCFCE7), Color(0xFF166534))
+            MatrixCellDisplay("○", "不戦勝", winBg, winFg)
         } else {
-            MatrixCellDisplay("●", "不戦敗", Color(0xFFFEE2E2), Color(0xFF991B1B))
+            MatrixCellDisplay("●", "不戦敗", lossBg, lossFg)
         }
         BoardMatchStatus.FINAL -> {
             val myScore = if (rowIsA) match.scoreA ?: 0 else match.scoreB ?: 0
             val oppScore = if (rowIsA) match.scoreB ?: 0 else match.scoreA ?: 0
             when {
-                myScore > oppScore -> MatrixCellDisplay("○", "$myScore-$oppScore", Color(0xFFDCFCE7), Color(0xFF166534))
-                myScore < oppScore -> MatrixCellDisplay("●", "$myScore-$oppScore", Color(0xFFFEE2E2), Color(0xFF991B1B))
-                else -> MatrixCellDisplay("△", "$myScore-$oppScore", Color(0xFFFEF3C7), Color(0xFF92400E))
+                myScore > oppScore -> MatrixCellDisplay("○", "$myScore-$oppScore", winBg, winFg)
+                myScore < oppScore -> MatrixCellDisplay("●", "$myScore-$oppScore", lossBg, lossFg)
+                else -> MatrixCellDisplay("△", "$myScore-$oppScore", drawBg, drawFg)
             }
         }
     }

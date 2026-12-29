@@ -241,16 +241,21 @@ fun InningSubstitutionMatrixCard(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 row.cells.forEach { cell ->
+                                    val isDarkMatrix = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
                                     val cellBg = if (cell.isStarter) {
                                         val base = PositionUtils.getPositionColor(cell.positionFull)
-                                        if (cell.isChangedFromPrev) base else base.copy(alpha = 0.55f)
+                                        if (isDarkMatrix) {
+                                            androidx.compose.ui.graphics.lerp(base, Color(0xFF0F172A), if (cell.isChangedFromPrev) 0.55f else 0.70f)
+                                        } else {
+                                            if (cell.isChangedFromPrev) base else base.copy(alpha = 0.55f)
+                                        }
                                     } else {
                                         MaterialTheme.colorScheme.surfaceVariant.copy(
                                             alpha = if (cell.isChangedFromPrev) 0.9f else 0.4f
                                         )
                                     }
                                     val cellTextColor = if (cell.isStarter) {
-                                        Color(0xFF0F172A)
+                                        if (isDarkMatrix) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     }
@@ -413,13 +418,19 @@ fun SubstitutionTimelineStepCard(
 
 @Composable
 private fun PositionMiniBadge(posShort: String) {
+    val isDarkBadge = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
     val isBench = posShort == "控" || posShort == "休"
     val bg = if (isBench) {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     } else {
-        PositionUtils.getPositionColor(posShort)
+        val base = PositionUtils.getPositionColor(posShort)
+        if (isDarkBadge) androidx.compose.ui.graphics.lerp(base, Color(0xFF0F172A), 0.55f) else base
     }
-    val fg = if (isBench) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF0F172A)
+    val fg = when {
+        isBench -> MaterialTheme.colorScheme.onSurfaceVariant
+        isDarkBadge -> Color(0xFFF1F5F9)
+        else -> Color(0xFF0F172A)
+    }
 
     Box(
         modifier = Modifier
