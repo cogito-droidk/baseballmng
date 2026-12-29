@@ -39,3 +39,4 @@ import kotlinx.serialization.Serializable
 @Serializable data class ScoreTraining(val scenarioId: String) : NavKey
 @Serializable data class PracticeToolsHub(val initialTab: Int = 0) : NavKey
 @Serializable data class TeamBalancer(val initialAttendanceId: Long = 0L) : NavKey
+@Serializable data class PitcherRelay(val teamId: Long = 0L) : NavKey
