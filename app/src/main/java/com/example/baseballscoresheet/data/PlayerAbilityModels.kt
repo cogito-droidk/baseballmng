@@ -127,7 +127,8 @@ data class PlayerAbilityInput(
     val attendanceTotalEvents: Int = 0,
     val attendanceRate: Double = 0.0,
     val isRisingTrend: Boolean = false,
-    val seasonGamesTotal: Int = 0
+    val seasonGamesTotal: Int = 0,
+    val baseInnings: Int = 7
 ) {
     val extraBaseHits: Int
         get() = (batterStats?.doubles ?: 0) +

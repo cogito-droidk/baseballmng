@@ -271,8 +271,14 @@ object TeamGrowthQuestCalculator {
             val myAttackIsTop = !myTeamIsHome
             var myScore = 0
             var oppScore = 0
-            for (rec in gameRecords) {
+            val pitchingTracker = PitchingResponsibilityTracker()
+            var currentDefHalfKey: Pair<Int, Boolean>? = null
+            for (rec in gameRecords.sortedBy { it.id }) {
                 if (rec.isTop == myAttackIsTop) {
+                    if (currentDefHalfKey != null) {
+                        pitchingTracker.reset()
+                        currentDefHalfKey = null
+                    }
                     myScore += rec.runsScored
                     if (PlayClassification.isPlateAppearance(rec)) {
                         acc.pa += 1
@@ -296,14 +302,41 @@ object TeamGrowthQuestCalculator {
                     }
                     acc.stolenBases += countStolenBases(rec)
                 } else {
-                    oppScore += rec.runsScored
-                    acc.outsRecorded += PlayClassification.computeOutsRecorded(rec)
-                    acc.pitchingRunsAllowed += rec.runsScored
-                    acc.earnedRuns += PlayClassification.computeEarnedRuns(rec)
-                    if (PlayClassification.isHit(rec)) acc.hitsAllowed += 1
-                    if (PlayClassification.isWalk(rec)) acc.pitchingWalks += 1
-                    if (PlayClassification.isStrikeout(rec)) acc.pitchingStrikeouts += 1
-                    acc.errors += countDefensiveErrors(rec)
+                    val halfKey = rec.inning to rec.isTop
+                    if (currentDefHalfKey != null && currentDefHalfKey != halfKey) {
+                        pitchingTracker.reset()
+                    }
+                    currentDefHalfKey = halfKey
+                    val isInningChange = rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ"
+                    val isSubstitution = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
+                    when {
+                        isInningChange -> {
+                            pitchingTracker.reset()
+                            currentDefHalfKey = null
+                        }
+                        isSubstitution -> {
+                            val subBase = rec.subBase
+                            val subNewId = rec.subNewPlayerId
+                            if (subBase != null && subNewId != null && subBase in 1..3) {
+                                if (subNewId > 0L) pitchingTracker.onPinchRunner(subBase, subNewId)
+                            } else if (subNewId != null && rec.batterId > 0L) {
+                                pitchingTracker.onPinchHitter(rec.batterId, subNewId)
+                            }
+                        }
+                        else -> {
+                            val resp = pitchingTracker.processPlay(rec)
+                            oppScore += rec.runsScored.coerceAtLeast(0)
+                            acc.outsRecorded += resp.outsAdded
+                            for (attr in resp.runAttributions) {
+                                acc.pitchingRunsAllowed += attr.runsAllowed
+                                acc.earnedRuns += attr.earnedRuns
+                            }
+                            if (PlayClassification.isHit(rec)) acc.hitsAllowed += 1
+                            if (PlayClassification.isWalk(rec)) acc.pitchingWalks += 1
+                            if (PlayClassification.isStrikeout(rec)) acc.pitchingStrikeouts += 1
+                            acc.errors += countDefensiveErrors(rec)
+                        }
+                    }
                 }
             }
             acc.runsScored += myScore

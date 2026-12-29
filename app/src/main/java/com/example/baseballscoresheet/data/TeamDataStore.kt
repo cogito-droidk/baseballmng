@@ -294,7 +294,7 @@ internal class TeamDataStore(
             if (existingSeasons.isEmpty()) {
                 val fy = SeasonLogic.currentFiscalYear()
                 val defaultSeason = TeamSeason(
-                    id = System.currentTimeMillis(),
+                    id = (_teamSeasons.value.maxOfOrNull { it.id } ?: 0L) + 1L,
                     teamId = teamId,
                     name = SeasonLogic.defaultSeasonName(fy),
                     fiscalYear = fy,
@@ -409,7 +409,7 @@ internal class TeamDataStore(
         endYearMonth: String? = null
     ): TeamSeason = withContext(ioDispatcher) {
         mutex.withLock {
-            val newId = (System.currentTimeMillis()).coerceAtLeast((_teamSeasons.value.maxOfOrNull { it.id } ?: 0L) + 1L)
+            val newId = (_teamSeasons.value.maxOfOrNull { it.id } ?: 0L) + 1L
             val newSeason = TeamSeason(
                 id = newId,
                 teamId = teamId,
@@ -533,7 +533,7 @@ internal class TeamDataStore(
             val newId = if (division.id > 0L) {
                 division.id
             } else {
-                System.currentTimeMillis().coerceAtLeast((_teamDivisions.value.maxOfOrNull { it.id } ?: 0L) + 1L)
+                (_teamDivisions.value.maxOfOrNull { it.id } ?: 0L) + 1L
             }
             val nextSortOrder = if (division.sortOrder > 0) {
                 division.sortOrder

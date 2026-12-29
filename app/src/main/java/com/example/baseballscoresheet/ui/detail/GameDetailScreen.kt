@@ -203,6 +203,7 @@ fun GameDetailScreen(
     var showHighlightShareSheet by rememberSaveable { mutableStateOf(false) }
     var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingPlayEditImpact by remember { mutableStateOf<Triple<PitchRecord, List<PitchRecord>, Int>?>(null) }
     var showPendingCheckSheet by rememberSaveable { mutableStateOf(false) }
     var editingPendingRecord by remember { mutableStateOf<PitchRecord?>(null) }
     val pendingPlayCount = remember(pitchRecords) { countPendingPlays(pitchRecords) }
@@ -1176,20 +1177,24 @@ fun GameDetailScreen(
                             isGameFinished = game.isFinished,
                             onResumeGameClick = { showResumeConfirmDialog = true },
                             onUpdateRecord = { updated ->
-                                coroutineScope.launch {
-                                    val previous = pitchRecords.find { it.id == updated.id }
-                                    repository.insertPitchRecord(updated)
-                                    val replacedList = pitchRecords.map { if (it.id == updated.id) updated else it }
-                                    val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
-                                        allRecords = replacedList,
-                                        inning = updated.inning,
-                                        isTop = updated.isTop,
-                                        oldBatterId = previous?.batterId,
-                                        newBatterId = updated.batterId,
-                                        editedRecordId = updated.id
-                                    )
-                                    normalized.forEach { rec -> repository.insertPitchRecord(rec) }
-                                    Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                                val previous = pitchRecords.find { it.id == updated.id }
+                                val replacedList = pitchRecords.map { if (it.id == updated.id) updated else it }
+                                val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
+                                    allRecords = replacedList,
+                                    inning = updated.inning,
+                                    isTop = updated.isTop,
+                                    oldBatterId = previous?.batterId,
+                                    newBatterId = updated.batterId,
+                                    editedRecordId = updated.id
+                                )
+                                if (impact.neutralizedCount > 0) {
+                                    pendingPlayEditImpact = Triple(updated, impact.changedRecords, impact.neutralizedCount)
+                                } else {
+                                    coroutineScope.launch {
+                                        repository.insertPitchRecord(updated)
+                                        impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
+                                        Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             onDeleteRecord = { recordId ->
@@ -1247,6 +1252,37 @@ fun GameDetailScreen(
             }
         }
         }
+    }
+
+    pendingPlayEditImpact?.let { (updated, normalizedChanges, neutralizedCount) ->
+        AlertDialog(
+            onDismissRequest = { pendingPlayEditImpact = null },
+            title = { Text("後続プレーが無効化されます") },
+            text = {
+                Text(
+                    "この編集により3アウトに達するため、後続の記録${neutralizedCount}件の得点・アウト・走者記録がクリアされます。このまま保存しますか？"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingPlayEditImpact = null
+                        coroutineScope.launch {
+                            repository.insertPitchRecord(updated)
+                            normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
+                            Toast.makeText(context, "記録を更新し、成績を再計算しました", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Text("保存して再計算")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPlayEditImpact = null }) {
+                    Text("キャンセル")
+                }
+            }
+        )
     }
 
     if (showResumeConfirmDialog) {

@@ -514,4 +514,46 @@ class LineupSubstitutionLogicTest {
         assertEquals("鈴木", parsedSub[0].playerName)
         assertEquals("佐藤", parsedSub[1].playerName)
     }
+
+    @Test
+    fun parseSubStepAssignments_handlesColonFormatWithPrefixAndFullWidthColon() {
+        val halfWidth = LineupSubstitutionLogic.parseSubStepAssignments("交代: 山田 太郎: 投 → 遊")
+        assertEquals(listOf(SubAssignment("山田 太郎", "投", "遊")), halfWidth)
+
+        val fullWidth = LineupSubstitutionLogic.parseSubStepAssignments("守備変更：山田 太郎：投 → 遊")
+        assertEquals(listOf(SubAssignment("山田 太郎", "投", "遊")), fullWidth)
+    }
+
+    @Test
+    fun computeEffectiveLineups_excludesBottomInningStepWhenTargetingTopInning() {
+        val players = samplePlayers()
+        val starters = sampleStarters()
+        val steps = listOf(
+            SubStep(id = 1L, inning = "3回裏", description = "交代: 山田 (投→控) ➡ 加藤 (控→投)")
+        )
+        val top3 = LineupSubstitutionLogic.computeEffectiveLineups(
+            starterLineups = starters,
+            subSteps = steps,
+            targetInning = "3回表",
+            teamPlayers = players,
+            simGameId = gameId,
+            teamId = teamId,
+            isTeeBall = false,
+            isTossBall = false
+        ).associateBy { it.playerId }
+        val bottom3 = LineupSubstitutionLogic.computeEffectiveLineups(
+            starterLineups = starters,
+            subSteps = steps,
+            targetInning = "3回裏",
+            teamPlayers = players,
+            simGameId = gameId,
+            teamId = teamId,
+            isTeeBall = false,
+            isTossBall = false
+        ).associateBy { it.playerId }
+
+        assertEquals("ピッチャー", top3[1L]?.position)
+        assertEquals("控え", bottom3[1L]?.position)
+        assertEquals("ピッチャー", bottom3[10L]?.position)
+    }
 }

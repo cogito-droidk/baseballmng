@@ -52,4 +52,13 @@ class YearMonthGroupTest {
         assertEquals(listOf("2026-04"), grouped.map { it.key })
         assertEquals(listOf(2L, 3L, 1L), grouped[0].items.map { it.id })
     }
+
+    @Test
+    fun extractYearMonthKey_enforcesBoundariesAndYearRange() {
+        assertEquals("0000-00", extractYearMonthKey("12026-04-01"))
+        assertEquals("0000-00", extractYearMonthKey("2026-041"))
+        assertEquals("0000-00", extractYearMonthKey("1899-12-31"))
+        assertEquals("0000-00", extractYearMonthKey("3000-01-01"))
+        assertEquals("2026-04", extractYearMonthKey("2026-04-01"))
+    }
 }

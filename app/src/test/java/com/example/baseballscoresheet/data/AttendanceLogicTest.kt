@@ -398,4 +398,29 @@ class AttendanceLogicTest {
             AttendanceLogic.resolveEligibleCoaches(listOf(activeCoach, unregisteredCoach), listOf(sc), 1L, null).map { it.id }
         )
     }
+
+    @Test
+    fun resolveEffectivePlayers_includesFallbackRespondedNonTemporaryOnlyWhenEnabled() {
+        val pEligible = Player(1L, 1L, "対象", "", 1, "右投右打", isTemporary = false)
+        val pOutResponded = Player(2L, 1L, "対象外回答済", "", 2, "右投右打", isTemporary = false)
+        val pTemp = Player(3L, 1L, "体験", "", 3, "右投右打", isTemporary = true)
+        val record = AttendanceRecord(
+            id = 50L,
+            teamId = 1L,
+            date = "2026-07-01",
+            playerStatuses = mapOf(
+                1L to AttendanceStatus.PRESENT,
+                2L to AttendanceStatus.ABSENT,
+                3L to AttendanceStatus.PRESENT
+            )
+        )
+        val map = listOf(pEligible, pOutResponded, pTemp).associateBy { it.id }
+        val withFallback = AttendanceLogic.resolveEffectivePlayers(record, listOf(pEligible), map, includeFallbackResponded = true)
+        assertEquals(listOf(1L, 2L), withFallback.map { it.id })
+
+        val summary = AttendanceLogic.summarizePlayers(record, listOf(pEligible), map, includeFallbackResponded = true)
+        assertEquals(1, summary.presentCount)
+        assertEquals(1, summary.absentCount)
+        assertEquals(0, summary.undecidedCount)
+    }
 }

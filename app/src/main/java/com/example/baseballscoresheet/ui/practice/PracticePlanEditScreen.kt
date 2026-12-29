@@ -97,6 +97,10 @@ fun PracticePlanEditScreen(
         allAttendanceRecords.filter { it.teamId == activeTeamId }
     }
     val allDivisions by repository.teamDivisions.collectAsState()
+    val teamSeasons by repository.teamSeasons.collectAsState()
+    val currentSeasonId = remember(teamSeasons, activeTeamId) {
+        teamSeasons.firstOrNull { it.teamId == activeTeamId && it.isCurrent }?.id
+    }
     val teamDivisions = remember(allDivisions, activeTeamId) {
         allDivisions
             .filter { it.teamId == activeTeamId && it.isActive }
@@ -367,7 +371,7 @@ fun PracticePlanEditScreen(
             playerAttendances = playerAttendances.toMap(),
             guestPlayerNames = guestPlayerNames.toList(),
             createdAt = System.currentTimeMillis(),
-            seasonId = if (isCopy || planId == 0L) null else existingPlan?.seasonId,
+            seasonId = if (isCopy || planId == 0L) currentSeasonId else existingPlan?.seasonId,
             isCancelled = isCancelled,
             divisionIds = selectedDivisionIds.distinct()
         )

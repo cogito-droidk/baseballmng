@@ -87,7 +87,10 @@ object DispatchLogic {
             .toList()
     }
 
-    /** 1台の乗車可能人数目安（荷物あり時は luggageCapacity、通常時は normalCapacity。臨時車は既定 4 / 2） */
+    const val MIN_TEMP_CAPACITY = 1
+    const val MAX_TEMP_CAPACITY = 8
+
+    /** 1台の乗車可能人数目安（荷物あり時は luggageCapacity、通常時は normalCapacity。臨時車は overrideCapacity 優先・既定 4 / 2） */
     fun effectiveCapacity(
         assignment: VehicleAssignment,
         vehicle: TeamVehicle?
@@ -99,7 +102,12 @@ object DispatchLogic {
                 vehicle.normalCapacity.coerceAtLeast(0)
             }
         } else {
-            if (assignment.hasLuggage) 2 else 4
+            val override = assignment.overrideCapacity
+            if (override != null) {
+                override.coerceIn(MIN_TEMP_CAPACITY, MAX_TEMP_CAPACITY)
+            } else {
+                if (assignment.hasLuggage) 2 else 4
+            }
         }
     }
 
@@ -167,14 +175,30 @@ object DispatchLogic {
         random: Random = Random.Default
     ): AutoAssignResult {
         val participatingSet = participatingPlayerIds.toSet()
+        val hasParticipatingFilter = participatingSet.isNotEmpty()
         val seenAcrossCars = mutableSetOf<Long>()
+        val seenCoachesAcrossCars = mutableSetOf<Long>()
+        val seenGuestsAcrossCars = mutableSetOf<String>()
         val sanitizedInputAssignments = assignments.map { a ->
             val v = a.vehicleId?.let { vehiclesById[it] }
             val safeLuggage = if (v != null && !v.canCarryLuggage) false else a.hasLuggage
             val cleanedIds = a.playerIds.distinct().filter { id ->
-                id in participatingSet && seenAcrossCars.add(id)
+                (!hasParticipatingFilter || id in participatingSet) && seenAcrossCars.add(id)
             }
-            a.copy(playerIds = cleanedIds, hasLuggage = safeLuggage)
+            val cleanedCoachIds = a.coachIds.distinct().filter { id ->
+                seenCoachesAcrossCars.add(id)
+            }
+            val cleanedGuests = a.guestRiders
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .filter { name -> seenGuestsAcrossCars.add(name) }
+            a.copy(
+                playerIds = cleanedIds,
+                coachIds = cleanedCoachIds,
+                guestRiders = cleanedGuests,
+                hasLuggage = safeLuggage
+            )
         }
         val fixedAssignedIds = seenAcrossCars.toSet()
         // 配車済み選手は selfArrivalPlayerIds（自力組）から自動除外し重複を防ぐ

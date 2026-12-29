@@ -159,22 +159,19 @@ class AutoBackupManager internal constructor(
                     targetDisplayName = AutoBackupLogic.AUTO_BACKUP_FILENAME
                 )
                 if (existingUri != null) {
-                    val previousJson = readUtf8Safely(resolver, existingUri)
-                    if (previousJson != null && AutoBackupLogic.isValidBackupPayload(previousJson)) {
-                        val bakUri = findChildDocumentUri(
-                            resolver = resolver,
-                            treeUri = treeUri,
-                            parentDocumentId = treeDocumentId,
-                            targetDisplayName = AutoBackupLogic.AUTO_BACKUP_BAK_FILENAME
-                        ) ?: DocumentsContract.createDocument(
-                            resolver,
-                            parentDocumentUri,
-                            AutoBackupLogic.MIME_JSON,
-                            AutoBackupLogic.AUTO_BACKUP_BAK_FILENAME
-                        )
-                        if (bakUri != null) {
-                            writeUtf8(resolver, bakUri, previousJson)
-                        }
+                    val bakUri = findChildDocumentUri(
+                        resolver = resolver,
+                        treeUri = treeUri,
+                        parentDocumentId = treeDocumentId,
+                        targetDisplayName = AutoBackupLogic.AUTO_BACKUP_BAK_FILENAME
+                    ) ?: DocumentsContract.createDocument(
+                        resolver,
+                        parentDocumentUri,
+                        AutoBackupLogic.MIME_JSON,
+                        AutoBackupLogic.AUTO_BACKUP_BAK_FILENAME
+                    )
+                    if (bakUri != null) {
+                        copyStreamSafely(resolver, existingUri, bakUri)
                     }
                 }
 
@@ -235,24 +232,27 @@ class AutoBackupManager internal constructor(
         }
     }
 
-    private fun readUtf8Safely(resolver: ContentResolver, uri: Uri): String? {
+    private fun copyStreamSafely(resolver: ContentResolver, sourceUri: Uri, targetUri: Uri): Boolean {
         return try {
-            resolver.openInputStream(uri)?.use { stream ->
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0L
-                val maxBytes = AutoBackupLogic.maxBakReadBytes()
-                while (true) {
-                    val read = stream.read(buffer)
-                    if (read <= 0) break
-                    total += read
-                    if (total > maxBytes) return@use null
-                    out.write(buffer, 0, read)
-                }
-                out.toString("UTF-8")
+            val input = resolver.openInputStream(sourceUri) ?: return false
+            val output = resolver.openOutputStream(targetUri, "wt") ?: run {
+                input.close()
+                return false
             }
+            input.use { inStream ->
+                output.use { outStream ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = inStream.read(buffer)
+                        if (read == -1) break
+                        if (read > 0) outStream.write(buffer, 0, read)
+                    }
+                    outStream.flush()
+                }
+            }
+            true
         } catch (_: Exception) {
-            null
+            false
         }
     }
 

@@ -126,4 +126,24 @@ class SplitStatsCalculatorTest {
         assertEquals(0, tactical.visitorGames)
         assertEquals(0, tactical.homeGames)
     }
+
+    @Test
+    fun calculateTeamTacticalSplits_excludesDrawsFromWinRateAndRecognizesDroppedThirdStrike() {
+        val winGame = Game(id = 10L, date = "2026-05-01", homeTeamId = 2L, visitorTeamId = 1L, location = "G", memo = "", isFinished = true)
+        val drawGame = Game(id = 11L, date = "2026-05-02", homeTeamId = 2L, visitorTeamId = 1L, location = "G", memo = "", isFinished = true)
+        val records = listOf(
+            pa(1, gameId = 10L, inning = 1, isTop = true, outsBefore = 0, type = "その他", detail = "振り逃げ", runsScored = 1),
+            pa(2, gameId = 10L, inning = 1, isTop = false, outsBefore = 0, type = "アウト", detail = "三振", runsScored = 0),
+            pa(3, gameId = 11L, inning = 1, isTop = true, outsBefore = 0, type = "安打", detail = "本塁打", runsScored = 2),
+            pa(4, gameId = 11L, inning = 1, isTop = false, outsBefore = 0, type = "安打", detail = "本塁打", runsScored = 2)
+        )
+        val tactical = calculateTeamTacticalSplits(listOf(winGame, drawGame), records, myTeamId = 1L)
+        // 1勝1分 -> 引分除外で勝率 100%
+        assertEquals(2, tactical.visitorGames)
+        assertEquals(1, tactical.visitorWins)
+        assertEquals(100, tactical.visitorWinRatePercent)
+        // 振り逃げ先頭出塁もカウントされる
+        assertEquals(2, tactical.leadoffReachedInnings)
+        assertEquals(2, tactical.leadoffScoredInnings)
+    }
 }

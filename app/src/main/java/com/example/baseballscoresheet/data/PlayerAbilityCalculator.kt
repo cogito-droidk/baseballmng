@@ -182,7 +182,8 @@ object PlayerAbilityCalculator {
                 doublePlays = acc.doublePlays, catcherGames = acc.catcherGameIds.size,
                 caughtStealingAssists = acc.caughtStealingAssists, catcherPassedBalls = acc.catcherPassedBalls, attendanceCount = presentCount,
                 attendanceTotalEvents = totalEvents, attendanceRate = attendanceRate,
-                isRisingTrend = player.id in risingPlayerIds, seasonGamesTotal = seasonGamesTotal
+                isRisingTrend = player.id in risingPlayerIds, seasonGamesTotal = seasonGamesTotal,
+                baseInnings = filter.baseInnings
             )
 
             val radar = computeRadar(input)
@@ -234,6 +235,7 @@ object PlayerAbilityCalculator {
         val finalInningPitchers = mutableSetOf<Long>()
 
         var currentDefHalfKey: Pair<Int, Boolean>? = null
+        val pitchingTracker = PitchingResponsibilityTracker()
         val halfInningPinchPitchers = mutableSetOf<Long>()
         val halfInningScoredPitchers = mutableSetOf<Long>()
         val halfInningFacedPitchers = mutableSetOf<Long>()
@@ -247,6 +249,7 @@ object PlayerAbilityCalculator {
             halfInningPinchPitchers.clear()
             halfInningScoredPitchers.clear()
             halfInningFacedPitchers.clear()
+            pitchingTracker.reset()
         }
 
         val lastMyHitId = records.lastOrNull { rec ->
@@ -287,11 +290,21 @@ object PlayerAbilityCalculator {
                     if (rec.batterId in pinchHittersPending) bAcc.pinchHits++
                     if (rec.isBuntHit || (rec.playResultDetail == "単打" && rec.fielderInvolved in 1..6)) bAcc.infieldHits++
                     rec.fielderInvolved?.let { fielder ->
-                        val isLeftBat = playerMap[rec.batterId]?.throwBat?.contains("左打") == true
+                        val throwBat = playerMap[rec.batterId]?.throwBat.orEmpty()
+                        val isSwitchBat = throwBat.contains("両打")
+                        val isLeftBat = throwBat.contains("左打")
                         when (fielder) {
                             1, 2, 8 -> bAcc.centerHits++
-                            5, 6, 7 -> if (isLeftBat) bAcc.oppositeHits++ else bAcc.pullHits++
-                            3, 4, 9 -> if (isLeftBat) bAcc.pullHits++ else bAcc.oppositeHits++
+                            5, 6, 7 -> when {
+                                isSwitchBat -> Unit
+                                isLeftBat -> bAcc.oppositeHits++
+                                else -> bAcc.pullHits++
+                            }
+                            3, 4, 9 -> when {
+                                isSwitchBat -> Unit
+                                isLeftBat -> bAcc.pullHits++
+                                else -> bAcc.oppositeHits++
+                            }
                         }
                     }
                 }
@@ -305,24 +318,37 @@ object PlayerAbilityCalculator {
                     finalInningPitchers.clear()
                 }
 
-                val pId = rec.pitcherId
-                accMap[pId]?.let { pAcc ->
-                    pAcc.participatedGameIds.add(game.id)
-                    registerPosition(pAcc, game.id, 1)
-                    fielders[1] = pId
-                    if (pId !in pitcherOrder) pitcherOrder.add(pId)
-                    if (rec.inning == maxDefensiveInning) finalInningPitchers.add(pId)
-                    val outs = PlayClassification.computeOutsRecorded(rec)
-                    pitcherOuts[pId] = (pitcherOuts[pId] ?: 0) + outs
-                    totalDefensiveOuts += outs
-                    pitcherRuns[pId] = (pitcherRuns[pId] ?: 0) + rec.runsScored.coerceAtLeast(0)
-                    if (PlayClassification.isPlateAppearance(rec)) halfInningFacedPitchers.add(pId)
-                    if (isRisp(rec.runnerStatusBefore)) halfInningPinchPitchers.add(pId)
-                    if (rec.runsScored > 0) halfInningScoredPitchers.add(pId)
-                }
+                val isInningChange = rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ"
+                val isSubstitution = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
+                when {
+                    isInningChange -> {
+                        flushDefensiveHalfInning()
+                        currentDefHalfKey = null
+                    }
+                    isSubstitution -> applySubstitutionToTracker(pitchingTracker, rec)
+                    else -> {
+                        val resp = pitchingTracker.processPlay(rec)
+                        val pId = rec.pitcherId
+                        accMap[pId]?.let { pAcc ->
+                            pAcc.participatedGameIds.add(game.id)
+                            registerPosition(pAcc, game.id, 1)
+                            fielders[1] = pId
+                            if (pId !in pitcherOrder) pitcherOrder.add(pId)
+                            if (rec.inning == maxDefensiveInning) finalInningPitchers.add(pId)
+                            pitcherOuts[pId] = (pitcherOuts[pId] ?: 0) + resp.outsAdded
+                            totalDefensiveOuts += resp.outsAdded
+                            if (PlayClassification.isPlateAppearance(rec)) halfInningFacedPitchers.add(pId)
+                            if (isRisp(rec.runnerStatusBefore)) halfInningPinchPitchers.add(pId)
+                        }
+                        for (attr in resp.runAttributions.filter { it.runsAllowed > 0 && it.pitcherId in accMap }) {
+                            pitcherRuns[attr.pitcherId] = (pitcherRuns[attr.pitcherId] ?: 0) + attr.runsAllowed
+                            halfInningScoredPitchers.add(attr.pitcherId)
+                        }
 
-                recordDefensivePlayExtras(game.id, rec, fielders, accMap)
-                oppScore += rec.runsScored.coerceAtLeast(0)
+                        recordDefensivePlayExtras(game.id, rec, fielders, accMap)
+                        oppScore += rec.runsScored.coerceAtLeast(0)
+                    }
+                }
             }
         }
 
@@ -352,6 +378,16 @@ object PlayerAbilityCalculator {
         }
     }
 
+    private fun applySubstitutionToTracker(tracker: PitchingResponsibilityTracker, rec: PitchRecord) {
+        val subBase = rec.subBase
+        val subNewId = rec.subNewPlayerId ?: return
+        if (subBase != null && subBase in 1..3 && subNewId > 0L) {
+            tracker.onPinchRunner(subBase, subNewId)
+        } else if (rec.batterId > 0L) {
+            tracker.onPinchHitter(rec.batterId, subNewId)
+        }
+    }
+
     private fun recordDefensivePlayExtras(
         gameId: Long,
         rec: PitchRecord,
@@ -369,8 +405,10 @@ object PlayerAbilityCalculator {
         val isDoublePlay = PlayClassification.computeOutsRecorded(rec) >= 2 || rec.playResultDetail == "併殺打"
         val dpCredited = mutableSetOf<Long>()
         val assistCredited = mutableSetOf<Long>()
+        var hasParsedSequence = false
         listOfNotNull(rec.playSequence, rec.runnerOutSequence).forEach { seq ->
             val nums = parseFielderSequence(seq)
+            if (nums.isNotEmpty()) hasParsedSequence = true
             if (nums.size >= 2) {
                 nums.dropLast(1).distinct().forEach { pos ->
                     val fId = fielders[pos] ?: return@forEach
@@ -383,6 +421,13 @@ object PlayerAbilityCalculator {
             if (isDoublePlay) {
                 nums.distinct().forEach { pos ->
                     val fId = fielders[pos] ?: return@forEach
+                    if (dpCredited.add(fId)) accMap[fId]?.let { it.doublePlays++ }
+                }
+            }
+        }
+        if (!hasParsedSequence && isDoublePlay) {
+            rec.fielderInvolved?.takeIf { it in 1..9 }?.let { pos ->
+                fielders[pos]?.let { fId ->
                     if (dpCredited.add(fId)) accMap[fId]?.let { it.doublePlays++ }
                 }
             }

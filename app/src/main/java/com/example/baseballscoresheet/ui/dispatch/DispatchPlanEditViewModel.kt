@@ -141,15 +141,20 @@ class DispatchPlanEditViewModel(
         }
     }
 
-    fun addTempVehicle(name: String, driverName: String) {
+    fun addTempVehicle(name: String, driverName: String, overrideCapacity: Int? = null) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return
+        val safeOverride = overrideCapacity?.coerceIn(
+            DispatchLogic.MIN_TEMP_CAPACITY,
+            DispatchLogic.MAX_TEMP_CAPACITY
+        )
         _uiState.update { state ->
             state.copy(
                 assignments = state.assignments + VehicleAssignment(
                     vehicleId = null,
                     vehicleName = trimmedName,
-                    driverName = driverName.trim()
+                    driverName = driverName.trim(),
+                    overrideCapacity = safeOverride
                 )
             )
         }
