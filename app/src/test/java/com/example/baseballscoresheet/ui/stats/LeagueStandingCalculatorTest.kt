@@ -266,4 +266,24 @@ class LeagueStandingCalculatorTest {
         val abcOrder = standings.filter { it.team.id in setOf("a", "b", "c") }.map { it.team.id }
         assertEquals(listOf("b", "a", "c"), abcOrder)
     }
+
+    @Test
+    fun calculateStandings_ignoresSelfMatch() {
+        val tA = BoardTeam(id = "a", name = "A", shortName = "A")
+        val tB = BoardTeam(id = "b", name = "B", shortName = "B")
+        val board = TournamentBoard(
+            id = "self",
+            title = "self",
+            tournamentName = "",
+            type = TournamentBoardType.LEAGUE,
+            teams = listOf(tA, tB),
+            matches = listOf(
+                BoardMatchResult(id = "aa", teamAId = "a", teamBId = "a", scoreA = 5, scoreB = 1, status = BoardMatchStatus.FINAL)
+            )
+        )
+        val rowA = LeagueStandingCalculator.calculateStandings(board).first { it.team.id == "a" }
+        assertEquals(0, rowA.played)
+        assertEquals(0, rowA.wins)
+        assertEquals(0, rowA.losses)
+    }
 }

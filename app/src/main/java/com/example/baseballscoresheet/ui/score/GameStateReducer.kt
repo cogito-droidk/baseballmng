@@ -246,6 +246,18 @@ object GameStateReducer {
                 currentInningBatterCount = 1
                 overCountPitchesInAtBat = 0
             }
+            // normalizeHalfInningAfterEditWithImpact で3アウト後に無効化されたレコードはスキップし、
+            // 終了済みイニングの再オープンや打順・打席数の誤加算を防ぐ
+            val isNeutralizedAfterThirdOut = evType != PitchRecord.EVENT_INNING_CHANGE &&
+                evType != PitchRecord.EVENT_SUBSTITUTION &&
+                record.outsBefore >= 3 &&
+                record.outsRecorded == 0 &&
+                record.playResultType == null &&
+                record.playResultDetail == null &&
+                record.runnerMovements.isEmpty()
+            if (isNeutralizedAfterThirdOut) {
+                continue
+            }
             inning = record.inning
             isTop = record.isTop
 
@@ -259,12 +271,14 @@ object GameStateReducer {
                     val subBase = record.subBase
                     if (subBase != null) {
                         val replacedId = when (subBase) {
-                            1 -> runner1.also { runner1 = newId }
-                            2 -> runner2.also { runner2 = newId }
-                            3 -> runner3.also { runner3 = newId }
+                            1 -> runner1?.also { runner1 = newId }
+                            2 -> runner2?.also { runner2 = newId }
+                            3 -> runner3?.also { runner3 = newId }
                             else -> null
                         }
-                        responsibilityTracker.onPinchRunner(subBase, newId, replacedId)
+                        if (replacedId != null) {
+                            responsibilityTracker.onPinchRunner(subBase, newId, replacedId)
+                        }
                     } else if (record.batterId > 0L &&
                         (record.playResultDetail == "代打" ||
                             record.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
@@ -348,7 +362,7 @@ object GameStateReducer {
                     runner1 = legacy.r1
                     runner2 = legacy.r2
                     runner3 = legacy.r3
-                    outs = rec.outsBefore + legacy.outsAdded
+                    outs += legacy.outsAdded
                     legacy.scoredIds.forEach {
                         if (it > 0L) {
                             getBatter(it).runs++
@@ -571,6 +585,7 @@ object GameStateReducer {
                         runner2 = applied.r2
                         runner3 = applied.r3
                         outs += applied.outsAdded
+                        applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
                     } else {
                         val legacy = applyLegacyRunnerEvent(record, effType, runner1, runner2, runner3)
                         runner1 = legacy.r1

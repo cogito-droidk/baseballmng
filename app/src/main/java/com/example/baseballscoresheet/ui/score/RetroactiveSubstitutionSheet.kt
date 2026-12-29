@@ -2,6 +2,7 @@ package com.example.baseballscoresheet.ui.score
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
@@ -69,8 +71,14 @@ fun RetroactiveSubstitutionSheet(
     teamPlayers: List<Player>,
     allPlayers: List<Player>,
     onApply: (RetroactiveSubstitutionRequest) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isTenFielderGame: Boolean = false,
+    onSwitchDefenseSide: ((Boolean) -> Unit)? = null
 ) {
+    val defensePositions = remember(isTenFielderGame, allLineups) {
+        val hasCenterTen = isTenFielderGame || allLineups.any { it.position == "中セン" }
+        if (hasCenterTen) DEFENSE_POSITIONS + "中セン" else DEFENSE_POSITIONS
+    }
     val gameRecords = remember(allPitchRecords, gameId, isTopDefense) {
         allPitchRecords
             .filter {
@@ -129,15 +137,18 @@ fun RetroactiveSubstitutionSheet(
             lineups = allLineups
         ) ?: 0L
     }
+    var selectedOldPlayerId by remember(detectedOldPlayerId) {
+        mutableStateOf(detectedOldPlayerId)
+    }
 
-    var selectedNewPlayerId by remember(detectedOldPlayerId) {
+    var selectedNewPlayerId by remember(selectedOldPlayerId) {
         mutableStateOf(
-            teamPlayers.firstOrNull { it.id != detectedOldPlayerId }?.id ?: 0L
+            teamPlayers.firstOrNull { it.id != selectedOldPlayerId }?.id ?: 0L
         )
     }
 
     val request = draftRequestBase.copy(
-        oldPlayerId = detectedOldPlayerId,
+        oldPlayerId = selectedOldPlayerId,
         newPlayerId = selectedNewPlayerId
     )
 
@@ -151,15 +162,15 @@ fun RetroactiveSubstitutionSheet(
         )
     }
 
-    val oldPlayer = teamPlayers.firstOrNull { it.id == detectedOldPlayerId }
-        ?: allPlayers.firstOrNull { it.id == detectedOldPlayerId }
+    val oldPlayer = teamPlayers.firstOrNull { it.id == selectedOldPlayerId }
+        ?: allPlayers.firstOrNull { it.id == selectedOldPlayerId }
 
     val startRecordCandidates = remember(gameRecords, startInning) {
         gameRecords.filter {
             it.inning == startInning &&
                 it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
                 it.pitchResult != "選手交代"
-        }.take(24)
+        }
     }
     val playerMap = remember(allPlayers) { allPlayers.associateBy { it.id } }
 
@@ -180,6 +191,21 @@ fun RetroactiveSubstitutionSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
+                // 0. 守備側の切替（呼び出し元が許可している場合のみ）
+                if (onSwitchDefenseSide != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = isTopDefense,
+                            onClick = { onSwitchDefenseSide(true) },
+                            label = { Text("表の守備") }
+                        )
+                        FilterChip(
+                            selected = !isTopDefense,
+                            onClick = { onSwitchDefenseSide(false) },
+                            label = { Text("裏の守備") }
+                        )
+                    }
+                }
                 // 1. 種別切替（投手交代忘れ / 守備交代忘れ）
                 Text("修正種別", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 FlowRow(
@@ -201,7 +227,7 @@ fun RetroactiveSubstitutionSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        DEFENSE_POSITIONS.forEach { pos ->
+                        defensePositions.forEach { pos ->
                             FilterChip(
                                 selected = selectedPosition == pos,
                                 onClick = { selectedPosition = pos },
@@ -235,6 +261,7 @@ fun RetroactiveSubstitutionSheet(
                             onClick = {
                                 startInning = inn
                                 startRecordId = null
+                                if (endInning < inn) endInning = inn
                             },
                             label = { Text("${inn}回") }
                         )
@@ -326,7 +353,23 @@ fun RetroactiveSubstitutionSheet(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                NeutralTag(text = "自動検出")
+                                NeutralTag(text = if (selectedOldPlayerId == detectedOldPlayerId) "自動検出" else "手動選択")
+                            }
+                            if (teamPlayers.size > 1) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    teamPlayers.forEach { cand ->
+                                        FilterChip(
+                                            selected = selectedOldPlayerId == cand.id,
+                                            onClick = { selectedOldPlayerId = cand.id },
+                                            label = { Text(cand.name, maxLines = 1) }
+                                        )
+                                    }
+                                }
                             }
                             Text(
                                 text = "対象区間から変更前の担当選手を自動取得しました",

@@ -453,13 +453,16 @@ object LineupOcrParser {
      */
     internal fun normalizePosition(raw: String, allowNumeric: Boolean = true): String {
         val widthNormalized = normalizeWidth(raw).trim()
-        // "DH(指名打者)" / "指(DH)" / "P(投)" / "SS(遊)" のような括弧併記を先に前後・内側トークンとして評価
+        // "DH(指名打者)" / "指(DH)" / "P(投)" / "SS(遊)" のような括弧併記を両側個別に評価し、矛盾時は空文字を返す
         val bracketMatch = Regex("""^([^()（）]+)[(（]([^()（）]+)[)）]$""").matchEntire(widthNormalized)
         if (bracketMatch != null) {
             val outer = normalizePosition(bracketMatch.groupValues[1], allowNumeric = allowNumeric)
-            if (outer.isNotEmpty()) return outer
             val inner = normalizePosition(bracketMatch.groupValues[2], allowNumeric = allowNumeric)
-            if (inner.isNotEmpty()) return inner
+            return when {
+                outer.isNotEmpty() && inner.isNotEmpty() && outer != inner -> ""
+                outer.isNotEmpty() -> outer
+                else -> inner
+            }
         }
         val cleaned = widthNormalized
             .replace("(", "")

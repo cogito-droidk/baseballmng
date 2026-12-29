@@ -82,16 +82,14 @@ object TournamentBoardStore {
     }
 
     fun upsertBoard(context: Context, board: TournamentBoard): List<TournamentBoard> {
-        val current = loadBoards(context).toMutableList()
-        val idx = current.indexOfFirst { it.id == board.id }
         val updated = board.copy(updatedAt = System.currentTimeMillis())
-        if (idx >= 0) {
-            current[idx] = updated
-        } else {
-            current.add(0, updated)
-        }
-        saveBoards(context, current)
-        return current
+        val merged = (listOf(updated) + loadBoards(context))
+            .groupBy { it.id }
+            .values
+            .mapNotNull { group -> group.maxByOrNull { it.updatedAt } }
+            .sortedByDescending { it.updatedAt }
+        saveBoards(context, merged)
+        return merged
     }
 
     fun deleteBoard(context: Context, boardId: String): List<TournamentBoard> {

@@ -852,7 +852,7 @@ private fun DefenseErrorMapCard(stats: List<PositionErrorStat>) {
                 }
 
                 val badgeSize = 36.dp
-                val displayedPositions = stats.map { it.position }.filter { it in posCoords.keys }.ifEmpty { (1..9).toList() }
+                val displayedPositions = (1..9).toList() + (if (stats.any { it.position == 10 }) listOf(10) else emptyList())
                 displayedPositions.forEach { pos ->
                     val coord = posCoords[pos] ?: return@forEach
                     val st = statByPos[pos] ?: PositionErrorStat(pos, 0, 0, 0, 0)

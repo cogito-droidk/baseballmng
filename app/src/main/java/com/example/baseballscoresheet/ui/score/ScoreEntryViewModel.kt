@@ -15,6 +15,7 @@ import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
 import com.example.baseballscoresheet.ui.toPositionShort
@@ -97,7 +98,7 @@ class ScoreEntryViewModel(
         var isUpdateExisting = false
         _undoStack.update { stack ->
             val existingIdx = stack.indexOfLast { it.record.id == record.id }
-            if (existingIdx >= 0) {
+            if (existingIdx >= 0 && existingIdx == stack.lastIndex) {
                 isUpdateExisting = true
                 stack.toMutableList().apply {
                     this[existingIdx] = this[existingIdx].copy(record = record)
@@ -121,12 +122,16 @@ class ScoreEntryViewModel(
     ) = recordMutex.withLock {
         val currentGameRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
         val replacedRecords = currentGameRecords.map { if (it.id == after.id) after else it }
-        val normalizedChanged = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+        val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
             allRecords = replacedRecords,
             inning = after.inning,
             isTop = after.isTop,
             editedRecordId = after.id
         )
+        val normalizedChanged = impact.changedRecords
+        if (impact.neutralizedCount > 0) {
+            AppToast.show("3アウト到達後の後続${impact.neutralizedCount}件を無効化しました")
+        }
         val finalAfter = normalizedChanged.find { it.id == after.id } ?: after
         val normalizedAfter = normalizedChanged.filter { it.id != after.id }
         val normalizedBefore = normalizedAfter.mapNotNull { changed ->
@@ -149,7 +154,12 @@ class ScoreEntryViewModel(
     @Synchronized
     private fun nextUniqueId(): Long {
         val now = System.currentTimeMillis()
-        lastRecordTimestamp = if (now > lastRecordTimestamp) now else lastRecordTimestamp + 1
+        val maxExisting = maxOf(
+            repository.pitchRecords.value.maxOfOrNull { it.id } ?: 0L,
+            repository.substitutions.value.maxOfOrNull { it.id } ?: 0L
+        )
+        val base = maxOf(now, maxExisting + 1L)
+        lastRecordTimestamp = if (base > lastRecordTimestamp) base else lastRecordTimestamp + 1L
         return lastRecordTimestamp
     }
 

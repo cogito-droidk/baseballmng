@@ -536,7 +536,7 @@ class RetroactiveSubstitutionTest {
     }
 
     @Test
-    fun resolveTargetScope_nonPitcherDefenseWithoutMarkerStopsAtSameInningSwitch() {
+    fun resolveTargetScope_nonPitcherDefenseWithoutMarkerDoesNotStopSameInning() {
         val fielderA = 104L
         val fielderB = 105L
         val fielderC = 106L
@@ -544,7 +544,7 @@ class RetroactiveSubstitutionTest {
             pitch(1L, 2, pitcherA, outsRecorded = 1),
             pitch(2L, 2, pitcherA, outsRecorded = 1)
         )
-        // 同イニングにマーカー無しの非投手守備交代がある場合も、次の同ポジション交代で自動停止する
+        // 同イニングにマーカー無しの非投手守備交代がある場合、順序が不明なため1球目直後で即停止しない
         val subs = listOf(
             GameSubstitution(
                 id = 1L,
@@ -572,8 +572,47 @@ class RetroactiveSubstitutionTest {
             position = "ショート"
         )
         val scope = RetroactiveSubstitutionEngine.resolveTargetScope(req, records, subs)
-        assertEquals(listOf(1L), scope.targetRecords.map { it.id })
-        assertEquals(1L, scope.autoStoppedAtSub?.id)
+        assertEquals(listOf(1L, 2L), scope.targetRecords.map { it.id })
+        assertNull(scope.autoStoppedAtSub)
+    }
+
+    @Test
+    fun retroactiveDefense_stopsAtOfficialDefenseMarkerAndUpdatesPitcherWhenPositionIsPitcher() {
+        val records = listOf(
+            pitch(1L, 2, pitcherA, outsRecorded = 1),
+            PitchRecord(
+                id = 2L, gameId = gameId, inning = 2, isTop = true,
+                batterId = 201L, pitcherId = pitcherA, pitchNumberInAtBat = 1,
+                pitchResult = "選手交代", playResultDetail = "守備交代",
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_SUBSTITUTION
+            ),
+            pitch(3L, 2, pitcherA, outsRecorded = 1)
+        )
+        val req = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.DEFENSE,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = pitcherA,
+            newPlayerId = pitcherB,
+            position = "ピッチャー"
+        )
+        val result = RetroactiveSubstitutionEngine.applySubstitution(req, records, emptyList(), lineups())
+        assertEquals(listOf(pitcherB, pitcherA, pitcherA), result.updatedRecords.map { it.pitcherId })
+        assertEquals(2L, result.autoStoppedAtRecordId)
+    }
+
+    @Test
+    fun swapLineupPositionIfPresent_ignoresBenchOldPlayerForDifferentPosition() {
+        val base = listOf(
+            GameLineup(gameId, playerId = 10L, teamId = homeTeamId, battingOrder = 0, position = "控え", isStarter = false),
+            GameLineup(gameId, playerId = 20L, teamId = homeTeamId, battingOrder = 5, position = "センター", isStarter = true)
+        )
+        val swapped = swapLineupPositionIfPresent(base, homeTeamId, oldPlayerId = 10L, newPlayerId = 20L, position = "ショート")
+        assertEquals(base, swapped)
     }
 
     @Test

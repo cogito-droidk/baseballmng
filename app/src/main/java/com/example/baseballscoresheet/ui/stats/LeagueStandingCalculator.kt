@@ -35,6 +35,7 @@ object LeagueStandingCalculator {
 
         board.matches.forEach { m ->
             if (!m.isPlayed) return@forEach
+            if (m.teamAId == m.teamBId) return@forEach
             val statA = statsMap[m.teamAId] ?: return@forEach
             val statB = statsMap[m.teamBId] ?: return@forEach
 
@@ -193,10 +194,11 @@ object LeagueStandingCalculator {
     ) {
         val a = m.scoreA
         val b = m.scoreB
-        if (m.status == BoardMatchStatus.UNPLAYED) return
+        if (aId == bId || m.status == BoardMatchStatus.UNPLAYED) return
         if (a != null && b != null) {
-            miniDiff[aId] = (miniDiff[aId] ?: 0) + (a - b)
-            miniDiff[bId] = (miniDiff[bId] ?: 0) + (b - a)
+            val diff = a.toLong() - b.toLong()
+            miniDiff[aId] = ((miniDiff[aId] ?: 0).toLong() + diff).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+            miniDiff[bId] = ((miniDiff[bId] ?: 0).toLong() - diff).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         }
         when (m.status) {
             BoardMatchStatus.UNPLAYED -> Unit
@@ -281,14 +283,7 @@ object LeagueStandingCalculator {
 
                     syncedCount += 1
                     val aIsMy = a?.isMyTeam == true
-                    val isTieLottery = latest.myScore == latest.opponentScore &&
-                        (latest.endReason == "抽選勝ち" || latest.endReason == "抽選負け")
-                    val resolvedStatus = if (isTieLottery) {
-                        val myWon = latest.endReason == "抽選勝ち"
-                        if (aIsMy == myWon) BoardMatchStatus.FORFEIT_A else BoardMatchStatus.FORFEIT_B
-                    } else {
-                        BoardMatchStatus.FINAL
-                    }
+                    val resolvedStatus = TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(latest, aIsMy)
                     m.copy(
                         scoreA = if (aIsMy) latest.myScore else latest.opponentScore,
                         scoreB = if (aIsMy) latest.opponentScore else latest.myScore,

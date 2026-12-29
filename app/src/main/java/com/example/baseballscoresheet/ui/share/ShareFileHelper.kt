@@ -247,9 +247,10 @@ object ShareFileHelper {
         val hasExtension = lastDot >= 0 && lastDot < trimmed.length - 1
         val rawBase = if (hasExtension) trimmed.substring(0, lastDot) else trimmed
         val rawExt = if (hasExtension) trimmed.substring(lastDot + 1) else defaultExtension.removePrefix(".")
-        val cleanExt = rawExt.filter { it.isLetterOrDigit() }.lowercase().take(12).ifBlank { "png" }
+        val validExt = rawExt.takeIf { Regex("^[a-zA-Z0-9]{1,12}$").matches(it) }?.lowercase()
+            ?: defaultExtension.removePrefix(".").ifBlank { "png" }
         val safeBase = ShareFormatUtils.sanitizeFileName(rawBase, maxLength = maxBaseLength, fallback = fallbackBase)
-        return "$safeBase.$cleanExt"
+        return "$safeBase.$validExt"
     }
 
     /**
@@ -304,6 +305,7 @@ object ShareFileHelper {
         uri: Uri,
         bitmap: Bitmap
     ): Boolean {
+        if (bitmap.isRecycled) return false
         return try {
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)

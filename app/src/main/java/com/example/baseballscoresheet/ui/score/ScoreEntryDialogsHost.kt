@@ -182,9 +182,14 @@ private fun PlayAndRunnerSheetsHost(
     val context = LocalContext.current
     val live = state.liveState
 
+    val maxFielders = com.example.baseballscoresheet.data.PlayClassification.maxFieldersFor(
+        isTeeBall = state.game?.isTeeBall == true,
+        isTossBall = state.game?.isTossBall == true
+    )
     dialogState.activePlaySheetRequest?.let { (cat, initialDetail) ->
         PlayResultBottomSheet(
             initialCategory = cat,
+            maxFielders = maxFielders,
             initialDetail = initialDetail,
             startOnRunnerStep = dialogState.activePlaySheetStartOnRunner,
             startOnFieldStep = dialogState.activePlaySheetStartOnField,
@@ -292,6 +297,7 @@ private fun PlayAndRunnerSheetsHost(
     if (dialogState.showRunnerEventSheet) {
         RunnerEventBottomSheet(
             outs = live.outs,
+            maxFielders = maxFielders,
             runner1 = state.runner1Player,
             runner2 = state.runner2Player,
             runner3 = state.runner3Player,
@@ -334,6 +340,7 @@ private fun PlayAndRunnerSheetsHost(
     if (dialogState.showYouthQuickPlaySheet) {
         YouthQuickPlaySheet(
             outs = live.outs,
+            maxFielders = maxFielders,
             balls = live.balls,
             strikes = live.strikes,
             runner1 = state.runner1Player,

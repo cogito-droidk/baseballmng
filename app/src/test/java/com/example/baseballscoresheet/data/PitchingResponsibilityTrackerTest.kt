@@ -1,0 +1,100 @@
+package com.example.baseballscoresheet.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PitchingResponsibilityTrackerTest {
+
+    @Test
+    fun errorReachWithForceOut_incrementsVirtualOutsSoFollowingHomeRunIsUnearned() {
+        val tracker = PitchingResponsibilityTracker()
+        // 1死1塁
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 1L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+                outsBefore = 0, outsRecorded = 1, runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(1L, 0, 0, isOut = true, outCount = 1))
+            ),
+            runnersAfter = Triple(null, null, null)
+        )
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 2L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 2L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 1, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(2L, 0, 1))
+            ),
+            runnersAfter = Triple(2L, null, null)
+        )
+        // 1死1塁から打者がエラー出塁＋1塁走者が二塁フォースアウト（実アウト2・仮想アウト3）
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 3L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 3L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "エラー",
+                outsBefore = 1, outsRecorded = 1, runnerStatusBefore = "100", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(2L, 1, 0, isOut = true, outCount = 2),
+                    RunnerMovement(3L, 0, 1, isOut = false, cause = "E")
+                )
+            ),
+            runnersAfter = Triple(3L, null, null)
+        )
+        // 仮想3アウト後の本塁打は2点とも非自責
+        val hrResult = tracker.processPlay(
+            record = PitchRecord(
+                id = 4L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 4L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                outsBefore = 2, outsRecorded = 0, runsScored = 2,
+                runnerStatusBefore = "100", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(3L, 1, 4),
+                    RunnerMovement(4L, 0, 4)
+                )
+            ),
+            runnersAfter = Triple(null, null, null)
+        )
+        assertEquals(2, hrResult.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(0, hrResult.runAttributions.sumOf { it.earnedRuns })
+    }
+
+    @Test
+    fun tieBreaker_preservesTwoOutsWhenOutsBeforeIsTwo() {
+        val tracker = PitchingResponsibilityTracker()
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 10L, gameId = 1L, inning = 8, isTop = true,
+                batterId = 0L, pitcherId = 100L, pitchNumberInAtBat = 0,
+                pitchResult = "走塁イベント", playResultDetail = "タイブレーク配置",
+                outsBefore = 2, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "011",
+                eventType = PitchRecord.EVENT_RUNNER,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 0, 2, isTieBreakerRunner = true, cause = "TB"),
+                    RunnerMovement(11L, 0, 3, isTieBreakerRunner = true, cause = "TB")
+                )
+            ),
+            runnersAfter = Triple(null, 10L, 11L)
+        )
+        // 2死から1アウト記録すればイニング終了（outsAdded = 1）
+        val outRes = tracker.processPlay(
+            record = PitchRecord(
+                id = 11L, gameId = 1L, inning = 8, isTop = true,
+                batterId = 12L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                outsBefore = 2, outsRecorded = 1, runnerStatusBefore = "011", runnerStatusAfter = "011",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(12L, 0, 0, isOut = true, outCount = 3))
+            ),
+            runnersAfter = Triple(null, 10L, 11L)
+        )
+        assertEquals(1, outRes.outsAdded)
+    }
+}

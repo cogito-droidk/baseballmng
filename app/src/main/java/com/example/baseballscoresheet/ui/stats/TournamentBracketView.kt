@@ -108,7 +108,7 @@ private fun BracketMatchCard(
     val teamA = board.teamById(match.teamAId)
     val teamB = board.teamById(match.teamBId)
     val winnerId = match.winnerTeamId()
-    val canEdit = !match.isSeedBye && (teamA != null || teamB != null)
+    val canEdit = !match.isSeedBye && teamA != null && teamB != null
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -202,7 +202,7 @@ object TournamentBracketImageExporter {
         return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
     }
 
-    fun renderBitmap(board: TournamentBoard): Bitmap {
+    fun renderBitmap(board: TournamentBoard): Bitmap? {
         val rounds = TournamentBracketLogic.roundsOf(board)
         val maxRound = rounds.size.coerceAtLeast(1)
         val firstRoundCount = rounds.firstOrNull()?.size ?: 2
@@ -224,7 +224,7 @@ object TournamentBracketImageExporter {
         } catch (_: OutOfMemoryError) {
             val fallbackW = (bmpW / 2).coerceAtLeast(1)
             val fallbackH = (bmpH / 2).coerceAtLeast(1)
-            Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888)
+            runCatching { Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         }
         val canvas = Canvas(bitmap)
         canvas.scale(bitmap.width.toFloat() / width.toFloat(), bitmap.height.toFloat() / height.toFloat())
@@ -300,24 +300,36 @@ object TournamentBracketImageExporter {
 
                 val aName = board.teamById(m.teamAId)?.shortName ?: if (m.isSeedBye) "（シード）" else "未定"
                 val bName = board.teamById(m.teamBId)?.shortName ?: if (m.isSeedBye) "（シード）" else "未定"
-                val aScore = if (m.status == BoardMatchStatus.FINAL) " ${m.scoreA ?: "-"}" else ""
-                val bScore = if (m.status == BoardMatchStatus.FINAL) " ${m.scoreB ?: "-"}" else ""
-                canvas.drawText(
-                    "$aName$aScore",
-                    x + 14f,
-                    y + 32f,
-                    if (winnerId != null && winnerId == m.teamAId) winnerPaint else textPaint
-                )
-                canvas.drawText(
-                    "$bName$bScore",
-                    x + 14f,
-                    y + 72f,
-                    if (winnerId != null && winnerId == m.teamBId) winnerPaint else textPaint
-                )
+                val aScore = when (m.status) {
+                    BoardMatchStatus.FINAL -> " ${m.scoreA ?: "-"}"
+                    BoardMatchStatus.FORFEIT_A -> if (m.scoreA != null) " ${m.scoreA}(抽選)" else " 不戦勝"
+                    BoardMatchStatus.FORFEIT_B -> if (m.scoreA != null) " ${m.scoreA}" else ""
+                    BoardMatchStatus.UNPLAYED -> ""
+                }
+                val bScore = when (m.status) {
+                    BoardMatchStatus.FINAL -> " ${m.scoreB ?: "-"}"
+                    BoardMatchStatus.FORFEIT_B -> if (m.scoreB != null) " ${m.scoreB}(抽選)" else " 不戦勝"
+                    BoardMatchStatus.FORFEIT_A -> if (m.scoreB != null) " ${m.scoreB}" else ""
+                    BoardMatchStatus.UNPLAYED -> ""
+                }
+                val aPaint = if (winnerId != null && winnerId == m.teamAId) winnerPaint else textPaint
+                val bPaint = if (winnerId != null && winnerId == m.teamBId) winnerPaint else textPaint
+                canvas.drawText(ellipsizeText("$aName$aScore", aPaint, colWidth - 28f), x + 14f, y + 32f, aPaint)
+                canvas.drawText(ellipsizeText("$bName$bScore", bPaint, colWidth - 28f), x + 14f, y + 72f, bPaint)
             }
         }
 
         StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
+    }
+
+    private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
     }
 }

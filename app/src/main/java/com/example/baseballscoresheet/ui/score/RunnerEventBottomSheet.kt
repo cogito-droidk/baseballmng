@@ -69,7 +69,8 @@ fun RunnerEventBottomSheet(
     outs: Int = 0,
     onConfirmAndContinue: ((RunnerEventInput) -> Unit)? = null,
     previousBattingOrder: Int? = null,
-    currentBattingOrder: Int = 0
+    currentBattingOrder: Int = 0,
+    maxFielders: Int = 9
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -553,6 +554,7 @@ fun RunnerEventBottomSheet(
                             if (isErrorEvent && !isRundownEvent) {
                                 RunnerEventErrorFielderSection(
                                     effectiveEventName = effectiveEventName,
+                                    maxFielders = maxFielders,
                                     errorFielder = errorFielder,
                                     secondaryErrorFielder = secondaryErrorFielder,
                                     showSecondaryErrorPicker = showSecondaryErrorPicker,
@@ -580,6 +582,7 @@ fun RunnerEventBottomSheet(
                             if (isInterferenceEvent) {
                                 RunnerEventInterferenceFielderSection(
                                     selectedEvent = selectedEvent,
+                                    maxFielders = maxFielders,
                                     interferenceFielder = interferenceFielder,
                                     onFielderSelected = { interferenceFielder = it }
                                 )
@@ -588,6 +591,7 @@ fun RunnerEventBottomSheet(
                             if ((isOutEvent || hasAnyOutSelected || isRundownEvent) && !isInterferenceEvent) {
                                 RunnerEventOutChainSection(
                                     selectedEvent = selectedEvent,
+                                    maxFielders = maxFielders,
                                     outFielders = outFielders,
                                     outBaseCoverSuffix = outBaseCoverSuffix,
                                     isForceOut = isForceOut,
@@ -1025,7 +1029,8 @@ private fun RunnerEventErrorFielderSection(
     onErrorFielderChanged: (Int?) -> Unit,
     onSecondaryErrorFielderChanged: (Int?) -> Unit,
     onToggleSecondaryErrorPicker: () -> Unit,
-    onPickoffTargetChanged: (Int?) -> Unit
+    onPickoffTargetChanged: (Int?) -> Unit,
+    maxFielders: Int = 9
 ) {
     Spacer(modifier = Modifier.height(8.dp))
     val errorSummary = buildString {
@@ -1047,7 +1052,7 @@ private fun RunnerEventErrorFielderSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
+        fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
             FilterChip(
                 selected = errorFielder == num,
                 onClick = { onErrorFielderChanged(if (errorFielder == num) null else num) },
@@ -1076,7 +1081,7 @@ private fun RunnerEventErrorFielderSection(
         }
         if (showSecondaryErrorPicker || secondaryErrorFielder != null) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                fielderChipOptions(maxFielders = 10).chunked(3).forEach { rowItems ->
+                fielderChipOptions(maxFielders = maxFielders).chunked(3).forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1124,7 +1129,8 @@ private fun RunnerEventErrorFielderSection(
 private fun RunnerEventInterferenceFielderSection(
     selectedEvent: String,
     interferenceFielder: Int?,
-    onFielderSelected: (Int?) -> Unit
+    onFielderSelected: (Int?) -> Unit,
+    maxFielders: Int = 9
 ) {
     val labelPrefix = if (selectedEvent == "走塁妨害") "走塁妨害（OB）に関与した野手" else "守備妨害（IP）の野手"
     val previewCode = if (selectedEvent == "走塁妨害") {
@@ -1146,7 +1152,7 @@ private fun RunnerEventInterferenceFielderSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
+        fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
             FilterChip(
                 selected = interferenceFielder == num,
                 onClick = { onFielderSelected(if (interferenceFielder == num) null else num) },
@@ -1170,7 +1176,8 @@ private fun RunnerEventOutChainSection(
     onClear: () -> Unit,
     onSelectRoute: (List<Int>) -> Unit,
     onAppendFielder: (Int) -> Unit,
-    onBaseCoverSuffixChanged: (String?) -> Unit
+    onBaseCoverSuffixChanged: (String?) -> Unit,
+    maxFielders: Int = 9
 ) {
     val symbols = ScorebookConfig.symbols
     Spacer(modifier = Modifier.height(8.dp))
@@ -1298,7 +1305,7 @@ private fun RunnerEventOutChainSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
+        fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
             AssistChip(
                 onClick = { onAppendFielder(num) },
                 enabled = selectedEvent == "オーバーラン死" || outFielders.lastOrNull() != num,

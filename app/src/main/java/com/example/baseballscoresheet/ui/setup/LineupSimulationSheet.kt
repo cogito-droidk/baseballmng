@@ -131,7 +131,7 @@ fun LineupSimulationSheet(
     val searchProgressText by searchProgressFlow.collectAsState()
     var best3Results by remember { mutableStateOf<List<RankedLineupCandidate>>(emptyList()) }
     var best3Job by remember { mutableStateOf<Job?>(null) }
-    var best3RequestId by remember { mutableIntStateOf(0) }
+    val best3RequestId = remember { java.util.concurrent.atomic.AtomicInteger(0) }
     var sharePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val presetOptions = remember(savedTournamentRules) {
@@ -169,10 +169,11 @@ fun LineupSimulationSheet(
     }
     val activeRuleLabel = matchedPreset?.label ?: "カスタム"
 
-    // Bug 11: 条件変更時に進行中のベスト3探索をキャンセルし、古い結果の残留・上書き・ローディング固着を防止
-    LaunchedEffect(innings, simulationRules, lockedSlotIndices, profiles, simulations) {
+    // 条件（ルール・固定枠・選手顔ぶれ）変更時のみベスト3探索をキャンセル・クリアする（打順適用時の比較維持のため順序変化は無視）
+    val playerIdSet = remember(profiles) { profiles.map { it.playerId }.toSet() }
+    LaunchedEffect(innings, simulationRules, lockedSlotIndices, playerIdSet, simulations) {
         if (best3Job?.isActive == true) {
-            best3RequestId += 1
+            best3RequestId.incrementAndGet()
             best3Job?.cancel()
             best3Job = null
             isSearchingBest3 = false
@@ -309,15 +310,19 @@ fun LineupSimulationSheet(
                         onRerun = onRerun,
                         onSharePng = {
                             result?.let { res ->
-                                sharePreviewBitmap = LineupExpectedRunsImageExporter.renderBitmap(
-                                    ruleLabel = activeRuleLabel,
-                                    innings = innings,
-                                    rules = simulationRules,
-                                    profiles = profiles,
-                                    result = res,
-                                    baseline = baseline,
-                                    lockedSlotIndices = lockedSlotIndices
-                                )
+                                scope.launch {
+                                    sharePreviewBitmap = withContext(Dispatchers.Default) {
+                                        LineupExpectedRunsImageExporter.renderBitmap(
+                                            ruleLabel = activeRuleLabel,
+                                            innings = innings,
+                                            rules = simulationRules,
+                                            profiles = profiles,
+                                            result = res,
+                                            baseline = baseline,
+                                            lockedSlotIndices = lockedSlotIndices
+                                        )
+                                    }
+                                }
                             }
                         }
                     )
@@ -344,8 +349,7 @@ fun LineupSimulationSheet(
                         onRunSearch = {
                             if (profiles.size < 2) return@BestThreeOrdersTab
                             best3Job?.cancel()
-                            val myRequestId = best3RequestId + 1
-                            best3RequestId = myRequestId
+                            val myRequestId = best3RequestId.incrementAndGet()
                             isSearchingBest3 = true
                             searchProgressFlow.value = "${searchCandidateCount}通りをスクリーニング準備中..."
                             best3Job = scope.launch {
@@ -363,19 +367,19 @@ fun LineupSimulationSheet(
                                             onProgress = { phase, current, total ->
                                                 ensureActive()
                                                 val shouldEmit = current == 1 || current == total || current % 20 == 0
-                                                if (shouldEmit && best3RequestId == myRequestId) {
+                                                if (shouldEmit && best3RequestId.get() == myRequestId) {
                                                     searchProgressFlow.value = "$phase ($current/$total)"
                                                 }
                                             }
                                         )
                                     }
-                                    if (best3RequestId == myRequestId) {
+                                    if (best3RequestId.get() == myRequestId) {
                                         best3Results = ranked
                                     }
                                 } catch (_: CancellationException) {
                                     // 条件変更または画面終了に伴うキャンセルは無視
                                 } finally {
-                                    if (best3RequestId == myRequestId) {
+                                    if (best3RequestId.get() == myRequestId) {
                                         isSearchingBest3 = false
                                         searchProgressFlow.value = null
                                     }

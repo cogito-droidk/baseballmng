@@ -148,6 +148,10 @@ internal fun ScoreEntryHistoryAndEditHost(
     editingPlayRecord?.let { targetRecord ->
         EditPlayRecordDialog(
             record = targetRecord,
+            maxFielders = com.example.baseballscoresheet.data.PlayClassification.maxFieldersFor(
+                isTeeBall = state.game?.isTeeBall == true,
+                isTossBall = state.game?.isTossBall == true
+            ),
             summaryText = formatRecordSummary(targetRecord, state.allPlayers, includeInning = true),
             onDismiss = { editingPlayRecord = null },
             onSave = { fielders, newMemo, stillPending, newRunnerDetail, newPlayDetail ->
@@ -161,6 +165,16 @@ internal fun ScoreEntryHistoryAndEditHost(
                 )
                 editingPlayRecord = null
                 AppToast.show(if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました")
+            },
+            onBattedBallChanged = { newBallType, newHitLoc ->
+                val updated = targetRecord.copy(battedBallType = newBallType, hitLocation = newHitLoc)
+                editingPlayRecord = updated
+                vm.updatePitchRecordDetails(
+                    record = updated,
+                    selectedFielders = extractFielderNumbers(updated.playSequence),
+                    memo = updated.memo,
+                    isPending = updated.isPending
+                )
             }
         )
     }

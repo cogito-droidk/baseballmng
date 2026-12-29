@@ -285,4 +285,41 @@ class BattingSkillEstimatorTest {
         assertTrue("投手軸になっても打撃40打席あれば isLowSample == false", !radar.isLowSample)
         assertEquals(40, radar.samplePlateAppearances)
     }
+
+    @Test
+    fun weightedOps_usesObpDenomExcludingSacHit_andPriorHandlesHighWalkAndSmallReach() {
+        // PA=10, AB=7, H=3, BB=1, SH=2 -> OBP分母=8 (SH除外), OBP=4/8=0.500, SLG=3/7
+        val counts = WeightedBatterCounts(
+            playerId = 1L,
+            rawPa = 10,
+            rawAb = 7,
+            rawSingles = 3,
+            rawWalksAndHbp = 1,
+            weightedObpDenom = 8.0
+        )
+        val expectedOps = (4.0 / 8.0) + (3.0 / 7.0)
+        assertEquals(expectedOps, counts.weightedOps, 1e-6)
+
+        // 高四球グループ（AB=1, H=1, BB=9）で打率・長打率が0.85*PAに薄められず 1.0 を保つこと
+        val highWalk = WeightedBatterCounts(
+            playerId = 2L,
+            rawPa = 10,
+            rawAb = 1,
+            rawSingles = 1,
+            rawWalksAndHbp = 9,
+            weightedPa = 10.0,
+            weightedAb = 1.0,
+            weightedSingles = 1.0,
+            weightedWalksAndHbp = 9.0,
+            weightedObpDenom = 10.0,
+            lowerOrderWeightedPa = 10.0,
+            lowerOrderWeightedAb = 1.0,
+            lowerOrderWeightedSingles = 1.0,
+            lowerOrderWeightedWalksAndHbp = 9.0,
+            lowerOrderWeightedObpDenom = 10.0
+        )
+        val prior = BattingSkillEstimator.computeLowerOrderPrior(mapOf(2L to highWalk))
+        assertEquals(1.0, prior.avg, 1e-6)
+        assertEquals(1.0, prior.slg, 1e-6)
+    }
 }

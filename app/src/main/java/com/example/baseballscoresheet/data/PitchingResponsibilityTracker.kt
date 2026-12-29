@@ -131,8 +131,9 @@ class PitchingResponsibilityTracker {
                 record.runnerStatusAfter.contains("一死") ||
                 record.memo.contains("一死")
             ) {
-                actualOuts = maxOf(actualOuts, 1)
-                virtualOuts = maxOf(virtualOuts, 1)
+                val tbOuts = record.outsBefore.coerceIn(1, 2)
+                actualOuts = maxOf(actualOuts, tbOuts)
+                virtualOuts = maxOf(virtualOuts, tbOuts)
             }
             return PlayResponsibilityResult(emptyList(), 0)
         }
@@ -223,7 +224,8 @@ class PitchingResponsibilityTracker {
             actualOuts += outsAdded
             virtualOuts = (virtualOuts + outsAdded).coerceAtMost(3)
         }
-        if (isErrorReach && !isFoulDropSurvived && outsAdded == 0) {
+        val batterWasOut = record.runnerMovements.any { it.fromBase == 0 && it.isOut }
+        if (isErrorReach && !isFoulDropSurvived && !batterWasOut) {
             virtualOuts = (virtualOuts + 1).coerceAtMost(3)
         }
 

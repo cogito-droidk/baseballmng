@@ -270,5 +270,9 @@ class LineupOcrParserTest {
         assertEquals("ＤＨ", LineupOcrParser.normalizePosition("指(DH)"))
         assertEquals("ピッチャー", LineupOcrParser.normalizePosition("P(投)"))
         assertEquals("ショート", LineupOcrParser.normalizePosition("SS(遊)"))
+        // 矛盾する括弧併記は空文字を返す
+        assertEquals("", LineupOcrParser.normalizePosition("1(捕)"))
+        assertEquals("", LineupOcrParser.normalizePosition("8(右)"))
+        assertEquals("", LineupOcrParser.normalizePosition("投(DH)"))
     }
 }

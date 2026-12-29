@@ -167,15 +167,10 @@ object RetroactiveSubstitutionEngine {
             // 次の公式交代（PitchRecord または GameSubstitution）で自動停止
             if (!shouldStop && request.endMode == RetroactiveEndMode.AUTO_STOP && rec.id != firstRecord.id) {
                 val isSubEvent = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
-                val sameInningSwitchSub = if (rec.inning == firstRecord.inning) {
+                val sameInningSwitchSub = if (rec.inning == firstRecord.inning && request.type == RetroactiveSubType.PITCHER) {
                     sameInningNoMarkerSubs.firstOrNull { sub ->
                         val isDifferentInPlayer = sub.inPlayerId > 0L && sub.inPlayerId != request.oldPlayerId
-                        when (request.type) {
-                            RetroactiveSubType.PITCHER -> isDifferentInPlayer && rec.pitcherId == sub.inPlayerId
-                            RetroactiveSubType.DEFENSE -> isDifferentInPlayer &&
-                                sub.inPlayerId != request.newPlayerId &&
-                                sub.newPosition == request.position
-                        }
+                        isDifferentInPlayer && rec.pitcherId == sub.inPlayerId
                     }
                 } else {
                     null
@@ -279,6 +274,7 @@ object RetroactiveSubstitutionEngine {
             RetroactiveSubType.DEFENSE -> when {
                 targetPosition.isNotBlank() && detail.contains(targetPosition) -> true
                 targetPosition == "ピッチャー" -> detail.contains("投手") || detail == "P"
+                detail == "守備交代" || detail == "守備変更" -> true
                 targetPosition.isNotBlank() -> false
                 else -> detail.contains("守備") || detail.contains("投手")
             }
@@ -358,15 +354,18 @@ object RetroactiveSubstitutionEngine {
             )
         }
 
-        val updatedRecords = when (request.type) {
-            RetroactiveSubType.PITCHER -> gameRecords.map { rec ->
+        val shouldRewritePitcherId = request.type == RetroactiveSubType.PITCHER ||
+            (request.type == RetroactiveSubType.DEFENSE && request.position == "ピッチャー")
+        val updatedRecords = if (shouldRewritePitcherId) {
+            gameRecords.map { rec ->
                 if (rec.id in affectedIds && rec.pitcherId == request.oldPlayerId) {
                     rec.copy(pitcherId = request.newPlayerId)
                 } else {
                     rec
                 }
             }
-            RetroactiveSubType.DEFENSE -> gameRecords
+        } else {
+            gameRecords
         }
 
         val headRecord = scope.targetRecords.first()
@@ -383,11 +382,7 @@ object RetroactiveSubstitutionEngine {
         val resolvedBattingOrder = newLineup?.battingOrder?.takeIf { it > 0 }
             ?: oldLineup?.battingOrder
             ?: 0
-        val resolvedOldPosition = if (request.type == RetroactiveSubType.DEFENSE) {
-            newLineup?.position?.takeIf { it.isNotBlank() } ?: positionName
-        } else {
-            positionName
-        }
+        val resolvedOldPosition = newLineup?.position?.takeIf { it.isNotBlank() } ?: positionName
 
         val insertedSub = GameSubstitution(
             id = nextSubId,

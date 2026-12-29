@@ -111,6 +111,7 @@ class ShareFormatUtilsTest {
         assertEquals(true, safe.endsWith(".png"))
         assertEquals(60, safe.length)
         assertEquals("image.png", ShareFileHelper.buildSafeGalleryFileName(".png"))
-        assertEquals("image.pn", ShareFileHelper.buildSafeGalleryFileName(".p/n"))
+        assertEquals("image.png", ShareFileHelper.buildSafeGalleryFileName(".p/n"))
+        assertEquals("foo.png", ShareFileHelper.buildSafeGalleryFileName("foo.jpg?v=1"))
     }
 }

@@ -57,6 +57,7 @@ object TournamentBracketLogic {
         require(teams.size <= MAX_BRACKET_SIZE) {
             "トーナメント表は最大${MAX_BRACKET_SIZE}チームまで対応しています (${teams.size})"
         }
+        if (teams.isEmpty()) return emptyList()
         val size = effectiveBracketSize(teams.size, bracketSize)
         val maxRound = totalRounds(size)
         val seedSet = seedTeamIds.toSet()
