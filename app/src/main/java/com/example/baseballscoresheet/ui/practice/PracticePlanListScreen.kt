@@ -334,7 +334,7 @@ fun PracticePlanListScreen(
                                                 onDismissRequest = { showCardMenu = false }
                                             ) {
                                                 DropdownMenuItem(
-                                                    text = { Text("コピーして新規作成") },
+                                                    text = { Text("複製") },
                                                     leadingIcon = {
                                                         Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                                                     },

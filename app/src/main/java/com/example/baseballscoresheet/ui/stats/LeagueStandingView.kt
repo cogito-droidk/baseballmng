@@ -174,7 +174,11 @@ fun LeagueStandingView(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             opponents.forEach { opp ->
                                 val match = LeagueStandingCalculator.findMatchForPair(board, activeTeam.id, opp.id)
-                                val cell = resolveMatrixCell(match, activeTeam.id)
+                                val cell = resolveMatrixCell(
+                                    match = match,
+                                    rowTeamId = activeTeam.id,
+                                    isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                                )
                                 Surface(
                                     onClick = { if (match != null) onMatchClick(match) },
                                     enabled = match != null,
@@ -497,7 +501,11 @@ private fun FrozenLeagueMatrix(
                                 }
                             } else {
                                 val match = LeagueStandingCalculator.findMatchForPair(board, rowTeam.id, colTeam.id)
-                                val cell = resolveMatrixCell(match, rowTeam.id)
+                                val cell = resolveMatrixCell(
+                                    match = match,
+                                    rowTeamId = rowTeam.id,
+                                    isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                                )
                                 val bg = when {
                                     cell.bgColor != Color.Transparent -> cell.bgColor
                                     isRowHighlighted || isColHighlighted -> crosshairBg
@@ -698,7 +706,7 @@ object LeagueBoardImageExporter {
                     canvas.drawText("―", x + cellW / 2f, y + rowH / 2f + 7f, textPaint)
                 } else {
                     val match = LeagueStandingCalculator.findMatchForPair(board, rowTeam.id, colTeam.id)
-                    val cell = resolveMatrixCell(match, rowTeam.id)
+                    val cell = resolveMatrixCell(match, rowTeam.id, isDark = false)
                     fillPaint.color = when (cell.symbol) {
                         "○" -> 0xFFDCFCE7.toInt()
                         "●" -> 0xFFFEE2E2.toInt()

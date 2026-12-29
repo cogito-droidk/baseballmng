@@ -322,7 +322,7 @@ fun LineupPlanListScreen(
                                         ) {
                                             Icon(
                                                 Icons.Outlined.ContentCopy,
-                                                contentDescription = "このプランをコピーして新規作成",
+                                                contentDescription = "複製",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )

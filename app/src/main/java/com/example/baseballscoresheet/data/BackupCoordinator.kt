@@ -375,10 +375,14 @@ internal class BackupCoordinator(
                 }
                 val importedTools = backup.practiceToolsData
                 if (importedTools != null && practiceToolsStore != null) {
-                    val okTools = practiceToolsStore.replaceFromBackup(importedTools)
+                    val sanitizedTools = importedTools.copy(
+                        speedGunRecords = importedTools.speedGunRecords.distinctBy { it.id },
+                        baseRunningRecords = importedTools.baseRunningRecords.distinctBy { it.id }
+                    )
+                    val okTools = practiceToolsStore.replaceFromBackup(sanitizedTools)
                     if (!okTools) {
                         val rollbackFailures = restoreSnapshot(snapshot)
-                        return@withContext failWithRollback("練習ツール記録の書き込みに失敗しました", rollbackFailures)
+                        return@withLock failWithRollback("練習ツール記録の書き込みに失敗しました", rollbackFailures)
                     }
                 }
             }

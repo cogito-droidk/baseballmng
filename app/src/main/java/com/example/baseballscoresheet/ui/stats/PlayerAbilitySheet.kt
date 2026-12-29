@@ -459,8 +459,9 @@ private fun EncyclopediaBadgeRow(
     onClick: () -> Unit
 ) {
     val def = badge.definition
+    val isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
     val (bg, fg, border) = if (badge.isUnlocked) {
-        badgeColors(def)
+        badgeColors(def, isDark = isDark)
     } else {
         Triple(
             MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -558,7 +559,10 @@ private fun SpecialBadgeChip(
     badge: EvaluatedSpecialBadge,
     onClick: () -> Unit
 ) {
-    val (bg, fg, border) = badgeColors(badge.definition)
+    val (bg, fg, border) = badgeColors(
+        badge.definition,
+        isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    )
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
@@ -580,7 +584,12 @@ private fun TierColorDot(
     tier: BadgeTier,
     isNegative: Boolean = false
 ) {
-    val (bg, _, border) = if (isNegative) negativeBadgeColors() else tierColors(tier)
+    val isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    val (bg, _, border) = if (isNegative) {
+        negativeBadgeColors(isDark = isDark)
+    } else {
+        tierColors(tier, isDark = isDark)
+    }
     Surface(
         modifier = Modifier.size(10.dp),
         shape = CircleShape,

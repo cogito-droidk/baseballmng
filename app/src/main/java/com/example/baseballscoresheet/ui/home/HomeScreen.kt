@@ -268,6 +268,18 @@ fun HomeScreen(
     val context = LocalContext.current
     val homeScope = rememberCoroutineScope()
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showWhatsNewVersion by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val currentVersion = com.example.baseballscoresheet.BuildConfig.VERSION_NAME
+        val lastSeen = AppUpdateChecker.getLastSeenVersion(context)
+        val notes = AppUpdateChecker.currentReleaseNotes(currentVersion)
+        if (AppUpdateChecker.shouldShowWhatsNew(lastSeen, currentVersion, notes.isNotEmpty())) {
+            showWhatsNewVersion = currentVersion
+        } else if (lastSeen.isBlank()) {
+            AppUpdateChecker.markVersionSeen(context, currentVersion)
+        }
+    }
 
     LaunchedEffect(appSettings.autoCheckAppUpdate) {
         if (!appSettings.autoCheckAppUpdate) {
@@ -285,6 +297,20 @@ fun HomeScreen(
             else -> {
                 availableUpdate = null
             }
+        }
+    }
+
+    showWhatsNewVersion?.let { ver ->
+        val notes = AppUpdateChecker.currentReleaseNotes(ver)
+        if (notes.isNotEmpty()) {
+            WhatsNewDialog(
+                versionName = ver,
+                notes = notes,
+                onDismiss = {
+                    AppUpdateChecker.markVersionSeen(context, ver)
+                    showWhatsNewVersion = null
+                }
+            )
         }
     }
 
@@ -691,7 +717,6 @@ internal fun HomeScreenContent(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -88,8 +88,9 @@ fun AbilityGradeBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    val fg = abilityGradeColor(grade)
-    val bg = abilityGradeBgColor(grade)
+    val isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    val fg = abilityGradeColor(grade, isDark = isDark)
+    val bg = abilityGradeBgColor(grade, isDark = isDark)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
@@ -358,7 +359,10 @@ private fun RadarAxisStatTile(
     grade: AbilityGrade,
     modifier: Modifier = Modifier
 ) {
-    val gradeColor = abilityGradeColor(grade)
+    val gradeColor = abilityGradeColor(
+        grade,
+        isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    )
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.BaseRunningRecord
 import com.example.baseballscoresheet.data.DataRepository
@@ -47,6 +48,8 @@ import com.example.baseballscoresheet.data.PracticeToolTab
 import com.example.baseballscoresheet.data.SpeedGunRecord
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
+import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
+import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,13 +92,16 @@ fun PracticeToolsHubScreen(
                 title = {
                     Text(
                         text = "練習ツール",
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "戻る"
                         )
                     }
@@ -103,59 +109,65 @@ fun PracticeToolsHubScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        ResponsiveContentContainer(
+            maxWidth = ResponsiveMaxWidth.Form,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                PracticeToolTab.entries.forEachIndexed { index, tab ->
-                    SegmentedButton(
-                        selected = index == selectedTabIndex,
-                        onClick = { selectedTabIndex = index },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = PracticeToolTab.entries.size
-                        ),
-                        label = { Text(tab.label) }
-                    )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    PracticeToolTab.entries.forEachIndexed { index, tab ->
+                        SegmentedButton(
+                            selected = index == selectedTabIndex,
+                            onClick = { selectedTabIndex = index },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = PracticeToolTab.entries.size
+                            ),
+                            label = { Text(tab.label) }
+                        )
+                    }
                 }
+
+                when (currentTab) {
+                    PracticeToolTab.SPEED_GUN -> {
+                        SpeedGunTab(
+                            players = myPlayers,
+                            records = toolsData.speedGunRecords,
+                            onSaveRecord = { rec: SpeedGunRecord ->
+                                scope.launch { repository.addSpeedGunRecord(rec) }
+                            }
+                        )
+                    }
+
+                    PracticeToolTab.STOPWATCH -> {
+                        BaseRunningStopwatchTab(
+                            players = myPlayers,
+                            records = toolsData.baseRunningRecords,
+                            enabledAbilityPlayerIds = toolsData.applyRunningSpeedToAbilityPlayerIds,
+                            onSaveRecord = { rec: BaseRunningRecord ->
+                                scope.launch { repository.addBaseRunningRecord(rec) }
+                            },
+                            onToggleApplyToAbility = { playerId, enabled ->
+                                scope.launch { repository.setApplyRunningSpeedToAbility(playerId, enabled) }
+                            }
+                        )
+                    }
+
+                    PracticeToolTab.DECIBEL -> {
+                        DecibelMeterTab()
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
-
-            when (currentTab) {
-                PracticeToolTab.SPEED_GUN -> {
-                    SpeedGunTab(
-                        players = myPlayers,
-                        records = toolsData.speedGunRecords,
-                        onSaveRecord = { rec: SpeedGunRecord ->
-                            scope.launch { repository.addSpeedGunRecord(rec) }
-                        }
-                    )
-                }
-
-                PracticeToolTab.STOPWATCH -> {
-                    BaseRunningStopwatchTab(
-                        players = myPlayers,
-                        records = toolsData.baseRunningRecords,
-                        enabledAbilityPlayerIds = toolsData.applyRunningSpeedToAbilityPlayerIds,
-                        onSaveRecord = { rec: BaseRunningRecord ->
-                            scope.launch { repository.addBaseRunningRecord(rec) }
-                        },
-                        onToggleApplyToAbility = { playerId, enabled ->
-                            scope.launch { repository.setApplyRunningSpeedToAbility(playerId, enabled) }
-                        }
-                    )
-                }
-
-                PracticeToolTab.DECIBEL -> {
-                    DecibelMeterTab()
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

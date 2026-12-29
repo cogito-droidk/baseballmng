@@ -46,6 +46,7 @@ import com.example.baseballscoresheet.data.DecibelMode
 import com.example.baseballscoresheet.data.PracticeToolsLogic
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -78,17 +79,23 @@ internal fun DecibelMeterTab(
     fun stopMeasuring() {
         isMeasuring = false
         isClipping = false
-        captureJob?.cancel()
+        val jobToStop = captureJob
         captureJob = null
         val rec = audioRecordRef
         audioRecordRef = null
-        if (rec != null) {
-            runCatching {
-                if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    rec.stop()
+        if (jobToStop != null || rec != null) {
+            scope.launch(Dispatchers.Default) {
+                jobToStop?.cancel()
+                runCatching { jobToStop?.join() }
+                if (rec != null) {
+                    runCatching {
+                        if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                            rec.stop()
+                        }
+                    }
+                    runCatching { rec.release() }
                 }
             }
-            runCatching { rec.release() }
         }
     }
 
@@ -135,15 +142,26 @@ internal fun DecibelMeterTab(
         captureJob = scope.launch(Dispatchers.Default) {
             val buffer = ShortArray(1024)
             try {
-                while (isActive) {
-                    val read = recorder.read(buffer, 0, buffer.size)
+                while (isActive && isMeasuring) {
+                    val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
+                    if (read < 0) {
+                        withContext(Dispatchers.Main) {
+                            if (isActive && isMeasuring) {
+                                errorMessage = "マイク入力の読み取りに失敗しました"
+                                stopMeasuring()
+                            }
+                        }
+                        break
+                    }
                     if (read > 0) {
                         val reading = PracticeToolsLogic.calculateApproxDecibel(buffer, read)
                         withContext(Dispatchers.Main) {
-                            currentDb = reading.db
-                            isClipping = reading.isClipping
-                            if (reading.db > peakDb) {
-                                peakDb = reading.db
+                            if (isActive && isMeasuring) {
+                                currentDb = reading.db
+                                isClipping = reading.isClipping
+                                if (reading.db > peakDb) {
+                                    peakDb = reading.db
+                                }
                             }
                         }
                     }
@@ -159,7 +177,9 @@ internal fun DecibelMeterTab(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            startMeasuring()
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                startMeasuring()
+            }
         } else {
             errorMessage = "マイク権限が許可されていないため計測できません"
         }
@@ -330,7 +350,7 @@ internal fun DecibelMeterTab(
                         if (granted) {
                             startMeasuring()
                         } else {
-                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            permissionLauncher.safeLaunch(Manifest.permission.RECORD_AUDIO, context)
                         }
                     }
                 },

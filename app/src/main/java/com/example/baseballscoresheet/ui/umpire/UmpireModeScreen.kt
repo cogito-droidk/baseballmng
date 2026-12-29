@@ -595,7 +595,8 @@ fun UmpireModeScreen(
         appSettings = appSettings,
         availableJaVoices = availableJaVoices,
         onTestVoice = { speakWithTuner("ストライク！ バッターアウト！", forcePlay = true) },
-        onVibrateUndo = { haptics.vibrateUndo() }
+        onVibrateUndo = { haptics.vibrateUndo() },
+        onRestoreChecked = { hasCheckedRestoreSaved = true }
     )
 }
 
