@@ -88,7 +88,7 @@ data class BatterRunProfile(
             val out = outRate
             val abProb = (1.0 - walkRate).coerceAtLeast(0.01)
             val tb = singleRate + doubleRate * 2.0 + tripleRate * 3.0 + homeRunRate * 4.0
-            return if (out >= 0.0) (tb / abProb).coerceAtLeast(0.0) else 0.0
+            return if (out >= 0.0) (tb / abProb).coerceIn(0.0, 4.0) else 0.0
         }
 }
 
@@ -255,15 +255,16 @@ object LineupExpectedRunsSimulator {
     ): BatterRunProfile {
         val weightedMap = countsMap.mapValues { (_, c) -> c.toWeightedBatterCounts() }
         val prior = BattingSkillEstimator.computeLowerOrderPrior(weightedMap, teamPlayerIds)
-        val hasAnyPa = (if (teamPlayerIds != null) {
+        val scopedCounts = if (teamPlayerIds != null) {
             countsMap.filterKeys { it in teamPlayerIds }.values
         } else {
             countsMap.values
-        }).any { it.weightedPa > 0.0 }
+        }
+        val hasAnyPa = scopedCounts.any { it.weightedPa > 0.0 }
         val paLabelCount = if (prior.lowerOrderWeightedPa >= MIN_LOWER_ORDER_WEIGHTED_PA) {
             prior.lowerOrderWeightedPa.toInt()
         } else if (hasAnyPa) {
-            countsMap.values.sumOf { it.pa }
+            scopedCounts.sumOf { it.pa }
         } else {
             0
         }
@@ -368,7 +369,7 @@ object LineupExpectedRunsSimulator {
     private fun RawBatterCounts.toWeightedBatterCounts(): WeightedBatterCounts = WeightedBatterCounts(
         playerId = playerId,
         rawPa = pa,
-        rawAb = pa,
+        rawAb = (pa - walksAndHbp).coerceAtLeast(0),
         rawSingles = singles,
         rawDoubles = doubles,
         rawTriples = triples,
@@ -817,11 +818,13 @@ object LineupExpectedRunsSimulator {
     }
 
     private fun normalizeProfile(profile: BatterRunProfile): BatterRunProfile {
-        val s = profile.singleRate.coerceAtLeast(0.0)
-        val d = profile.doubleRate.coerceAtLeast(0.0)
-        val t = profile.tripleRate.coerceAtLeast(0.0)
-        val hr = profile.homeRunRate.coerceAtLeast(0.0)
-        val w = profile.walkRate.coerceAtLeast(0.0)
+        fun sanitize(v: Double): Double = if (v.isFinite()) v.coerceAtLeast(0.0) else 0.0
+        val s = sanitize(profile.singleRate)
+        val d = sanitize(profile.doubleRate)
+        val t = sanitize(profile.tripleRate)
+        val hr = sanitize(profile.homeRunRate)
+        val w = sanitize(profile.walkRate)
+        val safeSteal = if (profile.stealRate.isFinite()) profile.stealRate.coerceIn(0.0, 0.45) else 0.0
         val sum = s + d + t + hr + w
         return if (sum <= 1.0) {
             profile.copy(
@@ -830,7 +833,7 @@ object LineupExpectedRunsSimulator {
                 tripleRate = t,
                 homeRunRate = hr,
                 walkRate = w,
-                stealRate = profile.stealRate.coerceIn(0.0, 0.45)
+                stealRate = safeSteal
             )
         } else {
             val scale = 1.0 / sum
@@ -840,7 +843,7 @@ object LineupExpectedRunsSimulator {
                 tripleRate = t * scale,
                 homeRunRate = hr * scale,
                 walkRate = w * scale,
-                stealRate = profile.stealRate.coerceIn(0.0, 0.45)
+                stealRate = safeSteal
             )
         }
     }

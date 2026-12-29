@@ -189,6 +189,19 @@ private fun BracketTeamRow(
  * トーナメント表を PNG 画像として書き出して共有する。
  */
 object TournamentBracketImageExporter {
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(MAX_BITMAP_DIM.toFloat() / rawWidth, MAX_BITMAP_DIM.toFloat() / rawHeight, 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else 1f
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
+    }
+
     fun renderBitmap(board: TournamentBoard): Bitmap {
         val rounds = TournamentBracketLogic.roundsOf(board)
         val maxRound = rounds.size.coerceAtLeast(1)
@@ -203,8 +216,18 @@ object TournamentBracketImageExporter {
         val width = (margin * 2 + maxRound * colWidth + (maxRound - 1) * colGap).coerceAtLeast(920)
         val height = headerH + 64 + firstRoundCount * (cardH + cardGap) + margin + footerH
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = computeSafeBitmapScale(width, height)
+        val bmpW = (width * scale).toInt().coerceAtLeast(1)
+        val bmpH = (height * scale).toInt().coerceAtLeast(1)
+        val bitmap = try {
+            Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fallbackW = (bmpW / 2).coerceAtLeast(1)
+            val fallbackH = (bmpH / 2).coerceAtLeast(1)
+            Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888)
+        }
         val canvas = Canvas(bitmap)
+        canvas.scale(bitmap.width.toFloat() / width.toFloat(), bitmap.height.toFloat() / height.toFloat())
         canvas.drawColor(0xFFF4F6F4.toInt())
 
         val subtitle = buildString {

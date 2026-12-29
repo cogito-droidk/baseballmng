@@ -576,10 +576,18 @@ object PitchRecordEditHelper {
                     .sortedByDescending { mutable[it].fromBase }
                 for (idx in revertCandidates) {
                     if (remainingToRevert <= 0) break
+                    val movedFromBases = mutable.filter { it.fromBase in 1..3 }.map { it.fromBase }.toSet()
+                    val unmovedOccupied = if (isRunnerEvent) {
+                        (1..3).filter { base ->
+                            record.runnerStatusBefore.getOrNull(base - 1) == '1' && base !in movedFromBases
+                        }.toSet()
+                    } else {
+                        emptySet()
+                    }
                     val occupiedBases = mutable.indices
                         .filter { it != idx && !mutable[it].isOut && mutable[it].toBase in 1..3 }
                         .map { mutable[it].toBase }
-                        .toSet()
+                        .toSet() + unmovedOccupied
                     val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases }
                     if (fallbackBase == null) {
                         return PlayResultEditOutcome(

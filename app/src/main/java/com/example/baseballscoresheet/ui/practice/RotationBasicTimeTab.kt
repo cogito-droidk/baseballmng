@@ -170,8 +170,12 @@ internal fun RotationBasicTimeTab(
                             value = durationMinutes,
                             onValueChange = { raw ->
                                 val digits = raw.filter(Char::isDigit)
-                                val clamped = digits.toIntOrNull()?.coerceIn(1, 60)?.toString() ?: ""
-                                onDurationMinutesChange(if (digits.isEmpty()) "" else clamped)
+                                val clamped = if (digits.isEmpty()) {
+                                    ""
+                                } else {
+                                    (digits.toIntOrNull() ?: 60).coerceIn(1, 60).toString()
+                                }
+                                onDurationMinutesChange(clamped)
                             },
                             label = { Text("1R時間 (1〜60分)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

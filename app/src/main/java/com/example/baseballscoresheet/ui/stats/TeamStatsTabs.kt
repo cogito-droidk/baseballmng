@@ -551,10 +551,12 @@ internal fun BatterListTab(
             batters.sortedWith { a, b ->
                 val va = CustomMetricEvaluator.evaluateBatter(activeCustom.formula, a)
                 val vb = CustomMetricEvaluator.evaluateBatter(activeCustom.formula, b)
+                val aInvalid = va == null || !va.isFinite()
+                val bInvalid = vb == null || !vb.isFinite()
                 when {
-                    va == null && vb == null -> 0
-                    va == null -> 1
-                    vb == null -> -1
+                    aInvalid && bInvalid -> 0
+                    aInvalid -> 1
+                    bInvalid -> -1
                     else -> if (customSortDesc) vb.compareTo(va) else va.compareTo(vb)
                 }
             }
@@ -889,10 +891,12 @@ internal fun PitcherListTab(
             pitchers.sortedWith { a, b ->
                 val va = CustomMetricEvaluator.evaluatePitcher(activeCustom.formula, a)
                 val vb = CustomMetricEvaluator.evaluatePitcher(activeCustom.formula, b)
+                val aInvalid = va == null || !va.isFinite()
+                val bInvalid = vb == null || !vb.isFinite()
                 when {
-                    va == null && vb == null -> 0
-                    va == null -> 1
-                    vb == null -> -1
+                    aInvalid && bInvalid -> 0
+                    aInvalid -> 1
+                    bInvalid -> -1
                     else -> if (customSortDesc) vb.compareTo(va) else va.compareTo(vb)
                 }
             }

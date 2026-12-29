@@ -362,4 +362,19 @@ class DispatchLogicTest {
         val registered = TeamVehicle(id = 1L, teamId = 1L, name = "田中車", normalCapacity = 5)
         assertEquals(5, DispatchLogic.effectiveCapacity(tempDefault.copy(vehicleId = 1L, overrideCapacity = 8), registered))
     }
+
+    @Test
+    fun autoAssignPlayers_allowEmptyParticipatingFilterClearsManualAssignments() {
+        val v1 = TeamVehicle(id = 1L, teamId = 1L, name = "A", normalCapacity = 5)
+        val res = DispatchLogic.autoAssignPlayers(
+            assignments = listOf(VehicleAssignment(vehicleId = 1L, vehicleName = "A", playerIds = listOf(10L))),
+            participatingPlayerIds = emptyList(),
+            selfArrivalPlayerIds = emptyList(),
+            playersById = emptyMap(),
+            vehiclesById = mapOf(1L to v1),
+            mode = DispatchLogic.AutoAssignMode.GRADE_BALANCED_RANDOM,
+            allowEmptyParticipatingFilter = true
+        )
+        assertEquals(emptyList<Long>(), res.assignments.single().playerIds)
+    }
 }

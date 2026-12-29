@@ -224,5 +224,9 @@ class CustomMetricEvaluatorTest {
         val tooLong = "H + ".repeat(40) + "H"
         assertTrue(tooLong.length > CustomMetricEvaluator.MAX_FORMULA_LENGTH)
         assertNotNull(CustomMetricEvaluator.validate(tooLong, CustomMetricTarget.BATTER))
+
+        // 末尾境界チェック: BB/7.0 や K/7.5 や BB/70 は特殊トークン誤分割しない
+        assertNotNull(CustomMetricEvaluator.validate("BB/70", CustomMetricTarget.PITCHER))
+        assertNotNull(CustomMetricEvaluator.validate("K/7.5", CustomMetricTarget.PITCHER))
     }
 }

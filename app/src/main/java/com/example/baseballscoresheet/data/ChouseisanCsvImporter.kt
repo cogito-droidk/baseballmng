@@ -645,6 +645,9 @@ object ChouseisanCsvImporter {
             return AttendanceStatus.ABSENT
         }
         if (t.startsWith("参加") || t.startsWith("出席")) {
+            val hasUndecided = listOf("未定", "保留", "調整", "？", "?", "△")
+                .any { t.contains(it) }
+            if (hasUndecided) return AttendanceStatus.UNDECIDED
             val hasPartialAttendance = t.contains("午前") && t.contains("午後")
             if (hasPartialAttendance) return AttendanceStatus.PRESENT
             val hasNegation = listOf(
@@ -653,9 +656,6 @@ object ChouseisanCsvImporter {
                 "NG", "ng", "欠席", "×", "✕", "✖", "参加なし", "出席なし", "不参加", "無理", "むり"
             ).any { t.contains(it) }
             if (hasNegation) return AttendanceStatus.ABSENT
-            val hasUndecided = listOf("未定", "保留", "調整", "？", "?", "△")
-                .any { t.contains(it) }
-            if (hasUndecided) return AttendanceStatus.UNDECIDED
             return AttendanceStatus.PRESENT
         }
         val hasPartialKeyword = t.contains("欠席") || t.contains("早退") || t.contains("遅刻")
