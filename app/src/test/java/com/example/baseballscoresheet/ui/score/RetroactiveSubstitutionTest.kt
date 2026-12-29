@@ -536,7 +536,7 @@ class RetroactiveSubstitutionTest {
     }
 
     @Test
-    fun resolveTargetScope_nonPitcherDefenseWithoutMarkerDoesNotFalselyStopSameInning() {
+    fun resolveTargetScope_nonPitcherDefenseWithoutMarkerStopsAtSameInningSwitch() {
         val fielderA = 104L
         val fielderB = 105L
         val fielderC = 106L
@@ -544,7 +544,7 @@ class RetroactiveSubstitutionTest {
             pitch(1L, 2, pitcherA, outsRecorded = 1),
             pitch(2L, 2, pitcherA, outsRecorded = 1)
         )
-        // 同イニングにマーカー無しの非投手守備交代がある場合、順序が不明なため誤停止しない
+        // 同イニングにマーカー無しの非投手守備交代がある場合も、次の同ポジション交代で自動停止する
         val subs = listOf(
             GameSubstitution(
                 id = 1L,
@@ -572,6 +572,35 @@ class RetroactiveSubstitutionTest {
             position = "ショート"
         )
         val scope = RetroactiveSubstitutionEngine.resolveTargetScope(req, records, subs)
-        assertEquals(listOf(1L, 2L), scope.targetRecords.map { it.id })
+        assertEquals(listOf(1L), scope.targetRecords.map { it.id })
+        assertEquals(1L, scope.autoStoppedAtSub?.id)
+    }
+
+    @Test
+    fun validator_parsesUnifiedDelimitersInPlaySequenceAndPositionTen() {
+        val records = listOf(
+            pitch(1L, 2, pitcherA, outsRecorded = 1, playSequence = "7・8-6", fielderInvolved = 7),
+            pitch(2L, 2, pitcherA, outsRecorded = 1, playSequence = "3→10", fielderInvolved = 3)
+        )
+        val req = RetroactiveSubstitutionRequest(
+            gameId = gameId,
+            type = RetroactiveSubType.DEFENSE,
+            isTopDefense = true,
+            defenseTeamId = homeTeamId,
+            startInning = 2,
+            endMode = RetroactiveEndMode.AUTO_STOP,
+            oldPlayerId = 104L,
+            newPlayerId = 105L,
+            position = "中セン"
+        )
+        val preview = RetroactiveSubstitutionValidator.validateAndPreview(
+            request = req,
+            allPitchRecords = records,
+            allSubstitutions = emptyList(),
+            allLineups = lineups(),
+            allPlayers = players()
+        )
+        assertTrue(preview.canApply)
+        assertEquals(1, preview.defenseDiff?.putoutsDelta)
     }
 }

@@ -478,4 +478,31 @@ class ScoreSheetModelBuilderTest {
         val cell = model.cells[0 to 1]!!
         assertTrue(cell.pitchSymbols.isEmpty())
     }
+
+    @Test
+    fun computeFieldingByOrder_supportsPositionTenInTossBall() {
+        val homeLineups = listOf(
+            GameLineup(gameId = game.id, teamId = homeTeam.id, playerId = 2010L, battingOrder = 10, position = "中セン", isStarter = true)
+        )
+        val outAtTen = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+            fielderInvolved = 10, playSequence = "10", runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(1001L, 0, 0, isOut = true, outCount = 1))
+        )
+        val fieldingRegular = ScoreSheetModelBuilder.computeFieldingByOrder(
+            records = listOf(outAtTen),
+            lineups = homeLineups,
+            isTossBall = false
+        )
+        val fieldingToss = ScoreSheetModelBuilder.computeFieldingByOrder(
+            records = listOf(outAtTen),
+            lineups = homeLineups,
+            isTossBall = true
+        )
+        assertEquals(0, fieldingRegular[10]?.putOuts ?: 0)
+        assertEquals(1, fieldingToss[10]?.putOuts ?: 0)
+    }
 }

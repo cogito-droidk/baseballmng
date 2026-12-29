@@ -273,7 +273,7 @@ data class OpponentRecordSummary(
 }
 
 data class PositionErrorStat(
-    val position: Int,          // 1..9
+    val position: Int,          // 1..9 (Tボール/トスボール時は 1..10)
     val totalErrors: Int,
     val throwingErrors: Int,
     val fieldingErrors: Int,
@@ -290,7 +290,7 @@ data class InningTrendPoint(
 )
 
 data class BattingOrderStat(
-    val battingOrder: Int,      // 1..9
+    val battingOrder: Int,      // 1..9 (Tボール/トスボール/全員打ち時は 1..15)
     val pa: Int,
     val ab: Int,
     val hits: Int,
@@ -489,7 +489,8 @@ object StatsCalculator {
         val recentResults = mutableListOf<GameResultBrief>()
         val monthlyAcc = sortedMapOf<String, Triple<Int, Int, Int>>() // YYYY-MM -> (games, runsScored, runsAllowed)
         var hasScoreRecordedGame = false
-        val posErrors = Array(10) { IntArray(4) } // [0]=total, [1]=throwing, [2]=fielding, [3]=runImpact
+        val posErrors = Array(11) { IntArray(4) } // [0]=total, [1]=throwing, [2]=fielding, [3]=runImpact
+        val hasTenFielderGame = filteredGames.any { it.isTeeBall || it.isTossBall }
         val maxTrendInning = maxOf(9, filteredGames.maxOfOrNull { g ->
             recordsByGame[g.id]?.maxOfOrNull { it.inning } ?: 0
         } ?: 0).coerceAtMost(30)
@@ -790,14 +791,15 @@ object StatsCalculator {
 
                     // 守備位置別失策集計（自チーム守備回）
                     if (!isMyAttack) {
+                        val validFielders = PlayClassification.validFielderRange(game.isTeeBall, game.isTossBall)
                         val errorFielders = buildList {
                             val ef = rec.errorFielder
-                            if (ef != null && ef in 1..9) add(ef)
+                            if (ef != null && ef in validFielders) add(ef)
                             val sef = rec.secondaryErrorFielder
-                            if (sef != null && sef in 1..9) add(sef)
+                            if (sef != null && sef in validFielders) add(sef)
                             if (ef == null && resultType == "エラー") {
                                 val fi = rec.fielderInvolved
-                                if (fi != null && fi in 1..9) add(fi)
+                                if (fi != null && fi in validFielders) add(fi)
                             }
                         }
                         if (errorFielders.isNotEmpty()) {
@@ -1460,7 +1462,7 @@ object StatsCalculator {
             )
 
         val defenseErrorsByPosition = if (hasScoreRecordedGame) {
-            (1..9).map { pos ->
+            PlayClassification.validFielderRange(isTeeBall = hasTenFielderGame, isTossBall = false).map { pos ->
                 PositionErrorStat(
                     position = pos,
                     totalErrors = posErrors[pos][0],
