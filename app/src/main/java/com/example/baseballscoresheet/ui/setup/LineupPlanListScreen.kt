@@ -164,11 +164,6 @@ fun LineupPlanListScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
                     }
-                },
-                actions = {
-                    TextButton(onClick = onNavigateToPitcherRelay) {
-                        Text("投手リレー")
-                    }
                 }
             )
         },

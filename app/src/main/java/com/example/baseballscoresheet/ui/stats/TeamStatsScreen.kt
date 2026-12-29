@@ -227,6 +227,19 @@ fun TeamStatsScreen(
         onNavigateToManualEdit = onNavigateToManualEdit,
         onNavigateToGameDetail = onNavigateToGameDetail,
         onNavigateToImport = onNavigateToImport,
+        pastRadarResolverForPlayer = { pid, ghostPeriod ->
+            com.example.baseballscoresheet.data.GrowthGhostCalculator.calculatePastRadar(
+                playerId = pid,
+                period = ghostPeriod,
+                teams = allTeams,
+                players = repository.players.value,
+                games = allGames,
+                pitchRecords = allPitchRecords,
+                lineups = repository.lineups.value,
+                substitutions = repository.substitutions.value,
+                attendanceRecords = repository.attendanceRecords.value
+            )
+        },
         onBack = onBack,
         modifier = modifier
     )
@@ -242,6 +255,7 @@ private fun TeamStatsScreenContent(
     allGamesForBoard: List<Game> = emptyList(),
     allPitchRecordsForBoard: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
     savedTournamentsForBoard: List<String> = emptyList(),
+    pastRadarResolverForPlayer: ((Long, com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
     chartFilterKey: String = "",
     onPeriodSelected: (StatsPeriodFilter) -> Unit,
     onCustomDateApplied: (String, String) -> Unit,
@@ -1064,6 +1078,9 @@ private fun TeamStatsScreenContent(
                 conditionLabel = conditionLabel,
                 periodLabel = activeExportConditionLabel,
                 teamName = snapshot.myTeam?.name.orEmpty(),
+                pastRadarResolver = pastRadarResolverForPlayer?.let { resolver ->
+                    { ghostPeriod -> resolver(profile.player.id, ghostPeriod) }
+                },
                 onDismiss = { selectedAbilityPlayerId = null }
             )
         }

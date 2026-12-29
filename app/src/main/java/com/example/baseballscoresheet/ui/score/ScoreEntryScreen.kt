@@ -522,6 +522,37 @@ fun ScoreEntryScreen(
                     live = live,
                     isGameFinished = game.isFinished
                 )
+
+                // 3. 点差コールド規定リアルタイムチップ（#129・未設定時は非表示）
+                val mercyEval = remember(
+                    game.mercyRules, game.maxInnings, game.isFinished,
+                    live.inning, live.isTop, live.outs,
+                    live.visitorInningScores, live.homeInningScores,
+                    state.homeTeam?.isMyTeam, state.visitorTeam?.isMyTeam
+                ) {
+                    if (game.isFinished || game.mercyRules.isEmpty()) {
+                        null
+                    } else {
+                        com.example.baseballscoresheet.data.TournamentRuleLogic.evaluateMercyRule(
+                            inning = live.inning,
+                            isTop = live.isTop,
+                            outs = live.outs,
+                            visitorScore = live.visitorInningScores.sum(),
+                            homeScore = live.homeInningScores.sum(),
+                            myTeamIsHome = state.homeTeam?.isMyTeam == true && state.visitorTeam?.isMyTeam != true,
+                            maxInnings = game.maxInnings,
+                            mercyRules = game.mercyRules
+                        )
+                    }
+                }
+                mercyEval?.let { eval ->
+                    MercyRuleStatusChip(
+                        evaluation = eval,
+                        onClickCalled = {
+                            dialogState.showFinishGameConfirm = true
+                        }
+                    )
+                }
             }
         }
 

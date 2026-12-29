@@ -316,6 +316,30 @@ internal fun GameSetupRulesSection(
                             )
                         }
                     }
+                    Text(
+                        text = "点差コールド規定",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        FilterChip(
+                            selected = ruleState.mercyRules.isEmpty(),
+                            onClick = { onRuleStateChange(ruleState.copy(mercyRules = emptyList())) },
+                            label = { Text("なし", maxLines = 1, softWrap = false) }
+                        )
+                        com.example.baseballscoresheet.data.MercyRulePresets.ALL.forEach { (presetLabel, presetRules) ->
+                            FilterChip(
+                                selected = ruleState.mercyRules == presetRules,
+                                onClick = { onRuleStateChange(ruleState.copy(mercyRules = presetRules)) },
+                                label = { Text(presetLabel, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
                 }
             }
         }

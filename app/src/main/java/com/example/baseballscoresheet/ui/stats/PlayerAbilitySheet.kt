@@ -97,11 +97,15 @@ fun PlayerAbilitySheet(
     conditionLabel: String? = null,
     periodLabel: String,
     teamName: String = "",
+    pastRadarResolver: ((com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
     onDismiss: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedCategoryKey by rememberSaveable { mutableStateOf("ALL") }
     var showNegativeAbilities by rememberSaveable { mutableStateOf(false) }
+    var ghostPeriodName by rememberSaveable {
+        mutableStateOf(com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE.name)
+    }
     var inspectedBadge by remember { mutableStateOf<EvaluatedSpecialBadge?>(null) }
     var showShareDialog by remember { mutableStateOf(false) }
 
@@ -191,9 +195,16 @@ fun PlayerAbilitySheet(
             }
 
             if (selectedTab == 0) {
+                val selectedGhostPeriod = remember(ghostPeriodName) {
+                    com.example.baseballscoresheet.data.GrowthGhostPeriod.entries.find { it.name == ghostPeriodName }
+                        ?: com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE
+                }
                 AbilityOverviewSection(
                     profile = profile,
                     showNegativeAbilities = showNegativeAbilities,
+                    selectedGhostPeriod = selectedGhostPeriod,
+                    pastRadarResolver = pastRadarResolver,
+                    onSelectGhostPeriod = { ghostPeriodName = it.name },
                     onBadgeClick = { inspectedBadge = it },
                     onShareCardClick = { showShareDialog = true }
                 )
@@ -231,6 +242,9 @@ fun PlayerAbilitySheet(
 private fun AbilityOverviewSection(
     profile: PlayerAbilityProfile,
     showNegativeAbilities: Boolean,
+    selectedGhostPeriod: com.example.baseballscoresheet.data.GrowthGhostPeriod,
+    pastRadarResolver: ((com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)?,
+    onSelectGhostPeriod: (com.example.baseballscoresheet.data.GrowthGhostPeriod) -> Unit,
     onBadgeClick: (EvaluatedSpecialBadge) -> Unit,
     onShareCardClick: () -> Unit
 ) {
@@ -270,6 +284,29 @@ private fun AbilityOverviewSection(
                     }
                 }
             }
+        }
+
+        if (pastRadarResolver != null) {
+            val cutoffDate = remember(selectedGhostPeriod) {
+                com.example.baseballscoresheet.data.GrowthGhostCalculator.computeCutoffDate(selectedGhostPeriod)
+            }
+            val pastRadar = remember(profile.player.id, selectedGhostPeriod, pastRadarResolver) {
+                pastRadarResolver(selectedGhostPeriod)
+            }
+            val comparison = remember(selectedGhostPeriod, profile.radar, pastRadar, cutoffDate) {
+                com.example.baseballscoresheet.data.GrowthGhostCalculator.compare(
+                    period = selectedGhostPeriod,
+                    currentRadar = profile.radar,
+                    pastRadar = pastRadar,
+                    cutoffDate = cutoffDate
+                )
+            }
+            GrowthGhostRadarSection(
+                currentRadar = profile.radar,
+                selectedPeriod = selectedGhostPeriod,
+                comparison = comparison,
+                onSelectPeriod = onSelectGhostPeriod
+            )
         }
 
         // 獲得済み特殊能力バッジ

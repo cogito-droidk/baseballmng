@@ -85,6 +85,7 @@ fun GameSetupScreen(
         TournamentBattingOrderRule.entries.find { it.name == battingOrderRuleName }
             ?: TournamentBattingOrderRule.STANDARD
     }
+    var mercyRules by remember { mutableStateOf<List<MercyRuleCondition>>(emptyList()) }
     val tieBreakerDefault = remember(tieBreakerDefaultName) {
         TournamentTieBreakerDefault.entries.find { it.name == tieBreakerDefaultName }
             ?: TournamentTieBreakerDefault.NONE
@@ -140,7 +141,8 @@ fun GameSetupScreen(
         batterAroundChangeEnabled = batterAroundChangeEnabled,
         battingOrderRule = battingOrderRule,
         ballFormat = TournamentBallFormat.fromFormatType(formatType),
-        tieBreakerDefault = tieBreakerDefault
+        tieBreakerDefault = tieBreakerDefault,
+        mercyRules = mercyRules
     )
 
     fun applyRuleState(newState: GameSetupRuleState) {
@@ -153,6 +155,7 @@ fun GameSetupScreen(
         changeRuleRunsLimit = runsLimit
         changeRule5RunsEnabled = runsLimit == 5
         batterAroundChangeEnabled = newState.batterAroundChangeEnabled
+        mercyRules = newState.mercyRules
         battingOrderRuleName = newState.battingOrderRule.name
         formatType = newState.ballFormat.formatType
         tieBreakerDefaultName = newState.tieBreakerDefault.name
@@ -496,6 +499,7 @@ fun GameSetupScreen(
                     pitchLimitMax = pitchLimitMax,
                     battingOrderRule = battingOrderRule,
                     tieBreakerDefault = tieBreakerDefault,
+                    mercyRules = mercyRules,
                     isTeeBall = isTeeBall,
                     isTossBall = isTossBall,
                     divisionId = selectedDivisionId

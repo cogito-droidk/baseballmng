@@ -696,6 +696,25 @@ private fun LineupOrderAdjustTab(
 
                 // 積み上げバー
                 StackedDistributionBar(result.distribution)
+
+                // 打順の化学反応（言語化）（#117）
+                val chemistryCombos = remember(profiles) {
+                    val comboProfiles = profiles.mapIndexed { idx, p ->
+                        val slgEst = p.singleRate + p.doubleRate * 2.0 + p.tripleRate * 3.0 + p.homeRunRate * 4.0
+                        val contactEst = (1.0 - (p.outRate * 0.45)).coerceIn(0.4, 0.95)
+                        com.example.baseballscoresheet.data.LineupComboPlayerProfile(
+                            order = idx + 1,
+                            name = p.playerName,
+                            obp = p.obpEstimate,
+                            slg = slgEst,
+                            bbRate = p.walkRate,
+                            contactRate = contactEst,
+                            stealThreat = (p.stealRate * 1.6).coerceIn(0.0, 1.0)
+                        )
+                    }
+                    com.example.baseballscoresheet.data.LineupChemistryExplainer.explainTopCombos(comboProfiles)
+                }
+                LineupChemistrySection(combos = chemistryCombos)
             }
         }
     }

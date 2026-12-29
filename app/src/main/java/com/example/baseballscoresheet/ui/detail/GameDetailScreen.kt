@@ -523,6 +523,30 @@ fun GameDetailScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var exportStatsIsVisitor by remember { mutableStateOf(visitorTeam?.isMyTeam == true || homeTeam?.isMyTeam != true) }
     var showRetroactiveSubSheet by remember { mutableStateOf(false) }
+    var showHealthCheckSheet by rememberSaveable { mutableStateOf(false) }
+    var dismissedHealthIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val myTeamIdForFlow = remember(homeTeam, visitorTeam) {
+        when {
+            homeTeam?.isMyTeam == true -> homeTeam.id
+            visitorTeam?.isMyTeam == true -> visitorTeam.id
+            else -> game.homeTeamId
+        }
+    }
+    val healthReport = remember(game, lineups, pitchRecords, dismissedHealthIds) {
+        ScoreHealthCheckAnalyzer.analyze(
+            game = game,
+            lineups = lineups,
+            pitchRecords = pitchRecords,
+            dismissedIds = dismissedHealthIds.toSet()
+        )
+    }
+    val gameFlowSummary = remember(game, pitchRecords, myTeamIdForFlow) {
+        GameFlowAnalyzer.analyze(
+            game = game,
+            pitchRecords = pitchRecords,
+            myTeamId = myTeamIdForFlow
+        )
+    }
     var lastRetroSnapshot by remember { mutableStateOf<RetroactiveSnapshot?>(null) }
     val tabs = listOf("スコアシート", "チーム別表", "打撃成績", "投手成績", "履歴・修正")
 
@@ -762,6 +786,13 @@ fun GameDetailScreen(
                                 }
                             }
                         }
+
+                        ScoreHealthCheckCard(
+                            report = healthReport,
+                            onOpenSheet = { showHealthCheckSheet = true }
+                        )
+
+                        GameFlowGraphCard(summary = gameFlowSummary)
 
                         val scoreSheetPreviewSection: @Composable () -> Unit = {
                             Text("公式スコアシート（タップで拡大）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -1742,6 +1773,31 @@ fun GameDetailScreen(
                 }
             },
             onDismiss = { showRetroactiveSubSheet = false }
+        )
+    }
+
+    if (showHealthCheckSheet) {
+        ScoreHealthCheckSheet(
+            report = healthReport,
+            onDismiss = { showHealthCheckSheet = false },
+            onActionItem = { item ->
+                showHealthCheckSheet = false
+                when (item.target) {
+                    HealthCheckTarget.PENDING_PLAY -> showPendingCheckSheet = true
+                    HealthCheckTarget.RETROACTIVE_SUB -> showRetroactiveSubSheet = true
+                    HealthCheckTarget.ZERO_PITCH_AT_BAT,
+                    HealthCheckTarget.INNING_CONSISTENCY -> selectedTab = 4
+                }
+            },
+            onDismissItem = { item ->
+                if (item.id !in dismissedHealthIds) {
+                    dismissedHealthIds = dismissedHealthIds + item.id
+                }
+            },
+            onShare = {
+                showHealthCheckSheet = false
+                showHighlightShareSheet = true
+            }
         )
     }
 }

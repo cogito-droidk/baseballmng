@@ -434,6 +434,7 @@ private fun TournamentRuleEditSheet(
     var battingOrderRule by remember(target) { mutableStateOf(target.initialRule.battingOrderRule) }
     var ballFormat by remember(target) { mutableStateOf(target.initialRule.ballFormat) }
     var tieBreakerDefault by remember(target) { mutableStateOf(target.initialRule.tieBreakerDefault) }
+    var mercyRules by remember(target) { mutableStateOf(target.initialRule.mercyRules) }
     var showDiscardConfirm by remember(target) { mutableStateOf(false) }
 
     fun applyPreset(preset: TournamentRulePreset) {
@@ -453,6 +454,7 @@ private fun TournamentRuleEditSheet(
         battingOrderRule = rule.battingOrderRule
         ballFormat = rule.ballFormat
         tieBreakerDefault = rule.tieBreakerDefault
+        mercyRules = rule.mercyRules
     }
 
     val normalizedRunsLimit = changeRuleRunsLimit.takeIf { it > 0 }
@@ -469,7 +471,8 @@ private fun TournamentRuleEditSheet(
             batterAroundChangeEnabled = batterAroundChangeEnabled,
             battingOrderRule = battingOrderRule,
             ballFormat = ballFormat,
-            tieBreakerDefault = tieBreakerDefault
+            tieBreakerDefault = tieBreakerDefault,
+            mercyRules = mercyRules
         )
     )
     val hasUnsavedChanges = draftConfig != initialSanitized
@@ -769,6 +772,31 @@ private fun TournamentRuleEditSheet(
                             selected = tieBreakerDefault == tb,
                             onClick = { tieBreakerDefault = tb },
                             label = { Text(tb.label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+                Text(
+                    text = "点差コールド規定",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = AppSpacing.xs)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    FilterChip(
+                        selected = mercyRules.isEmpty(),
+                        onClick = { mercyRules = emptyList() },
+                        label = { Text("なし", maxLines = 1, softWrap = false) }
+                    )
+                    com.example.baseballscoresheet.data.MercyRulePresets.ALL.forEach { (presetLabel, presetRules) ->
+                        FilterChip(
+                            selected = mercyRules == presetRules,
+                            onClick = { mercyRules = presetRules },
+                            label = { Text(presetLabel, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
