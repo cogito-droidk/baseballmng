@@ -1,0 +1,230 @@
+package com.example.baseballscoresheet.ui.practicetools
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.data.BaseRunningRecord
+import com.example.baseballscoresheet.data.DataRepository
+import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.PracticeToolTab
+import com.example.baseballscoresheet.data.SpeedGunRecord
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.AppInputFieldShape
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PracticeToolsHubScreen(
+    repository: DataRepository,
+    initialTab: Int = 0,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val teams by repository.teams.collectAsState()
+    val players by repository.players.collectAsState()
+    val toolsData by repository.practiceToolsData.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    val myTeamId = remember(teams) {
+        (teams.find { it.isMyTeam } ?: teams.firstOrNull())?.id
+    }
+    val myPlayers = remember(players, myTeamId) {
+        if (myTeamId != null) {
+            players.filter { it.teamId == myTeamId && !it.isTemporary }
+                .sortedWith(compareBy<Player> { it.number.toIntOrNull() ?: 999 }.thenBy { it.name })
+        } else {
+            emptyList()
+        }
+    }
+
+    var selectedTabIndex by rememberSaveable {
+        mutableIntStateOf(initialTab.coerceIn(0, PracticeToolTab.entries.lastIndex))
+    }
+    val currentTab = PracticeToolTab.entries[selectedTabIndex]
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "練習ツール",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "戻る"
+                        )
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                PracticeToolTab.entries.forEachIndexed { index, tab ->
+                    SegmentedButton(
+                        selected = index == selectedTabIndex,
+                        onClick = { selectedTabIndex = index },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = PracticeToolTab.entries.size
+                        ),
+                        label = { Text(tab.label) }
+                    )
+                }
+            }
+
+            when (currentTab) {
+                PracticeToolTab.SPEED_GUN -> {
+                    SpeedGunTab(
+                        players = myPlayers,
+                        records = toolsData.speedGunRecords,
+                        onSaveRecord = { rec: SpeedGunRecord ->
+                            scope.launch { repository.addSpeedGunRecord(rec) }
+                        }
+                    )
+                }
+
+                PracticeToolTab.STOPWATCH -> {
+                    BaseRunningStopwatchTab(
+                        players = myPlayers,
+                        records = toolsData.baseRunningRecords,
+                        enabledAbilityPlayerIds = toolsData.applyRunningSpeedToAbilityPlayerIds,
+                        onSaveRecord = { rec: BaseRunningRecord ->
+                            scope.launch { repository.addBaseRunningRecord(rec) }
+                        },
+                        onToggleApplyToAbility = { playerId, enabled ->
+                            scope.launch { repository.setApplyRunningSpeedToAbility(playerId, enabled) }
+                        }
+                    )
+                }
+
+                PracticeToolTab.DECIBEL -> {
+                    DecibelMeterTab()
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OptionalPlayerSelector(
+    players: List<Player>,
+    selectedPlayerId: Long?,
+    onSelectPlayer: (Long?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = remember(players, selectedPlayerId) {
+        if (selectedPlayerId == null) {
+            "指定なし（フリー計測）"
+        } else {
+            val p = players.find { it.id == selectedPlayerId }
+            if (p != null) {
+                val numPrefix = p.number.takeIf { it.isNotBlank() }?.let { "#$it " } ?: ""
+                "$numPrefix${p.name}"
+            } else {
+                "指定なし（フリー計測）"
+            }
+        }
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = modifier.fillMaxWidth()
+    ) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("対象選手（任意）") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            shape = AppInputFieldShape,
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("指定なし（フリー計測）") },
+                onClick = {
+                    onSelectPlayer(null)
+                    expanded = false
+                }
+            )
+            players.forEach { player ->
+                val numPrefix = player.number.takeIf { it.isNotBlank() }?.let { "#$it " } ?: ""
+                val gradeSuffix = player.grade?.takeIf { it > 0 }?.let { "（${it}年）" } ?: ""
+                DropdownMenuItem(
+                    text = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "$numPrefix${player.name}$gradeSuffix",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    },
+                    onClick = {
+                        onSelectPlayer(player.id)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}

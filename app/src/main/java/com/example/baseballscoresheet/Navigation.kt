@@ -38,6 +38,7 @@ import com.example.baseballscoresheet.ui.settings.SettingsScreen
 import com.example.baseballscoresheet.ui.stats.ManualGameEntryScreen
 import com.example.baseballscoresheet.ui.stats.StatsImportScreen
 import com.example.baseballscoresheet.ui.stats.TeamStatsScreen
+import com.example.baseballscoresheet.ui.practicetools.PracticeToolsHubScreen
 
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -421,6 +422,15 @@ fun MainNavigation(repository: DataRepository) {
               }
               backStack.add(ScoreTraining(nextScenarioId))
             },
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // 練習ツール（#123 簡易スピードガン・#124 走塁ストップウォッチ・#125 声出しデシベル計）
+        entry<PracticeToolsHub> { key ->
+          PracticeToolsHubScreen(
+            repository = repository,
+            initialTab = key.initialTab,
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )

@@ -284,6 +284,7 @@ class DefaultDataRepository(
     private val practiceStore = PracticeDataStore(fileStore, migrationStore, ioDispatcher)
     private val attendanceStore = AttendanceDataStore(fileStore, ioDispatcher)
     private val umpireStore = UmpireDataStore(fileStore, ioDispatcher)
+    private val practiceToolsStore = PracticeToolsDataStore(fileStore, ioDispatcher)
     private val settingsStore = SettingsDataStore(fileStore, ioDispatcher)
     internal val backupCoordinator = BackupCoordinator(
         teamStore = teamStore,
@@ -295,7 +296,8 @@ class DefaultDataRepository(
         settingsStore = settingsStore,
         ioDispatcher = ioDispatcher,
         tournamentBoardLoader = tournamentBoardLoader,
-        tournamentBoardSaver = tournamentBoardSaver
+        tournamentBoardSaver = tournamentBoardSaver,
+        practiceToolsStore = practiceToolsStore
     )
     val autoBackupManager = AutoBackupManager(
         settingsStore = settingsStore,
@@ -332,6 +334,7 @@ class DefaultDataRepository(
 
     override val umpireState: StateFlow<UmpireSavedState?> get() = umpireStore.umpireState
     override val umpireHistories: StateFlow<List<UmpireGameHistory>> get() = umpireStore.umpireHistories
+    val practiceToolsData: StateFlow<PracticeToolsData> get() = practiceToolsStore.data
 
     override val appSettings: StateFlow<AppSettings> get() = settingsStore.appSettings
 
@@ -373,6 +376,7 @@ class DefaultDataRepository(
                 async { attendanceStore.loadAll() },
                 async { dispatchStore.loadAll() },
                 async { umpireStore.loadAll() },
+                async { practiceToolsStore.loadAll() },
                 async { settingsStore.loadAll() }
             ).awaitAll()
         }
@@ -784,6 +788,13 @@ class DefaultDataRepository(
     override suspend fun getUmpireState(): UmpireSavedState? = afterInit { umpireStore.getUmpireState() }
     override suspend fun insertUmpireHistory(history: UmpireGameHistory) = afterInitUnit { umpireStore.insertUmpireHistory(history) }
     override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
+
+    // --- 練習ツール（#123・#124） ---
+    suspend fun addSpeedGunRecord(record: SpeedGunRecord) = afterInitUnit { practiceToolsStore.addSpeedGunRecord(record) }
+    suspend fun addBaseRunningRecord(record: BaseRunningRecord) = afterInitUnit { practiceToolsStore.addBaseRunningRecord(record) }
+    suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) = afterInitUnit {
+        practiceToolsStore.setApplyRunningSpeedToAbility(playerId, enabled)
+    }
 
     // --- アプリ設定 ---
     override suspend fun updateThemeMode(mode: ThemeMode) = afterInit { settingsStore.updateThemeMode(mode) }

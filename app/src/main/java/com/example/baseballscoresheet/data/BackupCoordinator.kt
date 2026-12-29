@@ -40,7 +40,8 @@ internal class BackupCoordinator(
     private val settingsStore: SettingsDataStore,
     private val ioDispatcher: CoroutineDispatcher,
     private val tournamentBoardLoader: () -> List<TournamentBoard> = { emptyList() },
-    private val tournamentBoardSaver: (List<TournamentBoard>) -> Boolean = { true }
+    private val tournamentBoardSaver: (List<TournamentBoard>) -> Boolean = { true },
+    private val practiceToolsStore: PracticeToolsDataStore? = null
 ) {
     companion object {
         fun defaultTournamentBoardLoader(context: Context): () -> List<TournamentBoard> =
@@ -80,6 +81,7 @@ internal class BackupCoordinator(
         val seasonVehicles: List<SeasonVehicle>,
         val dispatchPlans: List<DispatchPlan>,
         val tournamentBoards: List<TournamentBoard>,
+        val practiceToolsData: PracticeToolsData?,
         val appSettings: AppSettings
     )
 
@@ -110,6 +112,7 @@ internal class BackupCoordinator(
         seasonVehicles = dispatchStore.seasonVehicles.value,
         dispatchPlans = dispatchStore.dispatchPlans.value,
         tournamentBoards = tournamentBoardLoader(),
+        practiceToolsData = practiceToolsStore?.data?.value,
         appSettings = settingsStore.appSettings.value
     )
 
@@ -169,6 +172,9 @@ internal class BackupCoordinator(
             )
         }
         attempt("TournamentBoardStore") { tournamentBoardSaver(snapshot.tournamentBoards) }
+        if (practiceToolsStore != null && snapshot.practiceToolsData != null) {
+            attempt("practiceToolsStore") { practiceToolsStore.replaceFromBackup(snapshot.practiceToolsData) }
+        }
         attempt("settingsStore") { settingsStore.replaceFromBackup(snapshot.appSettings) }
         return failed
     }
@@ -215,7 +221,8 @@ internal class BackupCoordinator(
             teamVehicles = if (includeDispatch) dispatchStore.vehicles.value else emptyList(),
             seasonVehicles = if (includeDispatch) dispatchStore.seasonVehicles.value else emptyList(),
             dispatchPlans = if (includeDispatch) dispatchStore.dispatchPlans.value else emptyList(),
-            tournamentBoards = if (includeGames) tournamentBoardLoader() else emptyList()
+            tournamentBoards = if (includeGames) tournamentBoardLoader() else emptyList(),
+            practiceToolsData = if (includePractice) practiceToolsStore?.data?.value else null
         )
         BackupCodec.encode(backup)
     }
@@ -337,6 +344,14 @@ internal class BackupCoordinator(
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
                     return@withContext failWithRollback("練習メニューの書き込みに失敗しました", rollbackFailures)
+                }
+                val importedTools = backup.practiceToolsData
+                if (importedTools != null && practiceToolsStore != null) {
+                    val okTools = practiceToolsStore.replaceFromBackup(importedTools)
+                    if (!okTools) {
+                        val rollbackFailures = restoreSnapshot(snapshot)
+                        return@withContext failWithRollback("練習ツール記録の書き込みに失敗しました", rollbackFailures)
+                    }
                 }
             }
 

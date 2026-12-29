@@ -131,7 +131,8 @@ data class PlayerAbilityInput(
     val isRisingTrend: Boolean = false,
     val seasonGamesTotal: Int = 0,
     val weightedCounts: WeightedBatterCounts? = null,
-    val lowerOrderPrior: LowerOrderPrior? = null
+    val lowerOrderPrior: LowerOrderPrior? = null,
+    val runningAbilityBonus: Int = 0
 ) {
     val extraBaseHits: Int
         get() = (batterStats?.doubles ?: 0) +

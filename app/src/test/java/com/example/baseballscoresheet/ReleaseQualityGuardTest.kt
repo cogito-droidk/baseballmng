@@ -38,7 +38,8 @@ class ReleaseQualityGuardTest {
         val declaredPermissions = permissionRegex.findAll(m).map { it.groupValues[1] }.toSet()
         val allowedPermissions = setOf(
             "android.permission.VIBRATE",
-            "android.permission.INTERNET"
+            "android.permission.INTERNET",
+            "android.permission.RECORD_AUDIO"
         )
         val unexpectedPermissions = declaredPermissions - allowedPermissions
         assertTrue(
