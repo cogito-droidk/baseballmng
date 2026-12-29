@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
 
+private val DefaultPracticeToolsDataFlow: StateFlow<PracticeToolsData> = MutableStateFlow(PracticeToolsData())
+
 interface DataRepository {
     val teams: StateFlow<List<Team>>
     val players: StateFlow<List<Player>>
@@ -166,6 +168,12 @@ interface DataRepository {
     suspend fun insertUmpireHistory(history: UmpireGameHistory)
     suspend fun deleteUmpireHistory(historyId: Long)
 
+    val practiceToolsData: StateFlow<PracticeToolsData>
+        get() = DefaultPracticeToolsDataFlow
+    suspend fun addSpeedGunRecord(record: SpeedGunRecord) {}
+    suspend fun addBaseRunningRecord(record: BaseRunningRecord) {}
+    suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) {}
+
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
     suspend fun updateThemeColor(color: AppThemeColor) {}
@@ -285,6 +293,7 @@ class DefaultDataRepository(
     private val practiceStore = PracticeDataStore(fileStore, migrationStore, ioDispatcher)
     private val attendanceStore = AttendanceDataStore(fileStore, ioDispatcher)
     private val umpireStore = UmpireDataStore(fileStore, ioDispatcher)
+    private val practiceToolsStore = PracticeToolsDataStore(fileStore, ioDispatcher)
     private val settingsStore = SettingsDataStore(fileStore, ioDispatcher)
     internal val backupCoordinator = BackupCoordinator(
         teamStore = teamStore,
@@ -296,7 +305,8 @@ class DefaultDataRepository(
         settingsStore = settingsStore,
         ioDispatcher = ioDispatcher,
         tournamentBoardLoader = tournamentBoardLoader,
-        tournamentBoardSaver = tournamentBoardSaver
+        tournamentBoardSaver = tournamentBoardSaver,
+        practiceToolsStore = practiceToolsStore
     )
     val autoBackupManager = AutoBackupManager(
         settingsStore = settingsStore,
@@ -333,6 +343,7 @@ class DefaultDataRepository(
 
     override val umpireState: StateFlow<UmpireSavedState?> get() = umpireStore.umpireState
     override val umpireHistories: StateFlow<List<UmpireGameHistory>> get() = umpireStore.umpireHistories
+    override val practiceToolsData: StateFlow<PracticeToolsData> get() = practiceToolsStore.data
 
     override val appSettings: StateFlow<AppSettings> get() = settingsStore.appSettings
 
@@ -374,6 +385,7 @@ class DefaultDataRepository(
                 async { attendanceStore.loadAll() },
                 async { dispatchStore.loadAll() },
                 async { umpireStore.loadAll() },
+                async { practiceToolsStore.loadAll() },
                 async { settingsStore.loadAll() }
             ).awaitAll()
         }
@@ -785,6 +797,13 @@ class DefaultDataRepository(
     override suspend fun getUmpireState(): UmpireSavedState? = afterInit { umpireStore.getUmpireState() }
     override suspend fun insertUmpireHistory(history: UmpireGameHistory) = afterInitUnit { umpireStore.insertUmpireHistory(history) }
     override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
+
+    // --- 練習ツール（#123・#124） ---
+    override suspend fun addSpeedGunRecord(record: SpeedGunRecord) = afterInitUnit { practiceToolsStore.addSpeedGunRecord(record) }
+    override suspend fun addBaseRunningRecord(record: BaseRunningRecord) = afterInitUnit { practiceToolsStore.addBaseRunningRecord(record) }
+    override suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) = afterInitUnit {
+        practiceToolsStore.setApplyRunningSpeedToAbility(playerId, enabled)
+    }
 
     // --- アプリ設定 ---
     override suspend fun updateThemeMode(mode: ThemeMode) = afterInit { settingsStore.updateThemeMode(mode) }

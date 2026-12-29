@@ -76,7 +76,8 @@ object PlayerAbilityCalculator {
         snapshot: TeamStatsSnapshot,
         risingPlayerIds: Set<Long> = emptySet(),
         referenceDate: Calendar = Calendar.getInstance(),
-        currentSeason: TeamSeason? = null
+        currentSeason: TeamSeason? = null,
+        runningAbilityBonusByPlayerId: Map<Long, Int> = emptyMap()
     ): Map<Long, PlayerAbilityProfile> {
         val myTeam = snapshot.myTeam ?: teams.firstOrNull { it.isMyTeam } ?: return emptyMap()
         val myPlayers = players.filter { it.teamId == myTeam.id && !it.isTemporary }
@@ -530,7 +531,7 @@ object PlayerAbilityCalculator {
             (18.0 + slgScore + isoScore + hrBonus).roundToInt().coerceIn(0, 99)
         } else 28
 
-        val speed = if (b != null && (b.games > 0 || input.gamesPlayed > 0)) {
+        val baseSpeed = if (b != null && (b.games > 0 || input.gamesPlayed > 0)) {
             val games = maxOf(b.games, input.gamesPlayed, 1)
             val effectiveSbRate = BattingSkillEstimator.smoothRate(
                 weightedSuccesses = wSteals,
@@ -550,6 +551,7 @@ object PlayerAbilityCalculator {
             val extraSpeed = (b.triples * 5.0 + input.infieldHits * 3.0 + b.runs * 0.45).coerceAtMost(21.0)
             (20.0 + sbScore + sbTotalBonus + extraSpeed).roundToInt().coerceIn(0, 99)
         } else 30
+        val speed = (baseSpeed + input.runningAbilityBonus).coerceIn(0, 99)
 
         val eye = if (wPa > 0.0 || (b != null && b.pa > 0)) {
             val effectiveObp = BattingSkillEstimator.smoothRate(
