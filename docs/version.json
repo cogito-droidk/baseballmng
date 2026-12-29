@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.4.0",
+  "latestVersion": "1.5.0",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "打順・期待得点シミュレーター追加/刷新（ベスト3自動探索・1000通り探索・3打席閾値）、大会表UI/共有PNG・ドラッグ並び替え刷新、タイブレーク開始ガイド、任意X点交代、多数の監査バグ修正"
+  "summary": "練習ツールハブ・戦力均等チーム分けガチャ・新デザインUI切替/ホーム1画面刷新・10番守備対応・バックアップ互換性/ダークモード/耐性強化"
 }
