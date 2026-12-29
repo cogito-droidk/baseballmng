@@ -486,6 +486,64 @@ fun LineupSimulatorScreen(
                 }
             )
 
+            // 各スタメン検討内から開く「投手リレー自動パズル」導線（#120）
+            OutlinedButton(
+                onClick = {
+                    onItemClick(com.example.baseballscoresheet.PitcherRelay(teamId = selectedTeamId ?: teamId))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("投手リレー＆球数制限パズルを開く")
+            }
+
+            // 9人未満時のみ表示する「助っ人守備（守備専任・打席なし）」バー（#127）
+            var showAddGuestDialog by rememberSaveable { mutableStateOf(false) }
+            val activeBattingCount = simulatorLineups.count { !it.isDefenseOnly && it.battingOrder > 0 }
+            GuestFielderBanner(
+                currentBatterCount = activeBattingCount,
+                onAddGuestFielder = { showAddGuestDialog = true }
+            )
+            if (showAddGuestDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAddGuestDialog = false },
+                    title = { Text("助っ人守備を追加（打席なし）") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.example.baseballscoresheet.data.GuestFielderHelper.PRESET_LABELS.forEach { presetLabel ->
+                                OutlinedButton(
+                                    onClick = {
+                                        val nextGuestId = -((simulatorLineups.count { it.isDefenseOnly } + 1) * 1000L + planId)
+                                        val occupied = simulatorLineups.map { it.position }.toSet()
+                                        val freePos = PositionUtils.standardPositions.firstOrNull { it !in occupied } ?: "ライト"
+                                        simulatorLineups = simulatorLineups + GameLineup(
+                                            gameId = planId,
+                                            playerId = nextGuestId,
+                                            teamId = selectedTeamId ?: teamId,
+                                            battingOrder = 0,
+                                            position = freePos,
+                                            isStarter = true,
+                                            isDefenseOnly = true,
+                                            guestDisplayName = presetLabel
+                                        )
+                                        showAddGuestDialog = false
+                                        AppToast.show("$presetLabel（$freePos・打席なし）を追加しました")
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(presetLabel)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { showAddGuestDialog = false }) {
+                            Text("閉じる")
+                        }
+                    }
+                )
+            }
+
             val restingCount = simulatorLineups.count { it.position == "休み" }
             val attendanceCount = simulatorLineups.count { it.position != "休み" }
             currentPlan?.let { plan ->

@@ -400,6 +400,19 @@ fun TeamManagerScreen(
                 conditionLabel = conditionLabel,
                 periodLabel = periodLabel,
                 teamName = myTeam?.name.orEmpty(),
+                pastRadarResolver = { ghostPeriod ->
+                    com.example.baseballscoresheet.data.GrowthGhostCalculator.calculatePastRadar(
+                        playerId = item.profile.player.id,
+                        period = ghostPeriod,
+                        teams = teams,
+                        players = allPlayers,
+                        games = allGames,
+                        pitchRecords = allPitchRecords,
+                        lineups = allLineups,
+                        substitutions = allSubstitutions,
+                        attendanceRecords = allAttendanceRecords
+                    )
+                },
                 onDismiss = { selectedAbilityRosterItem = null }
             )
         }

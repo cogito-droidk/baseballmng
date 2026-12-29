@@ -214,9 +214,6 @@ fun MainNavigation(repository: DataRepository) {
             onNavigateToSimulator = { planId, teamId ->
               pushUnique(LineupSimulator(planId, teamId))
             },
-            onNavigateToPitcherRelay = {
-              backStack.add(PitcherRelay())
-            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )

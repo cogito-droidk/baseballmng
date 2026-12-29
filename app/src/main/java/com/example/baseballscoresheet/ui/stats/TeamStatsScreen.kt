@@ -1064,6 +1064,19 @@ private fun TeamStatsScreenContent(
                 conditionLabel = conditionLabel,
                 periodLabel = activeExportConditionLabel,
                 teamName = snapshot.myTeam?.name.orEmpty(),
+                pastRadarResolver = { ghostPeriod ->
+                    com.example.baseballscoresheet.data.GrowthGhostCalculator.calculatePastRadar(
+                        playerId = profile.player.id,
+                        period = ghostPeriod,
+                        teams = allTeams,
+                        players = repository.players.value,
+                        games = allGames,
+                        pitchRecords = allPitchRecords,
+                        lineups = repository.lineups.value,
+                        substitutions = repository.substitutions.value,
+                        attendanceRecords = repository.attendanceRecords.value
+                    )
+                },
                 onDismiss = { selectedAbilityPlayerId = null }
             )
         }

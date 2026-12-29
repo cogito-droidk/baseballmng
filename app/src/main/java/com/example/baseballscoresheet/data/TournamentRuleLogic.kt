@@ -14,7 +14,8 @@ data class GameSetupRuleState(
     val batterAroundChangeEnabled: Boolean = false,
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD,
     val ballFormat: TournamentBallFormat = TournamentBallFormat.STANDARD,
-    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE
+    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE,
+    val mercyRules: List<MercyRuleCondition> = emptyList()
 ) {
     val effectiveChangeRuleRunsLimit: Int?
         get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null
@@ -33,7 +34,8 @@ data class GameSetupRuleState(
             batterAroundChangeEnabled = batterAroundChangeEnabled,
             battingOrderRule = battingOrderRule,
             ballFormat = ballFormat,
-            tieBreakerDefault = tieBreakerDefault
+            tieBreakerDefault = tieBreakerDefault,
+            mercyRules = mercyRules
         )
     }
 }
@@ -124,7 +126,8 @@ object TournamentRuleLogic {
             batterAroundChangeEnabled = safe.batterAroundChangeEnabled,
             battingOrderRule = safe.battingOrderRule,
             ballFormat = safe.ballFormat,
-            tieBreakerDefault = safe.tieBreakerDefault
+            tieBreakerDefault = safe.tieBreakerDefault,
+            mercyRules = safe.mercyRules
         )
     }
 
