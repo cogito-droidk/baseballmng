@@ -416,8 +416,9 @@ object PlayerAbilityCalculator {
         isTeeBall: Boolean = false,
         isTossBall: Boolean = false
     ) {
+        val validFielders = PlayClassification.validFielderRange(isTeeBall = isTeeBall, isTossBall = isTossBall)
         listOfNotNull(rec.errorFielder, rec.secondaryErrorFielder)
-            .filter { it in 1..9 }
+            .filter { it in validFielders }
             .forEach { errPos ->
                 val fAcc = fielders[errPos]?.let { accMap[it] } ?: return@forEach
                 fAcc.defensiveErrors++
@@ -429,7 +430,7 @@ object PlayerAbilityCalculator {
         val assistCredited = mutableSetOf<Long>()
         var hasParsedSequence = false
         listOfNotNull(rec.playSequence, rec.runnerOutSequence).forEach { seq ->
-            val nums = parseFielderSequence(seq)
+            val nums = parseFielderSequence(seq, validFielders)
             if (nums.isNotEmpty()) hasParsedSequence = true
             if (nums.size >= 2) {
                 nums.dropLast(1).distinct().forEach { pos ->
@@ -437,7 +438,7 @@ object PlayerAbilityCalculator {
                     if (!assistCredited.add(fId)) return@forEach
                     val fAcc = accMap[fId] ?: return@forEach
                     fAcc.assists++
-                    if (pos in 7..9) fAcc.outfieldAssists++
+                    if (pos in 7..10) fAcc.outfieldAssists++
                 }
             }
             if (isDoublePlay) {
@@ -448,9 +449,7 @@ object PlayerAbilityCalculator {
             }
         }
         if (!hasParsedSequence && isDoublePlay) {
-            rec.fielderInvolved?.takeIf {
-                it in PlayClassification.validFielderRange(isTeeBall = isTeeBall, isTossBall = isTossBall)
-            }?.let { pos ->
+            rec.fielderInvolved?.takeIf { it in validFielders }?.let { pos ->
                 fielders[pos]?.let { fId ->
                     if (dpCredited.add(fId)) accMap[fId]?.let { it.doublePlays++ }
                 }
@@ -768,8 +767,8 @@ object PlayerAbilityCalculator {
         return errorless to maxStreak
     }
 
-    private fun parseFielderSequence(seq: String): List<Int> =
-        seq.split("-", "・", " ", "→").mapNotNull { it.trim().toIntOrNull()?.takeIf { n -> n in 1..9 } }
+    private fun parseFielderSequence(seq: String, validFielders: IntRange = 1..10): List<Int> =
+        seq.split("-", "・", ".", " ", "→").mapNotNull { it.trim().toIntOrNull()?.takeIf { n -> n in validFielders } }
 
     private fun isRisp(runnerStatusBefore: String): Boolean =
         runnerStatusBefore.length >= 3 && (runnerStatusBefore[1] == '1' || runnerStatusBefore[2] == '1')

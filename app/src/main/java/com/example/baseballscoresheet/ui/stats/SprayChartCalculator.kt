@@ -277,7 +277,7 @@ private fun resolveBasePolar(
         PitchRecord.HIT_LOC_GAP -> if (baseAngle < 90f) baseAngle + 8f else if (baseAngle > 90f) baseAngle - 8f else baseAngle
         else -> baseAngle
     }
-    val isOutfield = fielder in setOf(7, 8, 9)
+    val isOutfield = fielder in setOf(7, 8, 9, 10)
     val baseDist = when (result) {
         SprayBallResult.HOME_RUN -> 0.94f
         SprayBallResult.EXTRA_BASE -> 0.80f

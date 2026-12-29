@@ -998,7 +998,7 @@ internal object ScoreSheetModelBuilder {
                             "フライ" -> "⌒${ef ?: ""}$errSym"
                             "ライナー" -> "¯${ef ?: ""}$errSym"
                             "送球" -> {
-                                val parts = seq?.split("-")?.filter { it.isNotBlank() }.orEmpty()
+                                val parts = splitPlaySequenceParts(seq)
                                 if (parts.size >= 2) {
                                     "${parts.first()}$errSym-${parts.drop(1).joinToString("-")}"
                                 } else {
@@ -1007,14 +1007,14 @@ internal object ScoreSheetModelBuilder {
                             }
                             "捕球" -> if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym"
                             else -> if (!seq.isNullOrBlank() && seq.containsAnyDelimiter()) {
-                                val dashParts = seq.split("-").filter { it.isNotBlank() }
+                                val parts = splitPlaySequenceParts(seq)
                                 val efIdx = if (ef != null) {
-                                    dashParts.indexOfFirst { part -> ef in extractFielderNumbers(part) }
+                                    parts.indexOfFirst { part -> ef in extractFielderNumbers(part) }
                                 } else {
                                     -1
                                 }
-                                if (dashParts.size >= 2 && efIdx >= 0) {
-                                    dashParts.mapIndexed { idx, p -> if (idx == efIdx) "$p$errSym" else p }.joinToString("-")
+                                if (parts.size >= 2 && efIdx >= 0) {
+                                    parts.mapIndexed { idx, p -> if (idx == efIdx) "$p$errSym" else p }.joinToString("-")
                                 } else {
                                     "$seq$errSym"
                                 }
@@ -1027,9 +1027,9 @@ internal object ScoreSheetModelBuilder {
                     }
                     "野選" -> {
                         if (!record.isEarnedRun) cell.isEarnedRun = false
-                        val dashParts = pSeq?.split("-")?.filter { it.isNotBlank() }.orEmpty()
-                        cell.dest1Cause = if (dashParts.size >= 2) {
-                            "${dashParts.first()}${symbols.fieldersChoice}${dashParts.drop(1).joinToString("-")}"
+                        val parts = splitPlaySequenceParts(pSeq)
+                        cell.dest1Cause = if (parts.size >= 2) {
+                            "${parts.first()}${symbols.fieldersChoice}${parts.drop(1).joinToString("-")}"
                         } else {
                             "${record.fielderInvolved ?: ""}${symbols.fieldersChoice}"
                         }
@@ -1691,7 +1691,17 @@ internal object ScoreSheetModelBuilder {
         )
     }
 
-    private val DEFENSE_POS_TOKEN_REGEX = Regex("(投|捕|一|二|三|遊|左|中セン|中堅|中|右|DH|10|[1-9]|ピッチャー|投手|キャッチャー|捕手|ファースト|一塁手?|セカンド|二塁手?|サード|三塁手?|ショート|遊撃手|レフト|左翼手|センター|中堅手|ライト|右翼手|P|C|1B|2B|3B|SS|LF|CF|RF)")
+    private val UNIFIED_SEQ_DELIMITER_REGEX = Regex("[-・.→]")
+    private val THROW_SEQ_DELIMITER_REGEX = Regex("[-→]")
+
+    private fun splitPlaySequenceParts(seq: String?): List<String> {
+        if (seq.isNullOrBlank()) return emptyList()
+        val throwParts = seq.split(THROW_SEQ_DELIMITER_REGEX).filter { it.isNotBlank() }
+        if (throwParts.size >= 2) return throwParts
+        return seq.split(UNIFIED_SEQ_DELIMITER_REGEX).filter { it.isNotBlank() }
+    }
+
+    private val DEFENSE_POS_TOKEN_REGEX = Regex("(ピッチャー|キャッチャー|ファースト|セカンド|サード|ショート|レフト|センター|ライト|一塁手?|二塁手?|三塁手?|遊撃手|左翼手|中堅手|右翼手|中セン|中堅|投手|捕手|10|DH|1B|2B|3B|SS|LF|CF|RF|[投捕一二三遊左中右]|[1-9]|[PC])")
 
     private fun extractPositionTokenBeforeArrow(memo: String): Int? {
         val before = memo.substringBefore("→").trim()

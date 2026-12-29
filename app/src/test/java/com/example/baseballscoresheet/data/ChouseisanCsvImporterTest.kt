@@ -510,4 +510,10 @@ class ChouseisanCsvImporterTest {
         assertEquals(AttendanceStatus.UNDECIDED, ChouseisanCsvImporter.parseStatusSymbol("参加予定（午前・午後とも未定）"))
         assertEquals(AttendanceStatus.UNDECIDED, ChouseisanCsvImporter.parseStatusSymbol("参加（午前・午後・調整中）"))
     }
+
+    @Test
+    fun parseStatusSymbol_prioritizesExplicitAbsentPrefixOverUndecided() {
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加不可（詳細未定）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席NG（調整中）"))
+    }
 }

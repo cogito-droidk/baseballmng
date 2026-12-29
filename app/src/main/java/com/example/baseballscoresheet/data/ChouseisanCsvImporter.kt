@@ -645,6 +645,9 @@ object ChouseisanCsvImporter {
             return AttendanceStatus.ABSENT
         }
         if (t.startsWith("参加") || t.startsWith("出席")) {
+            val isExplicitAbsentPrefix = listOf("参加不可", "参加NG", "参加ng", "出席不可", "出席NG", "出席ng", "参加できません", "出席できません")
+                .any { t.startsWith(it, ignoreCase = true) }
+            if (isExplicitAbsentPrefix) return AttendanceStatus.ABSENT
             val hasUndecided = listOf("未定", "保留", "調整", "？", "?", "△")
                 .any { t.contains(it) }
             if (hasUndecided) return AttendanceStatus.UNDECIDED
