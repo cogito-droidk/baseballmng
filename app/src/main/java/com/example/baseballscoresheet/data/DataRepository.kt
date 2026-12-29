@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
 
+private val DefaultPracticeToolsDataFlow: StateFlow<PracticeToolsData> = MutableStateFlow(PracticeToolsData())
+
 interface DataRepository {
     val teams: StateFlow<List<Team>>
     val players: StateFlow<List<Player>>
@@ -165,6 +167,12 @@ interface DataRepository {
     val umpireHistories: StateFlow<List<UmpireGameHistory>>
     suspend fun insertUmpireHistory(history: UmpireGameHistory)
     suspend fun deleteUmpireHistory(historyId: Long)
+
+    val practiceToolsData: StateFlow<PracticeToolsData>
+        get() = DefaultPracticeToolsDataFlow
+    suspend fun addSpeedGunRecord(record: SpeedGunRecord) {}
+    suspend fun addBaseRunningRecord(record: BaseRunningRecord) {}
+    suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) {}
 
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
@@ -335,7 +343,7 @@ class DefaultDataRepository(
 
     override val umpireState: StateFlow<UmpireSavedState?> get() = umpireStore.umpireState
     override val umpireHistories: StateFlow<List<UmpireGameHistory>> get() = umpireStore.umpireHistories
-    val practiceToolsData: StateFlow<PracticeToolsData> get() = practiceToolsStore.data
+    override val practiceToolsData: StateFlow<PracticeToolsData> get() = practiceToolsStore.data
 
     override val appSettings: StateFlow<AppSettings> get() = settingsStore.appSettings
 
@@ -791,9 +799,9 @@ class DefaultDataRepository(
     override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
 
     // --- 練習ツール（#123・#124） ---
-    suspend fun addSpeedGunRecord(record: SpeedGunRecord) = afterInitUnit { practiceToolsStore.addSpeedGunRecord(record) }
-    suspend fun addBaseRunningRecord(record: BaseRunningRecord) = afterInitUnit { practiceToolsStore.addBaseRunningRecord(record) }
-    suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) = afterInitUnit {
+    override suspend fun addSpeedGunRecord(record: SpeedGunRecord) = afterInitUnit { practiceToolsStore.addSpeedGunRecord(record) }
+    override suspend fun addBaseRunningRecord(record: BaseRunningRecord) = afterInitUnit { practiceToolsStore.addBaseRunningRecord(record) }
+    override suspend fun setApplyRunningSpeedToAbility(playerId: Long, enabled: Boolean) = afterInitUnit {
         practiceToolsStore.setApplyRunningSpeedToAbility(playerId, enabled)
     }
 
