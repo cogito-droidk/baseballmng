@@ -68,7 +68,7 @@ object DispatchImageExporter {
         val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
             kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
         } else 1f
-        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
     }
 
     fun renderBitmap(
@@ -692,6 +692,7 @@ object DispatchImageExporter {
     }
 
     private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
         if (paint.measureText(text) <= maxWidth) return text
         var end = text.length
         while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {

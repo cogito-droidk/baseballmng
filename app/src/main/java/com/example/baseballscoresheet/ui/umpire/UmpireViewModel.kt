@@ -475,6 +475,14 @@ class UmpireViewModel : ViewModel() {
         announcedEnd = false
         notifiedLimit1Keys.clear()
         notifiedLimit2Keys.clear()
+        visitorPitchers.forEachIndexed { idx, p ->
+            if (pitchLimit1 > 0 && p.pitchCount >= pitchLimit1) notifiedLimit1Keys.add("V:$idx")
+            if (pitchLimit2 > 0 && p.pitchCount >= pitchLimit2) notifiedLimit2Keys.add("V:$idx")
+        }
+        homePitchers.forEachIndexed { idx, p ->
+            if (pitchLimit1 > 0 && p.pitchCount >= pitchLimit1) notifiedLimit1Keys.add("H:$idx")
+            if (pitchLimit2 > 0 && p.pitchCount >= pitchLimit2) notifiedLimit2Keys.add("H:$idx")
+        }
         quickMemos = emptyList()
     }
 
@@ -519,6 +527,14 @@ class UmpireViewModel : ViewModel() {
         announcedEnd = false
         notifiedLimit1Keys.clear()
         notifiedLimit2Keys.clear()
+        visitorPitchers.forEachIndexed { idx, p ->
+            if (pitchLimit1 > 0 && p.pitchCount >= pitchLimit1) notifiedLimit1Keys.add("V:$idx")
+            if (pitchLimit2 > 0 && p.pitchCount >= pitchLimit2) notifiedLimit2Keys.add("V:$idx")
+        }
+        homePitchers.forEachIndexed { idx, p ->
+            if (pitchLimit1 > 0 && p.pitchCount >= pitchLimit1) notifiedLimit1Keys.add("H:$idx")
+            if (pitchLimit2 > 0 && p.pitchCount >= pitchLimit2) notifiedLimit2Keys.add("H:$idx")
+        }
         isLocked = state.isLocked
         homeTeamName = state.homeTeamName.ifBlank { defaultHomeTeamName }
         visitorTeamName = state.visitorTeamName

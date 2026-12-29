@@ -562,4 +562,23 @@ class LineupExpectedRunsSimulatorTest {
         )
         assertEquals(3, top1000.size)
     }
+
+    @Test
+    fun slgEstimate_clampsTo0To4_andTeamAverageScopesPaLabel() {
+        val extreme = BatterRunProfile(
+            playerId = 1L, playerName = "X", plateAppearances = 10,
+            singleRate = 0.0, doubleRate = 0.0, tripleRate = 0.0, homeRunRate = 1.0,
+            walkRate = 0.5, stealRate = 0.0, source = BatterProfileSource.PRESET
+        )
+        assertTrue(extreme.slgEstimate in 0.0..4.0)
+
+        val avg = LineupExpectedRunsSimulator.buildTeamAverageProfile(
+            countsMap = mapOf(
+                1L to RawBatterCounts(playerId = 1L, pa = 5, walksAndHbp = 2),
+                99L to RawBatterCounts(playerId = 99L, pa = 50, walksAndHbp = 5)
+            ),
+            teamPlayerIds = setOf(1L)
+        )
+        assertEquals(5, avg.plateAppearances)
+    }
 }

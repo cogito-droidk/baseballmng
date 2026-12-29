@@ -287,4 +287,17 @@ class UmpireViewModelCoreTest {
         assertFalse(vm.announced5Min)
         assertFalse(vm.announcedEnd)
     }
+
+    @Test
+    fun restoreState_preMarksPitchersAlreadyAtOrAboveLimitAsNotified() {
+        val vm = UmpireViewModel()
+        val saved = vm.exportSavedState().copy(
+            pitchLimit1 = 50,
+            pitchLimit2 = 70,
+            homePitchers = listOf(PitcherStateSerializable("1", 72))
+        )
+        vm.restoreState(saved)
+        // 既に上限70超過済みなので、次の1球で再通知されない
+        assertEquals(null, vm.incrementPitchCount())
+    }
 }

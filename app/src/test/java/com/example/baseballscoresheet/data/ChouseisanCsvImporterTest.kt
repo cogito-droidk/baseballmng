@@ -504,4 +504,10 @@ class ChouseisanCsvImporterTest {
         )
         assertTrue(parsed.warnings.any { it.contains("引用符") })
     }
+
+    @Test
+    fun parseStatusSymbol_prioritizesUndecidedOverPartialParticipation() {
+        assertEquals(AttendanceStatus.UNDECIDED, ChouseisanCsvImporter.parseStatusSymbol("参加予定（午前・午後とも未定）"))
+        assertEquals(AttendanceStatus.UNDECIDED, ChouseisanCsvImporter.parseStatusSymbol("参加（午前・午後・調整中）"))
+    }
 }

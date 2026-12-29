@@ -467,38 +467,35 @@ private fun LineupOrderAdjustTab(
         }
     }
 
-    // イニング数 & 交代ルール手動上書き
+    // イニング数 & 交代ルール手動上書き（固定チップ廃止・ステッパー2行構成）
     if (onSelectInnings != null) {
-        val inningChoices = remember(innings) { (listOf(4, 5, 6, 7) + innings).distinct().sorted() }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("回数:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            inningChoices.forEach { inn ->
-                FilterChip(
-                    selected = innings == inn,
-                    onClick = { onSelectInnings(inn) },
-                    label = { Text("${inn}回", fontSize = 11.sp) },
-                    modifier = Modifier.height(28.dp)
-                )
-            }
+            Text(
+                text = "試合回数",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+            com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                valueText = "${innings}回",
+                onDecrement = { onSelectInnings((innings - 1).coerceIn(1, 12)) },
+                onIncrement = { onSelectInnings((innings + 1).coerceIn(1, 12)) },
+                canDecrement = innings > 1,
+                canIncrement = innings < 12,
+                decrementDescription = "試合回数を減らす",
+                incrementDescription = "試合回数を増やす",
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 
     if (onSelectSimulationRules != null) {
-        val runLimitChoices = remember(simulationRules.runsPerInningLimit) {
-            val base = listOf(3, 4, 5, 6, 7)
-            val current = simulationRules.runsPerInningLimit
-            if (current != null && current > 0 && current !in base) {
-                (base + current).sorted()
-            } else {
-                base
-            }
-        }
+        val currentLimit = simulationRules.runsPerInningLimit
+        val isRunLimitEnabled = currentLimit != null && currentLimit > 0
+        val isBatterAround = simulationRules.batterAroundChangeEnabled
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -506,26 +503,33 @@ private fun LineupOrderAdjustTab(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("交代:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            val currentLimit = simulationRules.runsPerInningLimit
-            val isBatterAround = simulationRules.batterAroundChangeEnabled
-            val isNoLimit = currentLimit == null && !isBatterAround
             FilterChip(
-                selected = isNoLimit,
-                onClick = { onSelectSimulationRules(SimulationRules()) },
-                label = { Text("上限なし", fontSize = 11.sp) },
+                selected = isRunLimitEnabled,
+                onClick = {
+                    val nextLimit = if (isRunLimitEnabled) null else 5
+                    onSelectSimulationRules(simulationRules.copy(runsPerInningLimit = nextLimit))
+                },
+                label = { Text("得点交代", fontSize = 11.sp, maxLines = 1) },
                 modifier = Modifier.height(28.dp)
             )
-            runLimitChoices.forEach { limit ->
-                val selected = currentLimit == limit
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        val nextLimit = if (selected) null else limit
-                        onSelectSimulationRules(simulationRules.copy(runsPerInningLimit = nextLimit))
+            if (isRunLimitEnabled) {
+                val safeLimit = currentLimit.coerceIn(1, 15)
+                com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                    valueText = "${safeLimit}点",
+                    onDecrement = {
+                        onSelectSimulationRules(
+                            simulationRules.copy(runsPerInningLimit = (safeLimit - 1).coerceIn(1, 15))
+                        )
                     },
-                    label = { Text("${limit}点交代", fontSize = 11.sp, maxLines = 1) },
-                    modifier = Modifier.height(28.dp)
+                    onIncrement = {
+                        onSelectSimulationRules(
+                            simulationRules.copy(runsPerInningLimit = (safeLimit + 1).coerceIn(1, 15))
+                        )
+                    },
+                    canDecrement = safeLimit > 1,
+                    canIncrement = safeLimit < 15,
+                    decrementDescription = "得点交代の上限を減らす",
+                    incrementDescription = "得点交代の上限を増やす"
                 )
             }
             FilterChip(
@@ -533,7 +537,7 @@ private fun LineupOrderAdjustTab(
                 onClick = {
                     onSelectSimulationRules(simulationRules.copy(batterAroundChangeEnabled = !isBatterAround))
                 },
-                label = { Text("打者一巡交代", fontSize = 11.sp, maxLines = 1) },
+                label = { Text("打者一巡", fontSize = 11.sp, maxLines = 1) },
                 modifier = Modifier.height(28.dp)
             )
         }

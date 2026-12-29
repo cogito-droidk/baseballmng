@@ -158,7 +158,7 @@ class AutoBackupManager internal constructor(
                     parentDocumentId = treeDocumentId,
                     targetDisplayName = AutoBackupLogic.AUTO_BACKUP_FILENAME
                 )
-                if (existingUri != null) {
+                if (existingUri != null && isReadableValidBackupStream(resolver, existingUri)) {
                     val bakUri = findChildDocumentUri(
                         resolver = resolver,
                         treeUri = treeUri,
@@ -232,15 +232,41 @@ class AutoBackupManager internal constructor(
         }
     }
 
+    private fun isReadableValidBackupStream(resolver: ContentResolver, uri: Uri): Boolean {
+        return try {
+            resolver.openInputStream(uri)?.use { stream ->
+                val sample = ByteArray(1024)
+                val read = stream.read(sample)
+                if (read <= 0) return@use false
+                val prefix = String(sample, 0, read, Charsets.UTF_8).trimStart()
+                prefix.startsWith("{") && !prefix.startsWith("{}")
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun copyStreamSafely(resolver: ContentResolver, sourceUri: Uri, targetUri: Uri): Boolean {
         return try {
             val input = resolver.openInputStream(sourceUri) ?: return false
+            val firstChunk = ByteArray(8192)
+            val firstRead = try {
+                input.read(firstChunk)
+            } catch (_: Exception) {
+                input.close()
+                return false
+            }
+            if (firstRead <= 0) {
+                input.close()
+                return false
+            }
             val output = resolver.openOutputStream(targetUri, "wt") ?: run {
                 input.close()
                 return false
             }
             input.use { inStream ->
                 output.use { outStream ->
+                    outStream.write(firstChunk, 0, firstRead)
                     val buffer = ByteArray(8192)
                     while (true) {
                         val read = inStream.read(buffer)

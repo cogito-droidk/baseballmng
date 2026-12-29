@@ -83,7 +83,7 @@ internal class SettingsDataStore(
     }
 
     suspend fun updateCustomStatsMetrics(metrics: List<CustomStatsMetric>) =
-        updateAndSave { it.copy(customStatsMetrics = metrics) }
+        updateAndSave { it.copy(customStatsMetrics = metrics.take(CustomMetricEvaluator.MAX_CUSTOM_METRICS)) }
 
     suspend fun updateStatsDisplaySettings(
         hiddenSummaryKeys: List<String>,

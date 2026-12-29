@@ -264,7 +264,13 @@ object CustomMetricEvaluator {
                 }
                 c.isLetter() || c == '_' -> {
                     val upperRest = normalized.substring(i).uppercase()
-                    val matchedSpecial = SPECIAL_IDENT_TOKENS.firstOrNull { upperRest.startsWith(it) }
+                    val matchedSpecial = SPECIAL_IDENT_TOKENS.firstOrNull { token ->
+                        if (!upperRest.startsWith(token)) return@firstOrNull false
+                        val nextIdx = token.length
+                        if (nextIdx >= upperRest.length) return@firstOrNull true
+                        val nextChar = upperRest[nextIdx]
+                        nextChar.isWhitespace() || nextChar in "+-*/×÷()"
+                    }
                     if (matchedSpecial != null) {
                         tokens.add(Token.Ident(matchedSpecial))
                         i += matchedSpecial.length

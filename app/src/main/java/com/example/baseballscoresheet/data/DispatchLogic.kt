@@ -172,10 +172,11 @@ object DispatchLogic {
         playersById: Map<Long, Player>,
         vehiclesById: Map<Long, TeamVehicle>,
         mode: AutoAssignMode,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        allowEmptyParticipatingFilter: Boolean = false
     ): AutoAssignResult {
         val participatingSet = participatingPlayerIds.toSet()
-        val hasParticipatingFilter = participatingSet.isNotEmpty()
+        val hasParticipatingFilter = allowEmptyParticipatingFilter || participatingSet.isNotEmpty()
         val seenAcrossCars = mutableSetOf<Long>()
         val seenCoachesAcrossCars = mutableSetOf<Long>()
         val seenGuestsAcrossCars = mutableSetOf<String>()
