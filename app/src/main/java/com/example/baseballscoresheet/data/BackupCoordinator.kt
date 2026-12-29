@@ -172,7 +172,9 @@ internal class BackupCoordinator(
                 dispatchPlans = snapshot.dispatchPlans
             )
         }
-        attempt("TournamentBoardStore") { tournamentBoardSaver(snapshot.tournamentBoards) }
+        if (snapshot.tournamentBoards.isNotEmpty()) {
+            attempt("TournamentBoardStore") { tournamentBoardSaver(snapshot.tournamentBoards) }
+        }
         attempt("settingsStore") { settingsStore.replaceFromBackup(snapshot.appSettings) }
         return failed
     }

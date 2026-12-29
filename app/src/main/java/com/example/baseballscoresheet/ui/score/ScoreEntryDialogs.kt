@@ -367,7 +367,10 @@ internal fun LiveScoreSheetPreviewDialog(
                             contentDescription = "試合中スコアシート",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(currentBitmap.width.toFloat() / currentBitmap.height.toFloat())
+                                .aspectRatio(
+                                    currentBitmap.width.coerceAtLeast(1).toFloat() /
+                                        currentBitmap.height.coerceAtLeast(1).toFloat()
+                                )
                                 .graphicsLayer(
                                     scaleX = scale,
                                     scaleY = scale,

@@ -41,7 +41,8 @@ fun PlayResultBottomSheet(
     runner3: Player?,
     onDismiss: () -> Unit,
     onConfirm: (PlayResultInput) -> Unit,
-    onConfirmAndContinueRunner: ((PlayResultInput) -> Unit)? = null
+    onConfirmAndContinueRunner: ((PlayResultInput) -> Unit)? = null,
+    maxFielders: Int = 9
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -657,6 +658,7 @@ fun PlayResultBottomSheet(
                     PlayInputStep.FIELD -> {
                         PlayResultFieldPickerSection(
                             scoreInputMode = scoreInputMode,
+                            maxFielders = maxFielders,
                             category = category,
                             detail = detail,
                             errorBattedBallType = errorBattedBallType,
@@ -769,6 +771,7 @@ fun PlayResultBottomSheet(
                     PlayInputStep.RUNNERS -> {
                         PlayResultRunnerAdvanceSection(
                             category = category,
+                            maxFielders = maxFielders,
                             detail = detail,
                             outs = outs,
                             batterName = batterName,

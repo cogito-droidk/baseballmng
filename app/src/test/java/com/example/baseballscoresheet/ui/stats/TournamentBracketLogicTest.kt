@@ -310,4 +310,42 @@ class TournamentBracketLogicTest {
         }
         assertTrue(verified == 31 * 4)
     }
+
+    @Test
+    fun buildInitialBracketMatches_returnsEmptyForEmptyTeams() {
+        assertTrue(TournamentBracketLogic.buildInitialBracketMatches(emptyList(), bracketSize = 4).isEmpty())
+    }
+
+    @Test
+    fun boardMatchResult_checksIsPlayedAndSeedWinnerAndLinkedTeamIdPriority() {
+        val finalNullScore = BoardMatchResult(
+            id = "m1", teamAId = "a", teamBId = "b",
+            scoreA = null, scoreB = null, status = BoardMatchStatus.FINAL
+        )
+        assertTrue(!finalNullScore.isPlayed)
+
+        val forfeitLottery = BoardMatchResult(
+            id = "m2", teamAId = "a", teamBId = "b",
+            scoreA = 3, scoreB = 3, status = BoardMatchStatus.FORFEIT_B
+        )
+        assertTrue(forfeitLottery.isPlayed)
+        assertEquals("b", forfeitLottery.winnerTeamId())
+
+        val seedWithBoth = BoardMatchResult(
+            id = "m3", teamAId = "a", teamBId = "b",
+            scoreA = null, scoreB = null, status = BoardMatchStatus.UNPLAYED, isSeedBye = true
+        )
+        assertEquals(null, seedWithBoth.winnerTeamId())
+
+        // linkedTeamId がある場合は同名でも別IDを誤マッチしない
+        val my = BoardTeam(id = "my", name = "自チーム", shortName = "自", isMyTeam = true)
+        val opp = BoardTeam(id = "o", name = "イーグルス", shortName = "イ", linkedTeamId = 10L)
+        val candidates = listOf(
+            BoardGameCandidate(gameId = 1L, date = "2026-05-01", tournamentName = "杯", opponentTeamId = 99L, opponentName = "イーグルス", myScore = 5, opponentScore = 1),
+            BoardGameCandidate(gameId = 2L, date = "2026-05-02", tournamentName = "杯", opponentTeamId = 10L, opponentName = "別表記", myScore = 3, opponentScore = 3, endReason = "抽選勝ち")
+        )
+        val matched = TournamentBoardHelpers.matchCandidatesForPair("杯", my, opp, candidates)
+        assertEquals(listOf(2L), matched.map { it.gameId })
+        assertEquals(BoardMatchStatus.FORFEIT_A, TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(matched.single(), aIsMyTeam = true))
+    }
 }

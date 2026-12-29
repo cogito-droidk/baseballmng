@@ -1182,6 +1182,10 @@ fun GameDetailScreen(
                     4 -> {
                         PlayHistoryEditTab(
                             pitchRecords = pitchRecords,
+                            maxFielders = com.example.baseballscoresheet.data.PlayClassification.maxFieldersFor(
+                                isTeeBall = game.isTeeBall,
+                                isTossBall = game.isTossBall
+                            ),
                             allPlayers = allPlayers,
                             visitorName = visitorTeam?.name ?: "先攻",
                             homeName = homeTeam?.name ?: "後攻",
@@ -1203,6 +1207,26 @@ fun GameDetailScreen(
                                 } else {
                                     coroutineScope.launch {
                                         repository.insertPitchRecord(updated)
+                                        // batterId/pitcherId 変更時は同一半イニングで直前に連続する同一打者の未完了 EVENT_PITCH も追従更新
+                                        if (previous != null && (previous.batterId != updated.batterId || previous.pitcherId != updated.pitcherId)) {
+                                            val sameHalf = pitchRecords
+                                                .filter { it.inning == updated.inning && it.isTop == updated.isTop }
+                                                .sortedBy { it.id }
+                                            val targetIdx = sameHalf.indexOfFirst { it.id == updated.id }
+                                            var idx = targetIdx - 1
+                                            while (idx >= 0) {
+                                                val prevRec = sameHalf[idx]
+                                                val isUnfinishedPitch = prevRec.eventType == PitchRecord.EVENT_PITCH &&
+                                                    prevRec.playResultType.isNullOrBlank() &&
+                                                    prevRec.playResultDetail.isNullOrBlank() &&
+                                                    prevRec.batterId == previous.batterId
+                                                if (!isUnfinishedPitch) break
+                                                repository.insertPitchRecord(
+                                                    prevRec.copy(batterId = updated.batterId, pitcherId = updated.pitcherId)
+                                                )
+                                                idx--
+                                            }
+                                        }
                                         impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
                                         AppToast.show("記録を更新し、成績を再計算しました")
                                     }
@@ -1656,28 +1680,36 @@ fun GameDetailScreen(
     }
 
     if (showRetroactiveSubSheet) {
-        val isTopDefense = exportStatsIsVisitor.not()
-        val defenseTeamId = if (isTopDefense) game.homeTeamId else game.visitorTeamId
-        val defenseTeamName = (if (isTopDefense) homeTeam else visitorTeam)?.name ?: "守備側"
-        val teamPlayers = allPlayers.filter { it.teamId == defenseTeamId }
+        var retroIsTopDefense by remember(gameId) { mutableStateOf(!exportStatsIsVisitor) }
+        val defenseTeamId = if (retroIsTopDefense) game.homeTeamId else game.visitorTeamId
+        val defenseTeamName = (if (retroIsTopDefense) homeTeam else visitorTeam)?.name ?: "守備側"
+        val gameLineupPlayerIds = remember(lineups) { lineups.map { it.playerId }.toSet() }
+        val teamPlayers = allPlayers.filter {
+            it.teamId == defenseTeamId && (!it.isTemporary || it.id in gameLineupPlayerIds)
+        }
         RetroactiveSubstitutionSheet(
             gameId = gameId,
             defenseTeamId = defenseTeamId,
             defenseTeamName = defenseTeamName,
-            isTopDefense = isTopDefense,
+            isTopDefense = retroIsTopDefense,
             allPitchRecords = pitchRecords,
             allSubstitutions = substitutions,
             allLineups = lineups,
             teamPlayers = teamPlayers,
             allPlayers = allPlayers,
+            isTenFielderGame = game.isTeeBall || game.isTossBall,
+            onSwitchDefenseSide = { retroIsTopDefense = it },
             onApply = { req ->
                 showRetroactiveSubSheet = false
                 coroutineScope.launch {
+                    val latestRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
+                    val latestSubs = repository.substitutions.value.filter { it.gameId == gameId }
+                    val latestLineups = repository.lineups.value.filter { it.gameId == gameId }
                     val result = RetroactiveSubstitutionEngine.applySubstitution(
                         request = req,
-                        allPitchRecords = pitchRecords,
-                        allSubstitutions = substitutions,
-                        allLineups = lineups
+                        allPitchRecords = latestRecords,
+                        allSubstitutions = latestSubs,
+                        allLineups = latestLineups
                     )
                     if (result.affectedRecordIds.isNotEmpty()) {
                         repository.replaceGamePitchAndSubs(

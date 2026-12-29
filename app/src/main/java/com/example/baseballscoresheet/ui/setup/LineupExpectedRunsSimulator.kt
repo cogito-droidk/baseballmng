@@ -117,7 +117,10 @@ data class RawBatterCounts(
     val lowerOrderWeightedTriples: Double = 0.0,
     val lowerOrderWeightedHomeRuns: Double = 0.0,
     val lowerOrderWeightedWalksAndHbp: Double = 0.0,
-    val lowerOrderWeightedStolenBases: Double = 0.0
+    val lowerOrderWeightedStolenBases: Double = 0.0,
+    val ab: Int = (pa - walksAndHbp).coerceAtLeast(0),
+    val weightedAb: Double = (weightedPa - weightedWalksAndHbp).coerceAtLeast(0.0),
+    val lowerOrderWeightedAb: Double = (lowerOrderWeightedPa - lowerOrderWeightedWalksAndHbp).coerceAtLeast(0.0)
 )
 
 /**
@@ -363,13 +366,16 @@ object LineupExpectedRunsSimulator {
         lowerOrderWeightedTriples = lowerOrderWeightedTriples,
         lowerOrderWeightedHomeRuns = lowerOrderWeightedHomeRuns,
         lowerOrderWeightedWalksAndHbp = lowerOrderWeightedWalksAndHbp,
-        lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases
+        lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases,
+        ab = rawAb,
+        weightedAb = weightedAb,
+        lowerOrderWeightedAb = lowerOrderWeightedAb
     )
 
     private fun RawBatterCounts.toWeightedBatterCounts(): WeightedBatterCounts = WeightedBatterCounts(
         playerId = playerId,
         rawPa = pa,
-        rawAb = (pa - walksAndHbp).coerceAtLeast(0),
+        rawAb = ab,
         rawSingles = singles,
         rawDoubles = doubles,
         rawTriples = triples,
@@ -377,15 +383,15 @@ object LineupExpectedRunsSimulator {
         rawWalksAndHbp = walksAndHbp,
         rawStolenBases = stolenBases,
         weightedPa = weightedPa,
-        weightedAb = (weightedPa - weightedWalksAndHbp).coerceAtLeast(0.0),
+        weightedAb = weightedAb,
         weightedSingles = weightedSingles,
         weightedDoubles = weightedDoubles,
-        weightedTriples = weightedTriples,
+        weightedTriples = triples.toDouble().takeIf { weightedTriples == 0.0 && weightedPa == pa.toDouble() } ?: weightedTriples,
         weightedHomeRuns = weightedHomeRuns,
         weightedWalksAndHbp = weightedWalksAndHbp,
         weightedStolenBases = weightedStolenBases,
         lowerOrderWeightedPa = lowerOrderWeightedPa,
-        lowerOrderWeightedAb = (lowerOrderWeightedPa - lowerOrderWeightedWalksAndHbp).coerceAtLeast(0.0),
+        lowerOrderWeightedAb = lowerOrderWeightedAb,
         lowerOrderWeightedSingles = lowerOrderWeightedSingles,
         lowerOrderWeightedDoubles = lowerOrderWeightedDoubles,
         lowerOrderWeightedTriples = lowerOrderWeightedTriples,
@@ -577,13 +583,24 @@ object LineupExpectedRunsSimulator {
         addCandidate(battingOrder)
         addCandidate(applyWithLocks(unlockedPool.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate }))
         addCandidate(applyWithLocks(unlockedPool.sortedByDescending { it.doubleRate * 2.0 + it.tripleRate * 3.0 + it.homeRunRate * 4.0 + it.singleRate }))
-        val byObp = unlockedPool.sortedByDescending { it.singleRate + it.doubleRate + it.tripleRate + it.homeRunRate + it.walkRate + it.stealRate * 0.2 }
-        if (byObp.size >= 4) {
-            val byPower = byObp.sortedByDescending { it.homeRunRate * 4.0 + it.tripleRate * 3.0 + it.doubleRate * 2.0 }
-            val top2 = byObp.take(2)
-            val middle = byPower.filterNot { it in top2 }.take(3)
-            val rest = unlockedPool.filterNot { it in top2 || it in middle }
-            addCandidate(applyWithLocks(top2 + middle + rest))
+        val byObpIdx = unlockedPool.indices.sortedByDescending { idx ->
+            val p = unlockedPool[idx]
+            p.singleRate + p.doubleRate + p.tripleRate + p.homeRunRate + p.walkRate + p.stealRate * 0.2
+        }
+        if (byObpIdx.size >= 4) {
+            val top2Idx = byObpIdx.take(2)
+            val top2Set = top2Idx.toSet()
+            val byPowerIdx = unlockedPool.indices
+                .filter { it !in top2Set }
+                .sortedByDescending { idx ->
+                    val p = unlockedPool[idx]
+                    p.homeRunRate * 4.0 + p.tripleRate * 3.0 + p.doubleRate * 2.0
+                }
+            val middleIdx = byPowerIdx.take(3)
+            val usedSet = top2Set + middleIdx.toSet()
+            val restIdx = unlockedPool.indices.filter { it !in usedSet }
+            val reordered = (top2Idx + middleIdx + restIdx).map { unlockedPool[it] }
+            addCandidate(applyWithLocks(reordered))
         }
 
         // 2. ランダムシャッフル＋局所スワップで多様性を確保（固定枠は動かさない）
@@ -610,10 +627,18 @@ object LineupExpectedRunsSimulator {
         // 第1段階: スクリーニング評価
         val totalScreen = candidateOrders.size
         val screenPhase = "${totalScreen}通りをスクリーニング中..."
-        val screened = candidateOrders.mapIndexed { idx, order ->
+        val screenedAll = candidateOrders.mapIndexed { idx, order ->
             onProgress(screenPhase, idx + 1, totalScreen)
             order to simulate(order, innings = innings, simulations = safeEval, seed = seed, rules = rules).averageRuns
-        }.sortedByDescending { it.second }.take(12)
+        }
+        val currentKey = battingOrder.map { it.playerId }
+        val topScreened = screenedAll.sortedByDescending { it.second }.take(12)
+        val screened = if (topScreened.any { (order, _) -> order.map { it.playerId } == currentKey }) {
+            topScreened
+        } else {
+            val currentEntry = screenedAll.firstOrNull { (order, _) -> order.map { it.playerId } == currentKey }
+            if (currentEntry != null) topScreened.dropLast(1) + currentEntry else topScreened
+        }
 
         // 第2段階: 上位12案を精密再評価
         val totalFinal = screened.size
@@ -681,13 +706,15 @@ object LineupExpectedRunsSimulator {
         var runs: Int = 0,
         var outs: Int = 0,
         var bases: Int = 0,
-        var base1BatterIdx: Int = -1
+        var base1BatterIdx: Int = -1,
+        var base1StealAttempted: Boolean = false
     ) {
         fun reset() {
             runs = 0
             outs = 0
             bases = 0
             base1BatterIdx = -1
+            base1StealAttempted = false
         }
     }
 
@@ -735,16 +762,21 @@ object LineupExpectedRunsSimulator {
     ) {
         val canSteal = (inning.bases and 0b001) != 0 &&
             (inning.bases and 0b010) == 0 &&
-            inning.base1BatterIdx >= 0
+            inning.base1BatterIdx >= 0 &&
+            !inning.base1StealAttempted
         if (!canSteal) return
         val sRate = state.stealRates[inning.base1BatterIdx]
-        if (sRate <= 0.0 || random.nextDouble() >= sRate) return
+        if (sRate <= 0.0) return
+        inning.base1StealAttempted = true
+        if (random.nextDouble() >= sRate) return
         if (random.nextDouble() < 0.72) {
             inning.bases = (inning.bases and 0b110) or 0b010
             inning.base1BatterIdx = -1
+            inning.base1StealAttempted = false
         } else {
             inning.bases = inning.bases and 0b110
             inning.base1BatterIdx = -1
+            inning.base1StealAttempted = false
             inning.outs++
         }
     }
@@ -784,6 +816,7 @@ object LineupExpectedRunsSimulator {
             else -> 0b001
         }
         inning.base1BatterIdx = batterIdx
+        inning.base1StealAttempted = false
     }
 
     private fun applyDouble(random: Random, inning: InningSimState) {
@@ -795,6 +828,7 @@ object LineupExpectedRunsSimulator {
         }
         inning.bases = nextBases
         inning.base1BatterIdx = -1
+        inning.base1StealAttempted = false
     }
 
     private fun applyWalk(batterIdx: Int, inning: InningSimState) {
@@ -807,6 +841,7 @@ object LineupExpectedRunsSimulator {
             inning.bases = 0b111
         }
         inning.base1BatterIdx = batterIdx
+        inning.base1StealAttempted = false
     }
 
     private fun applyOut(random: Random, inning: InningSimState) {

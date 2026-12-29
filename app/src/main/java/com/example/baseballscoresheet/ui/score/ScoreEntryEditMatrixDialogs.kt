@@ -337,7 +337,7 @@ internal fun EditPlayRecordDialog(
         newPlayResultDetail: String?
     ) -> Unit,
     onBattedBallChanged: ((battedBallType: String?, hitLocation: String?) -> Unit)? = null,
-    maxFielders: Int = 10
+    maxFielders: Int = 9
 ) {
     val initialFielders = remember(record.id, record.playSequence, record.fielderInvolved, maxFielders) {
         val parsed = extractFielderNumbers(record.playSequence, maxFielders = maxFielders)

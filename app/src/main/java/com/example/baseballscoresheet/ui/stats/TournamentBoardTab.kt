@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Team
@@ -73,7 +74,14 @@ fun TournamentBoardTab(
     selectedTeamIdFilter: Long? = null
 ) {
     val context = LocalContext.current
-    var boards by remember { mutableStateOf(TournamentBoardStore.loadBoards(context)) }
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    var boards by remember { mutableStateOf<List<TournamentBoard>>(emptyList()) }
+    var isExporting by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            TournamentBoardStore.loadBoards(context)
+        }
+    }
     var selectedBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingBoard by remember { mutableStateOf<TournamentBoard?>(null) }
@@ -181,13 +189,28 @@ fun TournamentBoardTab(
                             Icon(Icons.Outlined.Edit, contentDescription = "大会表を編集")
                         }
                         IconButton(
+                            enabled = !isExporting,
                             onClick = {
-                                val bmp = if (activeBoard.type == TournamentBoardType.LEAGUE) {
-                                    LeagueBoardImageExporter.renderBitmap(activeBoard, standings)
-                                } else {
-                                    TournamentBracketImageExporter.renderBitmap(activeBoard)
+                                if (isExporting) return@IconButton
+                                isExporting = true
+                                coroutineScope.launch {
+                                    try {
+                                        val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                            if (activeBoard.type == TournamentBoardType.LEAGUE) {
+                                                LeagueBoardImageExporter.renderBitmap(activeBoard, standings)
+                                            } else {
+                                                TournamentBracketImageExporter.renderBitmap(activeBoard)
+                                            }
+                                        }
+                                        if (bmp != null) {
+                                            sharePreview = activeBoard to bmp
+                                        } else {
+                                            com.example.baseballscoresheet.ui.components.AppToast.error("画像生成に失敗しました（メモリ不足）")
+                                        }
+                                    } finally {
+                                        isExporting = false
+                                    }
                                 }
-                                sharePreview = activeBoard to bmp
                             }
                         ) {
                             Icon(Icons.Outlined.Share, contentDescription = "PNG共有")
@@ -428,10 +451,14 @@ fun TournamentBoardTab(
             defaultSeasonId = selectedSeasonId,
             initialBoard = editingBoard,
             onCreate = { saved ->
-                boards = TournamentBoardStore.upsertBoard(context, saved)
-                selectedBoardId = saved.id
-                showCreateSheet = false
-                editingBoard = null
+                coroutineScope.launch {
+                    boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        TournamentBoardStore.upsertBoard(context, saved)
+                    }
+                    selectedBoardId = saved.id
+                    showCreateSheet = false
+                    editingBoard = null
+                }
             },
             onDismiss = {
                 showCreateSheet = false
@@ -447,7 +474,13 @@ fun TournamentBoardTab(
             bitmap = bitmap,
             filePrefix = if (board.type == TournamentBoardType.LEAGUE) "league_standing" else "tournament_bracket",
             chooserTitle = "${board.title} を共有",
-            onDismiss = { sharePreview = null }
+            onDismiss = {
+                val oldBmp = sharePreview?.second
+                sharePreview = null
+                if (oldBmp != null && !oldBmp.isRecycled) {
+                    runCatching { oldBmp.recycle() }
+                }
+            }
         )
     }
 
@@ -459,8 +492,12 @@ fun TournamentBoardTab(
             gameCandidates = gameCandidates,
             onSave = { updated ->
                 val nextBoard = TournamentBracketLogic.updateMatchAndPropagate(activeBoard, updated)
-                boards = TournamentBoardStore.upsertBoard(context, nextBoard)
-                editingMatch = null
+                coroutineScope.launch {
+                    boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        TournamentBoardStore.upsertBoard(context, nextBoard)
+                    }
+                    editingMatch = null
+                }
             },
             onDismiss = { editingMatch = null }
         )
@@ -474,9 +511,13 @@ fun TournamentBoardTab(
                 confirmLabel = "削除"
             ),
             onConfirm = {
-                boards = TournamentBoardStore.deleteBoard(context, target.id)
-                if (selectedBoardId == target.id) selectedBoardId = null
-                boardToDelete = null
+                coroutineScope.launch {
+                    boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        TournamentBoardStore.deleteBoard(context, target.id)
+                    }
+                    if (selectedBoardId == target.id) selectedBoardId = null
+                    boardToDelete = null
+                }
             },
             onDismiss = { boardToDelete = null }
         )

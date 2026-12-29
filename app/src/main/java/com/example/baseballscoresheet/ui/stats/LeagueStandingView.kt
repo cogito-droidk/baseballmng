@@ -79,7 +79,7 @@ fun LeagueStandingView(
     }
     var highlightedRowId by remember(board.id) { mutableStateOf<String?>(null) }
     var highlightedColId by remember(board.id) { mutableStateOf<String?>(null) }
-    var showFullscreenMatrix by remember { mutableStateOf(false) }
+    var showFullscreenMatrix by remember(board.id) { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -599,7 +599,7 @@ object LeagueBoardImageExporter {
     fun renderBitmap(
         board: TournamentBoard,
         standings: List<LeagueStandingRow>
-    ): Bitmap {
+    ): Bitmap? {
         val teamCount = board.teams.size.coerceAtLeast(1)
         val cellW = 104
         val headerW = 140
@@ -620,7 +620,7 @@ object LeagueBoardImageExporter {
         } catch (_: OutOfMemoryError) {
             val fallbackW = (bmpW / 2).coerceAtLeast(1)
             val fallbackH = (bmpH / 2).coerceAtLeast(1)
-            Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888)
+            runCatching { Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         }
         val canvas = Canvas(bitmap)
         canvas.scale(bitmap.width.toFloat() / width.toFloat(), bitmap.height.toFloat() / height.toFloat())
@@ -730,11 +730,21 @@ object LeagueBoardImageExporter {
                 row.points
             )
             textPaint.typeface = Typeface.create(Typeface.DEFAULT, if (row.team.isMyTeam) Typeface.BOLD else Typeface.NORMAL)
-            canvas.drawText(line, left, y, textPaint)
+            canvas.drawText(ellipsizeLine(line, textPaint, cardRight - left), left, y, textPaint)
             y += 44f
         }
 
         StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
+    }
+
+    private fun ellipsizeLine(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
     }
 }

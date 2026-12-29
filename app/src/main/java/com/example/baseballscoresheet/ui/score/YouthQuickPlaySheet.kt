@@ -50,7 +50,8 @@ fun YouthQuickPlaySheet(
     onFoulFlyDropError: (Int) -> Unit = {},
     onAppealOut: (Int) -> Unit,
     onOverCountStrikeContinue: () -> Unit = {},
-    onOverCountBallContinue: () -> Unit = {}
+    onOverCountBallContinue: () -> Unit = {},
+    maxFielders: Int = 9
 ) {
     val canUncaughtStrike = strikes >= 2
     val canUncaughtBase = outs == 2 || runner1 == null
@@ -197,7 +198,7 @@ fun YouthQuickPlaySheet(
                 }
             }
             if (showFoulErrorFielderPicker) {
-                val fielderLabels = fielderChipOptions(maxFielders = 10)
+                val fielderLabels = fielderChipOptions(maxFielders = maxFielders)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

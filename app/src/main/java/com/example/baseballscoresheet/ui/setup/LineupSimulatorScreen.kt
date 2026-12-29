@@ -433,6 +433,7 @@ fun LineupSimulatorScreen(
             showAddSubStepDialog = showAddSubStepDialog,
             positions = positions,
             simulatorLineups = simulatorLineups,
+            maxInnings = plannedInnings,
             onDismissAddSubStep = { showAddSubStepDialog = false },
             activeIndexForPositionSelect = activeIndexForPositionSelect,
             onCommitInningEdit = ::commitInningEdit,
@@ -525,7 +526,7 @@ fun LineupSimulatorScreen(
                     onToggleHideResting = { hideRestingPlayers = it },
                     onToggleUseDH = { checked ->
                         useDH = checked
-                        applyUseDhChange(checked, simulatorLineups)
+                        applyUseDhChange(checked, simulatorLineups, maxBattingOrder = maxBattingOrder)
                     }
                 )
                 Row(
@@ -772,38 +773,33 @@ fun LineupSimulatorScreen(
     }
 
     if (showSimulationSheet) {
-        val currentOrderLineups = effectiveLineupsForPreview
+        val currentOrderLineups = simulatorLineups
             .filter { it.isStarter && it.battingOrder > 0 }
             .sortedBy { it.battingOrder }
-        val (batterProfiles, teamAvgProfile) = remember(
-            currentOrderLineups,
-            teamPlayers,
-            allPitchRecords,
-            allGames,
-            selectedTeamId,
-            batterPresetOverrides
-        ) {
-            val countsMap = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
+        val (countsMap, teamAvgProfile) = remember(allPitchRecords, allGames, selectedTeamId, teamPlayers) {
+            val counts = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
                 pitchRecords = allPitchRecords,
                 games = allGames,
                 teamId = selectedTeamId
             )
             val playerIds = teamPlayers.map { it.id }.toSet()
             val teamAvg = LineupExpectedRunsSimulator.buildTeamAverageProfile(
-                countsMap = countsMap,
+                countsMap = counts,
                 teamPlayerIds = playerIds
             )
-            val resolved = currentOrderLineups.map { lp ->
+            counts to teamAvg
+        }
+        val batterProfiles = remember(currentOrderLineups, teamPlayers, countsMap, teamAvgProfile, batterPresetOverrides) {
+            currentOrderLineups.map { lp ->
                 val pName = teamPlayers.find { it.id == lp.playerId }?.name ?: "選手"
                 LineupExpectedRunsSimulator.resolveBatterProfile(
                     playerId = lp.playerId,
                     playerName = pName,
                     counts = countsMap[lp.playerId],
-                    teamAverage = teamAvg,
+                    teamAverage = teamAvgProfile,
                     presetOverride = batterPresetOverrides[lp.playerId]
                 )
             }
-            resolved to teamAvg
         }
         LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRules, simulationRerunTrigger) {
             isSimulationRunning = true
@@ -842,20 +838,10 @@ fun LineupSimulatorScreen(
             },
             teamAverage = teamAvgProfile,
             onReorderOrder = { orderedIds ->
-                orderedIds.forEachIndexed { idx, pid ->
-                    val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
-                    if (targetIdx >= 0) {
-                        simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
-                    }
-                }
+                applyOrderedLineupWithSubStepRemap(orderedIds, simulatorLineups, subSteps)
             },
             onApplyOrder = { orderedIds ->
-                orderedIds.forEachIndexed { idx, pid ->
-                    val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
-                    if (targetIdx >= 0) {
-                        simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
-                    }
-                }
+                applyOrderedLineupWithSubStepRemap(orderedIds, simulatorLineups, subSteps)
                 AppToast.success("打順をスタメンへ適用しました（守備位置は固定）")
             },
             onSaveBaseline = {

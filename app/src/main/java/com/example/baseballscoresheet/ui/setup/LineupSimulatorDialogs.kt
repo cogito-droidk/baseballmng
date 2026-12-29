@@ -91,6 +91,7 @@ internal fun LineupSimulatorDialogHost(
     simulatorLineups: SnapshotStateList<GameLineup>,
     onDismissAddSubStep: () -> Unit,
     activeIndexForPositionSelect: Int?,
+    maxInnings: Int = 9,
     onCommitInningEdit: (List<GameLineup>) -> Unit,
     onDismissPositionSelect: () -> Unit,
     showClearAllStartersDialog: Boolean,
@@ -157,7 +158,8 @@ internal fun LineupSimulatorDialogHost(
             subSteps = subSteps.toList(),
             teamPlayers = teamPlayers,
             onAddSubStep = { subSteps.add(it) },
-            onDismiss = onDismissAddSubStep
+            onDismiss = onDismissAddSubStep,
+            maxInnings = maxInnings
         )
     }
 

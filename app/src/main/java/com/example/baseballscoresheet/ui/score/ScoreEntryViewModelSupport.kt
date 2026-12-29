@@ -136,6 +136,7 @@ internal fun swapLineupPositionIfPresent(
     val oldLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == oldPlayerId }
         ?: return lineups
     if (oldPlayerId == newPlayerId) return lineups
+    if (oldLineup.battingOrder <= 0 && oldLineup.position != position) return lineups
     val newLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == newPlayerId }
     val oldPos = oldLineup.position.ifBlank { position }
     return if (newLineup != null && newLineup.battingOrder > 0) {

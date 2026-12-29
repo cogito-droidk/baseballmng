@@ -608,4 +608,27 @@ class LineupSubstitutionLogicTest {
         assertEquals(1, result[1L]?.battingOrder)
         assertEquals(2, result[10L]?.battingOrder)
     }
+
+    @Test
+    fun remapSubStepsForOrder_updatesTargetBattingOrderAndTrailingOrderTag() {
+        val oldOrder = mapOf(1L to 1, 2L to 2, 3L to 3)
+        val steps = listOf(
+            SubStep(
+                id = 1L,
+                inning = "3回",
+                description = "交代: 選手1 (遊→控) ➡ 選手9 (控→遊) (1番)",
+                targetBattingOrder = 1,
+                outPlayerId = 1L,
+                inPlayerId = 9L
+            )
+        )
+        // 選手1を3番へ移動
+        val remapped = remapSubStepsForOrder(
+            orderedIds = listOf(2L, 3L, 1L),
+            oldStarterOrderByPlayer = oldOrder,
+            steps = steps
+        )
+        assertEquals(3, remapped.single().targetBattingOrder)
+        assertTrue(remapped.single().description.endsWith("(3番)"))
+    }
 }

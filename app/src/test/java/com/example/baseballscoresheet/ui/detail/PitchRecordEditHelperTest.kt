@@ -1542,4 +1542,62 @@ class PitchRecordEditHelperTest {
         assertEquals("中", PitchRecordEditHelper.formatFielderShort(8))
         assertEquals("", PitchRecordEditHelper.formatFielderShort(11))
     }
+
+    @Test
+    fun applyPlayResultEditWithValidation_recomputesEarnedRunAndKeepsHomeRunRunnersScored() {
+        val errorRun = sampleRecord(playResultType = "エラー", playResultDetail = "エラー")
+            .copy(
+                runsScored = 1,
+                isEarnedRun = false,
+                runnerStatusBefore = "001",
+                runnerStatusAfter = "100",
+                runnerMovements = listOf(
+                    RunnerMovement(playerId = 10L, fromBase = 0, toBase = 1, isOut = false, cause = "E"),
+                    RunnerMovement(playerId = 12L, fromBase = 3, toBase = 4, isOut = false, scoredByError = true)
+                )
+            )
+        val toSingle = PitchRecordEditHelper.applyPlayResultEditWithValidation(
+            record = errorRun,
+            newDetail = "単打",
+            fielderInvolved = 7,
+            rbi = 1,
+            runsScored = 1,
+            isEarnedRun = false,
+            batterId = 10L,
+            pitcherId = 20L
+        ).record
+        assertTrue(toSingle.isEarnedRun)
+        assertFalse(toSingle.runnerMovements.first { it.playerId == 12L }.scoredByError)
+
+        val singleToHr = PitchRecordEditHelper.applyPlayResultEditWithValidation(
+            record = toSingle,
+            newDetail = "本塁打",
+            fielderInvolved = 8,
+            rbi = 2,
+            runsScored = 1,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        ).record
+        assertTrue(singleToHr.runnerMovements.all { it.toBase == 4 && !it.isOut })
+        assertEquals(2, singleToHr.runsScored)
+    }
+
+    @Test
+    fun normalizeHalfInningAfterEditWithImpact_stopsBatterRemapAfterBattedAround() {
+        val r1 = sampleRecord(playResultType = "安打", playResultDetail = "単打")
+            .copy(id = 1L, batterId = 100L, runnerMovements = listOf(RunnerMovement(100L, 0, 1)))
+        val r2 = sampleRecord(playResultType = "安打", playResultDetail = "単打")
+            .copy(id = 2L, batterId = 10L, runnerMovements = listOf(RunnerMovement(10L, 0, 1)))
+        val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
+            allRecords = listOf(r1, r2),
+            inning = 1,
+            isTop = true,
+            oldBatterId = 10L,
+            newBatterId = 100L,
+            editedRecordId = 1L
+        )
+        val r2After = impact.changedRecords.firstOrNull { it.id == 2L }
+        assertTrue(r2After == null || r2After.runnerMovements.first().playerId == 10L)
+    }
 }

@@ -164,7 +164,12 @@ internal fun LazyListScope.practiceTimetableItems(
         val showPeriodHeader = effectivePeriodFilter == 0 && period != PracticeSessionPeriod.LUNCH && period != prevPeriod
         val isBreak = isBreakCategory(item.category) && item.type == PracticeItemType.GENERAL
 
-        val onDuplicate: () -> Unit = { onDuplicateItem(index, item) }
+        val onDuplicate: () -> Unit = {
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx in items.indices) {
+                onDuplicateItem(currentIdx, item)
+            }
+        }
         val onEdit: () -> Unit = { onEditItem(item) }
         val onMoveUp: () -> Unit = {
             val currentIdx = items.indexOfFirst { it.id == item.id }
