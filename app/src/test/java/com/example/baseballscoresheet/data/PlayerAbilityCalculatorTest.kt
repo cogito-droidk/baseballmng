@@ -120,13 +120,13 @@ class PlayerAbilityCalculatorTest {
     @Test
     fun abilityGrade_fromScoreBoundaries() {
         assertEquals(AbilityGrade.S, AbilityGrade.fromScore(99))
-        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(90))
-        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(89))
-        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(78))
-        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(66))
-        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(52))
-        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(38))
-        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(37))
+        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(85))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(84))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(75))
+        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(65))
+        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(50))
+        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(35))
+        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(34))
         assertEquals(AbilityGrade.E, AbilityGrade.fromScore(0))
     }
 

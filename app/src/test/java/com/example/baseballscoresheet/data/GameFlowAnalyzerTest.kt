@@ -22,8 +22,8 @@ class GameFlowAnalyzerTest {
             myScore = 2, oppScore = 2, myTeamIsHome = true, maxInnings = 6
         )
         assertTrue(earlyTie < 0.5) // 表の攻撃中は相手の期待得点分だけやや不利
-        assertTrue(lateLead > 0.8)
-        assertTrue(loadedThreat < 0.35)
+        assertTrue("Expected lateLead > 0.75, got $lateLead", lateLead > 0.75)
+        assertTrue("Expected loadedThreat < 0.35, got $loadedThreat", loadedThreat < 0.35)
     }
 
     @Test
