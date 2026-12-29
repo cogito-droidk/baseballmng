@@ -1,0 +1,146 @@
+package com.example.baseballscoresheet.ui.detail
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.data.GameFlowSummary
+import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * 試合の「流れグラフ（RE24 + ロジスティック勝率推移）」＆影のMVPカード（#118）。
+ */
+@Composable
+fun GameFlowGraphCard(
+    summary: GameFlowSummary,
+    modifier: Modifier = Modifier
+) {
+    if (summary.points.isEmpty()) return
+
+    val lineColor = MaterialTheme.colorScheme.primary
+    val midColor = MaterialTheme.colorScheme.outlineVariant
+    val markerColor = MaterialTheme.colorScheme.tertiary
+
+    FlatSectionCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "試合の流れグラフ（勝率推移）",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "RE24 + ロジスティック",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val midY = h * 0.5f
+
+                drawLine(
+                    color = midColor,
+                    start = Offset(0f, midY),
+                    end = Offset(w, midY),
+                    strokeWidth = 2f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                )
+
+                val pts = summary.points
+                val stepX = if (pts.size > 1) w / (pts.size - 1) else w
+                val path = Path()
+                pts.forEachIndexed { i, p ->
+                    val x = i * stepX
+                    val y = ((1.0 - p.winProbability) * (h - 12f) + 6f).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(
+                    path = path,
+                    color = lineColor,
+                    style = Stroke(width = 5f, cap = StrokeCap.Round)
+                )
+
+                summary.shadowMvpPlay?.let { mvp ->
+                    val mx = mvp.index * stepX
+                    val my = ((1.0 - mvp.winProbability) * (h - 12f) + 6f).toFloat()
+                    drawCircle(color = markerColor, radius = 9f, center = Offset(mx, my))
+                }
+            }
+
+            summary.shadowMvpPlay?.let { mvp ->
+                val pct = (mvp.wpaDelta * 100.0).roundToInt()
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "⭐ 影のMVP（ターニングポイント）",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "${mvp.label}（${mvp.myScore}-${mvp.oppScore}）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                        Text(
+                            text = String.format(Locale.US, "%+d%%", pct),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

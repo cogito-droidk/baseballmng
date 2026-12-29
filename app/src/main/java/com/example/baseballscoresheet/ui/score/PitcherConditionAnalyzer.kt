@@ -289,10 +289,8 @@ object PitcherConditionPrefs {
     private const val PREF_NAME = "pitcher_condition_prefs"
     private const val KEY_CHANGE_SUMMARY_ENABLED = "change_summary_enabled"
 
-    fun isChangeSummaryEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_CHANGE_SUMMARY_ENABLED, true)
-    }
+    @Suppress("FunctionOnlyReturningConstant")
+    fun isChangeSummaryEnabled(context: Context): Boolean = true
 
     fun setChangeSummaryEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

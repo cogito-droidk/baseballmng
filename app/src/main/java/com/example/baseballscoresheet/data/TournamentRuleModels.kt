@@ -55,6 +55,30 @@ enum class TournamentTieBreakerDefault(
 }
 
 /**
+ * 点差コールド規定の1段階（例: 3回終了時に10点差以上）。
+ */
+@Serializable
+data class MercyRuleCondition(
+    val inning: Int,
+    val runDiff: Int
+)
+
+/**
+ * 学童・少年野球で頻出のコールド規定プリセット。
+ */
+object MercyRulePresets {
+    val GAKUDO_3_10_4_7 = listOf(MercyRuleCondition(3, 10), MercyRuleCondition(4, 7))
+    val GAKUDO_3_10_5_7 = listOf(MercyRuleCondition(3, 10), MercyRuleCondition(5, 7))
+    val STANDARD_5_7 = listOf(MercyRuleCondition(5, 7))
+
+    val ALL: List<Pair<String, List<MercyRuleCondition>>> = listOf(
+        "3回10点差・4回7点差" to GAKUDO_3_10_4_7,
+        "3回10点差・5回7点差" to GAKUDO_3_10_5_7,
+        "5回7点差" to STANDARD_5_7
+    )
+}
+
+/**
  * 大会マスタに紐づく標準ルール一式。
  * すべてのプロパティにデフォルト値を持ち、過去バージョンの JSON との後方互換性を維持する。
  */
@@ -71,7 +95,8 @@ data class TournamentRuleConfig(
     val batterAroundChangeEnabled: Boolean = false,
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD,
     val ballFormat: TournamentBallFormat = TournamentBallFormat.STANDARD,
-    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE
+    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE,
+    val mercyRules: List<MercyRuleCondition> = emptyList()
 ) {
     val effectiveChangeRuleRunsLimit: Int?
         get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null

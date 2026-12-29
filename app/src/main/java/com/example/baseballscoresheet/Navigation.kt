@@ -16,6 +16,7 @@ import com.example.baseballscoresheet.ui.player.PlayerManagerScreen
 import com.example.baseballscoresheet.ui.setup.GameSetupScreen
 import com.example.baseballscoresheet.ui.setup.LineupPlanListScreen
 import com.example.baseballscoresheet.ui.setup.LineupSimulatorScreen
+import com.example.baseballscoresheet.ui.setup.PitcherRelayScreen
 import com.example.baseballscoresheet.ui.score.FastTranscribeScreen
 import com.example.baseballscoresheet.ui.score.ScoreEntryScreen
 import com.example.baseballscoresheet.ui.score.ScoreModeScreen
@@ -212,6 +213,9 @@ fun MainNavigation(repository: DataRepository) {
             repository = repository,
             onNavigateToSimulator = { planId, teamId ->
               pushUnique(LineupSimulator(planId, teamId))
+            },
+            onNavigateToPitcherRelay = {
+              backStack.add(PitcherRelay())
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -435,6 +439,15 @@ fun MainNavigation(repository: DataRepository) {
           PracticeToolsHubScreen(
             repository = repository,
             initialTab = key.initialTab,
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // 投手リレー＆球数制限「自動パズル」シミュレーター（#120）
+        entry<PitcherRelay> { key ->
+          PitcherRelayScreen(
+            repository = repository,
+            teamId = key.teamId,
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
