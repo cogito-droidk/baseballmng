@@ -225,8 +225,10 @@ class CustomMetricEvaluatorTest {
         assertTrue(tooLong.length > CustomMetricEvaluator.MAX_FORMULA_LENGTH)
         assertNotNull(CustomMetricEvaluator.validate(tooLong, CustomMetricTarget.BATTER))
 
-        // 末尾境界チェック: BB/7.0 や K/7.5 や BB/70 は特殊トークン誤分割しない
-        assertNotNull(CustomMetricEvaluator.validate("BB/70", CustomMetricTarget.PITCHER))
-        assertNotNull(CustomMetricEvaluator.validate("K/7.5", CustomMetricTarget.PITCHER))
+        // 末尾境界チェック: BB/70 や K/7.5 は特殊トークン BB/7・K/7 として誤分割せず通常除算として扱われる
+        assertNull(CustomMetricEvaluator.validate("BB/70", CustomMetricTarget.PITCHER))
+        assertEquals(2.0 / 70.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("BB/70", pitcher)), 0.0001)
+        assertNull(CustomMetricEvaluator.validate("K/7.5", CustomMetricTarget.PITCHER))
+        assertEquals(7.0 / 7.5, requireNotNull(CustomMetricEvaluator.evaluatePitcher("K/7.5", pitcher)), 0.0001)
     }
 }
