@@ -813,7 +813,7 @@ private fun PlayerCardShareDialog(
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat())
+                                .aspectRatio(bmp.width.coerceAtLeast(1).toFloat() / bmp.height.coerceAtLeast(1).toFloat())
                                 .graphicsLayer(
                                     scaleX = zoomScale,
                                     scaleY = zoomScale,

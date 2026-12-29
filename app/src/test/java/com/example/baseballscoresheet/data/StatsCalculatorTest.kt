@@ -2076,4 +2076,28 @@ class StatsCalculatorTest {
         val tenth = snap.inningTrends.firstOrNull { it.inning == 10 }
         assertEquals(2.0, tenth?.avgRunsScored ?: -1.0, 0.001)
     }
+
+    @Test
+    fun calculate_countsFielderTenAsCenterDirection_andNormalizesNegativeZeroRate3() {
+        val g = Game(id = 901L, date = "2026-09-16", homeTeamId = myTeam.id, visitorTeamId = oppTeam.id, location = "G", memo = "", isFinished = true, isTossBall = true)
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = g.id, inning = 1, isTop = false,
+                batterId = batter1.id, pitcherId = 99L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                fielderInvolved = 10, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT
+            )
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1),
+            games = listOf(g),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val b = snap.batters.first { it.playerId == batter1.id }
+        assertEquals(1, b.centerDirection)
+        assertEquals(".000", StatsFormatter.rate3(-0.0001))
+    }
 }

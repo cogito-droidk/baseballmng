@@ -556,4 +556,56 @@ class LineupSubstitutionLogicTest {
         assertEquals("控え", bottom3[1L]?.position)
         assertEquals("ピッチャー", bottom3[10L]?.position)
     }
+
+    @Test
+    fun subStepDefaultIds_areStrictlyUniqueWithinSameMillisecond() {
+        val ids = (1..20).map { SubStep(inning = "1回", description = "交代$it").id }
+        assertEquals(ids.size, ids.distinct().size)
+    }
+
+    @Test
+    fun parseSubStepAssignments_doesNotSpreadTrailingOrderTagAcrossMultipleSegments() {
+        val parsed = LineupSubstitutionLogic.parseSubStepAssignments(
+            "交代: 山田 (遊→控) ➡ 佐藤 (控→遊) (3番)"
+        )
+        assertEquals(2, parsed.size)
+        assertEquals(null, parsed[0].targetBattingOrder)
+        assertEquals(3, parsed[1].targetBattingOrder)
+
+        val single = LineupSubstitutionLogic.parseSubStepAssignments(
+            "交代: 佐藤 (控→遊) (3番)"
+        )
+        assertEquals(1, single.size)
+        assertEquals(3, single[0].targetBattingOrder)
+    }
+
+    @Test
+    fun computeEffectiveLineups_doesNotMisreadOrderNumberInsidePlayerName() {
+        val players = listOf(
+            Player(id = 1L, teamId = teamId, name = "高橋", kana = "", defaultUniformNumber = 1, throwBat = "右投右打"),
+            Player(id = 2L, teamId = teamId, name = "田中", kana = "", defaultUniformNumber = 2, throwBat = "右投右打"),
+            Player(id = 10L, teamId = teamId, name = "山田1番", kana = "", defaultUniformNumber = 10, throwBat = "右投右打")
+        )
+        val starters = listOf(
+            GameLineup(gameId, 1L, teamId, battingOrder = 1, position = "ショート", isStarter = true),
+            GameLineup(gameId, 2L, teamId, battingOrder = 2, position = "セカンド", isStarter = true),
+            GameLineup(gameId, 10L, teamId, battingOrder = 0, position = "控え", isStarter = false)
+        )
+        // 2番・田中が退き、名前に「1番」を含む山田1番が入っても、1番打順とは誤認せず2番を引き継ぐ
+        val steps = listOf(
+            SubStep(id = 1L, inning = "3回", description = "交代: 田中 (二→控) ➡ 山田1番 (控→二)")
+        )
+        val result = LineupSubstitutionLogic.computeEffectiveLineups(
+            starterLineups = starters,
+            subSteps = steps,
+            targetInning = "3回",
+            teamPlayers = players,
+            simGameId = gameId,
+            teamId = teamId,
+            isTeeBall = false,
+            isTossBall = false
+        ).associateBy { it.playerId }
+        assertEquals(1, result[1L]?.battingOrder)
+        assertEquals(2, result[10L]?.battingOrder)
+    }
 }

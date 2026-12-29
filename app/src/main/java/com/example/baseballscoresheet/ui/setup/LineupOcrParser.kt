@@ -452,7 +452,16 @@ object LineupOcrParser {
      * 様々な表記（数字 1..9、漢字1文字、正式名、カタカナ、英語略称）をアプリの標準守備名へ正規化する。
      */
     internal fun normalizePosition(raw: String, allowNumeric: Boolean = true): String {
-        val cleaned = normalizeWidth(raw)
+        val widthNormalized = normalizeWidth(raw).trim()
+        // "DH(指名打者)" / "指(DH)" / "P(投)" / "SS(遊)" のような括弧併記を先に前後・内側トークンとして評価
+        val bracketMatch = Regex("""^([^()（）]+)[(（]([^()（）]+)[)）]$""").matchEntire(widthNormalized)
+        if (bracketMatch != null) {
+            val outer = normalizePosition(bracketMatch.groupValues[1], allowNumeric = allowNumeric)
+            if (outer.isNotEmpty()) return outer
+            val inner = normalizePosition(bracketMatch.groupValues[2], allowNumeric = allowNumeric)
+            if (inner.isNotEmpty()) return inner
+        }
+        val cleaned = widthNormalized
             .replace("(", "")
             .replace(")", "")
             .replace("（", "")
@@ -463,13 +472,13 @@ object LineupOcrParser {
 
         // 「8（中堅手）」や「6 遊」「1(投)」のように数字と漢字が併記されているケースを先頭から判定
         val firstDigit = cleaned.firstOrNull()?.digitToIntOrNull()
-        if (firstDigit in 1..9) {
+        if (firstDigit != null && firstDigit in 1..9) {
             if (cleaned.length == 1 && allowNumeric) {
-                return digitToPosition(firstDigit!!)
+                return digitToPosition(firstDigit)
             }
             if (cleaned.length in 2..4 && cleaned.getOrNull(1)?.isDigit() != true) {
                 val remainder = cleaned.substring(1).trim()
-                val digitPos = digitToPosition(firstDigit!!)
+                val digitPos = digitToPosition(firstDigit)
                 if (remainder.isNotEmpty() && digitPos == normalizePosition(remainder, allowNumeric = false)) {
                     return digitPos
                 }

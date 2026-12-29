@@ -110,5 +110,7 @@ class ShareFormatUtilsTest {
         val safe = ShareFileHelper.buildSafeGalleryFileName("$longBase.png")
         assertEquals(true, safe.endsWith(".png"))
         assertEquals(60, safe.length)
+        assertEquals("image.png", ShareFileHelper.buildSafeGalleryFileName(".png"))
+        assertEquals("image.pn", ShareFileHelper.buildSafeGalleryFileName(".p/n"))
     }
 }

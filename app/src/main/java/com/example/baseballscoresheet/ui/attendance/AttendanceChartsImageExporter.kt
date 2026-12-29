@@ -490,6 +490,9 @@ object AttendanceChartsImageExporter {
                     while (end > 1 && subPaint.measureText(detailText.substring(0, end) + "…") > maxDetailW) {
                         end--
                     }
+                    if (end > 1 && Character.isHighSurrogate(detailText[end - 1])) {
+                        end--
+                    }
                     detailText.substring(0, maxOf(1, end)) + "…"
                 }
                 else -> detailText

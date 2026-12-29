@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.baseballscoresheet.ui.stats.TournamentBoard
 import com.example.baseballscoresheet.ui.stats.TournamentBoardStore
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -52,6 +54,8 @@ internal class BackupCoordinator(
     @Volatile
     var lastImportError: String? = null
         private set
+
+    private val ioMutex = Mutex()
 
     private data class FullStoreSnapshot(
         val teams: List<Team>,
@@ -174,6 +178,7 @@ internal class BackupCoordinator(
     }
 
     suspend fun exportSelectedData(categories: Set<BackupCategory>): String = withContext(ioDispatcher) {
+        ioMutex.withLock {
         val includeAll = categories.size >= BackupCategory.entries.size
         val includeRoster = BackupCategory.TEAM_ROSTER in categories
         val includeAttendance = BackupCategory.ATTENDANCE in categories
@@ -218,6 +223,7 @@ internal class BackupCoordinator(
             tournamentBoards = if (includeGames) tournamentBoardLoader() else emptyList()
         )
         BackupCodec.encode(backup)
+        }
     }
 
     suspend fun importAllData(
@@ -225,9 +231,10 @@ internal class BackupCoordinator(
         selectedCategories: Set<BackupCategory>? = null,
         onBeforeFinalize: (() -> Unit)? = null
     ): Boolean = withContext(ioDispatcher) {
+        ioMutex.withLock {
         if (backup.formatVersion !in 1..AppBackupData.CURRENT_FORMAT_VERSION) {
             lastImportError = "未対応のバックアップ形式バージョンです (${backup.formatVersion})"
-            return@withContext false
+            return@withLock false
         }
         val availableCats = backup.resolvedCategories()
         val cats = if (selectedCategories != null) {
@@ -237,7 +244,7 @@ internal class BackupCoordinator(
         }
         if (cats.isEmpty()) {
             lastImportError = "復元対象のカテゴリが選択されていません"
-            return@withContext false
+            return@withLock false
         }
         lastImportError = null
         val snapshot = captureSnapshot()
@@ -272,7 +279,7 @@ internal class BackupCoordinator(
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("チーム・名簿データの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("チーム・名簿データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -285,7 +292,7 @@ internal class BackupCoordinator(
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("試合データの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("試合データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -293,7 +300,7 @@ internal class BackupCoordinator(
                 val ok = gameStore.replaceLineupPlansFromBackup(backup.lineupPlans)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("オーダー計画の書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("オーダー計画の書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -303,14 +310,14 @@ internal class BackupCoordinator(
                 val ok = gameStore.replaceLineupsFromBackup(importedGameLineups)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("試合オーダーの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("試合オーダーの書き込みに失敗しました", rollbackFailures)
                 }
                 val importedBoards = backup.tournamentBoards
                 if (importedBoards != null) {
                     val okBoards = tournamentBoardSaver(importedBoards)
                     if (!okBoards) {
                         val rollbackFailures = restoreSnapshot(snapshot)
-                        return@withContext failWithRollback("大会表データの書き込みに失敗しました", rollbackFailures)
+                        return@withLock failWithRollback("大会表データの書き込みに失敗しました", rollbackFailures)
                     }
                 }
             }
@@ -319,12 +326,23 @@ internal class BackupCoordinator(
                 val backupPlanIds = backup.lineupPlans.map { it.id }.toSet()
                 val backupGameIds = backup.games.map { it.id }.toSet()
                 val rawPlanLineups = backup.planLineups
-                    ?: backup.lineups.filter { it.gameId in backupPlanIds && it.gameId !in backupGameIds }
+                    ?: run {
+                        val collidingIds = backupPlanIds.intersect(backupGameIds)
+                        if (collidingIds.isNotEmpty()) {
+                            runCatching {
+                                android.util.Log.w(
+                                    "BackupCoordinator",
+                                    "Legacy backup has colliding LineupPlan/Game IDs: $collidingIds"
+                                )
+                            }
+                        }
+                        backup.lineups.filter { it.gameId in backupPlanIds && it.gameId !in backupGameIds }
+                    }
                 val importedPlanLineups = rawPlanLineups.filter { it.gameId in backupPlanIds }
                 val okPlan = gameStore.replacePlanLineupsFromBackup(importedPlanLineups)
                 if (!okPlan) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("オーダー計画ラインアップの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("オーダー計画ラインアップの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -336,7 +354,7 @@ internal class BackupCoordinator(
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("練習メニューの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("練習メニューの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -344,7 +362,7 @@ internal class BackupCoordinator(
                 val ok = practiceStore.replaceDrillNotesFromBackup(backup.drillNotes)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("練習ドリルノートの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("練習ドリルノートの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -355,7 +373,7 @@ internal class BackupCoordinator(
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("審判モードデータの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("審判モードデータの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -366,7 +384,7 @@ internal class BackupCoordinator(
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("出欠データの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("出欠データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -378,7 +396,7 @@ internal class BackupCoordinator(
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("配車データの書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("配車データの書き込みに失敗しました", rollbackFailures)
                 }
             }
 
@@ -386,20 +404,21 @@ internal class BackupCoordinator(
                 val ok = settingsStore.replaceFromBackup(backup.appSettings)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
-                    return@withContext failWithRollback("アプリ設定の書き込みに失敗しました", rollbackFailures)
+                    return@withLock failWithRollback("アプリ設定の書き込みに失敗しました", rollbackFailures)
                 }
             }
-
-            onBeforeFinalize?.invoke()
 
             if (includeRoster) {
                 teamStore.ensureMyTeam()
                 teamStore.ensureDefaultSeasonForMyTeam()
             }
+
+            onBeforeFinalize?.invoke()
             true
         } catch (e: Exception) {
             val rollbackFailures = restoreSnapshot(snapshot)
             failWithRollback(e.message ?: "バックアップ復元に失敗しました", rollbackFailures)
+        }
         }
     }
 }

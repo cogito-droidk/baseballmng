@@ -487,7 +487,8 @@ internal fun handleSimulatorPositionTap(
 
 internal fun applyUseDhChange(
     checked: Boolean,
-    simulatorLineups: SnapshotStateList<GameLineup>
+    simulatorLineups: SnapshotStateList<GameLineup>,
+    maxBattingOrder: Int = 9
 ) {
     if (checked) {
         val pitcherIdx = simulatorLineups.indexOfFirst { it.isStarter && it.position == "ピッチャー" }
@@ -511,7 +512,8 @@ internal fun applyUseDhChange(
         if (pitcherIdx != -1) {
             val pitcher = simulatorLineups[pitcherIdx]
             if (pitcher.battingOrder == 0) {
-                val vacantOrder = (1..9).firstOrNull { o ->
+                val upperOrder = maxOf(9, maxBattingOrder)
+                val vacantOrder = (1..upperOrder).firstOrNull { o ->
                     simulatorLineups.none { it.isStarter && it.battingOrder == o }
                 }
                 if (vacantOrder != null) {

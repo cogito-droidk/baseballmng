@@ -20,13 +20,15 @@ object PlayerAbilityCalculator {
         "ショート" to 6, "遊" to 6, "遊撃手" to 6,
         "レフト" to 7, "左" to 7, "左翼手" to 7,
         "センター" to 8, "中" to 8, "中堅手" to 8,
-        "ライト" to 9, "右" to 9, "右翼手" to 9
+        "ライト" to 9, "右" to 9, "右翼手" to 9,
+        "中セン" to 10, "中セ" to 10
     )
 
     private val POSITION_NUMBER_TO_CANONICAL: Map<Int, String> = mapOf(
         1 to "ピッチャー", 2 to "キャッチャー", 3 to "ファースト",
         4 to "セカンド", 5 to "サード", 6 to "ショート",
-        7 to "レフト", 8 to "センター", 9 to "ライト"
+        7 to "レフト", 8 to "センター", 9 to "ライト",
+        10 to "中セン"
     )
 
     private data class MutableExtraAcc(
