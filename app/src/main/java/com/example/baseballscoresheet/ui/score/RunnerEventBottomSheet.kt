@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -382,7 +383,7 @@ fun RunnerEventBottomSheet(
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
                     } else if (refined) {
                         Icon(
-                            imageVector = com.example.baseballscoresheet.ui.icons.automirrored.outlined.DirectionsRun,
+                            imageVector = Icons.AutoMirrored.Outlined.DirectionsRun,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.primary

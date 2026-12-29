@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
@@ -550,7 +552,7 @@ fun PlayResultBottomSheet(
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
                     } else if (refined) {
                         Icon(
-                            imageVector = com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball,
+                            imageVector = Icons.Outlined.SportsBaseball,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.primary

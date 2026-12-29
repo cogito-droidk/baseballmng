@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.MenuBook
+import com.example.baseballscoresheet.ui.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -156,7 +157,7 @@ internal fun PracticeAddMenuBottomSheet(
                 ) {
                     if (refined) {
                         Icon(
-                            imageVector = com.example.baseballscoresheet.ui.icons.outlined.Groups,
+                            imageVector = Icons.Outlined.Groups,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                             tint = Color(0xFF9A3412)
