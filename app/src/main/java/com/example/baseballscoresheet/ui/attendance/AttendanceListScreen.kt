@@ -41,6 +41,7 @@ fun AttendanceListScreen(
     repository: DataRepository,
     onNavigateToEdit: (recordId: Long, teamId: Long, isCopy: Boolean) -> Unit,
     onBack: () -> Unit,
+    onNavigateToTeamBalancer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -248,6 +249,7 @@ fun AttendanceListScreen(
         onOpenCsvImport = {
             csvImportLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel"))
         },
+        onOpenTeamBalancer = onNavigateToTeamBalancer,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },
         onEdit = { record -> onNavigateToEdit(record.id, record.teamId, false) },
         onDuplicate = { record -> onNavigateToEdit(record.id, record.teamId, true) },
@@ -354,6 +356,7 @@ private fun AttendanceListContent(
     fallbackSeasonId: Long?,
     summaryResolver: (AttendanceRecord) -> Pair<AttendanceLogic.AttendanceSummary, AttendanceLogic.AttendanceSummary>,
     onOpenCsvImport: () -> Unit,
+    onOpenTeamBalancer: () -> Unit = {},
     onAddNew: () -> Unit,
     onEdit: (AttendanceRecord) -> Unit,
     onDuplicate: (AttendanceRecord) -> Unit,
@@ -391,6 +394,11 @@ private fun AttendanceListContent(
                     }
                 },
                 actions = {
+                    if (selectedTab == 0) {
+                        TextButton(onClick = onOpenTeamBalancer) {
+                            Text("チーム分け")
+                        }
+                    }
                     if (selectedTab == 1 && chartRecords.isNotEmpty()) {
                         IconButton(onClick = { showChartsShareDialog = true }) {
                             Icon(
