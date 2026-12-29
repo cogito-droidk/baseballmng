@@ -102,6 +102,7 @@ object StatsImageExporter {
         qualifiedPitchers: List<PitcherStats> = snapshot.pitchers
     ): Boolean {
         val bitmap = renderBitmap(kind, snapshot, periodLabel, anonymizeNames, customMetrics, qualifiedBatters, qualifiedPitchers)
+            ?: return false
         return try {
             shareBitmap(context, kind, bitmap)
         } finally {
