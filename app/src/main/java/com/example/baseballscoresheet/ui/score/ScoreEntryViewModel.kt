@@ -441,7 +441,7 @@ class ScoreEntryViewModel(
                 playResultType = playResultType,
                 playResultDetail = playResultDetail,
                 movementCauses = movements.map { it.cause },
-                defaultValue = !PlayClassification.isDroppedThirdStrikeDetail(playResultDetail)
+                defaultValue = true
             )
         )
 

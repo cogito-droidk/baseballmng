@@ -1007,10 +1007,14 @@ internal object ScoreSheetModelBuilder {
                             }
                             "捕球" -> if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym"
                             else -> if (!seq.isNullOrBlank() && seq.containsAnyDelimiter()) {
-                                val parts = extractFielderNumbers(seq)
-                                val efIdx = if (ef != null) parts.indexOfFirst { it == ef } else -1
-                                if (parts.size >= 2 && efIdx >= 0) {
-                                    parts.mapIndexed { idx, p -> if (idx == efIdx) "$p$errSym" else "$p" }.joinToString("-")
+                                val dashParts = seq.split("-").filter { it.isNotBlank() }
+                                val efIdx = if (ef != null) {
+                                    dashParts.indexOfFirst { part -> ef in extractFielderNumbers(part) }
+                                } else {
+                                    -1
+                                }
+                                if (dashParts.size >= 2 && efIdx >= 0) {
+                                    dashParts.mapIndexed { idx, p -> if (idx == efIdx) "$p$errSym" else p }.joinToString("-")
                                 } else {
                                     "$seq$errSym"
                                 }
@@ -1023,9 +1027,9 @@ internal object ScoreSheetModelBuilder {
                     }
                     "野選" -> {
                         if (!record.isEarnedRun) cell.isEarnedRun = false
-                        val parts = extractFielderNumbers(pSeq)
-                        cell.dest1Cause = if (parts.size >= 2) {
-                            "${parts.first()}${symbols.fieldersChoice}${parts.drop(1).joinToString("-")}"
+                        val dashParts = pSeq?.split("-")?.filter { it.isNotBlank() }.orEmpty()
+                        cell.dest1Cause = if (dashParts.size >= 2) {
+                            "${dashParts.first()}${symbols.fieldersChoice}${dashParts.drop(1).joinToString("-")}"
                         } else {
                             "${record.fielderInvolved ?: ""}${symbols.fieldersChoice}"
                         }
