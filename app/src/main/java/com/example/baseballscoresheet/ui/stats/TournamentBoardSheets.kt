@@ -109,23 +109,23 @@ fun TournamentBoardCreateSheet(
     var selectedSeasonId by remember(initialBoard?.id, defaultSeasonId) {
         mutableStateOf(if (initialBoard != null) initialBoard.seasonId else defaultSeasonId)
     }
-    var tournamentName by remember(initialBoard?.id, initialBoard?.updatedAt) {
+    var tournamentName by androidx.compose.runtime.saveable.rememberSaveable(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard?.tournamentName ?: "")
     }
-    var title by remember(initialBoard?.id, initialBoard?.updatedAt) {
+    var title by androidx.compose.runtime.saveable.rememberSaveable(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard?.title ?: "")
     }
-    var isTitleManuallyEdited by remember(initialBoard?.id, initialBoard?.updatedAt) {
+    var isTitleManuallyEdited by androidx.compose.runtime.saveable.rememberSaveable(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard != null && initialBoard.title.isNotBlank() && initialBoard.title != initialBoard.tournamentName)
     }
     var pointRule by remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard?.pointRule ?: PointRule.WIN3_DRAW1_LOSS0)
     }
-    var bracketSize by remember(initialBoard?.id, initialBoard?.updatedAt) {
+    var bracketSize by androidx.compose.runtime.saveable.rememberSaveable(initialBoard?.id, initialBoard?.updatedAt) {
         mutableIntStateOf(initialBoard?.bracketSize ?: 8)
     }
-    var teamSearchQuery by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf("") }
-    var manualTeamName by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf("") }
+    var teamSearchQuery by androidx.compose.runtime.saveable.rememberSaveable(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf("") }
+    var manualTeamName by androidx.compose.runtime.saveable.rememberSaveable(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf("") }
     var validationError by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf<String?>(null) }
     var isSubmitting by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf(false) }
 
@@ -569,6 +569,17 @@ fun TournamentBoardCreateSheet(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = AppSpacing.xs)
                     )
+                    val effectivePreviewSize = TournamentBracketLogic.effectiveBracketSize(
+                        assembledTeams.size,
+                        bracketSize
+                    )
+                    if (effectivePreviewSize != bracketSize) {
+                        Text(
+                            text = "実枠:${effectivePreviewSize}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             bracketSize = (bracketSize + 1).coerceAtMost(TournamentBracketLogic.MAX_BRACKET_SIZE)
@@ -1065,6 +1076,22 @@ fun TournamentBoardCreateSheet(
             }
 
             // トーナメント1回戦組み合わせプレビュー
+            if (boardType == TournamentBoardType.BRACKET && assembledTeams.size > bracketSize) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "山組サイズ（${bracketSize}チーム）に対して登録チームが${assembledTeams.size}チームあります（${assembledTeams.size - bracketSize}チーム超過）。チームを外すか山組サイズを大きくしてください。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
             if (boardType == TournamentBoardType.BRACKET && bracketPreviewMatches.isNotEmpty()) {
                 val teamById = assembledTeams.associateBy { it.id }
                 val effectiveSize = TournamentBracketLogic.effectiveBracketSize(assembledTeams.size, bracketSize)

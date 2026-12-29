@@ -304,10 +304,10 @@ fun renderSprayChartBitmap(
     data: SprayChartData,
     title: String,
     subtitle: String
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val height = 1080
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)
 

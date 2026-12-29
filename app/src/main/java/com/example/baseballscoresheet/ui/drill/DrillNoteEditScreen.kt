@@ -4,6 +4,7 @@ import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,18 +79,30 @@ fun DrillNoteEditScreen(
         drillNotes.find { it.id == noteId }
     }
 
-    var title by remember(existingNote) { mutableStateOf(existingNote?.title ?: "") }
-    var category by remember(existingNote) { mutableStateOf(existingNote?.category ?: PracticeCategories.DRILL_CATEGORIES.first()) }
-    var targetLevel by remember(existingNote) { mutableStateOf(existingNote?.targetLevel ?: "全体") }
-    var estimatedMinutesText by remember(existingNote) { mutableStateOf((existingNote?.estimatedMinutes ?: 15).toString()) }
-    var description by remember(existingNote) { mutableStateOf(existingNote?.description ?: "") }
-    var videoUrl by remember(existingNote) { mutableStateOf(existingNote?.videoUrl ?: "") }
-    var keyPoints by remember(existingNote) { mutableStateOf(existingNote?.keyPoints ?: listOf("")) }
-    var imageUris by remember(existingNote) { mutableStateOf(existingNote?.imageUris ?: emptyList()) }
-    var isFavorite by remember(existingNote) { mutableStateOf(existingNote?.isFavorite ?: false) }
+    var title by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.title ?: "") }
+    var category by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.category ?: PracticeCategories.DRILL_CATEGORIES.first()) }
+    var targetLevel by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.targetLevel ?: "全体") }
+    var estimatedMinutesText by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf((existingNote?.estimatedMinutes ?: 15).toString()) }
+    var description by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.description ?: "") }
+    var videoUrl by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.videoUrl ?: "") }
+    var keyPoints by androidx.compose.runtime.saveable.rememberSaveable(
+        existingNote,
+        stateSaver = androidx.compose.runtime.saveable.listSaver(
+            save = { it },
+            restore = { it.toList() }
+        )
+    ) { mutableStateOf(existingNote?.keyPoints ?: listOf("")) }
+    var imageUris by androidx.compose.runtime.saveable.rememberSaveable(
+        existingNote,
+        stateSaver = androidx.compose.runtime.saveable.listSaver(
+            save = { it },
+            restore = { it.toList() }
+        )
+    ) { mutableStateOf(existingNote?.imageUris ?: emptyList()) }
+    var isFavorite by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.isFavorite ?: false) }
 
-    var showAddUrlImageDialog by remember { mutableStateOf(false) }
-    var directImageUrlInput by remember { mutableStateOf("") }
+    var showAddUrlImageDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var directImageUrlInput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
 
     val initialSnapshot = remember(existingNote) {
         DrillNoteEditSnapshot(
@@ -176,7 +189,7 @@ fun DrillNoteEditScreen(
                     AppToast.show("動画URLは http:// または https:// で始まる有効なURLを入力してください")
                 } else {
                     isSaving = true
-                    val duration = (estimatedMinutesText.toIntOrNull() ?: 15).coerceAtLeast(1)
+                    val duration = (estimatedMinutesText.toIntOrNull() ?: 15).coerceIn(1, 600)
                     val cleanedPoints = keyPoints.map { it.trim() }.filter { it.isNotEmpty() }
                     val newNote = DrillNote(
                         id = if (isNew) System.currentTimeMillis() else noteId,
@@ -309,7 +322,7 @@ fun DrillNoteEditScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(
                                     value = estimatedMinutesText,
-                                    onValueChange = { estimatedMinutesText = it },
+                                    onValueChange = { estimatedMinutesText = it.filter(Char::isDigit).take(3) },
                                     suffix = { Text("分") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -331,7 +344,7 @@ fun DrillNoteEditScreen(
                             Text("画像・解説図ストック", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilledTonalButton(
-                                    onClick = { imagePickerLauncher.launch("image/*") },
+                                    onClick = { imagePickerLauncher.safeLaunch("image/*", context) },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -349,7 +362,7 @@ fun DrillNoteEditScreen(
                                     .fillMaxWidth()
                                     .height(100.dp)
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                    .clickable { imagePickerLauncher.launch("image/*") },
+                                    .clickable { imagePickerLauncher.safeLaunch("image/*", context) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

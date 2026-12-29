@@ -24,8 +24,11 @@ object TournamentBoardStore {
     private val legacyJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        coerceInputValues = true
     }
     private val listSerializer = ListSerializer(TournamentBoard.serializer())
+
+    private val storeLock = Any()
 
     @Volatile
     private var cachedStore: JsonFileStore? = null
@@ -81,7 +84,7 @@ object TournamentBoardStore {
         return written
     }
 
-    fun upsertBoard(context: Context, board: TournamentBoard): List<TournamentBoard> {
+    fun upsertBoard(context: Context, board: TournamentBoard): List<TournamentBoard> = synchronized(storeLock) {
         val updated = board.copy(updatedAt = System.currentTimeMillis())
         val merged = (listOf(updated) + loadBoards(context))
             .groupBy { it.id }
@@ -89,12 +92,12 @@ object TournamentBoardStore {
             .mapNotNull { group -> group.maxByOrNull { it.updatedAt } }
             .sortedByDescending { it.updatedAt }
         saveBoards(context, merged)
-        return merged
+        merged
     }
 
-    fun deleteBoard(context: Context, boardId: String): List<TournamentBoard> {
+    fun deleteBoard(context: Context, boardId: String): List<TournamentBoard> = synchronized(storeLock) {
         val updated = loadBoards(context).filterNot { it.id == boardId }
         saveBoards(context, updated)
-        return updated
+        updated
     }
 }

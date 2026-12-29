@@ -356,10 +356,10 @@ internal fun createScoreboardShareBitmap(
     visitorAbbr: String,
     homeAbbr: String,
     liveState: LiveGameState
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val height = 430
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.WHITE)
 
@@ -423,23 +423,34 @@ internal fun createScoreboardShareBitmap(
     val totalHome = liveState.homeTotalRuns
     val endSuffix = if (game.endReason.isNotBlank()) "（${game.endReason}）" else ""
 
-    // ヘッダー情報
+    // ヘッダー情報（自動縮小でチーム名全文を表示）
+    fun drawFittedLine(text: String, x: Float, y: Float, maxW: Float, basePaint: Paint, minRatio: Float = 0.65f) {
+        val p = Paint(basePaint)
+        val minSize = p.textSize * minRatio
+        while (p.textSize > minSize && p.measureText(text) > maxW) {
+            p.textSize -= 1f
+        }
+        canvas.drawText(text, x, y, p)
+    }
+
+    val maxHeaderW = width - 88f
     val headerTitle = game.tournamentName.trim().ifEmpty { "試合スコアボード" }
-    canvas.drawText(headerTitle.take(28), 44f, 56f, titlePaint)
+    drawFittedLine(headerTitle, 44f, 56f, maxHeaderW, titlePaint)
     val metaLine = buildString {
         append(game.date)
         if (game.location.isNotBlank()) append("  ${game.location.trim()}")
     }
-    canvas.drawText(metaLine.take(44), 44f, 90f, subPaint)
-    canvas.drawText("$visitorName $totalVisitor - $totalHome $homeName$endSuffix".take(36), 44f, 144f, scoreHeaderPaint)
+    drawFittedLine(metaLine, 44f, 90f, maxHeaderW, subPaint)
+    val matchupLine = "$visitorName $totalVisitor - $totalHome $homeName$endSuffix"
+    drawFittedLine(matchupLine, 44f, 144f, maxHeaderW, scoreHeaderPaint, minRatio = 0.55f)
 
-    // スコアボード表
+    // スコアボード表（延長10回以上は全イニング表示のため列幅を自動調整）
     val maxInn = maxOf(
         liveState.inning,
         liveState.visitorInningScores.size,
         liveState.homeInningScores.size,
         7
-    ).coerceAtMost(12)
+    )
 
     val tableLeft = 44f
     val tableRight = width - 44f
@@ -455,9 +466,12 @@ internal fun createScoreboardShareBitmap(
     // ヘッダー行背景
     canvas.drawRect(tableLeft, topY, tableRight, topY + headerH, headerBgPaint)
     canvas.drawText("チーム", tableLeft + 16f, topY + 34f, teamCellPaint)
+    val scaledInnHeaderPaint = Paint(cellHeaderPaint).apply {
+        if (innColW < 48f) textSize = (textSize * (innColW / 48f)).coerceAtLeast(14f)
+    }
     for (inn in 1..maxInn) {
         val cx = tableLeft + teamColW + (inn - 0.5f) * innColW
-        canvas.drawText(inn.toString(), cx, topY + 34f, cellHeaderPaint)
+        canvas.drawText(inn.toString(), cx, topY + 34f, scaledInnHeaderPaint)
     }
     val rheStartX = tableLeft + teamColW + inningAreaW
     canvas.drawText("計", rheStartX + rheColW * 0.5f, topY + 34f, cellHeaderPaint)
@@ -470,7 +484,7 @@ internal fun createScoreboardShareBitmap(
 
     fun drawTeamRow(y: Float, label: String, isTopTeam: Boolean) {
         val textY = y + 46f
-        canvas.drawText(label.take(7), tableLeft + 16f, textY, teamCellPaint)
+        drawFittedLine(label, tableLeft + 16f, textY, teamColW - 24f, teamCellPaint, minRatio = 0.6f)
         for (inn in 1..maxInn) {
             val cellText = GameStateReducer.resolveScoreboardCellText(
                 inning = inn,

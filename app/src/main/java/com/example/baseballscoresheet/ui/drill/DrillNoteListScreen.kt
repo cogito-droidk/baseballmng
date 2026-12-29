@@ -263,6 +263,7 @@ fun DrillNoteListScreen(
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
                     items(filteredNotes, key = { it.id }) { note ->
+                        var isCopying by remember { mutableStateOf(false) }
                         DrillNoteCard(
                             note = note,
                             onClick = { onItemClick(DrillNoteDetail(note.id)) },
@@ -270,16 +271,22 @@ fun DrillNoteListScreen(
                                 scope.launch { repository.toggleDrillFavorite(note.id) }
                             },
                             onCopy = {
+                                if (isCopying) return@DrillNoteCard
+                                isCopying = true
                                 scope.launch {
-                                    val now = System.currentTimeMillis()
-                                    val copied = note.copy(
-                                        id = now,
-                                        title = "${note.title} (コピー)",
-                                        isFavorite = false,
-                                        createdAt = now
-                                    )
-                                    repository.insertDrillNote(copied)
-                                    AppToast.show("練習ノートをコピーしました")
+                                    try {
+                                        val now = System.currentTimeMillis()
+                                        val copied = note.copy(
+                                            id = now,
+                                            title = "${note.title} (コピー)",
+                                            isFavorite = false,
+                                            createdAt = now
+                                        )
+                                        repository.insertDrillNote(copied)
+                                        AppToast.show("練習ノートをコピーしました")
+                                    } finally {
+                                        isCopying = false
+                                    }
                                 }
                             },
                             onRequestDelete = { noteToDelete = note }

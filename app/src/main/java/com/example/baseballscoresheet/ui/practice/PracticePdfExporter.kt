@@ -732,76 +732,98 @@ object PracticePdfExporter {
 
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-            val webView = WebView(activity).apply {
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-            }
-            var handled = false
-            webView.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    if (handled) return
-                    handled = true
-                    if (activity.isFinishing || activity.isDestroyed) {
-                        webView.destroy()
-                        return
+            var createdWebView: WebView? = null
+            try {
+                val webView = WebView(activity).apply {
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                }
+                createdWebView = webView
+                var handled = false
+                webView.webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: android.webkit.RenderProcessGoneDetail?
+                    ): Boolean {
+                        runCatching { view?.destroy() }
+                        AppToast.show("PDF印刷の描画処理が中断しました")
+                        return true
                     }
-                    val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                    if (printManager == null) {
-                        webView.destroy()
-                        return
-                    }
-                    val delegateAdapter = webView.createPrintDocumentAdapter("練習計画_${plan.date}")
-                    val safeAdapter = object : android.print.PrintDocumentAdapter() {
-                        override fun onStart() {
-                            delegateAdapter.onStart()
-                        }
 
-                        override fun onLayout(
-                            oldAttributes: PrintAttributes?,
-                            newAttributes: PrintAttributes?,
-                            cancellationSignal: android.os.CancellationSignal?,
-                            callback: LayoutResultCallback?,
-                            extras: android.os.Bundle?
-                        ) {
-                            delegateAdapter.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        if (handled) return
+                        handled = true
+                        if (activity.isFinishing || activity.isDestroyed) {
+                            runCatching { webView.destroy() }
+                            return
                         }
-
-                        override fun onWrite(
-                            pages: Array<out android.print.PageRange>?,
-                            destination: android.os.ParcelFileDescriptor?,
-                            cancellationSignal: android.os.CancellationSignal?,
-                            callback: WriteResultCallback?
-                        ) {
-                            delegateAdapter.onWrite(pages, destination, cancellationSignal, callback)
+                        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                        if (printManager == null) {
+                            runCatching { webView.destroy() }
+                            return
                         }
+                        val delegateAdapter = try {
+                            webView.createPrintDocumentAdapter("練習計画_${plan.date}")
+                        } catch (_: Throwable) {
+                            runCatching { webView.destroy() }
+                            AppToast.show("PDF印刷の起動に失敗しました")
+                            return
+                        }
+                        val safeAdapter = object : android.print.PrintDocumentAdapter() {
+                            override fun onStart() {
+                                delegateAdapter.onStart()
+                            }
 
-                        override fun onFinish() {
-                            try {
-                                delegateAdapter.onFinish()
-                            } finally {
-                                webView.post { webView.destroy() }
+                            override fun onLayout(
+                                oldAttributes: PrintAttributes?,
+                                newAttributes: PrintAttributes?,
+                                cancellationSignal: android.os.CancellationSignal?,
+                                callback: LayoutResultCallback?,
+                                extras: android.os.Bundle?
+                            ) {
+                                delegateAdapter.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+                            }
+
+                            override fun onWrite(
+                                pages: Array<out android.print.PageRange>?,
+                                destination: android.os.ParcelFileDescriptor?,
+                                cancellationSignal: android.os.CancellationSignal?,
+                                callback: WriteResultCallback?
+                            ) {
+                                delegateAdapter.onWrite(pages, destination, cancellationSignal, callback)
+                            }
+
+                            override fun onFinish() {
+                                try {
+                                    delegateAdapter.onFinish()
+                                } finally {
+                                    webView.post { runCatching { webView.destroy() } }
+                                }
                             }
                         }
-                    }
-                    val printAttributes = PrintAttributes.Builder()
-                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                        .setResolution(PrintAttributes.Resolution("id", "print", 300, 300))
-                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                        .build()
-                    try {
-                        printManager.print(
-                            "練習計画_${plan.date}",
-                            safeAdapter,
-                            printAttributes
-                        )
-                    } catch (_: Exception) {
-                        webView.destroy()
-                        AppToast.show("PDF印刷の起動に失敗しました")
+                        val printAttributes = PrintAttributes.Builder()
+                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                            .setResolution(PrintAttributes.Resolution("id", "print", 300, 300))
+                            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                            .build()
+                        try {
+                            printManager.print(
+                                "練習計画_${plan.date}",
+                                safeAdapter,
+                                printAttributes
+                            )
+                        } catch (_: Throwable) {
+                            runCatching { webView.destroy() }
+                            AppToast.show("PDF印刷の起動に失敗しました")
+                        }
                     }
                 }
+                webView.loadDataWithBaseURL(null, htmlContent, "text/html; charset=UTF-8", "UTF-8", null)
+            } catch (_: Throwable) {
+                runCatching { createdWebView?.destroy() }
+                AppToast.show("PDF印刷の起動に失敗しました")
             }
-            webView.loadDataWithBaseURL(null, htmlContent, "text/html; charset=UTF-8", "UTF-8", null)
         }
     }
 

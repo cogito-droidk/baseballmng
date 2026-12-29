@@ -473,8 +473,14 @@ object AttendanceChartsImageExporter {
                 forCoach = forCoach,
                 anonymizeNames = anonymizeNames
             )
-            val truncatedName = ShareFormatUtils.truncateWithEllipsis(displayName, 14)
-            canvas.drawText(truncatedName, barLeft, y + 32f, namePaint)
+            val fittedNamePaint = Paint(namePaint).apply {
+                val maxNameW = 280f
+                val minSize = textSize * 0.65f
+                while (textSize > minSize && measureText(displayName) > maxNameW) {
+                    textSize -= 1f
+                }
+            }
+            canvas.drawText(displayName, barLeft, y + 32f, fittedNamePaint)
 
             val detailText = buildString {
                 if (!anonymizeNames && stat.subLabel.isNotBlank()) {

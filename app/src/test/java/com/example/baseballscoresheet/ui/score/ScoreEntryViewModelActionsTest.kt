@@ -356,6 +356,55 @@ class ScoreEntryViewModelActionsTest {
         job.cancel()
     }
 
+    @Test
+    fun finishGame_calledTwice_invokesOnFinishedOnce() = runTest {
+        val (repo, vm) = createSeededVm()
+        val job = launch { vm.uiState.collect() }
+
+        var finishedCount = 0
+        vm.finishGame(endReason = "通常終了") { finishedCount++ }
+        vm.finishGame(endReason = "二重呼び出し") { finishedCount++ }
+
+        assertEquals(1, finishedCount)
+        assertTrue(repo.games.value.first().isFinished)
+        assertEquals("通常終了", repo.games.value.first().endReason)
+
+        job.cancel()
+    }
+
+    @Test
+    fun recordManualChange_at30thInningBottom_blocksAdvanceTo31() = runTest {
+        val (repo, vm) = createSeededVm()
+        val job = launch { vm.uiState.collect() }
+
+        val gameId = repo.games.value.first().id
+        val seed30Bottom = PitchRecord(
+            id = 1L,
+            gameId = gameId,
+            inning = 30,
+            isTop = false,
+            batterId = 6010L,
+            pitcherId = 6020L,
+            pitchNumberInAtBat = 0,
+            pitchResult = "チェンジ",
+            playResultType = "その他",
+            playResultDetail = "攻守交代",
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "000",
+            runsScored = 0,
+            outsBefore = 0,
+            eventType = PitchRecord.EVENT_INNING_CHANGE,
+            isPitchCounted = false
+        )
+        repo.insertPitchRecord(seed30Bottom)
+        vm.recordManualChange()
+
+        assertEquals(1, repo.pitchRecords.value.size)
+        assertEquals(30, repo.pitchRecords.value.first().inning)
+
+        job.cancel()
+    }
+
     private class FakeActionsRepository(
         initialTeams: List<Team> = emptyList(),
         initialPlayers: List<Player> = emptyList(),

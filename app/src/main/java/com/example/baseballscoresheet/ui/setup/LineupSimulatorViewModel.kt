@@ -113,7 +113,8 @@ class LineupSimulatorViewModel(
         if (planId != null) {
             repository.insertPlanLineups(planId, lineups)
         }
-        val jsonNotes = Json.encodeToString(subSteps)
+        val simJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        val jsonNotes = simJson.encodeToString(subSteps)
         currentPlan?.let { plan ->
             repository.insertLineupPlan(
                 plan.copy(

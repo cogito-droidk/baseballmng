@@ -102,7 +102,10 @@ fun UmpireModeScreen(
     defaultMuted: Boolean = true,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: UmpireViewModel = viewModel(LocalActivity.current as ComponentActivity)
+    viewModel: UmpireViewModel = run {
+        val owner = LocalActivity.current as? ComponentActivity
+        if (owner != null) viewModel(owner) else viewModel()
+    }
 ) {
     val context = LocalContext.current
     val teams by repository.teams.collectAsState()
@@ -119,25 +122,35 @@ fun UmpireModeScreen(
 
     var selectedTournamentRuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val dialogStates = remember { UmpireDialogStates() }
+    var hasCheckedRestoreSaved by rememberSaveable { mutableStateOf(false) }
+    var defaultMutedApplied by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        val saved = repository.getUmpireState()
-        if (saved != null && !saved.isInitialState()) {
-            dialogStates.loadedState = saved
-            dialogStates.showRestoreDialog = true
+    LaunchedEffect(hasCheckedRestoreSaved) {
+        if (!hasCheckedRestoreSaved) {
+            val saved = repository.getUmpireState()
+            if (saved != null && !saved.isInitialState()) {
+                dialogStates.loadedState = saved
+                dialogStates.showRestoreDialog = true
+            } else {
+                dialogStates.hasCheckedRestore = true
+                hasCheckedRestoreSaved = true
+            }
         } else {
             dialogStates.hasCheckedRestore = true
         }
     }
 
     // 状態の自動保存
-    if (dialogStates.hasCheckedRestore) {
+    if (dialogStates.hasCheckedRestore || hasCheckedRestoreSaved) {
         UmpireStateAutoSaver(repository = repository, viewModel = viewModel)
     }
 
-    // 消音モードの初期値反映
+    // 消音モードの初期値反映（初回のみ）
     LaunchedEffect(defaultMuted) {
-        viewModel.isMuted = defaultMuted
+        if (!defaultMutedApplied) {
+            viewModel.isMuted = defaultMuted
+            defaultMutedApplied = true
+        }
     }
 
     // 画面常時点灯 (スリープ無効化)
@@ -158,11 +171,13 @@ fun UmpireModeScreen(
 
     LaunchedEffect(context) {
         delay(300L) // 画面遷移アニメーション（240ms）完了後に TTS を初期化してカクつきを防止
-        val instance = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
+        val instance = runCatching {
+            TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                }
             }
-        }
+        }.getOrNull()
         tts = instance
     }
 
@@ -616,6 +631,20 @@ private fun UmpireStateAutoSaver(
     val visitorTeamName = viewModel.visitorTeamName
     val quickMemos = viewModel.quickMemos
     val isSimpleScoreMode = viewModel.isSimpleScoreMode
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    DisposableEffect(lifecycleOwner, repository, viewModel) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                scope.launch {
+                    repository.saveUmpireState(viewModel.exportSavedState())
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(
         strikes, balls, outs, batterNumber, isTopInning, isHomeBattingFirst,

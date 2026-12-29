@@ -51,7 +51,8 @@ object ScoreSheetRenderer {
         )
         val w = (pageWidthPt * effectiveScale).toInt().coerceIn(1, maxDimensionPx.coerceAtLeast(1))
         val h = (PAGE_HEIGHT * effectiveScale).toInt().coerceIn(1, maxDimensionPx.coerceAtLeast(1))
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(w, h, maxDimensionPx = maxDimensionPx)
+            ?: return Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
         canvas.scale(effectiveScale, effectiveScale)
         drawScoreSheet(canvas, model, substitutions, allPlayers, pageWidthPt)
@@ -271,7 +272,7 @@ object ScoreSheetRenderer {
                         color = COLOR_TEXT_MAIN
                     }
                     drawFittedLeftText(canvas, pName, xNameStart + 2f, baseline, colNameW - 4f, namePaint)
-                    drawCenteredText(canvas, pNum, xNumStart, colNumW, baseline, namePaint)
+                    drawFittedCenteredText(canvas, pNum, xNumStart, colNumW, baseline, colNumW - 2f, namePaint)
                     val posPaint = Paint(namePaint).apply {
                         textSize = (if (pPos.length >= 3) 5.8f else 6.8f) * slotScale
                     }

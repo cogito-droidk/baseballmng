@@ -319,6 +319,10 @@ fun GameDetailScreen(
                     liveState = liveState
                 )
             }
+            if (bitmap == null) {
+                AppToast.show("画像生成に失敗しました（メモリ不足）")
+                return@launchExport
+            }
             try {
                 val file = withContext(Dispatchers.IO) {
                     ShareFileHelper.createSharedFile(
@@ -373,19 +377,11 @@ fun GameDetailScreen(
             }
 
             val saved = withContext(Dispatchers.IO) {
-                val contentValues = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/BaseballScoreSheet")
-                }
-                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-                if (uri != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    } ?: false
-                } else {
-                    false
-                }
+                ShareFileHelper.saveBitmapToGallery(
+                    context = context,
+                    bitmap = bitmap,
+                    fileName = fileName
+                )
             }
             AppToast.show(if (saved) successMessage else "画像の保存に失敗しました")
         } finally {
@@ -408,6 +404,10 @@ fun GameDetailScreen(
                     totalVisitor = totalVisitor,
                     totalHome = totalHome
                 )
+            }
+            if (bitmap == null) {
+                AppToast.show("画像生成に失敗しました（メモリ不足）")
+                return@launchExport
             }
             if (share) shareCustomBitmapAsync(bitmap, fileName, "チーム別表の画像を共有")
             else saveCustomBitmapAsync(bitmap, fileName, "チーム別表の画像を保存しました")
@@ -439,6 +439,10 @@ fun GameDetailScreen(
                     teamBattingTotal = battingTotal,
                     pitchers = pitchers
                 )
+            }
+            if (bitmap == null) {
+                AppToast.show("画像生成に失敗しました（メモリ不足）")
+                return@launchExport
             }
             if (share) shareCustomBitmapAsync(bitmap, fileName, "${teamName}の打撃・投手成績を共有")
             else saveCustomBitmapAsync(bitmap, fileName, "${teamName}の打撃・投手成績を保存しました")
@@ -987,10 +991,13 @@ fun GameDetailScreen(
                                         ReviewRow("登板投手（後攻）", hPitchText)
 
                                         if (pendingMemos.isNotEmpty()) {
+                                            val isDarkMemo = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                                            val memoBg = if (isDarkMemo) Color(0xFF3B280A) else Color(0xFFFEF9C3)
+                                            val memoFg = if (isDarkMemo) Color(0xFFFDE68A) else Color(0xFF713F12)
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .background(Color(0xFFFEF9C3), RoundedCornerShape(8.dp))
+                                                    .background(memoBg, RoundedCornerShape(8.dp))
                                                     .padding(8.dp),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
@@ -998,13 +1005,13 @@ fun GameDetailScreen(
                                                     text = "保留・メモ",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF713F12)
+                                                    color = memoFg
                                                 )
                                                 pendingMemos.forEach { rec ->
                                                     Text(
                                                         text = "${rec.inning}回${if (rec.isTop) "表" else "裏"}: ${rec.memo.ifBlank { "保留プレイ（要確認）" }}",
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = Color(0xFF713F12)
+                                                        color = memoFg
                                                     )
                                                 }
                                             }

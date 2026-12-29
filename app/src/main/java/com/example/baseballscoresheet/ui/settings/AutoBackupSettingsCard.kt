@@ -2,6 +2,7 @@ package com.example.baseballscoresheet.ui.settings
 
 import android.content.Intent
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -136,7 +137,7 @@ internal fun AutoBackupSettingsCard(
                     checked = appSettings.autoBackupEnabled && hasFolder,
                     onCheckedChange = { checked ->
                         if (checked && !hasFolder) {
-                            folderPickerLauncher.launch(null)
+                            folderPickerLauncher.safeLaunch(null, context)
                         } else {
                             scope.launch {
                                 repository.updateAutoBackupSettings(
@@ -191,7 +192,7 @@ internal fun AutoBackupSettingsCard(
             }
 
             Button(
-                onClick = { folderPickerLauncher.launch(null) },
+                onClick = { folderPickerLauncher.safeLaunch(null, context) },
                 enabled = !isSyncing,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()

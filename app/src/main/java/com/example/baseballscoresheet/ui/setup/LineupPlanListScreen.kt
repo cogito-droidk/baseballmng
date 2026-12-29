@@ -65,7 +65,7 @@ import java.util.*
 import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.ui.platform.LocalContext
 
-private val lineupPlanJson = Json { ignoreUnknownKeys = true }
+private val lineupPlanJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

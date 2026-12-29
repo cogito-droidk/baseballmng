@@ -466,7 +466,7 @@ fun TwoTeamEditDialog(
                 type = PracticeItemType.TWO_TEAM,
                 title = title.trim().ifBlank { "2班分けメニュー" },
                 category = category,
-                durationMinutes = (durationMinutes.toIntOrNull() ?: 60).coerceAtLeast(0),
+                durationMinutes = (durationMinutes.toIntOrNull() ?: 60).coerceIn(1, 600),
                 rounds = 1,
                 location = location.trim(),
                 notes = notes.trim(),
@@ -511,7 +511,7 @@ fun TwoTeamEditDialog(
             ) {
                 OutlinedTextField(
                     value = durationMinutes,
-                    onValueChange = { durationMinutes = it.filter(Char::isDigit) },
+                    onValueChange = { durationMinutes = it.filter(Char::isDigit).take(3) },
                     label = { Text("時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = AppInputFieldShape,
@@ -958,11 +958,11 @@ fun PresetManagerDialog(
                         id = editingPreset?.id ?: System.currentTimeMillis(),
                         title = formTitle.trim(),
                         displayLabel = formLabel.trim(),
-                        durationMinutes = (formDuration.toIntOrNull() ?: 15).coerceAtLeast(1),
+                        durationMinutes = (formDuration.toIntOrNull() ?: 15).coerceIn(1, 600),
                         category = formCategory,
                         type = formType,
                         rounds = if (formType == PracticeItemType.ROTATION) (formRounds.toIntOrNull() ?: 3).coerceIn(2, 6) else 1,
-                        restBetweenRoundsMinutes = if (formType == PracticeItemType.ROTATION) (formRest.toIntOrNull() ?: 0).coerceAtLeast(0) else 0,
+                        restBetweenRoundsMinutes = if (formType == PracticeItemType.ROTATION) (formRest.toIntOrNull() ?: 0).coerceIn(0, 60) else 0,
                         notes = formNotes.trim()
                     )
                     onSavePreset(newPreset)
@@ -1018,7 +1018,7 @@ fun PresetManagerDialog(
                 }
                 OutlinedTextField(
                     value = formDuration,
-                    onValueChange = { formDuration = it },
+                    onValueChange = { formDuration = it.filter(Char::isDigit).take(3) },
                     label = { Text(if (formType == PracticeItemType.ROTATION) "1セット時間 (分)" else "所要時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = AppInputFieldShape,
@@ -1028,7 +1028,7 @@ fun PresetManagerDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = formRounds,
-                            onValueChange = { formRounds = it },
+                            onValueChange = { formRounds = it.filter(Char::isDigit).take(2) },
                             label = { Text("箇所・セット数") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = AppInputFieldShape,
@@ -1036,7 +1036,7 @@ fun PresetManagerDialog(
                         )
                         OutlinedTextField(
                             value = formRest,
-                            onValueChange = { formRest = it },
+                            onValueChange = { formRest = it.filter(Char::isDigit).take(3) },
                             label = { Text("給水休憩 (分)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = AppInputFieldShape,
