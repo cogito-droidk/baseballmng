@@ -249,9 +249,10 @@ internal fun applyPlayRecordEdit(
     memo: String,
     isPending: Boolean,
     newRunnerEventDetail: String? = null,
-    newPlayResultDetail: String? = null
+    newPlayResultDetail: String? = null,
+    maxFielders: Int = 10
 ): PitchRecord {
-    val cleanedFielders = selectedFielders.filter { it in 1..9 }
+    val cleanedFielders = selectedFielders.filter { it in 1..maxFielders }
     val newSequence = if (
         !record.playSequence.isNullOrBlank() &&
         cleanedFielders == extractFielderNumbers(record.playSequence)
@@ -530,9 +531,10 @@ internal fun formatRundownSequence(
  */
 internal fun formatOverrunOutSequence(
     fielder: Int?,
-    symbols: ScorebookSymbols = ScorebookConfig.symbols
+    symbols: ScorebookSymbols = ScorebookConfig.symbols,
+    maxFielders: Int = 10
 ): String {
-    return if (fielder in 1..9) "-$fielder ${symbols.touchOut}" else symbols.touchOut
+    return if (fielder in 1..maxFielders) "-$fielder ${symbols.touchOut}" else symbols.touchOut
 }
 
 /**
@@ -632,9 +634,10 @@ private val VALID_BASE_COVER_SUFFIXES = setOf("A", "B", "C", "H")
 internal fun formatPlaySequenceWithDeflections(
     selectedFielders: List<Int>,
     deflectedBoundaryIndices: Set<Int> = emptySet(),
-    baseCoverSuffix: String? = null
+    baseCoverSuffix: String? = null,
+    maxFielders: Int = 10
 ): String? {
-    val cleaned = selectedFielders.filter { it in 1..9 }
+    val cleaned = selectedFielders.filter { it in 1..maxFielders }
     if (cleaned.isEmpty()) return null
     val baseRoute = buildString {
         cleaned.forEachIndexed { idx, fielder ->

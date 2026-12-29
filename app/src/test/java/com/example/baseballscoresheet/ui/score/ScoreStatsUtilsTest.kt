@@ -611,5 +611,35 @@ class ScoreStatsUtilsTest {
                 defaultValue = true
             )
         )
+        // 小文字 pb / wp も判定対象
+        assertFalse(
+            PlayClassification.resolveDroppedThirdStrikeIsEarnedRun(
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "pb",
+                defaultValue = true
+            )
+        )
+        assertTrue(
+            PlayClassification.resolveDroppedThirdStrikeIsEarnedRun(
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "wp",
+                defaultValue = false
+            )
+        )
+    }
+
+    @Test
+    fun fielderTenHelpers_preservePositionTenInFormattingAndEdits() {
+        assertEquals("-10 T.O", formatOverrunOutSequence(10))
+        assertEquals("10・4-3", formatPlaySequenceWithDeflections(listOf(10, 4, 3), setOf(0)))
+        val rec = sampleRecord(id = 99L, playResultType = "アウト", playResultDetail = "ゴロ", fielderInvolved = 6)
+        val edited = applyPlayRecordEdit(
+            record = rec,
+            selectedFielders = listOf(10, 3),
+            memo = "",
+            isPending = false
+        )
+        assertEquals("10-3", edited.playSequence)
+        assertEquals(10, edited.fielderInvolved)
     }
 }

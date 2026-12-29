@@ -136,6 +136,12 @@ class SprayChartCalculatorTest {
         )
         assertEquals(0, calculateSprayChart(records).totalCount)
         assertEquals(1, calculateSprayChart(records, isTossBall = true).totalCount)
-        assertEquals(1, calculateSprayChart(records, isTeeBall = true).totalCount)
+        val teeChart = calculateSprayChart(records, isTeeBall = true)
+        assertEquals(1, teeChart.totalCount)
+        // 外野（8番センター）と同じ外野距離でプロットされること
+        val centerRec = records.single().copy(fielderInvolved = 8)
+        val centerPoint = calculateSprayChart(listOf(centerRec)).points.single()
+        val tenPoint = teeChart.points.single()
+        assertEquals(centerPoint.y, tenPoint.y, 0.001f)
     }
 }

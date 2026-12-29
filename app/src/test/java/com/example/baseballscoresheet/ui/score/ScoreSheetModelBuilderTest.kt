@@ -505,4 +505,34 @@ class ScoreSheetModelBuilderTest {
         assertEquals(0, fieldingRegular[10]?.putOuts ?: 0)
         assertEquals(1, fieldingToss[10]?.putOuts ?: 0)
     }
+
+    @Test
+    fun computeFieldingByOrder_prefersLongerCenterFieldTokenOverTen() {
+        val homeLineups = listOf(
+            GameLineup(gameId = game.id, teamId = homeTeam.id, playerId = 2007L, battingOrder = 7, position = "レフト", isStarter = true),
+            GameLineup(gameId = game.id, teamId = homeTeam.id, playerId = 2008L, battingOrder = 8, position = "センター", isStarter = true)
+        )
+        val subRecord = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = 2007L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+            pitchResult = "選手交代", playResultDetail = "守備変更",
+            memo = "レフト→中堅手交代",
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_SUBSTITUTION
+        )
+        val outAtCenter = PitchRecord(
+            id = 2L, gameId = game.id, inning = 2, isTop = true,
+            batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+            fielderInvolved = 8, playSequence = "8", runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(1001L, 0, 0, isOut = true, outCount = 1))
+        )
+        val fielding = ScoreSheetModelBuilder.computeFieldingByOrder(
+            records = listOf(subRecord, outAtCenter),
+            lineups = homeLineups,
+            isTossBall = true
+        )
+        assertEquals(1, fielding[7]?.putOuts ?: 0)
+    }
 }
