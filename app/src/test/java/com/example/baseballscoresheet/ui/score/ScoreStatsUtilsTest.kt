@@ -642,4 +642,31 @@ class ScoreStatsUtilsTest {
         assertEquals("10-3", edited.playSequence)
         assertEquals(10, edited.fielderInvolved)
     }
+
+    @Test
+    fun formatPlaySequenceWithDeflections_remapsBoundaryIndicesWhenFilteringOutOfRange() {
+        // [6, 99, 4, 3] で 99 が除外された場合、6 と 4 の間の境界(0 or 1)が維持されて "6・4-3" になる
+        assertEquals(
+            "6・4-3",
+            formatPlaySequenceWithDeflections(
+                selectedFielders = listOf(6, 99, 4, 3),
+                deflectedBoundaryIndices = setOf(0)
+            )
+        )
+        assertEquals(
+            "6・4-3",
+            formatPlaySequenceWithDeflections(
+                selectedFielders = listOf(6, 99, 4, 3),
+                deflectedBoundaryIndices = setOf(1)
+            )
+        )
+        // 先頭が除外されても残存要素間に誤った中点が付かない
+        assertEquals(
+            "4-3",
+            formatPlaySequenceWithDeflections(
+                selectedFielders = listOf(99, 4, 3),
+                deflectedBoundaryIndices = setOf(0)
+            )
+        )
+    }
 }

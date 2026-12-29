@@ -1047,7 +1047,7 @@ private fun RunnerEventErrorFielderSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+        fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
             FilterChip(
                 selected = errorFielder == num,
                 onClick = { onErrorFielderChanged(if (errorFielder == num) null else num) },
@@ -1076,7 +1076,7 @@ private fun RunnerEventErrorFielderSection(
         }
         if (showSecondaryErrorPicker || secondaryErrorFielder != null) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FIELDER_CHIP_OPTIONS.chunked(3).forEach { rowItems ->
+                fielderChipOptions(maxFielders = 10).chunked(3).forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1146,7 +1146,7 @@ private fun RunnerEventInterferenceFielderSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+        fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
             FilterChip(
                 selected = interferenceFielder == num,
                 onClick = { onFielderSelected(if (interferenceFielder == num) null else num) },
@@ -1298,7 +1298,7 @@ private fun RunnerEventOutChainSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+        fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
             AssistChip(
                 onClick = { onAppendFielder(num) },
                 enabled = selectedEvent == "オーバーラン死" || outFielders.lastOrNull() != num,

@@ -515,5 +515,9 @@ class ChouseisanCsvImporterTest {
     fun parseStatusSymbol_prioritizesExplicitAbsentPrefixOverUndecided() {
         assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加不可（詳細未定）"))
         assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席NG（調整中）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加出来ません（調整中）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加できない（未定）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席出来ません（未定）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席できない（未定）"))
     }
 }

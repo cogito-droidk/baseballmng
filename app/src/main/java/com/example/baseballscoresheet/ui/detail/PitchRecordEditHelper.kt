@@ -979,6 +979,7 @@ object PitchRecordEditHelper {
         7 -> "左"
         8 -> "中"
         9 -> "右"
+        10 -> "中セ"
         else -> ""
     }
 }
@@ -1310,7 +1311,7 @@ fun PitchRecordEditDialog(
 
             // 打球方向・関与野手（打撃結果登録と同一のフィールド図UI）
             val selectedFieldersList = remember(selectedFielder) {
-                listOfNotNull(selectedFielder?.takeIf { it in 1..9 })
+                listOfNotNull(selectedFielder?.takeIf { it in 1..10 })
             }
             FieldDirectionPicker(
                 selectedFielders = selectedFieldersList,
@@ -1328,7 +1329,8 @@ fun PitchRecordEditDialog(
                     "関与野手をタップ（省略可）"
                 } else {
                     "打球方向をタップ（左中間・右中間も1タップ可）"
-                }
+                },
+                maxFielders = 10
             )
 
             // 打球質・落下位置（打撃記録のみ・打撃結果登録と同一コード）

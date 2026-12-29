@@ -226,11 +226,29 @@ object ShareFileHelper {
         text: String,
         toastMessage: String? = "クリップボードにコピーしました"
     ) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         if (!toastMessage.isNullOrBlank()) {
             AppToast.show(toastMessage)
         }
+    }
+
+    /**
+     * ギャラリー保存用に拡張子（例: .png）を保持しつつベース名のみをサニタイズ・短縮する。
+     */
+    internal fun buildSafeGalleryFileName(
+        fileName: String,
+        fallbackBase: String = "image",
+        defaultExtension: String = ".png",
+        maxBaseLength: Int = 56
+    ): String {
+        val trimmed = fileName.trim()
+        val lastDot = trimmed.lastIndexOf('.')
+        val hasExtension = lastDot > 0 && lastDot < trimmed.length - 1
+        val rawBase = if (hasExtension) trimmed.substring(0, lastDot) else trimmed
+        val ext = if (hasExtension) trimmed.substring(lastDot) else defaultExtension
+        val safeBase = ShareFormatUtils.sanitizeFileName(rawBase, maxLength = maxBaseLength, fallback = fallbackBase)
+        return "$safeBase$ext"
     }
 
     /**
@@ -243,7 +261,7 @@ object ShareFileHelper {
         fileName: String,
         relativeSubDir: String = "BaseballScoreSheet"
     ): Boolean {
-        val safeFileName = ShareFormatUtils.sanitizeFileName(fileName, fallback = "image.png")
+        val safeFileName = buildSafeGalleryFileName(fileName)
         val safeSubDir = ShareFormatUtils.sanitizeFileName(relativeSubDir, fallback = "BaseballScoreSheet")
         var insertedUri: Uri? = null
         return try {
