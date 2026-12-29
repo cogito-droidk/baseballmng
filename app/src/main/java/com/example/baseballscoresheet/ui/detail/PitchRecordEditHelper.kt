@@ -597,7 +597,7 @@ object PitchRecordEditHelper {
                     if (remainingToScore <= 0) break
                     mutable[idx] = mutable[idx].copy(
                         toBase = 4,
-                        scoredByError = !isEarnedRun
+                        scoredByError = !resolvedIsEarnedRun
                     )
                     remainingToScore--
                 }
@@ -685,7 +685,7 @@ object PitchRecordEditHelper {
             updatedDetail = newDetail,
             updatedMovements = updatedMovements,
             updatedRunsScored = syncedRunsScored,
-            updatedIsEarnedRun = isEarnedRun,
+            updatedIsEarnedRun = resolvedIsEarnedRun,
             requestedRbi = rbi
         )
         val updatedIsPitchCounted = when {
@@ -706,7 +706,7 @@ object PitchRecordEditHelper {
                 secondaryErrorFielder = updatedSecondaryErrorFielder,
                 rbi = adjustedRbi,
                 runsScored = syncedRunsScored,
-                isEarnedRun = isEarnedRun,
+                isEarnedRun = resolvedIsEarnedRun,
                 batterId = batterId,
                 pitcherId = pitcherId,
                 runnerMovements = updatedMovements,
