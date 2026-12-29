@@ -174,9 +174,7 @@ object RetroactiveSubstitutionEngine {
                             RetroactiveSubType.PITCHER -> isDifferentInPlayer && rec.pitcherId == sub.inPlayerId
                             RetroactiveSubType.DEFENSE -> isDifferentInPlayer &&
                                 sub.inPlayerId != request.newPlayerId &&
-                                sub.newPosition == request.position &&
-                                request.position == "ピッチャー" &&
-                                rec.pitcherId == sub.inPlayerId
+                                sub.newPosition == request.position
                         }
                     }
                 } else {

@@ -227,12 +227,10 @@ object ScoreTrainingEvaluator {
     )
 
     /**
-     * "5-2-5" や "6-4-3" 等の送球経路文字列から守備番号リストを抽出する。
+     * "5-2-5" や "6-4-3"、"3-10" 等の送球経路文字列から守備番号リストを抽出する。
      */
-    fun parseFielderSequence(raw: String?): List<Int> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return raw.split("-", "→", "・", ".", " ", ",")
-            .mapNotNull { token -> token.trim().toIntOrNull()?.takeIf { it in 1..9 } }
+    fun parseFielderSequence(raw: String?, maxFielders: Int = 10): List<Int> {
+        return extractFielderNumbers(raw, maxFielders = maxFielders)
     }
 
     /**

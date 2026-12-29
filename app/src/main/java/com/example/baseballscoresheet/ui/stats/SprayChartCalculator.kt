@@ -154,13 +154,15 @@ private fun resolveDateRange(
 fun calculateSprayChart(
     records: List<PitchRecord>,
     playerId: Long? = null,
-    hitsOnly: Boolean = false
+    hitsOnly: Boolean = false,
+    isTeeBall: Boolean = false,
+    isTossBall: Boolean = false
 ): SprayChartData {
     val points = records
         .asSequence()
         .filter { playerId == null || it.batterId == playerId }
         .filter { PlayClassification.isPlateAppearance(it) }
-        .mapNotNull { rec -> toSprayPoint(rec) }
+        .mapNotNull { rec -> toSprayPoint(rec, isTeeBall = isTeeBall, isTossBall = isTossBall) }
         .filter { !hitsOnly || it.isHit }
         .sortedBy { it.recordId }
         .toList()
@@ -195,9 +197,13 @@ private fun buildZoneStat(zone: SprayZone, allPoints: List<SprayPoint>, total: I
     )
 }
 
-private fun toSprayPoint(record: PitchRecord): SprayPoint? {
+private fun toSprayPoint(
+    record: PitchRecord,
+    isTeeBall: Boolean = false,
+    isTossBall: Boolean = false
+): SprayPoint? {
     val fielder = record.fielderInvolved ?: return null
-    if (fielder !in 1..9) return null
+    if (fielder !in PlayClassification.validFielderRange(isTeeBall = isTeeBall, isTossBall = isTossBall)) return null
 
     val detail = record.playResultDetail.orEmpty()
     if (detail in PlayClassification.WALK_AND_HBP_DETAILS ||

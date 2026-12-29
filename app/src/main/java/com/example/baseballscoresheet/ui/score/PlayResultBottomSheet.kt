@@ -390,12 +390,15 @@ fun PlayResultBottomSheet(
         )
         occupied.size != occupied.distinct().size
     }
-    val isOvertaken = remember(batterDest, runner1Dest, runner2Dest, runner3Dest) {
+    val isOvertaken = remember(batterDest, runner1Dest, runner2Dest, runner3Dest, runner1?.id, runner2?.id, runner3?.id) {
         hasRunnerOvertake(
             batterDest = batterDest,
             runner1Dest = runner1Dest,
             runner2Dest = runner2Dest,
-            runner3Dest = runner3Dest
+            runner3Dest = runner3Dest,
+            hasRunner1 = runner1 != null,
+            hasRunner2 = runner2 != null,
+            hasRunner3 = runner3 != null
         )
     }
     val isRunnerStateInvalid = isDuplicated || isOvertaken || isOutsExceeded || isInvalidThirdOutRun

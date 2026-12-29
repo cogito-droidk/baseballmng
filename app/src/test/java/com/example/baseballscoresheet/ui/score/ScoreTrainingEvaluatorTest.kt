@@ -199,6 +199,7 @@ class ScoreTrainingEvaluatorTest {
     fun parseFielderSequence_handlesDotDelimitedRundownSequence() {
         assertEquals(listOf(5, 2, 5), ScoreTrainingEvaluator.parseFielderSequence("5.2-5"))
         assertEquals(listOf(1, 3, 6, 3), ScoreTrainingEvaluator.parseFielderSequence("1.3-6.3"))
+        assertEquals(listOf(3, 10), ScoreTrainingEvaluator.parseFielderSequence("3-10"))
         assertEquals(emptyList<Int>(), ScoreTrainingEvaluator.parseFielderSequence("  "))
     }
 

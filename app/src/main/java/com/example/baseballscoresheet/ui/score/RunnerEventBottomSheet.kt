@@ -289,12 +289,15 @@ fun RunnerEventBottomSheet(
         )
         occupied.size != occupied.distinct().size
     }
-    val isOvertaken = remember(r1Dest, r2Dest, r3Dest) {
+    val isOvertaken = remember(r1Dest, r2Dest, r3Dest, runner1?.id, runner2?.id, runner3?.id) {
         hasRunnerOvertake(
             batterDest = null,
             runner1Dest = r1Dest,
             runner2Dest = r2Dest,
-            runner3Dest = r3Dest
+            runner3Dest = r3Dest,
+            hasRunner1 = runner1 != null,
+            hasRunner2 = runner2 != null,
+            hasRunner3 = runner3 != null
         )
     }
     val newOutsCount = remember(r1Dest, r2Dest, r3Dest, runner1?.id, runner2?.id, runner3?.id) {

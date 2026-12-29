@@ -358,7 +358,14 @@ object PlayerAbilityCalculator {
                             halfInningScoredPitchers.add(attr.pitcherId)
                         }
 
-                        recordDefensivePlayExtras(game.id, rec, fielders, accMap)
+                        recordDefensivePlayExtras(
+                            gameId = game.id,
+                            rec = rec,
+                            fielders = fielders,
+                            accMap = accMap,
+                            isTeeBall = game.isTeeBall,
+                            isTossBall = game.isTossBall
+                        )
                         oppScore += rec.runsScored.coerceAtLeast(0)
                     }
                 }
@@ -405,7 +412,9 @@ object PlayerAbilityCalculator {
         gameId: Long,
         rec: PitchRecord,
         fielders: Map<Int, Long>,
-        accMap: Map<Long, MutableExtraAcc>
+        accMap: Map<Long, MutableExtraAcc>,
+        isTeeBall: Boolean = false,
+        isTossBall: Boolean = false
     ) {
         listOfNotNull(rec.errorFielder, rec.secondaryErrorFielder)
             .filter { it in 1..9 }
@@ -439,7 +448,9 @@ object PlayerAbilityCalculator {
             }
         }
         if (!hasParsedSequence && isDoublePlay) {
-            rec.fielderInvolved?.takeIf { it in 1..9 }?.let { pos ->
+            rec.fielderInvolved?.takeIf {
+                it in PlayClassification.validFielderRange(isTeeBall = isTeeBall, isTossBall = isTossBall)
+            }?.let { pos ->
                 fielders[pos]?.let { fId ->
                     if (dpCredited.add(fId)) accMap[fId]?.let { it.doublePlays++ }
                 }
