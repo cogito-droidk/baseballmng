@@ -2185,6 +2185,6 @@ class GameStateReducerTest {
         val live = GameStateReducer.reduceGameState(game, lineups, records)
         assertNull(live.runner2)
         assertEquals(1, live.batterStatsMap[vPlayers[0].id]?.runs)
-        assertEquals(0, live.batterStatsMap[vPlayers[2].id]?.pa ?: 0)
+        assertEquals(0, live.batterStatsMap[vPlayers[2].id]?.plateAppearances ?: 0)
     }
 }
