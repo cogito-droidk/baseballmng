@@ -315,13 +315,21 @@ class TeamStatsViewModel(
         val recentWindowGames: Int = StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES
     )
 
+    private data class GameAndToolsAux(
+        val lineups: List<GameLineup>,
+        val substitutions: List<GameSubstitution>,
+        val attendanceRecords: List<AttendanceRecord>,
+        val practiceToolsData: PracticeToolsData
+    )
+
     private data class AuxiliaryData(
         val divisions: List<TeamDivision>,
         val seasons: List<TeamSeason>,
         val seasonPlayers: List<SeasonPlayer>,
         val lineups: List<GameLineup>,
         val substitutions: List<GameSubstitution>,
-        val attendanceRecords: List<AttendanceRecord>
+        val attendanceRecords: List<AttendanceRecord>,
+        val practiceToolsData: PracticeToolsData = PracticeToolsData()
     )
 
     val uiState: StateFlow<TeamStatsUiState> = combine(
@@ -360,18 +368,20 @@ class TeamStatsViewModel(
             combine(
                 repository.lineups,
                 repository.substitutions,
-                repository.attendanceRecords
-            ) { lineups, substitutions, attendanceRecords ->
-                Triple(lineups, substitutions, attendanceRecords)
+                repository.attendanceRecords,
+                repository.practiceToolsData
+            ) { lineups, substitutions, attendanceRecords, practiceToolsData ->
+                GameAndToolsAux(lineups, substitutions, attendanceRecords, practiceToolsData)
             }
-        ) { (divisions, seasons, seasonPlayers), (lineups, substitutions, attendanceRecords) ->
+        ) { (divisions, seasons, seasonPlayers), gt ->
             AuxiliaryData(
                 divisions = divisions,
                 seasons = seasons,
                 seasonPlayers = seasonPlayers,
-                lineups = lineups,
-                substitutions = substitutions,
-                attendanceRecords = attendanceRecords
+                lineups = gt.lineups,
+                substitutions = gt.substitutions,
+                attendanceRecords = gt.attendanceRecords,
+                practiceToolsData = gt.practiceToolsData
             )
         },
         filterFlow,
@@ -419,6 +429,19 @@ class TeamStatsViewModel(
                 if (summary.primaryTrend?.direction == TrendDirection.UP) add(id)
             }
         }
+        val runningBonusByPlayerId = buildMap {
+            val enabledIds = aux.practiceToolsData.applyRunningSpeedToAbilityPlayerIds
+            if (enabledIds.isNotEmpty() && aux.practiceToolsData.baseRunningRecords.isNotEmpty()) {
+                for (pid in enabledIds) {
+                    val bonus = PracticeToolsLogic.computeRunningAbilityBonus(
+                        records = aux.practiceToolsData.baseRunningRecords,
+                        enabledPlayerIds = enabledIds,
+                        playerId = pid
+                    )
+                    if (bonus > 0) put(pid, bonus)
+                }
+            }
+        }
         val abilityProfiles = PlayerAbilityCalculator.calculateAll(
             teams = raw.teams,
             players = raw.players,
@@ -430,7 +453,8 @@ class TeamStatsViewModel(
             filter = filter,
             snapshot = snap,
             risingPlayerIds = risingPlayerIds,
-            currentSeason = currentSeason
+            currentSeason = currentSeason,
+            runningAbilityBonusByPlayerId = runningBonusByPlayerId
         )
         val growthSummary = TeamGrowthQuestCalculator.calculate(
             teams = raw.teams,

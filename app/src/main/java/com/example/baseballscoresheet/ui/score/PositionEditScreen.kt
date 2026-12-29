@@ -586,7 +586,15 @@ fun PositionEditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(text = "${team?.name ?: "守備側"} 守備・選手交代") },
+                title = {
+                    Text(
+                        text = "${team?.name ?: "守備側"} 守備・選手交代",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = {
                         if (hasChanges) showUnsavedDialog = true else onBack()
@@ -596,7 +604,7 @@ fun PositionEditScreen(
                 },
                 actions = {
                     TextButton(onClick = { saveAndExit() }, enabled = !isSaving) {
-                        Text("保存", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text("保存", fontWeight = FontWeight.SemiBold)
                     }
                 }
             )

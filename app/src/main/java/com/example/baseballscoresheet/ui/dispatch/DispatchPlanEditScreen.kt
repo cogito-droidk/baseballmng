@@ -270,8 +270,10 @@ fun DispatchPlanEditScreen(
                 title = {
                     Text(
                         text = if (planId == 0L || isCopy) "配車を作成" else "配車を編集",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {

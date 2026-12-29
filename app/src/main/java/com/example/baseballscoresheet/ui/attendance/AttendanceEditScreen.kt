@@ -439,8 +439,10 @@ private fun AttendanceEditContent(
                 title = {
                     Text(
                         text = if (isNewOrCopy) "出欠を作成" else "出欠を編集",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {

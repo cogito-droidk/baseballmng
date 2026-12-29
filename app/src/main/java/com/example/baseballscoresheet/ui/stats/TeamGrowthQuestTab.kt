@@ -264,6 +264,7 @@ private fun TeamPowerRadarCard(
                 }
             }
 
+            val isDarkQuest = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
             Canvas(modifier = Modifier.fillMaxWidth().height(232.dp)) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f + 6.dp.toPx()
@@ -326,7 +327,7 @@ private fun TeamPowerRadarCard(
                         else -> ly + 2.dp.toPx()
                     }
                     drawContext.canvas.nativeCanvas.drawText(labels[i], lx, y, labelPaint)
-                    valuePaint.color = abilityGradeColor(grades[i]).toArgb()
+                    valuePaint.color = abilityGradeColor(grades[i], isDark = isDarkQuest).toArgb()
                     drawContext.canvas.nativeCanvas.drawText("${grades[i].label} ${values[i]}", lx, y + 13.dp.toPx(), valuePaint)
                 }
             }
@@ -350,7 +351,7 @@ private fun TeamPowerRadarCard(
                         LinearProgressIndicator(
                             progress = { (values[i] / 99f).coerceIn(0f, 1f) },
                             modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
-                            color = abilityGradeColor(grades[i]),
+                            color = abilityGradeColor(grades[i], isDark = isDarkQuest),
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                         AbilityGradeBadge(grade = grades[i], compact = true)

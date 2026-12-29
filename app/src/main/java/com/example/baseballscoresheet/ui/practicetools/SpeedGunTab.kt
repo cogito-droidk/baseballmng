@@ -68,9 +68,9 @@ internal fun SpeedGunTab(
 
     var isHolding by remember { mutableStateOf(false) }
     var pressStartNanos by remember { mutableLongStateOf(0L) }
-    var lastSpeedKmh by remember { mutableDoubleStateOf(0.0) }
-    var lastSeconds by remember { mutableDoubleStateOf(0.0) }
-    var isNewPb by remember { mutableStateOf(false) }
+    var lastSpeedKmh by rememberSaveable { mutableDoubleStateOf(0.0) }
+    var lastSeconds by rememberSaveable { mutableDoubleStateOf(0.0) }
+    var isNewPb by rememberSaveable { mutableStateOf(false) }
     var invalidHint by remember { mutableStateOf<String?>(null) }
 
     val currentPb = remember(records, selectedPlayerId) {

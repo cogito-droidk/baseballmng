@@ -121,6 +121,11 @@
    - 押せるボタン（`Button` / `OutlinedButton` 等）で `Color.White` 等の色直書きを禁止し、`MaterialTheme.colorScheme.surface` ＋ `primary` 枠線・文字色などセマンティックカラーでライト／ダーク双方の視認性を保証する（共有画像カード本体の白紙背景のみ例外）。
    - 編集画面の TopAppBar は「左：戻る／右：共有・保存」で統一し、保存ボタンは右端の `TextButton("保存", fontWeight = FontWeight.SemiBold)` とする。履歴やメモ等の見返し導線は設定の奥に隠さず画面から 1 タップで開ける位置に置く。
    - 完了・エラー・警告・情報通知はアプリ全体で共通フローティングトースト `AppToast`（`ui/components/AppToast.kt` の `AppToastHost` / `AppToastController`：画面上部オーバーレイ、角丸 `12.dp`、種別色枠線、シャドウ、自動消去 2.5〜3.5秒、`×` 即閉じ）に統一し、`Toast.makeText` および `Snackbar` の直接呼び出しを禁止する。
+   - **3択確認ダイアログのボタン順序**: `dismissButton` 内に2ボタンを並べる場合は **左：`キャンセル` ／ 右：破壊的操作（`破棄して戻る`・`保存せずリセット` 等、`color = MaterialTheme.colorScheme.error`）** に統一する。
+   - **編集・ツール画面のレスポンシブ幅**: すべてのフォーム・ツール・編集画面の本文は `ResponsiveContentContainer(maxWidth = ResponsiveMaxWidth.Form, ...)` でラップする（`AppEditScreenScaffold` 利用を推奨）。
+   - **ボタン無効状態の視認性**: `TextButton` / `Button` 内の `Text` に `color = MaterialTheme.colorScheme.primary` 等を直接指定しない（`enabled = false` 時の無効色オーバーライド防止）。
+   - **TopAppBar タイトルの太さ**: `MaterialTheme.typography.titleMedium` ＋ `FontWeight.SemiBold` ＋ `maxLines = 1, overflow = TextOverflow.Ellipsis` に統一する。
+   - **複製・コピー文言の統一**: 既存データの複製メニュー・ボタンは `複製`、クリップボードへのコピーボタンは `テキストをコピー` に統一する。
 
 ---
 

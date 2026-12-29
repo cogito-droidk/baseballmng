@@ -60,9 +60,9 @@ internal fun BaseRunningStopwatchTab(
     }
     val totalDistance = basePreset.meters * course.baseCount
 
-    var isRunning by remember { mutableStateOf(false) }
-    var startRealtimeMs by remember { mutableLongStateOf(0L) }
-    var elapsedMillis by remember { mutableLongStateOf(0L) }
+    var isRunning by rememberSaveable { mutableStateOf(false) }
+    var startRealtimeMs by rememberSaveable { mutableLongStateOf(0L) }
+    var elapsedMillis by rememberSaveable { mutableLongStateOf(0L) }
     var isNewPb by remember { mutableStateOf(false) }
 
     LaunchedEffect(isRunning) {

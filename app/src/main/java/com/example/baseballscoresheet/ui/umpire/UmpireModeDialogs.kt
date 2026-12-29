@@ -107,7 +107,8 @@ internal fun UmpireModeDialogsHost(
     appSettings: AppSettings,
     availableJaVoices: List<JapaneseVoiceOption>,
     onTestVoice: () -> Unit,
-    onVibrateUndo: () -> Unit
+    onVibrateUndo: () -> Unit,
+    onRestoreChecked: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -118,12 +119,14 @@ internal fun UmpireModeDialogsHost(
             onRestore = {
                 dialogStates.loadedState?.let { viewModel.restoreState(it) }
                 dialogStates.hasCheckedRestore = true
+                onRestoreChecked()
                 dialogStates.showRestoreDialog = false
             },
             onStartNew = {
                 scope.launch { repository.clearUmpireState() }
                 viewModel.resetAll()
                 dialogStates.hasCheckedRestore = true
+                onRestoreChecked()
                 dialogStates.showRestoreDialog = false
             },
             onDismiss = { dialogStates.showRestoreDialog = false }

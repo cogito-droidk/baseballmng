@@ -199,7 +199,8 @@ object PlayerAbilityCalculator {
                 isRisingTrend = player.id in risingPlayerIds, seasonGamesTotal = seasonGamesTotal,
                 baseInnings = filter.baseInnings,
                 weightedCounts = weightedCountsMap[player.id],
-                lowerOrderPrior = lowerOrderPrior
+                lowerOrderPrior = lowerOrderPrior,
+                runningAbilityBonus = runningAbilityBonusByPlayerId[player.id] ?: 0
             )
 
             val radar = computeRadar(input)
@@ -725,7 +726,7 @@ object PlayerAbilityCalculator {
         when (posNum) {
             2 -> acc.catcherGameIds.add(gameId)
             in 3..6 -> acc.infieldGameIds.add(gameId)
-            in 7..9 -> acc.outfieldGameIds.add(gameId)
+            in 7..10 -> acc.outfieldGameIds.add(gameId)
         }
     }
 

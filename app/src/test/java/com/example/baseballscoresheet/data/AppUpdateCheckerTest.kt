@@ -133,4 +133,12 @@ class AppUpdateCheckerTest {
             )
         )
     }
+
+    @Test
+    fun shouldShowWhatsNew_onlyShowsOnFirstLaunchAfterUpdate() {
+        assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "", currentVersion = "1.5.0", hasNotes = true))
+        assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.5.0", currentVersion = "1.5.0", hasNotes = true))
+        assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.4.0", currentVersion = "1.5.0", hasNotes = false))
+        assertTrue(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.4.0", currentVersion = "1.5.0", hasNotes = true))
+    }
 }

@@ -112,6 +112,7 @@ fun ScoreEntryScreen(
     val dialogState = remember { ScoreEntryDialogHostState() }
     var savedWalkoffDismissed by rememberSaveable(gameId) { mutableStateOf(false) }
     var savedPromptedTieBreaker by rememberSaveable(gameId) { mutableStateOf("") }
+    var restoredDialogFlags by remember(gameId) { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (savedWalkoffDismissed) dialogState.walkoffDismissed = true
         if (savedPromptedTieBreaker.isNotBlank()) {
@@ -120,12 +121,17 @@ fun ScoreEntryScreen(
                 .mapNotNull { it.toIntOrNull() }
                 .toSet()
         }
+        restoredDialogFlags = true
     }
-    LaunchedEffect(dialogState.walkoffDismissed) {
-        savedWalkoffDismissed = dialogState.walkoffDismissed
+    LaunchedEffect(dialogState.walkoffDismissed, restoredDialogFlags) {
+        if (restoredDialogFlags) {
+            savedWalkoffDismissed = dialogState.walkoffDismissed
+        }
     }
-    LaunchedEffect(dialogState.promptedTieBreakerInnings) {
-        savedPromptedTieBreaker = dialogState.promptedTieBreakerInnings.sorted().joinToString(",")
+    LaunchedEffect(dialogState.promptedTieBreakerInnings, restoredDialogFlags) {
+        if (restoredDialogFlags) {
+            savedPromptedTieBreaker = dialogState.promptedTieBreakerInnings.sorted().joinToString(",")
+        }
     }
     val haptics = rememberPitchHaptics(isEnabled = { appSettings.scoreVibrationEnabled })
 

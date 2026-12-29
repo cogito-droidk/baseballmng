@@ -395,11 +395,6 @@ private fun AttendanceListContent(
                     }
                 },
                 actions = {
-                    if (selectedTab == 0) {
-                        TextButton(onClick = onOpenTeamBalancer) {
-                            Text("チーム分け")
-                        }
-                    }
                     if (selectedTab == 1 && chartRecords.isNotEmpty()) {
                         IconButton(onClick = { showChartsShareDialog = true }) {
                             Icon(
