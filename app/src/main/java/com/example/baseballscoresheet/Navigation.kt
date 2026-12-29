@@ -25,6 +25,7 @@ import com.example.baseballscoresheet.ui.umpire.UmpireModeScreen
 import com.example.baseballscoresheet.ui.practice.PracticeAnalyticsScreen
 import com.example.baseballscoresheet.ui.practice.PracticePlanListScreen
 import com.example.baseballscoresheet.ui.practice.PracticePlanEditScreen
+import com.example.baseballscoresheet.ui.practice.TeamBalancerScreen
 import com.example.baseballscoresheet.ui.attendance.AttendanceListScreen
 import com.example.baseballscoresheet.ui.attendance.AttendanceEditScreen
 import com.example.baseballscoresheet.ui.dispatch.DispatchPlanListScreen
@@ -284,6 +285,9 @@ fun MainNavigation(repository: DataRepository) {
             onNavigateToEdit = { recordId, teamId, isCopy ->
               backStack.add(AttendanceEdit(recordId, teamId, isCopy))
             },
+            onNavigateToTeamBalancer = {
+              backStack.add(TeamBalancer())
+            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -421,6 +425,15 @@ fun MainNavigation(repository: DataRepository) {
               }
               backStack.add(ScoreTraining(nextScenarioId))
             },
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // 紅白戦・Tボール「戦力均等チーム分け」ガチャ（#121）
+        entry<TeamBalancer> { key ->
+          TeamBalancerScreen(
+            repository = repository,
+            initialAttendanceId = key.initialAttendanceId,
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
