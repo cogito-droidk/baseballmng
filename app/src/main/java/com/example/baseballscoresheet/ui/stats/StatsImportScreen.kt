@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -191,16 +192,16 @@ fun StatsImportScreen(
         onFiscalYearChange = { selectedFiscalYear = it },
         onDivisionChange = { selectedDivisionId = it },
         onRawTextChange = { rawText = it },
-        onPickFile = { fileLauncher.launch(arrayOf("text/*", "text/csv", "application/octet-stream")) },
+        onPickFile = { fileLauncher.safeLaunch(arrayOf("text/*", "text/csv", "application/octet-stream"), context) },
         onCopyTemplate = {
             val sample = CsvStatsImporter.formatGuide(mode).sampleCsv
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@StatsImportContent
             cm.setPrimaryClip(ClipData.newPlainText("template_csv", sample))
             AppToast.show("テンプレートCSVをコピーしました")
         },
         onSaveTemplate = {
             val fileName = CsvStatsImporter.formatGuide(mode).templateFileName
-            saveTemplateLauncher.launch(fileName)
+            saveTemplateLauncher.safeLaunch(fileName, context)
         },
         onPasteSample = {
             rawText = CsvStatsImporter.formatGuide(mode).sampleCsv

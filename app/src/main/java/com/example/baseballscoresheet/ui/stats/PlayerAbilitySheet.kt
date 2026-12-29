@@ -705,6 +705,9 @@ private fun PlayerCardShareDialog(
                 conditionLabel = conditionLabel
             )
         }
+        if (rendered == null) {
+            AppToast.show("画像生成に失敗しました（メモリ不足）")
+        }
         previewBitmap = rendered
         old?.recycle()
         isRendering = false

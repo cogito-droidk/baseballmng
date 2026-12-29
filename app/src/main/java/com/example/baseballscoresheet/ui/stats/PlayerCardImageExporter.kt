@@ -40,7 +40,7 @@ object PlayerCardImageExporter {
         teamName: String,
         periodLabel: String,
         conditionLabel: String? = null
-    ): Bitmap {
+    ): Bitmap? {
         val width = 1080
         val pad = 40f
         val badgesToShow = profile.unlockedBadges.take(24)
@@ -48,7 +48,7 @@ object PlayerCardImageExporter {
         val badgeSectionHeight = 110f + (badgeRows.size.coerceAtLeast(1) * 56f) + 32f
         val totalHeight = (240f + 560f + badgeSectionHeight + 110f).toInt().coerceAtLeast(1080)
 
-        val bmp = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val bmp = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, totalHeight) ?: return null
         val canvas = Canvas(bmp)
         canvas.drawColor(COLOR_BG)
 

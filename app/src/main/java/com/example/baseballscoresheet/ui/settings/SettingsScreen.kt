@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -227,7 +228,7 @@ fun SettingsScreen(
             pendingExportMode = PendingExportMode.SHARE
         },
         onImportClick = {
-            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            importLauncher.safeLaunch(arrayOf("application/json", "text/plain", "*/*"), context)
         },
         onCopyVersionInfo = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -253,7 +254,7 @@ fun SettingsScreen(
                 pendingExportMode = null
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.JAPAN).format(Date())
                 if (mode == PendingExportMode.SAVE_FILE) {
-                    exportLauncher.launch("bebomane_backup_$timestamp.json")
+                    exportLauncher.safeLaunch("bebomane_backup_$timestamp.json", context)
                 } else {
                     scope.launch {
                         isProcessing = true

@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.dispatch
 
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -108,7 +109,7 @@ fun DispatchShareDialog(
                                 title = plan.date.ifBlank { "plan" },
                                 extension = "png"
                             )
-                            saveImageLauncher.launch(fileName)
+                            saveImageLauncher.safeLaunch(fileName, context)
                         },
                         primaryLabel = "画像を共有",
                         primaryIcon = Icons.Outlined.Share,

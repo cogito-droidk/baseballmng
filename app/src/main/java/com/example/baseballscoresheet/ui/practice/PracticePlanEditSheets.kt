@@ -343,7 +343,7 @@ internal fun PracticeGeneralItemDialog(
         confirmEnabled = generalTitle.isNotBlank(),
         onConfirm = {
             if (generalTitle.isNotBlank()) {
-                val dur = generalDuration.toIntOrNull() ?: 15
+                val dur = (generalDuration.toIntOrNull() ?: 15).coerceIn(1, 600)
                 onConfirm(
                     generalTitle.trim(),
                     generalCategory,
@@ -387,7 +387,7 @@ internal fun PracticeGeneralItemDialog(
 
             OutlinedTextField(
                 value = generalDuration,
-                onValueChange = { generalDuration = it },
+                onValueChange = { generalDuration = it.filter(Char::isDigit).take(3) },
                 label = { Text("所要時間（分）") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = AppInputFieldShape,

@@ -4,6 +4,7 @@ import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.content.Context
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -88,7 +89,12 @@ fun LineupOcrImportDialog(
         }
         isRecognizing = true
         try {
-            val image = InputImage.fromFilePath(context, uri)
+            val scaledBitmap = decodeSampledBitmapForOcr(context, uri, maxDimensionPx = 2048)
+            val image = if (scaledBitmap != null) {
+                InputImage.fromBitmap(scaledBitmap, 0)
+            } else {
+                InputImage.fromFilePath(context, uri)
+            }
             val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
             activeRecognizer = recognizer
             recognizer.process(image)
@@ -150,6 +156,10 @@ fun LineupOcrImportDialog(
             isRecognizing = false
             deleteTempCaptureFile(tempFileToDelete)
             AppToast.show("画像の読み込みに失敗しました。別の画像でお試しください", longDuration = true)
+        } catch (_: OutOfMemoryError) {
+            isRecognizing = false
+            deleteTempCaptureFile(tempFileToDelete)
+            AppToast.show("画像が大きすぎるため読み込めませんでした。別の画像でお試しください", longDuration = true)
         }
     }
 
@@ -173,13 +183,15 @@ fun LineupOcrImportDialog(
 
     fun launchCamera() {
         if (isRecognizing) return
-        val (file, uri) = createTempOcrPhotoFileAndUri(context)
-        pendingCaptureFile = file
-        pendingCaptureUri = uri
+        var createdFile: File? = null
         try {
+            val (file, uri) = createTempOcrPhotoFileAndUri(context)
+            createdFile = file
+            pendingCaptureFile = file
+            pendingCaptureUri = uri
             cameraLauncher.launch(uri)
         } catch (_: Exception) {
-            deleteTempCaptureFile(file)
+            deleteTempCaptureFile(createdFile)
             pendingCaptureFile = null
             pendingCaptureUri = null
             AppToast.show("カメラを起動できませんでした", longDuration = true)
@@ -251,7 +263,7 @@ fun LineupOcrImportDialog(
                         Text("カメラで撮影", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
-                        onClick = { galleryLauncher.launch("image/*") },
+                        onClick = { galleryLauncher.safeLaunch("image/*", context) },
                         enabled = !isRecognizing,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
@@ -519,6 +531,28 @@ private fun OcrEditableRowCard(
                 )
             }
         }
+    }
+}
+
+private fun decodeSampledBitmapForOcr(
+    context: Context,
+    uri: Uri,
+    maxDimensionPx: Int = 2048
+): android.graphics.Bitmap? {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        android.graphics.BitmapFactory.decodeStream(stream, null, bounds)
+    } ?: return null
+    val srcW = bounds.outWidth
+    val srcH = bounds.outHeight
+    if (srcW <= 0 || srcH <= 0) return null
+    var sampleSize = 1
+    while (srcW / sampleSize > maxDimensionPx || srcH / sampleSize > maxDimensionPx) {
+        sampleSize *= 2
+    }
+    val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return context.contentResolver.openInputStream(uri)?.use { stream ->
+        android.graphics.BitmapFactory.decodeStream(stream, null, decodeOpts)
     }
 }
 

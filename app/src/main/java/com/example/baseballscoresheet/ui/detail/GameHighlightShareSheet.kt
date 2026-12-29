@@ -356,10 +356,10 @@ internal fun createScoreboardShareBitmap(
     visitorAbbr: String,
     homeAbbr: String,
     liveState: LiveGameState
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val height = 430
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.WHITE)
 

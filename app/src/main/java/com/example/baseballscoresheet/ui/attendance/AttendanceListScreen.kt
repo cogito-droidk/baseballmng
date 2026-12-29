@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.attendance
 
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -247,7 +248,7 @@ fun AttendanceListScreen(
                 AttendanceLogic.summarizeCoaches(record, eligibleCoaches)
         },
         onOpenCsvImport = {
-            csvImportLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel"))
+            csvImportLauncher.safeLaunch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel"), context)
         },
         onOpenTeamBalancer = onNavigateToTeamBalancer,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },

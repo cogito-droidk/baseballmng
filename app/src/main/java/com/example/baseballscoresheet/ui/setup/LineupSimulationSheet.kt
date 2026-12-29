@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.setup
 
 import android.graphics.Bitmap
+import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -311,7 +312,7 @@ fun LineupSimulationSheet(
                         onSharePng = {
                             result?.let { res ->
                                 scope.launch {
-                                    sharePreviewBitmap = withContext(Dispatchers.Default) {
+                                    val rendered = withContext(Dispatchers.Default) {
                                         LineupExpectedRunsImageExporter.renderBitmap(
                                             ruleLabel = activeRuleLabel,
                                             innings = innings,
@@ -321,6 +322,11 @@ fun LineupSimulationSheet(
                                             baseline = baseline,
                                             lockedSlotIndices = lockedSlotIndices
                                         )
+                                    }
+                                    if (rendered == null) {
+                                        AppToast.show("画像生成に失敗しました（メモリ不足）")
+                                    } else {
+                                        sharePreviewBitmap = rendered
                                     }
                                 }
                             }

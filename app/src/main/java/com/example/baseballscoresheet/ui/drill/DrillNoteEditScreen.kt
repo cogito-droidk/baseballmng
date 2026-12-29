@@ -4,6 +4,7 @@ import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -176,7 +177,7 @@ fun DrillNoteEditScreen(
                     AppToast.show("動画URLは http:// または https:// で始まる有効なURLを入力してください")
                 } else {
                     isSaving = true
-                    val duration = (estimatedMinutesText.toIntOrNull() ?: 15).coerceAtLeast(1)
+                    val duration = (estimatedMinutesText.toIntOrNull() ?: 15).coerceIn(1, 600)
                     val cleanedPoints = keyPoints.map { it.trim() }.filter { it.isNotEmpty() }
                     val newNote = DrillNote(
                         id = if (isNew) System.currentTimeMillis() else noteId,
@@ -309,7 +310,7 @@ fun DrillNoteEditScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(
                                     value = estimatedMinutesText,
-                                    onValueChange = { estimatedMinutesText = it },
+                                    onValueChange = { estimatedMinutesText = it.filter(Char::isDigit).take(3) },
                                     suffix = { Text("分") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -331,7 +332,7 @@ fun DrillNoteEditScreen(
                             Text("画像・解説図ストック", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilledTonalButton(
-                                    onClick = { imagePickerLauncher.launch("image/*") },
+                                    onClick = { imagePickerLauncher.safeLaunch("image/*", context) },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -349,7 +350,7 @@ fun DrillNoteEditScreen(
                                     .fillMaxWidth()
                                     .height(100.dp)
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                    .clickable { imagePickerLauncher.launch("image/*") },
+                                    .clickable { imagePickerLauncher.safeLaunch("image/*", context) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

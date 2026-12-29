@@ -102,7 +102,10 @@ fun UmpireModeScreen(
     defaultMuted: Boolean = true,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: UmpireViewModel = viewModel(LocalActivity.current as ComponentActivity)
+    viewModel: UmpireViewModel = run {
+        val owner = LocalActivity.current as? ComponentActivity
+        if (owner != null) viewModel(owner) else viewModel()
+    }
 ) {
     val context = LocalContext.current
     val teams by repository.teams.collectAsState()
@@ -158,11 +161,13 @@ fun UmpireModeScreen(
 
     LaunchedEffect(context) {
         delay(300L) // 画面遷移アニメーション（240ms）完了後に TTS を初期化してカクつきを防止
-        val instance = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
+        val instance = runCatching {
+            TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                }
             }
-        }
+        }.getOrNull()
         tts = instance
     }
 
