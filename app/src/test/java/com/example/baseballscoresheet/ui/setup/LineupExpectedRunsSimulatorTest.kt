@@ -568,7 +568,7 @@ class LineupExpectedRunsSimulatorTest {
         val extreme = BatterRunProfile(
             playerId = 1L, playerName = "X", plateAppearances = 10,
             singleRate = 0.0, doubleRate = 0.0, tripleRate = 0.0, homeRunRate = 1.0,
-            walkRate = 0.5, stealRate = 0.0, source = BatterProfileSource.MANUAL_PRESET
+            walkRate = 0.5, stealRate = 0.0, source = BatterProfileSource.PRESET
         )
         assertTrue(extreme.slgEstimate in 0.0..4.0)
 
