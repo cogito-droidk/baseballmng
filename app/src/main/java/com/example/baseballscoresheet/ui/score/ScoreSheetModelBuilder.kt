@@ -149,8 +149,9 @@ internal object ScoreSheetModelBuilder {
                     (record.isTop != isTop && targetId !in battingPlayerIds)
                 if (isDefenseSub) {
                     val memoPos = record.memo.substringAfter("→", "").trim().takeIf { it.isNotEmpty() }
+                    val validFielders = PlayClassification.validFielderRange(game.isTeeBall, game.isTossBall)
                     val posNum = resolveDefensePositionNumber(memoPos)
-                        ?: record.fielderInvolved?.takeIf { it in 1..9 }
+                        ?: record.fielderInvolved?.takeIf { it in validFielders }
                         ?: resolveDefensePositionNumber(lineups.find { it.playerId == targetId }?.position)
                     val targetPlayer = opponentPlayers.find { it.id == targetId }
                         ?: allPlayers.find { it.id == targetId }
@@ -1005,12 +1006,11 @@ internal object ScoreSheetModelBuilder {
                                 }
                             }
                             "捕球" -> if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym"
-                            else -> if (!seq.isNullOrBlank() && seq.contains("-")) {
-                                val parts = seq.split("-").filter { it.isNotBlank() }
-                                val efStr = ef?.toString()
-                                val matchIdx = if (efStr != null) parts.indexOfFirst { it == efStr } else -1
-                                if (matchIdx >= 0) {
-                                    parts.mapIndexed { idx, p -> if (idx == matchIdx) "$p$errSym" else p }.joinToString("-")
+                            else -> if (!seq.isNullOrBlank() && seq.containsAnyDelimiter()) {
+                                val parts = extractFielderNumbers(seq)
+                                val efIdx = if (ef != null) parts.indexOfFirst { it == ef } else -1
+                                if (parts.size >= 2 && efIdx >= 0) {
+                                    parts.mapIndexed { idx, p -> if (idx == efIdx) "$p$errSym" else "$p" }.joinToString("-")
                                 } else {
                                     "$seq$errSym"
                                 }
@@ -1023,7 +1023,7 @@ internal object ScoreSheetModelBuilder {
                     }
                     "野選" -> {
                         if (!record.isEarnedRun) cell.isEarnedRun = false
-                        val parts = pSeq?.split("-")?.filter { it.isNotBlank() }.orEmpty()
+                        val parts = extractFielderNumbers(pSeq)
                         cell.dest1Cause = if (parts.size >= 2) {
                             "${parts.first()}${symbols.fieldersChoice}${parts.drop(1).joinToString("-")}"
                         } else {
@@ -1145,7 +1145,9 @@ internal object ScoreSheetModelBuilder {
         val fieldingByOrder = computeFieldingByOrder(
             records = sortedRecords,
             lineups = currentLineups,
-            defenseAttackIsTop = !isTop
+            defenseAttackIsTop = !isTop,
+            isTeeBall = game.isTeeBall,
+            isTossBall = game.isTossBall
         )
 
         // 行データの構築
@@ -1286,15 +1288,22 @@ internal object ScoreSheetModelBuilder {
 
     private class FieldingTally(var putOuts: Int = 0, var assists: Int = 0, var errors: Int = 0)
 
-    private fun parseFielderSequence(seq: String?): List<Int> =
-        seq.orEmpty().split(Regex("[^0-9]+")).mapNotNull { it.toIntOrNull() }.filter { it in 1..9 }
+    private fun String.containsAnyDelimiter(): Boolean =
+        contains("-") || contains("・") || contains(".") || contains("→")
+
+    private fun parseFielderSequence(seq: String?, maxFielders: Int = 10): List<Int> =
+        extractFielderNumbers(seq, maxFielders = maxFielders)
 
     /** 守備側記録から守備位置番号ごとの刺殺・補殺・失策を時系列で集計し、各時点の守備選手（打順）へ帰属させる */
     internal fun computeFieldingByOrder(
         records: List<PitchRecord>,
         lineups: List<GameLineup>,
-        defenseAttackIsTop: Boolean? = null
+        defenseAttackIsTop: Boolean? = null,
+        isTeeBall: Boolean = false,
+        isTossBall: Boolean = false
     ): Map<Int, FieldingSummary> {
+        val validFielders = PlayClassification.validFielderRange(isTeeBall, isTossBall)
+        val maxFielders = validFielders.last
         val orderToPos = mutableMapOf<Int, Int>()
         val playerToOrder = mutableMapOf<Long, Int>()
         lineups.forEach { l ->
@@ -1460,9 +1469,9 @@ internal object ScoreSheetModelBuilder {
             if (evType != PitchRecord.EVENT_AT_BAT && evType != PitchRecord.EVENT_RUNNER && evType != PitchRecord.EVENT_PITCH) return@forEachIndexed
             val effType = PlayClassification.effectivePlayResultType(record)
             val errPos = record.errorFielder ?: record.fielderInvolved.takeIf { effType == "エラー" }
-            if (errPos != null && errPos in 1..9) tally(errPos)?.let { it.errors++ }
+            if (errPos != null && errPos in validFielders) tally(errPos)?.let { it.errors++ }
             val secErrPos = record.secondaryErrorFielder
-            if (secErrPos != null && secErrPos in 1..9) tally(secErrPos)?.let { it.errors++ }
+            if (secErrPos != null && secErrPos in validFielders) tally(secErrPos)?.let { it.errors++ }
             val inferredFinish = if (evType == PitchRecord.EVENT_PITCH) {
                 PlayClassification.inferCountFinishDetail(record, balls, strikes)
             } else {
@@ -1491,7 +1500,7 @@ internal object ScoreSheetModelBuilder {
                     val seqStr = record.playSequence?.takeIf { it.isNotBlank() }
                         ?: record.runnerOutSequence?.takeIf { it.isNotBlank() }
                     applySequence(
-                        seq = parseFielderSequence(seqStr),
+                        seq = parseFielderSequence(seqStr, maxFielders = maxFielders),
                         doublePlayLike = runnerOuts >= 2,
                         outsInPlay = runnerOuts
                     )
@@ -1516,7 +1525,7 @@ internal object ScoreSheetModelBuilder {
                 } else {
                     record.playSequence?.takeIf { it.isNotBlank() }
                 }
-                val seq = parseFielderSequence(seqStr)
+                val seq = parseFielderSequence(seqStr, maxFielders = maxFielders)
                 val dpOuts = record.runnerMovements.count { it.isOut }.takeIf { it >= 2 }
                     ?: if (detail == "三重殺") 3 else 2
                 when {
@@ -1531,7 +1540,7 @@ internal object ScoreSheetModelBuilder {
                         }
                     }
                     detail in PlayClassification.STRIKEOUT_DETAILS -> tally(2)?.let { it.putOuts++ }
-                    record.fielderInvolved in 1..9 -> {
+                    record.fielderInvolved in validFielders -> {
                         val f = record.fielderInvolved ?: return@forEachIndexed
                         if (isDp) {
                             tally(f)?.let { it.putOuts += dpOuts }
@@ -1678,7 +1687,7 @@ internal object ScoreSheetModelBuilder {
         )
     }
 
-    private val DEFENSE_POS_TOKEN_REGEX = Regex("(投|捕|一|二|三|遊|左|中|右|DH|[1-9]|ピッチャー|投手|キャッチャー|捕手|ファースト|一塁手?|セカンド|二塁手?|サード|三塁手?|ショート|遊撃手|レフト|左翼手|センター|中堅手|ライト|右翼手|P|C|1B|2B|3B|SS|LF|CF|RF)")
+    private val DEFENSE_POS_TOKEN_REGEX = Regex("(投|捕|一|二|三|遊|左|中セン|中堅|中|右|DH|10|[1-9]|ピッチャー|投手|キャッチャー|捕手|ファースト|一塁手?|セカンド|二塁手?|サード|三塁手?|ショート|遊撃手|レフト|左翼手|センター|中堅手|ライト|右翼手|P|C|1B|2B|3B|SS|LF|CF|RF)")
 
     private fun extractPositionTokenBeforeArrow(memo: String): Int? {
         val before = memo.substringBefore("→").trim()
@@ -1706,6 +1715,7 @@ internal object ScoreSheetModelBuilder {
             "7", "左", "レフト", "左翼手", "LF" -> 7
             "8", "中", "センター", "中堅手", "CF" -> 8
             "9", "右", "ライト", "右翼手", "RF" -> 9
+            "10", "中セン", "中堅" -> 10
             else -> null
         }
     }

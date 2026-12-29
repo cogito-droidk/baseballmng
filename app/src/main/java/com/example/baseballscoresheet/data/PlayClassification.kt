@@ -262,6 +262,52 @@ object PlayClassification {
         detail == "振り逃げ(セーフ)" || detail == "振り逃げ"
 
     /**
+     * 振り逃げ（セーフ出塁）時の自責点フラグを単一ソースで解決する。
+     * 捕逸（PB）由来は false、暴投（WP）由来は true、その他は defaultValue を返す。
+     */
+    fun resolveDroppedThirdStrikeIsEarnedRun(
+        playResultDetail: String?,
+        memo: String = "",
+        movementCauses: Iterable<String> = emptyList(),
+        defaultValue: Boolean = false
+    ): Boolean {
+        if (!isDroppedThirdStrikeDetail(playResultDetail)) return defaultValue
+        val isPassedBall = memo.contains("捕逸") ||
+            memo.contains("パスボール") ||
+            memo.contains("PB") ||
+            movementCauses.any { it.contains("PB") }
+        if (isPassedBall) return false
+        val isWildPitch = memo.contains("暴投") ||
+            memo.contains("WP") ||
+            movementCauses.any { it.contains("WP") }
+        if (isWildPitch) return true
+        return defaultValue
+    }
+
+    /**
+     * 打席結果記録時の自責点フラグ（isEarnedRun）を単一ソースで解決する。
+     * エラー・打撃妨害は false、振り逃げ(セーフ)は捕逸=false / 暴投=true / その他=defaultValue。
+     */
+    fun resolveAtBatIsEarnedRun(
+        playResultType: String?,
+        playResultDetail: String?,
+        memo: String = "",
+        movementCauses: Iterable<String> = emptyList(),
+        defaultValue: Boolean = true
+    ): Boolean {
+        if (playResultType == "エラー" || playResultDetail == "打撃妨害") return false
+        if (isDroppedThirdStrikeDetail(playResultDetail)) {
+            return resolveDroppedThirdStrikeIsEarnedRun(
+                playResultDetail = playResultDetail,
+                memo = memo,
+                movementCauses = movementCauses,
+                defaultValue = defaultValue
+            )
+        }
+        return defaultValue
+    }
+
+    /**
      * 打点（RBI）対象外となるプレー種別・詳細かどうかを判定する。
      * SCOREBOOK_NOTATION.md 準拠（走塁イベント・エラー・併殺打・三重殺・三振/振り逃げ・守備妨害・反則打球）。
      */

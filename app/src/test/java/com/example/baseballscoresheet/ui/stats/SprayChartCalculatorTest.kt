@@ -122,4 +122,20 @@ class SprayChartCalculatorTest {
         )
         assertEquals(listOf(1L), filtered.map { it.id })
     }
+
+    @Test
+    fun calculateSprayChart_includesFielderTenOnlyForTeeOrTossBall() {
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                fielderInvolved = 10, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT
+            )
+        )
+        assertEquals(0, calculateSprayChart(records).totalCount)
+        assertEquals(1, calculateSprayChart(records, isTossBall = true).totalCount)
+        assertEquals(1, calculateSprayChart(records, isTeeBall = true).totalCount)
+    }
 }

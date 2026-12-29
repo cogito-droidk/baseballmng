@@ -527,4 +527,89 @@ class ScoreStatsUtilsTest {
         // 通常の日中（12:00 -> 10:00 終了済み）は0分
         assertEquals(0, ScoreStatsUtils.calculateRemainingMinutes("10:00", 12 * 60))
     }
+
+    @Test
+    fun extractFielderNumbers_preservesTenFielderWithoutSplitting() {
+        assertEquals(listOf(3, 10), extractFielderNumbers("3-10"))
+        assertEquals(listOf(10, 4, 3), extractFielderNumbers("10・4-3"))
+        assertEquals(listOf(3), extractFielderNumbers("3-10", maxFielders = 9))
+        assertEquals(listOf(6, 10), extractFielderNumbers("6→10"))
+    }
+
+    @Test
+    fun hasRunnerOvertake_detectsImplicitStayOnBaseWhenDestIsNull() {
+        // 2塁走者が暗黙据え置き(dest=null, hasRunner2=true)、1塁走者が3塁へ → 追い越し
+        assertTrue(
+            hasRunnerOvertake(
+                batterDest = null,
+                runner1Dest = 3,
+                runner2Dest = null,
+                runner3Dest = null,
+                hasRunner1 = true,
+                hasRunner2 = true,
+                hasRunner3 = false
+            )
+        )
+        // 1塁走者が暗黙据え置き(dest=null, hasRunner1=true)、打者が2塁へ → 追い越し
+        assertTrue(
+            hasRunnerOvertake(
+                batterDest = 2,
+                runner1Dest = null,
+                runner2Dest = null,
+                runner3Dest = null,
+                hasRunner1 = true,
+                hasRunner2 = false,
+                hasRunner3 = false
+            )
+        )
+        // 2塁に走者がいない(hasRunner2=false)なら1塁走者の3塁進塁は正常
+        assertFalse(
+            hasRunnerOvertake(
+                batterDest = null,
+                runner1Dest = 3,
+                runner2Dest = null,
+                runner3Dest = null,
+                hasRunner1 = true,
+                hasRunner2 = false,
+                hasRunner3 = false
+            )
+        )
+    }
+
+    @Test
+    fun resolveAtBatIsEarnedRun_unifiesDroppedThirdStrikeWildPitchAndPassedBall() {
+        // 捕逸由来は非自責
+        assertFalse(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "その他",
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "捕逸",
+                defaultValue = true
+            )
+        )
+        // 暴投由来は自責
+        assertTrue(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "その他",
+                playResultDetail = "振り逃げ(セーフ)",
+                memo = "暴投",
+                defaultValue = false
+            )
+        )
+        // 原因未指定は defaultValue を尊重
+        assertFalse(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "その他",
+                playResultDetail = "振り逃げ(セーフ)",
+                defaultValue = false
+            )
+        )
+        assertTrue(
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = "安打",
+                playResultDetail = "単打",
+                defaultValue = true
+            )
+        )
+    }
 }

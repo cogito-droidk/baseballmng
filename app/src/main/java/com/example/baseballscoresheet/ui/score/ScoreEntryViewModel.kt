@@ -9,6 +9,7 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.GamePreset
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
@@ -436,7 +437,12 @@ class ScoreEntryViewModel(
             pitchSubType = resolvedSubType,
             runnerMovements = movements,
             isPitchCounted = true,
-            isEarnedRun = true
+            isEarnedRun = PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = playResultType,
+                playResultDetail = playResultDetail,
+                movementCauses = movements.map { it.cause },
+                defaultValue = !PlayClassification.isDroppedThirdStrikeDetail(playResultDetail)
+            )
         )
 
         insertPitchRecordAndClearRedoUnlocked(record)
@@ -825,7 +831,12 @@ class ScoreEntryViewModel(
             runnerMovements = movements,
             isPitchCounted = input.countAsPitch,
             errorFielder = errorFielder,
-            secondaryErrorFielder = input.secondaryErrorFielder?.takeIf { it in 1..9 },
+            secondaryErrorFielder = input.secondaryErrorFielder?.takeIf {
+                it in PlayClassification.validFielderRange(
+                    isTeeBall = state.game?.isTeeBall == true,
+                    isTossBall = state.game?.isTossBall == true
+                )
+            },
             battedBallType = input.battedBallType,
             hitLocation = input.hitLocation,
             isBuntHit = input.isBuntHit,
@@ -892,7 +903,10 @@ class ScoreEntryViewModel(
         }
 
         val resolvedSecondaryErrorFielder = input.secondaryErrorFielder?.takeIf {
-            it in 1..9 && normalizedEventName in setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球")
+            it in PlayClassification.validFielderRange(
+                isTeeBall = state.game?.isTeeBall == true,
+                isTossBall = state.game?.isTossBall == true
+            ) && normalizedEventName in setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球")
         }
 
         val advanceCauseCode = resolveRunnerEventCauseCode(
@@ -1956,23 +1970,25 @@ class ScoreEntryViewModel(
      * 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）
      */
     fun finishGame(endReason: String = "", onFinished: () -> Unit) {
-        val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return
-        val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
-            game.endTime
-        } else {
-            val cal = java.util.Calendar.getInstance()
-            val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-            ScoreStatsUtils.formatClockTime(nowMinutes)
-        }
         viewModelScope.launch {
-            repository.insertGame(
-                game.copy(
-                    isFinished = true,
-                    endReason = endReason.trim(),
-                    endTime = resolvedEndTime
+            recordMutex.withLock {
+                val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+                val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
+                    game.endTime
+                } else {
+                    val cal = java.util.Calendar.getInstance()
+                    val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                    ScoreStatsUtils.formatClockTime(nowMinutes)
+                }
+                repository.insertGame(
+                    game.copy(
+                        isFinished = true,
+                        endReason = endReason.trim(),
+                        endTime = resolvedEndTime
+                    )
                 )
-            )
-            onFinished()
+                onFinished()
+            }
         }
     }
 
