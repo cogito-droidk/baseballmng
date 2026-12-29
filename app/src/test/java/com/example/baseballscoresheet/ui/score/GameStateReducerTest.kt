@@ -2187,4 +2187,21 @@ class GameStateReducerTest {
         assertEquals(1, live.batterStatsMap[vPlayers[0].id]?.runs)
         assertEquals(0, live.batterStatsMap[vPlayers[2].id]?.plateAppearances ?: 0)
     }
+
+    @Test
+    fun reduceGameState_tiebreakWithTwoOutsBefore_preservesTwoOuts() {
+        val tiebreak = PitchRecord(
+            id = 1L, gameId = game.id, inning = 8, isTop = true,
+            batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 0,
+            pitchResult = "走塁イベント", playResultType = "走塁", playResultDetail = "タイブレーク配置",
+            outsBefore = 2, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "110",
+            eventType = PitchRecord.EVENT_RUNNER,
+            runnerMovements = listOf(
+                RunnerMovement(vPlayers[7].id, 0, 1),
+                RunnerMovement(vPlayers[6].id, 0, 2)
+            )
+        )
+        val live = GameStateReducer.reduceGameState(game, lineups, listOf(tiebreak))
+        assertEquals(2, live.outs)
+    }
 }

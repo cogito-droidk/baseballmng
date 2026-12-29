@@ -322,4 +322,29 @@ class BattingSkillEstimatorTest {
         assertEquals(1.0, prior.avg, 1e-6)
         assertEquals(1.0, prior.slg, 1e-6)
     }
+
+    @Test
+    fun aggregateFromRecords_manualLinesIncludeSacFliesInObpDenomAndOps() {
+        val manualLine = ManualBatterLine(
+            playerId = 5L,
+            pa = 10,
+            singles = 3,
+            walks = 1,
+            sacFlies = 2
+        )
+        val game = testGame(id = 100L, date = "2026-06-01").copy(
+            manualStats = ManualGameStats(batterLines = listOf(manualLine))
+        )
+        val counts = BattingSkillEstimator.aggregateFromRecords(
+            pitchRecords = emptyList(),
+            games = listOf(game),
+            teamId = 10L,
+            useTimeDecay = false
+        ).getValue(5L)
+
+        // PA=10, AB=7, H=3, BB=1, SF=2 -> OBP分母=10 (AB+BB+SF), OBP=4/10=0.4, SLG=3/7
+        assertEquals(7.0, counts.weightedAb, 1e-6)
+        assertEquals(10.0, counts.weightedObpDenom, 1e-6)
+        assertEquals((4.0 / 10.0) + (3.0 / 7.0), counts.weightedOps, 1e-6)
+    }
 }

@@ -386,7 +386,7 @@ object LineupExpectedRunsSimulator {
         weightedAb = weightedAb,
         weightedSingles = weightedSingles,
         weightedDoubles = weightedDoubles,
-        weightedTriples = triples.toDouble().takeIf { weightedTriples == 0.0 && weightedPa == pa.toDouble() } ?: weightedTriples,
+        weightedTriples = weightedTriples,
         weightedHomeRuns = weightedHomeRuns,
         weightedWalksAndHbp = weightedWalksAndHbp,
         weightedStolenBases = weightedStolenBases,

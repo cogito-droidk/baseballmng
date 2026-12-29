@@ -467,6 +467,15 @@ fun TournamentBoardTab(
         )
     }
 
+    androidx.compose.runtime.DisposableEffect(sharePreview) {
+        val previewBmp = sharePreview?.second
+        onDispose {
+            if (previewBmp != null && !previewBmp.isRecycled) {
+                runCatching { previewBmp.recycle() }
+            }
+        }
+    }
+
     sharePreview?.let { (board, bitmap) ->
         BitmapSharePreviewDialog(
             title = if (board.type == TournamentBoardType.LEAGUE) "${board.title} 星取表" else "${board.title} トーナメント表",
@@ -474,13 +483,7 @@ fun TournamentBoardTab(
             bitmap = bitmap,
             filePrefix = if (board.type == TournamentBoardType.LEAGUE) "league_standing" else "tournament_bracket",
             chooserTitle = "${board.title} を共有",
-            onDismiss = {
-                val oldBmp = sharePreview?.second
-                sharePreview = null
-                if (oldBmp != null && !oldBmp.isRecycled) {
-                    runCatching { oldBmp.recycle() }
-                }
-            }
+            onDismiss = { sharePreview = null }
         )
     }
 

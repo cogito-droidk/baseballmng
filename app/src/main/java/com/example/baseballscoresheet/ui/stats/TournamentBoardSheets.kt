@@ -108,19 +108,19 @@ fun TournamentBoardCreateSheet(
     var selectedSeasonId by remember(initialBoard?.id, defaultSeasonId) {
         mutableStateOf(if (initialBoard != null) initialBoard.seasonId else defaultSeasonId)
     }
-    var tournamentName by remember(initialBoard?.id) {
+    var tournamentName by remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard?.tournamentName ?: "")
     }
-    var title by remember(initialBoard?.id) {
+    var title by remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard?.title ?: "")
     }
-    var isTitleManuallyEdited by remember(initialBoard?.id) {
+    var isTitleManuallyEdited by remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard != null && initialBoard.title.isNotBlank() && initialBoard.title != initialBoard.tournamentName)
     }
-    var pointRule by remember(initialBoard?.id) {
+    var pointRule by remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf(initialBoard?.pointRule ?: PointRule.WIN3_DRAW1_LOSS0)
     }
-    var bracketSize by remember(initialBoard?.id) {
+    var bracketSize by remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableIntStateOf(initialBoard?.bracketSize ?: 8)
     }
     var teamSearchQuery by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf("") }
@@ -128,7 +128,7 @@ fun TournamentBoardCreateSheet(
     var validationError by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf<String?>(null) }
     var isSubmitting by remember(initialBoard?.id, initialBoard?.updatedAt) { mutableStateOf(false) }
 
-    val selectedMasterOpponentIds = remember(initialBoard?.id) {
+    val selectedMasterOpponentIds = remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateListOf<Long>().apply {
             initialBoard?.teams
                 ?.filter { !it.isMyTeam && it.linkedTeamId != null }
@@ -136,24 +136,24 @@ fun TournamentBoardCreateSheet(
                 ?.let { addAll(it) }
         }
     }
-    val manualTeams = remember(initialBoard?.id) {
+    val manualTeams = remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateListOf<BoardTeam>().apply {
             initialBoard?.teams
                 ?.filter { !it.isMyTeam && it.linkedTeamId == null }
                 ?.let { addAll(it) }
         }
     }
-    val shortNameOverrides = remember(initialBoard?.id) {
+    val shortNameOverrides = remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateOf<Map<String, String>>(
             initialBoard?.teams?.associate { it.id to it.shortName } ?: emptyMap()
         )
     }
-    val seedTeamIds = remember(initialBoard?.id) {
+    val seedTeamIds = remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateListOf<String>().apply {
             initialBoard?.seedTeamIds?.let { addAll(it) }
         }
     }
-    val teamOrderIds = remember(initialBoard?.id) {
+    val teamOrderIds = remember(initialBoard?.id, initialBoard?.updatedAt) {
         mutableStateListOf<String>().apply {
             initialBoard?.teams?.map { it.id }?.let { addAll(it) }
         }
@@ -1115,6 +1115,12 @@ fun BoardMatchResultSheet(
     val nameB = teamB?.name ?: "未定"
 
     var status by remember(match.id) { mutableStateOf(match.status) }
+    var isLotteryWin by remember(match.id) {
+        mutableStateOf(
+            (match.status == BoardMatchStatus.FORFEIT_A || match.status == BoardMatchStatus.FORFEIT_B) &&
+                match.scoreA != null && match.scoreB != null
+        )
+    }
     var scoreA by remember(match.id) { mutableIntStateOf(match.scoreA ?: 0) }
     var scoreB by remember(match.id) { mutableIntStateOf(match.scoreB ?: 0) }
     var linkedGameId by remember(match.id) { mutableStateOf(match.linkedGameId) }
@@ -1170,12 +1176,21 @@ fun BoardMatchResultSheet(
                     status = BoardMatchStatus.FINAL,
                     linkedGameId = linkedGameId
                 )
-                BoardMatchStatus.FORFEIT_A, BoardMatchStatus.FORFEIT_B -> match.copy(
-                    scoreA = if (linkedGameId != null || match.scoreA != null) scoreA else null,
-                    scoreB = if (linkedGameId != null || match.scoreB != null) scoreB else null,
-                    status = status,
-                    linkedGameId = linkedGameId
-                )
+                BoardMatchStatus.FORFEIT_A, BoardMatchStatus.FORFEIT_B -> if (isLotteryWin) {
+                    match.copy(
+                        scoreA = scoreA,
+                        scoreB = scoreB,
+                        status = status,
+                        linkedGameId = linkedGameId
+                    )
+                } else {
+                    match.copy(
+                        scoreA = null,
+                        scoreB = null,
+                        status = status,
+                        linkedGameId = null
+                    )
+                }
             }
             onSave(saved)
         }
@@ -1197,7 +1212,10 @@ fun BoardMatchResultSheet(
                         onClick = {
                             linkedGameId = cand.gameId
                             val aIsMy = teamA?.isMyTeam == true
-                            status = TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(cand, aIsMy)
+                            val nextStatus = TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(cand, aIsMy)
+                            status = nextStatus
+                            isLotteryWin = nextStatus == BoardMatchStatus.FORFEIT_A ||
+                                nextStatus == BoardMatchStatus.FORFEIT_B
                             if (aIsMy) {
                                 scoreA = cand.myScore
                                 scoreB = cand.opponentScore
@@ -1263,28 +1281,28 @@ fun BoardMatchResultSheet(
             ) {
                 FilterChip(
                     selected = status == BoardMatchStatus.FINAL,
-                    onClick = { status = BoardMatchStatus.FINAL },
+                    onClick = { status = BoardMatchStatus.FINAL; isLotteryWin = false },
                     label = { Text("通常スコア") }
                 )
                 FilterChip(
-                    selected = status == BoardMatchStatus.FORFEIT_A,
-                    onClick = { status = BoardMatchStatus.FORFEIT_A; linkedGameId = null },
+                    selected = status == BoardMatchStatus.FORFEIT_A && !isLotteryWin,
+                    onClick = { status = BoardMatchStatus.FORFEIT_A; isLotteryWin = false; linkedGameId = null },
                     label = { Text("${teamA?.shortName ?: "A"} 不戦勝") }
                 )
                 FilterChip(
-                    selected = status == BoardMatchStatus.FORFEIT_B,
-                    onClick = { status = BoardMatchStatus.FORFEIT_B; linkedGameId = null },
+                    selected = status == BoardMatchStatus.FORFEIT_B && !isLotteryWin,
+                    onClick = { status = BoardMatchStatus.FORFEIT_B; isLotteryWin = false; linkedGameId = null },
                     label = { Text("${teamB?.shortName ?: "B"} 不戦勝") }
                 )
                 FilterChip(
                     selected = status == BoardMatchStatus.UNPLAYED,
-                    onClick = { status = BoardMatchStatus.UNPLAYED; linkedGameId = null },
+                    onClick = { status = BoardMatchStatus.UNPLAYED; isLotteryWin = false; linkedGameId = null },
                     label = { Text("未消化") }
                 )
             }
 
             // 得点手入力（共通 NumberStepperRow 使用）
-            if (status == BoardMatchStatus.FINAL) {
+            if (status == BoardMatchStatus.FINAL || isLotteryWin) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1327,7 +1345,7 @@ fun BoardMatchResultSheet(
                         onIncrement = { scoreB = (scoreB + 1).coerceAtMost(99); linkedGameId = null }
                     )
                 }
-                if (board.type == TournamentBoardType.BRACKET && scoreA == scoreB) {
+                if (board.type == TournamentBoardType.BRACKET && (scoreA == scoreB || isLotteryWin)) {
                     Text(
                         text = "同点時の勝者（抽選勝ち）を選択できます",
                         style = MaterialTheme.typography.labelSmall,
@@ -1335,13 +1353,13 @@ fun BoardMatchResultSheet(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = status == BoardMatchStatus.FORFEIT_A,
-                            onClick = { status = BoardMatchStatus.FORFEIT_A },
+                            selected = status == BoardMatchStatus.FORFEIT_A && isLotteryWin,
+                            onClick = { status = BoardMatchStatus.FORFEIT_A; isLotteryWin = true },
                             label = { Text("${teamA?.shortName ?: "A"} 抽選勝ち") }
                         )
                         FilterChip(
-                            selected = status == BoardMatchStatus.FORFEIT_B,
-                            onClick = { status = BoardMatchStatus.FORFEIT_B },
+                            selected = status == BoardMatchStatus.FORFEIT_B && isLotteryWin,
+                            onClick = { status = BoardMatchStatus.FORFEIT_B; isLotteryWin = true },
                             label = { Text("${teamB?.shortName ?: "B"} 抽選勝ち") }
                         )
                     }
