@@ -326,4 +326,14 @@ class PracticeUtilsTest {
         assertEquals(0, status?.itemIndex)
         assertEquals(30, status?.remainingMinutes)
     }
+
+    @Test
+    fun extractGradeNumber_offsetsJuniorHighAboveElementary() {
+        val elem6 = Player(id = 1L, teamId = 1L, name = "小6", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", grade = "小6")
+        val jh1 = Player(id = 2L, teamId = 1L, name = "中1", kana = "", defaultUniformNumber = 2, throwBat = "右投右打", grade = "中1")
+        val jh3 = Player(id = 3L, teamId = 1L, name = "中3", kana = "", defaultUniformNumber = 3, throwBat = "右投右打", grade = "中3")
+        assertTrue(jh1.extractGradeNumber() > elem6.extractGradeNumber())
+        assertEquals(7, jh1.extractGradeNumber())
+        assertEquals(9, jh3.extractGradeNumber())
+    }
 }

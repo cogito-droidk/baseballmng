@@ -5,10 +5,22 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.ui.PositionUtils
 import com.example.baseballscoresheet.ui.toPositionShort
 import kotlinx.serialization.Serializable
+import java.util.concurrent.atomic.AtomicLong
+
+private val subStepIdCounter = AtomicLong(0L)
+
+private fun nextSubStepId(): Long {
+    val now = System.currentTimeMillis()
+    while (true) {
+        val prev = subStepIdCounter.get()
+        val next = maxOf(now, prev + 1L)
+        if (subStepIdCounter.compareAndSet(prev, next)) return next
+    }
+}
 
 @Serializable
 data class SubStep(
-    val id: Long = System.currentTimeMillis(),
+    val id: Long = nextSubStepId(),
     val inning: String,
     val description: String,
     val targetBattingOrder: Int? = null,
@@ -80,13 +92,16 @@ object LineupSubstitutionLogic {
         val bodyWithoutOrderTag = description.replace(trailingOrderTagRegex, "").trim()
         val trailingBracketRegex = Regex("""^(.*?)\s*[(\uFF08]([^→)\uFF09]*)→\s*([^)\uFF09\s]+)[)\uFF09]\s*$""")
         val segments = bodyWithoutOrderTag.split(Regex("""[➡↔]"""))
-        for (segment in segments) {
-            val match = trailingBracketRegex.matchEntire(segment.trim()) ?: continue
+        for ((segIdx, segment) in segments.withIndex()) {
+            val segOrderTag = trailingOrderTagRegex.find(segment)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: if (segIdx == segments.lastIndex) descriptionOrderTag else null
+            val segBody = segment.replace(trailingOrderTagRegex, "").trim()
+            val match = trailingBracketRegex.matchEntire(segBody) ?: continue
             val name = cleanName(match.groupValues[1])
             val fromPos = match.groupValues[2].trim()
             val toPos = match.groupValues[3].trim()
             if (name.isNotEmpty() && toPos.isNotEmpty()) {
-                results.add(SubAssignment(name, fromPos, toPos, targetBattingOrder = descriptionOrderTag))
+                results.add(SubAssignment(name, fromPos, toPos, targetBattingOrder = segOrderTag))
             }
         }
 
@@ -94,12 +109,14 @@ object LineupSubstitutionLogic {
             // 形式2: "山田 太郎: 投 → 遊" / "交代: 山田 太郎：投 → 遊"
             val bodyWithoutPrefix = cleanName(bodyWithoutOrderTag)
             val regexColon = Regex("""([^\s:：]+(?:\s+[^\s:：]+)*)\s*[:：]\s*([^→]+)→\s*([^\s\(\)]+)""")
-            for (match in regexColon.findAll(bodyWithoutPrefix)) {
+            val matches = regexColon.findAll(bodyWithoutPrefix).toList()
+            for ((matchIdx, match) in matches.withIndex()) {
+                val segOrderTag = if (matchIdx == matches.lastIndex) descriptionOrderTag else null
                 val name = cleanName(match.groupValues[1])
                 val fromPos = match.groupValues[2].trim()
                 val toPos = match.groupValues[3].trim()
                 if (name.isNotEmpty() && toPos.isNotEmpty()) {
-                    results.add(SubAssignment(name, fromPos, toPos, targetBattingOrder = descriptionOrderTag))
+                    results.add(SubAssignment(name, fromPos, toPos, targetBattingOrder = segOrderTag))
                 }
             }
         }
@@ -146,7 +163,6 @@ object LineupSubstitutionLogic {
             val inAssignments = mutableListOf<Triple<Player, String, Int?>>()
             val regularAssignments = mutableListOf<Pair<Player, String>>()
 
-            val orderTagRegex = Regex("""(\d+)番""")
             for ((assignIdx, assign) in assignments.withIndex()) {
                 val resolvedPlayerId = assign.playerId ?: when {
                     assignments.size == 2 && (step.outPlayerId != null || step.inPlayerId != null) ->
@@ -174,7 +190,6 @@ object LineupSubstitutionLogic {
                 } else if (!wasStarter && !isGoingToBench) {
                     val explicitOrder = assign.targetBattingOrder
                         ?: step.targetBattingOrder
-                        ?: orderTagRegex.find(step.description)?.groupValues?.getOrNull(1)?.toIntOrNull()
                     inAssignments.add(Triple(playerObj, newPosFull, explicitOrder))
                 } else {
                     regularAssignments.add(Pair(playerObj, newPosFull))

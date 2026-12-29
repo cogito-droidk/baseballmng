@@ -244,11 +244,12 @@ object ShareFileHelper {
     ): String {
         val trimmed = fileName.trim()
         val lastDot = trimmed.lastIndexOf('.')
-        val hasExtension = lastDot > 0 && lastDot < trimmed.length - 1
+        val hasExtension = lastDot >= 0 && lastDot < trimmed.length - 1
         val rawBase = if (hasExtension) trimmed.substring(0, lastDot) else trimmed
-        val ext = if (hasExtension) trimmed.substring(lastDot) else defaultExtension
+        val rawExt = if (hasExtension) trimmed.substring(lastDot + 1) else defaultExtension.removePrefix(".")
+        val cleanExt = rawExt.filter { it.isLetterOrDigit() }.lowercase().take(12).ifBlank { "png" }
         val safeBase = ShareFormatUtils.sanitizeFileName(rawBase, maxLength = maxBaseLength, fallback = fallbackBase)
-        return "$safeBase$ext"
+        return "$safeBase.$cleanExt"
     }
 
     /**

@@ -197,10 +197,7 @@ fun YouthQuickPlaySheet(
                 }
             }
             if (showFoulErrorFielderPicker) {
-                val fielderLabels = listOf(
-                    1 to "1投", 2 to "2捕", 3 to "3一", 4 to "4二", 5 to "5三",
-                    6 to "6遊", 7 to "7左", 8 to "8中", 9 to "9右"
-                )
+                val fielderLabels = fielderChipOptions(maxFielders = 10)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

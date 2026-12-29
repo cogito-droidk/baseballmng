@@ -33,7 +33,8 @@ import kotlin.random.Random
  */
 fun Player.extractGradeNumber(): Int {
     if (grade == Player.GRADE_PRE_ENROLLED) return 0
-    return Regex("\\d+").find(grade)?.value?.toIntOrNull() ?: -1
+    val num = Regex("\\d+").find(grade)?.value?.toIntOrNull() ?: return -1
+    return if (grade.trimStart().startsWith("中")) num + 6 else num
 }
 
 /**

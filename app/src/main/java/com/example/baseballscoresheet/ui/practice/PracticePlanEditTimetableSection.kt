@@ -167,20 +167,27 @@ internal fun LazyListScope.practiceTimetableItems(
         val onDuplicate: () -> Unit = { onDuplicateItem(index, item) }
         val onEdit: () -> Unit = { onEditItem(item) }
         val onMoveUp: () -> Unit = {
-            if (index > 0) {
-                val temp = items[index]
-                items[index] = items[index - 1]
-                items[index - 1] = temp
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx > 0) {
+                val temp = items[currentIdx]
+                items[currentIdx] = items[currentIdx - 1]
+                items[currentIdx - 1] = temp
             }
         }
         val onMoveDown: () -> Unit = {
-            if (index < items.size - 1) {
-                val temp = items[index]
-                items[index] = items[index + 1]
-                items[index + 1] = temp
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx in 0 until items.lastIndex) {
+                val temp = items[currentIdx]
+                items[currentIdx] = items[currentIdx + 1]
+                items[currentIdx + 1] = temp
             }
         }
-        val onDelete: () -> Unit = { items.removeAt(index) }
+        val onDelete: () -> Unit = {
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx in items.indices) {
+                items.removeAt(currentIdx)
+            }
+        }
 
         if (showPeriodHeader) {
             PracticePeriodSectionBanner(period = period, isDark = isDark)

@@ -42,6 +42,11 @@ import java.io.File
  * 相手チームスタメン表を写真撮影／画像選択し、ML Kit 日本語OCRで自動認識・整合性チェック・編集して一括登録するダイアログ。
  */
 @OptIn(ExperimentalMaterial3Api::class)
+private data class EditableOcrRow(
+    val uid: Long,
+    val row: ParsedLineupRow
+)
+
 @Composable
 fun LineupOcrImportDialog(
     teamName: String,
@@ -52,7 +57,9 @@ fun LineupOcrImportDialog(
     val context = LocalContext.current
     var isRecognizing by remember { mutableStateOf(false) }
     var parseResult by remember { mutableStateOf<LineupOcrParseResult?>(null) }
-    val editableRows = remember { mutableStateListOf<ParsedLineupRow>() }
+    val editableRows = remember { mutableStateListOf<EditableOcrRow>() }
+    var nextRowUid by remember { mutableLongStateOf(1L) }
+    fun wrapRow(row: ParsedLineupRow): EditableOcrRow = EditableOcrRow(uid = nextRowUid++, row = row)
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
 
@@ -126,7 +133,7 @@ fun LineupOcrImportDialog(
                     val result = LineupOcrParser.parse(boxes, expectedStarterCount = expectedStarterCount)
                     parseResult = result
                     editableRows.clear()
-                    editableRows.addAll(result.rows)
+                    editableRows.addAll(result.rows.map(::wrapRow))
                     isRecognizing = false
                     recognizer.close()
                     deleteTempCaptureFile(tempFileToDelete)
@@ -202,10 +209,10 @@ fun LineupOcrImportDialog(
                         }
                     },
                     actions = {
-                        val validCount = editableRows.count { it.name.isNotBlank() }
+                        val validCount = editableRows.count { it.row.name.isNotBlank() }
                         Button(
                             onClick = {
-                                val valid = editableRows.filter { it.name.isNotBlank() }
+                                val valid = editableRows.map { it.row }.filter { it.name.isNotBlank() }
                                 if (valid.isEmpty()) {
                                     AppToast.show("登録する選手がありません")
                                 } else {
@@ -296,10 +303,10 @@ fun LineupOcrImportDialog(
                 } else {
                     val res = currentParseResult
                     // 行数・データ数整合性チェックフィードバックカード
-                    val currentStarterCount = editableRows.count { !it.isReserve && it.name.isNotBlank() }
+                    val currentStarterCount = editableRows.count { !it.row.isReserve && it.row.name.isNotBlank() }
                     val isNowMatched = res.detectedTableRowCount > 0 &&
                         currentStarterCount == res.detectedTableRowCount &&
-                        editableRows.filter { !it.isReserve }.all { it.name.isNotBlank() }
+                        editableRows.filter { !it.row.isReserve }.all { it.row.name.isNotBlank() }
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -353,24 +360,36 @@ fun LineupOcrImportDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        itemsIndexed(editableRows) { index, row ->
+                        itemsIndexed(editableRows, key = { _, item -> item.uid }) { _, item ->
                             OcrEditableRowCard(
-                                row = row,
-                                onUpdate = { updated -> editableRows[index] = updated },
-                                onDelete = { editableRows.removeAt(index) }
+                                row = item.row,
+                                onUpdate = { updated ->
+                                    val idx = editableRows.indexOfFirst { it.uid == item.uid }
+                                    if (idx in editableRows.indices) {
+                                        editableRows[idx] = item.copy(row = updated)
+                                    }
+                                },
+                                onDelete = {
+                                    val idx = editableRows.indexOfFirst { it.uid == item.uid }
+                                    if (idx in editableRows.indices) {
+                                        editableRows.removeAt(idx)
+                                    }
+                                }
                             )
                         }
                         item {
                             OutlinedButton(
                                 onClick = {
-                                    val nextOrder = (editableRows.filter { !it.isReserve }.maxOfOrNull { it.battingOrder ?: 0 } ?: 0) + 1
+                                    val nextOrder = (editableRows.map { it.row }.filter { !it.isReserve }.maxOfOrNull { it.battingOrder ?: 0 } ?: 0) + 1
                                     editableRows.add(
-                                        ParsedLineupRow(
-                                            battingOrder = if (nextOrder <= 10) nextOrder else null,
-                                            position = "",
-                                            name = "",
-                                            uniformNumber = null,
-                                            isReserve = nextOrder > 10
+                                        wrapRow(
+                                            ParsedLineupRow(
+                                                battingOrder = if (nextOrder <= 15) nextOrder else null,
+                                                position = "",
+                                                name = "",
+                                                uniformNumber = null,
+                                                isReserve = nextOrder > 15
+                                            )
                                         )
                                     )
                                 },

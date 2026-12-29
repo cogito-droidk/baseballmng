@@ -227,7 +227,7 @@ internal fun PracticeAddMenuBottomSheet(
                     com.example.baseballscoresheet.ui.components.FlatSectionCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        filteredPresets.take(8).forEachIndexed { idx, preset ->
+                        filteredPresets.forEachIndexed { idx, preset ->
                             val label = preset.displayLabel.ifBlank { "${preset.title} (${preset.durationMinutes}分)" }
                             Row(
                                 modifier = Modifier

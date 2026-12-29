@@ -263,4 +263,12 @@ class LineupOcrParserTest {
         assertEquals("", LineupOcrParser.normalizePosition("1 捕"))
         assertEquals("ピッチャー", LineupOcrParser.normalizePosition("1 投"))
     }
+
+    @Test
+    fun normalizePosition_supportsBracketedAliasPairs() {
+        assertEquals("ＤＨ", LineupOcrParser.normalizePosition("DH(指名打者)"))
+        assertEquals("ＤＨ", LineupOcrParser.normalizePosition("指(DH)"))
+        assertEquals("ピッチャー", LineupOcrParser.normalizePosition("P(投)"))
+        assertEquals("ショート", LineupOcrParser.normalizePosition("SS(遊)"))
+    }
 }

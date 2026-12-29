@@ -964,7 +964,7 @@ object StatsCalculator {
                                     }
                                     when (rec.fielderInvolved) {
                                         5, 6, 7 -> bAcc.leftDirection++
-                                        1, 2, 8 -> bAcc.centerDirection++
+                                        1, 2, 8, 10 -> bAcc.centerDirection++
                                         3, 4, 9 -> bAcc.rightDirection++
                                     }
                                 }
@@ -1728,7 +1728,8 @@ object StatsFormatter {
     fun rate3(value: Double?): String {
         if (value == null || value.isNaN() || value.isInfinite()) return "-"
         val formatted = String.format(Locale.US, "%.3f", value)
-        return if (formatted.startsWith("0.")) formatted.substring(1) else formatted
+        val normalized = if (formatted == "-0.000") "0.000" else formatted
+        return if (normalized.startsWith("0.")) normalized.substring(1) else normalized
     }
 
     fun decimal2(value: Double?): String {
