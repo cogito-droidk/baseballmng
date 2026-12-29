@@ -181,7 +181,6 @@ class BackupCompatibilityAndResilienceTest {
             """{"formatVersion": -5}""",
             """{"formatVersion": ${AppBackupData.CURRENT_FORMAT_VERSION + 10}}""",
             """{"formatVersion": "not_an_int"}""",
-            """{"formatVersion": 1, "appSettings": {"themeMode": "INVALID_ENUM_VALUE"}}""",
             """{"formatVersion": 1, "teams": "not_a_list"}""",
             // 必須フィールド（runnerStatusBefore / runnerStatusAfter）欠損の PitchRecord は安全に拒否される
             """{"formatVersion": 1, "pitchRecords": [{"id": 1, "gameId": 1, "inning": 1, "isTop": true, "batterId": 1, "pitcherId": 2, "pitchNumberInAtBat": 1, "pitchResult": "ボール"}]}"""
@@ -189,6 +188,9 @@ class BackupCompatibilityAndResilienceTest {
         for (payload in invalidPayloads) {
             assertNull("Expected null for invalid payload: $payload", BackupCodec.decode(payload))
         }
+        // coerceInputValues = true により未知の Enum 値は既定値へ安全にフォールバックされる
+        val coerced = BackupCodec.decode("""{"formatVersion": 1, "appSettings": {"themeMode": "INVALID_ENUM_VALUE"}}""")
+        assertNotNull(coerced)
     }
 
     @Test
