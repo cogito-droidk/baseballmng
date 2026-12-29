@@ -167,6 +167,7 @@ fun SettingsScreen(
     SettingsScreenContent(
         themeMode = appSettings.themeMode,
         themeColor = appSettings.themeColor,
+        useRefinedUi = appSettings.useRefinedUi,
         defaultSheetInnings = appSettings.defaultSheetInnings,
         scoreInputMode = appSettings.scoreInputMode,
         scorebookSymbols = appSettings.scorebookSymbols,
@@ -187,6 +188,7 @@ fun SettingsScreen(
         onBack = onBack,
         onSelectThemeMode = { viewModel.updateThemeMode(it) },
         onSelectThemeColor = { viewModel.updateThemeColor(it) },
+        onToggleUseRefinedUi = { viewModel.updateUseRefinedUi(it) },
         onSelectDefaultSheetInnings = { viewModel.updateDefaultSheetInnings(it) },
         onSelectScoreInputMode = { viewModel.updateScoreInputMode(it) },
         onToggleAutoCheckAppUpdate = { viewModel.updateAutoCheckAppUpdate(it) },
@@ -484,6 +486,7 @@ private enum class MasterListType(
 private fun SettingsScreenContent(
     themeMode: ThemeMode,
     themeColor: AppThemeColor,
+    useRefinedUi: Boolean = false,
     defaultSheetInnings: Int,
     scoreInputMode: com.example.baseballscoresheet.data.ScoreInputMode = com.example.baseballscoresheet.data.ScoreInputMode.STANDARD,
     scorebookSymbols: ScorebookSymbols,
@@ -498,6 +501,7 @@ private fun SettingsScreenContent(
     onBack: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemeColor: (AppThemeColor) -> Unit,
+    onToggleUseRefinedUi: (Boolean) -> Unit = {},
     onSelectDefaultSheetInnings: (Int) -> Unit,
     onSelectScoreInputMode: (com.example.baseballscoresheet.data.ScoreInputMode) -> Unit = {},
     onToggleAutoCheckAppUpdate: (Boolean) -> Unit = {},
@@ -658,6 +662,35 @@ private fun SettingsScreenContent(
                                 }
                             }
                         }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // 新デザインUI（プレビュー）切替
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "新デザインUI（プレビュー）",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "角丸・余白・ボトムシート・文字拡大対応の新UIを試せます（いつでも元に戻せます）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = useRefinedUi,
+                            onCheckedChange = onToggleUseRefinedUi
+                        )
                     }
                 }
             }

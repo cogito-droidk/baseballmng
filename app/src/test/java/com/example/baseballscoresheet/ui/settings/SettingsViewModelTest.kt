@@ -268,6 +268,45 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun useRefinedUi_defaultsToFalseAndPersistsOnOffToggle() = runBlocking {
+        val dir = tempFolder.newFolder("settings_refined_ui")
+        val repo1 = DefaultDataRepository(
+            baseDir = dir,
+            migrationStore = InMemoryPracticeMigrationStore(version = 4)
+        )
+        repo1.awaitInitialized()
+        assertFalse(repo1.appSettings.value.useRefinedUi)
+
+        // ViewModel 経由のトグルが StateFlow に反映されることを確認
+        val vm = SettingsViewModel(repo1)
+        val collector = launch(testDispatcher) { vm.appSettings.collect {} }
+        try {
+            vm.updateUseRefinedUi(true)
+            val enabled = vm.appSettings.first { it.useRefinedUi }
+            assertTrue(enabled.useRefinedUi)
+
+            // updateAndSave は _appSettings 更新後に writeObject するため、再読込テストは suspend 完了を待つ
+            repo1.updateUseRefinedUi(true)
+            val repo2 = DefaultDataRepository(
+                baseDir = dir,
+                migrationStore = InMemoryPracticeMigrationStore(version = 4)
+            )
+            repo2.awaitInitialized()
+            assertTrue(repo2.appSettings.value.useRefinedUi)
+
+            repo2.updateUseRefinedUi(false)
+            val repo3 = DefaultDataRepository(
+                baseDir = dir,
+                migrationStore = InMemoryPracticeMigrationStore(version = 4)
+            )
+            repo3.awaitInitialized()
+            assertFalse(repo3.appSettings.value.useRefinedUi)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
     fun backupExportParseAndImport_roundTripsAndRejectsInvalidJson() = runBlocking {
         val repo = createRepo("settings_backup")
         val vm = SettingsViewModel.Factory(repo).create(SettingsViewModel::class.java)

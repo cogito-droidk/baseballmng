@@ -57,17 +57,28 @@
 
 - **余白トークン** (`theme/Spacing.kt`):
   - `AppSpacing.xs = 4.dp` / `sm = 8.dp` / `md = 12.dp` / `lg = 16.dp` / `xl = 24.dp` / `xxl = 32.dp`
-- **形状**:
+- **形状・角丸の階層**:
+  - 角丸階層: ボトムシート上端 `20.dp` / 主役カード `16.dp` / 標準カード・入力欄 `12.dp` / 操作ボタン・セグメント `8〜10.dp` / タグ・チップ `6〜8.dp`。内側要素は「外側角丸 − 内側余白（下限 `6.dp`）」を目安とする。
+  - カプセル禁止: カプセル型（`CircleShape`）は検索バー・丸アイコン・FAB等の明確な用途のみに使用する。
   - 標準カード: `RoundedCornerShape(12.dp)`（または既存画面と調和する `12〜16.dp`）、枠線 `BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)`、影 `elevation = 0.dp`
   - 入力欄 (`OutlinedTextField`): `AppInputFieldShape`（`RoundedCornerShape(12.dp)`）に全画面統一する（検索バー等の意図的な丸型を除く）。`DateTimeInputFields` も通常の `OutlinedTextField` ベースとし、`compact` 時は先頭アイコンを省略して右端アイコンのみ・小さめ文字で、隣接フィールドと高さ・浮き出しラベル・角丸を揃える。
   - 未保存の変更破棄は `UnsavedChangesDialog`、削除確認は `DeleteConfirmDialog`、数値の増減は `12.dp` アウトライン枠型の `NumberStepperRow`（`− / 値 / ＋`）を必ず使用し、独自実装を作らない。
   - タグ・チップ: `RoundedCornerShape(6.dp)`〜`8.dp`
+- **等幅数字（`tnum`）と色＋記号の状態区別**:
+  - スコア・球数・打率/防御率・時刻・件数・勝敗は `fontFeatureSettings = "tnum"` を標準適用する。
+  - 出欠（`✓ / × / ?`）・超過（`▲`）・得失点差（`▲`）・保留（`?`）は色だけで区別せず記号・ラベルを併記する。
+- **視認性を高める線画アイコンの配置**:
+  - 背景塗りなしの `Icons.Outlined.*`（`14〜18.dp`・線幅統一）を機能入口・セクション見出し・ボトムシートヘッダー（`AppFormBottomSheet.headerIcon`）・主要ボタンへ配置する（色付き丸/四角コンテナで囲まない）。
+- **カードの入れ子削減とインデント階層**:
+  - カード内カードの入れ子を避け、1枚の `FlatSectionCard` ＋ `HorizontalDivider`（子階層は左インデント＋ガイド線）で整理する。
 - **共通部品** (`ui/components/DesignComponents.kt`):
   - `FlatSectionCard`: 線区切り・影なしの標準カード
   - `SectionLabel`: 装飾箱なしの簡潔なセクション見出し
   - `NeutralTag`: 落ち着いた枠線付きタグ（任意で左端に色ドット）
   - `EmptyStateView`: 線アイコン＋タイトル（`titleMedium`）＋具体的な誘導文（`bodyMedium`）
   - `AppFormBottomSheet`: 入力・選択・設定・交代フォーム用の共通ボトムシートラッパー（固定ヘッダー・スクロール本文・下部固定アクションバー）
+- **ボトムシートの統一基準（全104シート）**:
+  - 共通 `AppFormBottomSheet`（96件）および個別 `ModalBottomSheet`（8件）は、上端角丸 `20.dp`・固定ヘッダー（任意 `headerIcon`）・固定フッター・確定ボタン `10〜12.dp`（`maxLines = 1`）で統一する。
 - **ダイアログ 3 分類ルール**:
   1. **確認ダイアログ**（削除・試合終了・リセット・破棄確認など短文＋Yes/No）：標準 `AlertDialog`。アクションボタンは原則すべて `TextButton`（塗りつぶし `Button` 禁止、破壊的確定は `color = MaterialTheme.colorScheme.error`）。
   2. **入力・選択・設定・交代**（フォーム・一覧選択・複数設定）：`ModalBottomSheet(skipPartiallyExpanded = true)` を標準とし、共通ラッパー `AppFormBottomSheet` を使用（`onConfirm` を渡さない選択専用シートは `dismissText = "閉じる"`）。生 `ModalBottomSheet` を使う場合も `skipPartiallyExpanded = true`・`containerColor = MaterialTheme.colorScheme.surface`・`contentColor = MaterialTheme.colorScheme.onSurface`・内部ルート `Column` の `.navigationBarsPadding()` を必須とする。
@@ -83,6 +94,8 @@
   - 戻るアイコンは `Icons.AutoMirrored.Outlined.ArrowBack`（既存画面移行中は `AutoMirrored` 版を維持）
   - データ未取得・ローディング時でも `Scaffold` と `TopAppBar`（戻るボタン）を維持
   - 破壊的操作（削除・試合終了・リセット等）には確認ダイアログを設け、確定ボタンは `TextButton`（`color = MaterialTheme.colorScheme.error`）で統一
+- **段階移行フラグ（`LocalRefinedUi`）**:
+  - 画面丸ごとの2重化はせず、`AppSettings.useRefinedUi` ＋ `LocalRefinedUi` 経由でトークン・共通部品のみを切り替えて実機検証し、問題なければ旧分岐と設定トグルを削除して一本化する。
 
 ---
 
@@ -116,8 +129,14 @@
 ### 5.1 レイアウト検証基準（Compose `@Preview` / 実機確認）
 - **主流端末幅**: `412dp × 915dp`（Pixel 8 / 9 / 9a、Galaxy S24 / S25 等の標準サイズ）
 - **最小安全基準**: `360dp × 800dp`（`fontScale = 1.0f` および `1.15f`）で、文字見切れ・不自然な1文字折り返し・下部クリップが起きないこと。
+- **Android システム表示＋1段階／フォント＋1段階の3パターン検証**:
+  1. `412dp × 915dp` × `fontScale = 1.15f`（フォントサイズ＋1段階）
+  2. `360dp × 800dp` × `fontScale = 1.0f`（表示サイズ＋1段階相当）
+  3. `360dp × 800dp` × `fontScale = 1.15f`（表示＋フォント両方＋1段階）
+  既存の情報・操作を削らず1画面収まり（タイプA画面）と崩れゼロを保証する。スコア入力の2段パッド・セグメント・タブは `maxLines = 1` ＋ テキスト縮小追従（上限スケール抑制）で途中改行・下部押し出しを防ぐ。
 - **TopAppBar 原則**: タイトルは短い名称＋`MaterialTheme.typography.titleMedium`＋`maxLines = 1, overflow = TextOverflow.Ellipsis` を原則とし、アクションボタンやサブタイトルと干渉しないようにする。
 - **チップ／タブ原則**: 複数の `FilterChip` やタブを横並びにする場合は `maxLines = 1, softWrap = false` を基本とし、横幅が逼迫する場合はスイッチ行と分離して 2 段構成にするか短いラベルを採用する。
+- **Web / GitHub Pages 納品前スクリーンショット確認**: PC・タブレット・スマホの実画面スクリーンショットで、角丸・間隔・整列・視覚的な重点・装飾・情報密度・色彩・複数画面対応・プロダクト独自性の9項目を項目ごとに点検する。
 
 ### 5.2 GitHub Pages（`docs/images/screens/screen-*.png`）撮影規約
 - **撮影端末 / エミュレータ**: 縦横比 `9:20`（例: `412dp × 915dp` / `1080 × 2400px`）、OS文字サイズ標準（`fontScale = 1.0`）、ライトテーマ

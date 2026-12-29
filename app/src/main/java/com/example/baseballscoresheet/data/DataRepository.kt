@@ -169,6 +169,7 @@ interface DataRepository {
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
     suspend fun updateThemeColor(color: AppThemeColor) {}
+    suspend fun updateUseRefinedUi(enabled: Boolean) {}
     suspend fun updateAutoCheckAppUpdate(enabled: Boolean) {}
     suspend fun updateDefaultSheetInnings(innings: Int)
     suspend fun updateScoreInputMode(mode: ScoreInputMode) {}
@@ -788,6 +789,9 @@ class DefaultDataRepository(
     // --- アプリ設定 ---
     override suspend fun updateThemeMode(mode: ThemeMode) = afterInit { settingsStore.updateThemeMode(mode) }
     override suspend fun updateThemeColor(color: AppThemeColor) = afterInit { settingsStore.updateThemeColor(color) }
+    override suspend fun updateUseRefinedUi(enabled: Boolean) = afterInit {
+        settingsStore.updateUseRefinedUi(enabled)
+    }
     override suspend fun updateAutoCheckAppUpdate(enabled: Boolean) = afterInit {
         settingsStore.updateAutoCheckAppUpdate(enabled)
     }

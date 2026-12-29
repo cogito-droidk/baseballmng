@@ -29,6 +29,8 @@ internal class SettingsDataStore(
 
     suspend fun updateThemeColor(color: AppThemeColor) = updateAndSave { it.copy(themeColor = color) }
 
+    suspend fun updateUseRefinedUi(enabled: Boolean) = updateAndSave { it.copy(useRefinedUi = enabled) }
+
     suspend fun updateAutoCheckAppUpdate(enabled: Boolean) = updateAndSave {
         it.copy(autoCheckAppUpdate = enabled)
     }
