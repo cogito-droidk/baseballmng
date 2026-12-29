@@ -2,6 +2,7 @@ package com.example.baseballscoresheet.ui.practice
 
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -68,10 +69,12 @@ internal fun PracticeAddMenuBottomSheet(
     onManagePresetsClick: () -> Unit,
     onPresetClick: (PracticePreset) -> Unit
 ) {
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else androidx.compose.material3.BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -82,13 +85,27 @@ internal fun PracticeAddMenuBottomSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "メニューを追加",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (refined) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = "メニューを追加",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
 
+            val typeBtnShape = RoundedCornerShape(if (refined) 8.dp else 20.dp)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,36 +113,57 @@ internal fun PracticeAddMenuBottomSheet(
             ) {
                 FilledTonalButton(
                     onClick = onSelectDrillClick,
+                    shape = typeBtnShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(if (refined) 14.dp else 16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("ノートから", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("ノートから", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
 
                 OutlinedButton(
                     onClick = onAddGeneralClick,
+                    shape = typeBtnShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(if (refined) 14.dp else 16.dp))
                     Spacer(modifier = Modifier.width(2.dp))
-                    Text("通常メニュー", fontSize = 12.5.sp)
+                    Text("通常メニュー", fontSize = 12.5.sp, maxLines = 1)
                 }
 
                 Button(
                     onClick = onAddRotationClick,
+                    shape = typeBtnShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("ローテ", fontSize = 12.5.sp)
+                    if (refined) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text("ローテ", fontSize = 12.5.sp, maxLines = 1)
                 }
 
                 FilledTonalButton(
                     onClick = onAddTwoTeamClick,
+                    shape = typeBtnShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFFFEDD5))
                 ) {
-                    Text("2班分け", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF9A3412))
+                    if (refined) {
+                        Icon(
+                            imageVector = com.example.baseballscoresheet.ui.icons.outlined.Groups,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = Color(0xFF9A3412)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text("2班分け", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF9A3412), maxLines = 1)
                 }
             }
 
@@ -183,6 +221,42 @@ internal fun PracticeAddMenuBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
+                } else if (refined) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    com.example.baseballscoresheet.ui.components.FlatSectionCard(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        filteredPresets.take(8).forEachIndexed { idx, preset ->
+                            val label = preset.displayLabel.ifBlank { "${preset.title} (${preset.durationMinutes}分)" }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPresetClick(preset) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (idx < minOf(filteredPresets.size, 8) - 1) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                    }
                 } else {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

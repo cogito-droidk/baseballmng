@@ -6,9 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -88,9 +91,11 @@ internal fun ScoreEntryHistoryAndEditHost(
             historyMatrixIsTop = live.isTop
         }
         val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
         ModalBottomSheet(
             onDismissRequest = { dialogState.showHistorySheet = false },
             sheetState = historySheetState,
+            shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else androidx.compose.material3.BottomSheetDefaults.ExpandedShape,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
@@ -402,64 +407,45 @@ private fun ScoreEntryHistoryRow(
         }
     }
 
-    Column(
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                if (record.isPending) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
-                else Color.Transparent
-            )
-            .then(if (isEditable) Modifier.clickable { onEditRecord(record) } else Modifier)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .height(IntrinsicSize.Min)
     ) {
-        if (evType == PitchRecord.EVENT_SUBSTITUTION || evType == PitchRecord.EVENT_INNING_CHANGE) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = inningLabel,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(26.dp)
+        if (refined && record.isPending) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(com.example.baseballscoresheet.theme.PitchWarningOrange)
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .background(
+                    if (record.isPending) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
+                    else Color.Transparent
                 )
-                if (badge != null) {
-                    val (bgColor, fgColor) = resolvePowerProBadgeColors(badge.category)
-                    Surface(shape = RoundedCornerShape(4.dp), color = bgColor) {
-                        Text(
-                            text = badge.label,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = fgColor,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = contentText,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                .then(if (isEditable) Modifier.clickable { onEditRecord(record) } else Modifier)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            if (evType == PitchRecord.EVENT_SUBSTITUTION || evType == PitchRecord.EVENT_INNING_CHANGE) {
                 Row(
-                    modifier = Modifier.width(74.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = inningLabel,
-                        fontSize = 10.sp,
+                        style = if (refined) {
+                            MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 10.sp)
+                        } else {
+                            MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(24.dp)
+                        modifier = Modifier.width(26.dp)
                     )
                     if (badge != null) {
                         val (bgColor, fgColor) = resolvePowerProBadgeColors(badge.category)
@@ -469,72 +455,122 @@ private fun ScoreEntryHistoryRow(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = fgColor,
-                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                             )
                         }
-                    } else {
-                        Text(
-                            text = record.pitchResult.take(2),
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
-                }
-                Text(
-                    text = "$orderPrefix$batterName",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = pitchText,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(30.dp)
-                )
-                Row(
-                    modifier = Modifier.weight(1.3f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
                     Text(
                         text = contentText,
                         fontSize = 11.sp,
-                        fontWeight = if (record.isPending) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (record.isPending) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiary,
-                            shape = RoundedCornerShape(4.dp),
-                            modifier = Modifier.padding(start = 4.dp)
-                        ) {
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.width(74.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = inningLabel,
+                            style = if (refined) {
+                                MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 10.sp)
+                            } else {
+                                MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(24.dp)
+                        )
+                        if (badge != null) {
+                            val (bgColor, fgColor) = resolvePowerProBadgeColors(badge.category)
+                            Surface(shape = RoundedCornerShape(4.dp), color = bgColor) {
+                                Text(
+                                    text = badge.label,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = fgColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        } else {
                             Text(
-                                text = "要",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onTertiary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                text = record.pitchResult.take(2),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                    Text(
+                        text = "$orderPrefix$batterName",
+                        style = if (refined) {
+                            MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 11.sp)
+                        } else {
+                            MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
+                        },
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = pitchText,
+                        style = if (refined) {
+                            MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 11.sp)
+                        } else {
+                            MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.width(30.dp)
+                    )
+                    Row(
+                        modifier = Modifier.weight(1.3f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = contentText,
+                            fontSize = 11.sp,
+                            fontWeight = if (record.isPending) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (record.isPending) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiary,
+                                shape = RoundedCornerShape(4.dp),
+                                modifier = Modifier.padding(start = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (refined) "?" else "要",
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onTertiary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-        if (record.memo.isNotBlank() && evType != PitchRecord.EVENT_SUBSTITUTION) {
-            Text(
-                text = "メモ: ${record.memo}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+            if (record.memo.isNotBlank() && evType != PitchRecord.EVENT_SUBSTITUTION) {
+                Text(
+                    text = "メモ: ${record.memo}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
         }
     }
 }

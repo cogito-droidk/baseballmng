@@ -137,9 +137,11 @@ fun UmpireQuickMemoSheet(
         noteInput = ""
     }
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -162,10 +164,19 @@ fun UmpireQuickMemoSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
+                    if (refined) {
+                        Icon(
+                            imageVector = Icons.Outlined.EditNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
                         text = "クイック振り返りメモ",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                     NeutralTag(
                         text = editingMemo?.inningLabel() ?: "${currentInning}回${if (currentIsTop) "表" else "裏"}",
@@ -210,11 +221,13 @@ fun UmpireQuickMemoSheet(
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                     ) {
+                        val chipShape = RoundedCornerShape(if (refined) 8.dp else 8.dp)
                         UMPIRE_QUICK_MEMO_TAGS.forEach { tag ->
                             FilterChip(
                                 selected = selectedTag == tag,
                                 onClick = { selectedTag = tag },
-                                label = { Text(tag, style = MaterialTheme.typography.labelMedium) }
+                                shape = chipShape,
+                                label = { Text(tag, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
                             )
                         }
                     }
@@ -229,13 +242,15 @@ fun UmpireQuickMemoSheet(
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                         ) {
+                            val playerChipShape = RoundedCornerShape(if (refined) 6.dp else 8.dp)
                             FilterChip(
                                 selected = selectedPlayerId == null && selectedPlayerName.isBlank(),
                                 onClick = {
                                     selectedPlayerId = null
                                     selectedPlayerName = ""
                                 },
-                                label = { Text("指定なし", style = MaterialTheme.typography.labelSmall) }
+                                shape = playerChipShape,
+                                label = { Text("指定なし", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                             )
                             activePlayers.forEach { player ->
                                 val selected = selectedPlayerId == player.id
@@ -255,7 +270,8 @@ fun UmpireQuickMemoSheet(
                                             selectedPlayerName = player.name
                                         }
                                     },
-                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                    shape = playerChipShape,
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                                 )
                             }
                         }
@@ -291,11 +307,12 @@ fun UmpireQuickMemoSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(if (refined) 10.dp else 12.dp)
                     ) {
                         Text(
                             text = if (editingMemo != null) "メモを更新" else "この内容で記録",
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }

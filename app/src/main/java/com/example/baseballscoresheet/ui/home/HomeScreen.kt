@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import com.example.baseballscoresheet.ui.icons.outlined.CalendarToday
 import com.example.baseballscoresheet.ui.icons.outlined.DirectionsCar
 import com.example.baseballscoresheet.ui.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlayArrow
 import com.example.baseballscoresheet.ui.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Settings
 import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
@@ -50,7 +52,9 @@ import com.example.baseballscoresheet.R
 import com.example.baseballscoresheet.data.*
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.AppWindowWidthClass
+import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NeutralTag
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
@@ -76,7 +80,10 @@ data class HomeSummary(
     val latestDispatchDate: String? = null,
     val drillNoteCount: Int = 0,
     val statsPeriodLabel: String = StatsPeriodFilter.THIS_FISCAL_YEAR.label,
-    val statsSummaryText: String? = null
+    val statsSummaryText: String? = null,
+    val statsRecordText: String? = null,
+    val statsAvgText: String? = null,
+    val statsEraText: String? = null
 ) {
     val shouldShowInitialSetupGuide: Boolean
         get() = playerCount == 0 && totalGames == 0
@@ -182,6 +189,13 @@ internal fun buildHomeSummary(
         null
     }
 
+    val statsRecordText = if (hasRecord) {
+        val rec = statsSnap.record
+        "${rec.wins}勝${rec.losses}敗${if (rec.draws > 0) "${rec.draws}分" else ""}"
+    } else null
+    val statsAvgText = statsSnap.teamBatting.avg?.let { StatsFormatter.rate3(it) }
+    val statsEraText = statsSnap.teamPitching.era?.let { StatsFormatter.decimal2(it) }
+
     return HomeSummary(
         teamName = myTeam?.name?.ifBlank { "マイチーム" } ?: "マイチーム",
         playerCount = myPlayers.size,
@@ -200,7 +214,10 @@ internal fun buildHomeSummary(
         latestDispatchDate = latestDispatch?.date?.takeIf { it.isNotBlank() },
         drillNoteCount = drillNotes.size,
         statsPeriodLabel = periodLabel,
-        statsSummaryText = statsText
+        statsSummaryText = statsText,
+        statsRecordText = statsRecordText,
+        statsAvgText = statsAvgText,
+        statsEraText = statsEraText
     )
 }
 
@@ -344,6 +361,7 @@ private fun HomeScreenContent(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            val refined = LocalRefinedUi.current
             val isCompactHeight = maxHeight < 680.dp
             val fontScale = LocalDensity.current.fontScale
             val stackCompactTools = maxWidth.value / fontScale.coerceAtLeast(1.0f) < 300f
@@ -371,7 +389,12 @@ private fun HomeScreenContent(
                     statusTag = if (summary.activeGameCount > 0) "記録中 ${summary.activeGameCount}試合" else null,
                     icon = Icons.Outlined.EditNote,
                     contentPadding = cardPadding,
-                    onClick = { onItemClick(ScoreMode) }
+                    onClick = { onItemClick(ScoreMode) },
+                    resumeAction = if (refined && summary.latestActiveGameId != null) {
+                        { onItemClick(ScoreEntry(summary.latestActiveGameId)) }
+                    } else {
+                        null
+                    }
                 )
 
                 SecondaryActionCard(
@@ -383,22 +406,47 @@ private fun HomeScreenContent(
                     onClick = { onItemClick(UmpireMode(true)) }
                 )
 
-                SecondaryActionCard(
-                    title = "チーム・個人成績",
-                    subtitle = summary.statsSummaryText ?: "勝敗・チーム打率・個人成績・簡易登録・CSV取込",
-                    statusTag = if (summary.statsSummaryText != null) summary.statsPeriodLabel else null,
-                    icon = Icons.Outlined.BarChart,
-                    highlightSubtitle = summary.statsSummaryText != null,
-                    contentPadding = cardPadding,
-                    onClick = { onItemClick(TeamStats) }
-                )
+                val hasStructuredStats = summary.statsRecordText != null ||
+                    summary.statsAvgText != null ||
+                    summary.statsEraText != null
+                if (refined && hasStructuredStats) {
+                    ClampFontScale(maxFontScale = 1.06f) {
+                        RefinedTeamStatsCard(
+                            periodLabel = summary.statsPeriodLabel,
+                            recordText = summary.statsRecordText ?: "-",
+                            avgText = summary.statsAvgText ?: "-",
+                            eraText = summary.statsEraText ?: "-",
+                            contentPadding = cardPadding,
+                            onClick = { onItemClick(TeamStats) }
+                        )
+                    }
+                } else {
+                    SecondaryActionCard(
+                        title = "チーム・個人成績",
+                        subtitle = summary.statsSummaryText ?: "勝敗・チーム打率・個人成績・簡易登録・CSV取込",
+                        statusTag = if (summary.statsSummaryText != null) summary.statsPeriodLabel else null,
+                        icon = Icons.Outlined.BarChart,
+                        highlightSubtitle = summary.statsSummaryText != null,
+                        contentPadding = cardPadding,
+                        onClick = { onItemClick(TeamStats) }
+                    )
+                }
             }
 
             val prepAndTeamSection: @Composable () -> Unit = {
                 // ── 準備・練習セクション（スリムな2列＋1行） ──
                 SectionLabel(title = "準備・練習")
 
-                if (stackCompactTools) {
+                if (refined) {
+                    ClampFontScale(maxFontScale = 1.06f) {
+                        RefinedPrepGridCard(
+                            summary = summary,
+                            contentPadding = cardPadding,
+                            stackVertical = stackCompactTools,
+                            onItemClick = onItemClick
+                        )
+                    }
+                } else if (stackCompactTools) {
                     CompactToolCard(
                         title = "出欠管理",
                         subMetric = summary.latestAttendanceDate?.let { "最新 $it" } ?: "練習・試合の出欠",
@@ -477,18 +525,36 @@ private fun HomeScreenContent(
                     }
                 }
 
-                SecondaryActionCard(
-                    title = "練習ドリルノート",
-                    subtitle = if (summary.drillNoteCount > 0) {
-                        "登録済み ${summary.drillNoteCount}件"
-                    } else {
-                        "練習メモ・動画リンクをストック"
-                    },
-                    statusTag = null,
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    contentPadding = cardPadding,
-                    onClick = { onItemClick(DrillNoteList) }
-                )
+                if (refined) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        RefinedDividerRow(
+                            icon = Icons.AutoMirrored.Outlined.MenuBook,
+                            title = "練習ドリルノート",
+                            subtitle = if (summary.drillNoteCount > 0) {
+                                "登録済み ${summary.drillNoteCount}件"
+                            } else {
+                                "練習メモ・動画リンクをストック"
+                            },
+                            verticalPadding = cardPadding,
+                            onClick = { onItemClick(DrillNoteList) }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                } else {
+                    SecondaryActionCard(
+                        title = "練習ドリルノート",
+                        subtitle = if (summary.drillNoteCount > 0) {
+                            "登録済み ${summary.drillNoteCount}件"
+                        } else {
+                            "練習メモ・動画リンクをストック"
+                        },
+                        statusTag = null,
+                        icon = Icons.AutoMirrored.Outlined.MenuBook,
+                        contentPadding = cardPadding,
+                        onClick = { onItemClick(DrillNoteList) }
+                    )
+                }
 
                 SecondaryActionCard(
                     title = "野球ルール図解",
@@ -770,12 +836,14 @@ private fun PrimaryFeatureCard(
     statusTag: String?,
     icon: ImageVector,
     contentPadding: androidx.compose.ui.unit.Dp = AppSpacing.lg,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    resumeAction: (() -> Unit)? = null
 ) {
+    val refined = LocalRefinedUi.current
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(if (refined) 16.dp else 12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primary
         ),
@@ -812,6 +880,8 @@ private fun PrimaryFeatureCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(
                                 horizontal = AppSpacing.sm,
                                 vertical = AppSpacing.xs
@@ -848,7 +918,319 @@ private fun PrimaryFeatureCard(
                     modifier = Modifier.size(22.dp)
                 )
             }
+            if (resumeAction != null) {
+                ClampFontScale(maxFontScale = 1.06f) {
+                    Surface(
+                        onClick = resumeAction,
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(AppSpacing.xs))
+                            Text(
+                                text = "記録中の試合をすぐ再開",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun RefinedTeamStatsCard(
+    periodLabel: String,
+    recordText: String,
+    avgText: String,
+    eraText: String,
+    contentPadding: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    FlatSectionCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.lg, vertical = contentPadding),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BarChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "チーム・個人成績",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                NeutralTag(text = periodLabel, accent = true)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatCell(label = "戦績", value = recordText, modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                StatCell(label = "打率", value = avgText, modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                StatCell(label = "防御率", value = eraText, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = AppSpacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun RefinedPrepGridCard(
+    summary: HomeSummary,
+    contentPadding: androidx.compose.ui.unit.Dp,
+    stackVertical: Boolean,
+    onItemClick: (NavKey) -> Unit
+) {
+    val items = listOf(
+        Triple(
+            "出欠管理",
+            summary.latestAttendanceDate?.let { "最新 $it" } ?: "練習・試合の出欠",
+            Icons.AutoMirrored.Outlined.FactCheck to (AttendanceList as NavKey)
+        ),
+        Triple(
+            "練習メニュー",
+            summary.latestPracticeDate?.let { "最新 $it" } ?: "タイムテーブル作成",
+            Icons.Outlined.CalendarToday to (PracticePlanList as NavKey)
+        ),
+        Triple(
+            "スタメン検討",
+            "打順・守備プラン",
+            Icons.AutoMirrored.Outlined.Assignment to (LineupPlanList as NavKey)
+        ),
+        Triple(
+            "配車設定",
+            summary.latestDispatchDate?.let { "最新 $it" } ?: "車両・配車表共有",
+            Icons.Outlined.DirectionsCar to (DispatchPlanList as NavKey)
+        )
+    )
+    FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+        if (stackVertical) {
+            items.forEachIndexed { idx, (title, sub, pair) ->
+                RefinedPrepCell(
+                    title = title,
+                    subMetric = sub,
+                    icon = pair.first,
+                    verticalPadding = contentPadding,
+                    onClick = { onItemClick(pair.second) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (idx < items.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        } else {
+            items.chunked(2).forEachIndexed { rowIdx, rowItems ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    rowItems.forEachIndexed { colIdx, (title, sub, pair) ->
+                        RefinedPrepCell(
+                            title = title,
+                            subMetric = sub,
+                            icon = pair.first,
+                            verticalPadding = contentPadding,
+                            onClick = { onItemClick(pair.second) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (colIdx == 0) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
+                    }
+                }
+                if (rowIdx == 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RefinedPrepCell(
+    title: String,
+    subMetric: String,
+    icon: ImageVector,
+    verticalPadding: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = AppSpacing.md, vertical = verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subMetric,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun RefinedDividerRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    verticalPadding: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

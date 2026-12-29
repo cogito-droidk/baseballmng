@@ -59,10 +59,12 @@ fun YouthQuickPlaySheet(
     val hasAnyRunner = runner1 != null || runner2 != null || runner3 != null
     var showFoulErrorFielderPicker by remember { mutableStateOf(false) }
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -75,11 +77,25 @@ fun YouthQuickPlaySheet(
                 .padding(bottom = AppSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
-            Text(
-                text = "特殊・少年野球クイック記録",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (refined) {
+                    Icon(
+                        imageVector = Icons.Outlined.ReportProblem,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = "特殊・少年野球クイック記録",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
             Text(
                 text = "試合中によく起きる特殊プレーを1タップで記録します（進塁・打数は自動計算）。",
                 style = MaterialTheme.typography.bodySmall,
@@ -88,98 +104,98 @@ fun YouthQuickPlaySheet(
 
             Spacer(modifier = Modifier.height(AppSpacing.xs))
 
-            QuickPlayRow(
-                icon = Icons.AutoMirrored.Outlined.DirectionsRun,
-                title = "振り逃げ（セーフ）",
-                description = when {
-                    !canUncaughtStrike -> "2ストライク時のみ記録できます（現在 ${strikes}S）"
-                    !canUncaughtBase -> "無死・1死で1塁走者ありのため成立しません"
-                    else -> "第3ストライク捕逸で打者が一塁へ出塁（三振＋出塁）"
-                },
-                badge = "三振・出塁",
-                enabled = canUncaughtSafe,
-                onClick = {
-                    onDroppedThirdStrikeSafe()
-                    onDismiss()
-                }
+            val quickItems = listOf(
+                QuickPlayEntry(
+                    icon = Icons.AutoMirrored.Outlined.DirectionsRun,
+                    title = "振り逃げ（セーフ）",
+                    description = when {
+                        !canUncaughtStrike -> "2ストライク時のみ記録できます（現在 ${strikes}S）"
+                        !canUncaughtBase -> "無死・1死で1塁走者ありのため成立しません"
+                        else -> "第3ストライク捕逸で打者が一塁へ出塁（三振＋出塁）"
+                    },
+                    badge = "三振・出塁",
+                    enabled = canUncaughtSafe,
+                    onClick = { onDroppedThirdStrikeSafe(); onDismiss() }
+                ),
+                QuickPlayEntry(
+                    icon = Icons.Outlined.SportsBaseball,
+                    title = "振り逃げ（アウト）",
+                    description = when {
+                        !canUncaughtStrike -> "2ストライク時のみ記録できます（現在 ${strikes}S）"
+                        !canUncaughtBase -> "無死・1死で1塁走者ありのため成立しません"
+                        else -> "第3ストライクを逸らしたが一塁送球（2-3）でアウト"
+                    },
+                    badge = "三振・アウト",
+                    enabled = canUncaughtSafe,
+                    onClick = { onDroppedThirdStrikeOut(); onDismiss() }
+                ),
+                QuickPlayEntry(
+                    icon = Icons.Outlined.FrontHand,
+                    title = "申告敬遠（0球）",
+                    description = "投球数を増やさず一塁へ出塁（満塁時は押し出し1点）",
+                    badge = "四球・0球",
+                    enabled = true,
+                    onClick = { onIntentionalWalk(); onDismiss() }
+                ),
+                QuickPlayEntry(
+                    icon = Icons.Outlined.LooksTwo,
+                    title = "エンタイトル二塁打",
+                    description = "ワンバウンド越え等で打者二塁＋全走者が自動で2塁進塁",
+                    badge = "二塁打",
+                    enabled = true,
+                    onClick = { onGroundRuleDouble(); onDismiss() }
+                ),
+                QuickPlayEntry(
+                    icon = Icons.Outlined.ArrowUpward,
+                    title = "インフィールドフライ",
+                    description = if (canInfieldFly) {
+                        "審判の宣告により打者アウト（落球してもアウト・走者保持）"
+                    } else {
+                        "無死・1死で1・2塁または満塁のときのみ成立します"
+                    },
+                    badge = "自動アウト",
+                    enabled = canInfieldFly,
+                    onClick = { onInfieldFly(); onDismiss() }
+                ),
+                QuickPlayEntry(
+                    icon = Icons.Outlined.ReportProblem,
+                    title = "打撃妨害（キャッチャー干渉）",
+                    description = "捕手ミット接触等で打者一塁へ（打数に含めない）",
+                    badge = "出塁",
+                    enabled = true,
+                    onClick = { onCatcherInterference(); onDismiss() }
+                ),
+                QuickPlayEntry(
+                    icon = Icons.Outlined.ReportProblem,
+                    title = "ファウルフライ落球エラー",
+                    description = "打席・走者は継続し、守備側チーム失策数（E）に +1 記録",
+                    badge = "失策・継続",
+                    enabled = true,
+                    onClick = { showFoulErrorFielderPicker = !showFoulErrorFielderPicker }
+                )
             )
 
-            QuickPlayRow(
-                icon = Icons.Outlined.SportsBaseball,
-                title = "振り逃げ（アウト）",
-                description = when {
-                    !canUncaughtStrike -> "2ストライク時のみ記録できます（現在 ${strikes}S）"
-                    !canUncaughtBase -> "無死・1死で1塁走者ありのため成立しません"
-                    else -> "第3ストライクを逸らしたが一塁送球（2-3）でアウト"
-                },
-                badge = "三振・アウト",
-                enabled = canUncaughtSafe,
-                onClick = {
-                    onDroppedThirdStrikeOut()
-                    onDismiss()
+            if (refined) {
+                FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                    quickItems.forEachIndexed { idx, entry ->
+                        RefinedQuickPlayListRow(entry = entry)
+                        if (idx < quickItems.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
                 }
-            )
-
-            QuickPlayRow(
-                icon = Icons.Outlined.FrontHand,
-                title = "申告敬遠（0球）",
-                description = "投球数を増やさず一塁へ出塁（満塁時は押し出し1点）",
-                badge = "四球・0球",
-                enabled = true,
-                onClick = {
-                    onIntentionalWalk()
-                    onDismiss()
+            } else {
+                quickItems.forEach { entry ->
+                    QuickPlayRow(
+                        icon = entry.icon,
+                        title = entry.title,
+                        description = entry.description,
+                        badge = entry.badge,
+                        enabled = entry.enabled,
+                        onClick = entry.onClick
+                    )
                 }
-            )
-
-            QuickPlayRow(
-                icon = Icons.Outlined.LooksTwo,
-                title = "エンタイトル二塁打",
-                description = "ワンバウンド越え等で打者二塁＋全走者が自動で2塁進塁",
-                badge = "二塁打",
-                enabled = true,
-                onClick = {
-                    onGroundRuleDouble()
-                    onDismiss()
-                }
-            )
-
-            QuickPlayRow(
-                icon = Icons.Outlined.ArrowUpward,
-                title = "インフィールドフライ",
-                description = if (canInfieldFly) {
-                    "審判の宣告により打者アウト（落球してもアウト・走者保持）"
-                } else {
-                    "無死・1死で1・2塁または満塁のときのみ成立します"
-                },
-                badge = "自動アウト",
-                enabled = canInfieldFly,
-                onClick = {
-                    onInfieldFly()
-                    onDismiss()
-                }
-            )
-
-            QuickPlayRow(
-                icon = Icons.Outlined.ReportProblem,
-                title = "打撃妨害（キャッチャー干渉）",
-                description = "捕手ミット接触等で打者一塁へ（打数に含めない）",
-                badge = "出塁",
-                enabled = true,
-                onClick = {
-                    onCatcherInterference()
-                    onDismiss()
-                }
-            )
-
-            QuickPlayRow(
-                icon = Icons.Outlined.ReportProblem,
-                title = "ファウルフライ落球エラー",
-                description = "打席・走者は継続し、守備側チーム失策数（E）に +1 記録",
-                badge = "失策・継続",
-                enabled = true,
-                onClick = { showFoulErrorFielderPicker = !showFoulErrorFielderPicker }
-            )
+            }
             if (showFoulErrorFielderPicker) {
                 val fielderLabels = listOf(
                     1 to "1投", 2 to "2捕", 3 to "3一", 4 to "4二", 5 to "5三",
@@ -314,6 +330,56 @@ fun YouthQuickPlaySheet(
                 }
             }
         }
+    }
+}
+
+private data class QuickPlayEntry(
+    val icon: ImageVector,
+    val title: String,
+    val description: String,
+    val badge: String,
+    val enabled: Boolean,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun RefinedQuickPlayListRow(entry: QuickPlayEntry) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (entry.enabled) Modifier.clickable(onClick = entry.onClick) else Modifier)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+    ) {
+        Icon(
+            imageVector = entry.icon,
+            contentDescription = null,
+            tint = if (entry.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            modifier = Modifier.size(16.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (entry.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                text = entry.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (entry.enabled) 1f else 0.5f),
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        NeutralTag(text = entry.badge)
     }
 }
 

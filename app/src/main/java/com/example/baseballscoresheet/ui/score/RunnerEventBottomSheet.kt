@@ -4,6 +4,7 @@ import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.TermHelpIconButton
 import com.example.baseballscoresheet.ui.components.TermHelpTab
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -344,9 +345,11 @@ fun RunnerEventBottomSheet(
         RunnerEventContext.GENERAL -> "走塁・盗塁・送球ミス"
     }
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -377,8 +380,22 @@ fun RunnerEventBottomSheet(
                             )
                         }
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
+                    } else if (refined) {
+                        Icon(
+                            imageVector = com.example.baseballscoresheet.ui.icons.automirrored.outlined.DirectionsRun,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text(sheetTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = sheetTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 TermHelpIconButton(initialTab = TermHelpTab.RUNNING)
                 TextButton(onClick = onDismiss) { Text("閉じる") }
@@ -886,6 +903,7 @@ private fun RunnerEventTypeGridSection(
     selectedEvent: String,
     onSelectEvent: (String) -> Unit
 ) {
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     Text(
         text = "イベントを選択（タップで走者確認へ進みます）",
         style = MaterialTheme.typography.labelLarge,
@@ -894,19 +912,53 @@ private fun RunnerEventTypeGridSection(
     Spacer(modifier = Modifier.height(AppSpacing.xs))
     sections.forEachIndexed { index, section ->
         if (index > 0) Spacer(modifier = Modifier.height(AppSpacing.sm))
-        section.title?.let {
+        val isOutSection = section.title == SECTION_OUT
+        val displayTitle = if (refined) {
+            when (section.title) {
+                SECTION_ADVANCE -> "→ 進塁・盗塁"
+                SECTION_OUT -> "× 走者アウト"
+                else -> section.title
+            }
+        } else {
+            section.title
+        }
+        displayTitle?.let {
             Text(
                 text = it,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontWeight = if (refined) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (refined && isOutSection) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(AppSpacing.xs))
         }
-        EventOptionGrid(
-            items = section.buttons,
-            selectedEvent = selectedEvent,
-            onSelectEvent = onSelectEvent
-        )
+        if (refined && isOutSection) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.error, RoundedCornerShape(2.dp))
+                )
+                Spacer(modifier = Modifier.width(AppSpacing.sm))
+                Box(modifier = Modifier.weight(1f)) {
+                    EventOptionGrid(
+                        items = section.buttons,
+                        selectedEvent = selectedEvent,
+                        onSelectEvent = onSelectEvent
+                    )
+                }
+            }
+        } else {
+            EventOptionGrid(
+                items = section.buttons,
+                selectedEvent = selectedEvent,
+                onSelectEvent = onSelectEvent
+            )
+        }
     }
 }
 

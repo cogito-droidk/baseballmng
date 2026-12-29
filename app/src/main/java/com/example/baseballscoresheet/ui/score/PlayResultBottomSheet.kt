@@ -506,9 +506,11 @@ fun PlayResultBottomSheet(
         )
     }
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -546,11 +548,21 @@ fun PlayResultBottomSheet(
                             )
                         }
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
+                    } else if (refined) {
+                        Icon(
+                            imageVector = com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
                         text = "打撃結果の記録（$batterName）",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = if (refined) FontWeight.SemiBold else FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 TermHelpIconButton(initialTab = TermHelpTab.BATTING)
