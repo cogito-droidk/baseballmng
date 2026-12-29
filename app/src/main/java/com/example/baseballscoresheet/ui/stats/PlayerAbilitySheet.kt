@@ -589,16 +589,30 @@ private fun TierColorDot(
     ) {}
 }
 
-private fun badgeColors(def: com.example.baseballscoresheet.data.SpecialBadgeDefinition): Triple<Color, Color, Color> =
-    if (def.isNegative) negativeBadgeColors() else tierColors(def.tier)
+private fun badgeColors(
+    def: com.example.baseballscoresheet.data.SpecialBadgeDefinition,
+    isDark: Boolean = false
+): Triple<Color, Color, Color> =
+    if (def.isNegative) negativeBadgeColors(isDark) else tierColors(def.tier, isDark)
 
-private fun negativeBadgeColors(): Triple<Color, Color, Color> =
+private fun negativeBadgeColors(isDark: Boolean = false): Triple<Color, Color, Color> = if (isDark) {
+    Triple(Color(0xFF3D161A), Color(0xFFFCA5A5), Color(0xFFF87171))
+} else {
     Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), Color(0xFFEF4444))
+}
 
-private fun tierColors(tier: BadgeTier): Triple<Color, Color, Color> = when (tier) {
-    BadgeTier.GOLD -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B))
-    BadgeTier.SILVER -> Triple(Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF38BDF8))
-    BadgeTier.BRONZE -> Triple(Color(0xFFF3E8FF), Color(0xFF6B21A8), Color(0xFFC084FC))
+private fun tierColors(tier: BadgeTier, isDark: Boolean = false): Triple<Color, Color, Color> = if (isDark) {
+    when (tier) {
+        BadgeTier.GOLD -> Triple(Color(0xFF3B280A), Color(0xFFFCD34D), Color(0xFFFBBF24))
+        BadgeTier.SILVER -> Triple(Color(0xFF0C2D48), Color(0xFF7DD3FC), Color(0xFF38BDF8))
+        BadgeTier.BRONZE -> Triple(Color(0xFF2E1065), Color(0xFFD8B4FE), Color(0xFFC084FC))
+    }
+} else {
+    when (tier) {
+        BadgeTier.GOLD -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B))
+        BadgeTier.SILVER -> Triple(Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF38BDF8))
+        BadgeTier.BRONZE -> Triple(Color(0xFFF3E8FF), Color(0xFF6B21A8), Color(0xFFC084FC))
+    }
 }
 
 @Composable
@@ -625,16 +639,17 @@ private fun BadgeDetailDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (def.isNegative && def.improvementAdvice.isNotBlank()) {
+                    val isDarkAdvice = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFFEF2F2),
-                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                        color = if (isDarkAdvice) Color(0xFF3D161A) else Color(0xFFFEF2F2),
+                        border = BorderStroke(1.dp, if (isDarkAdvice) Color(0xFF7F1D1D) else Color(0xFFFECACA))
                     ) {
                         Text(
                             text = "改善のヒント: ${def.improvementAdvice}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFF991B1B),
+                            color = if (isDarkAdvice) Color(0xFFFCA5A5) else Color(0xFF991B1B),
                             modifier = Modifier.padding(AppSpacing.sm)
                         )
                     }

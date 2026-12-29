@@ -110,6 +110,23 @@ fun ScoreEntryScreen(
 
     // ローカルUI状態（ダイアログ・シート表示フラグを状態ホルダーへ集約）
     val dialogState = remember { ScoreEntryDialogHostState() }
+    var savedWalkoffDismissed by rememberSaveable(gameId) { mutableStateOf(false) }
+    var savedPromptedTieBreaker by rememberSaveable(gameId) { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (savedWalkoffDismissed) dialogState.walkoffDismissed = true
+        if (savedPromptedTieBreaker.isNotBlank()) {
+            dialogState.promptedTieBreakerInnings = savedPromptedTieBreaker
+                .split(',')
+                .mapNotNull { it.toIntOrNull() }
+                .toSet()
+        }
+    }
+    LaunchedEffect(dialogState.walkoffDismissed) {
+        savedWalkoffDismissed = dialogState.walkoffDismissed
+    }
+    LaunchedEffect(dialogState.promptedTieBreakerInnings) {
+        savedPromptedTieBreaker = dialogState.promptedTieBreakerInnings.sorted().joinToString(",")
+    }
     val haptics = rememberPitchHaptics(isEnabled = { appSettings.scoreVibrationEnabled })
 
     // 試合ローカルルール・時間制限設定（Gameへ永続化・再開時も保持）

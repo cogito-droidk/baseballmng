@@ -310,7 +310,7 @@ private fun TeamStatsScreenContent(
         val content = pendingCsvContent
         if (uri != null && content != null) {
             try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     out.write(content.toByteArray(Charsets.UTF_8))
                 }
                 AppToast.show("CSVファイルを保存しました")

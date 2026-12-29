@@ -4,15 +4,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.example.baseballscoresheet.data.Player
 
-fun Player.getMultiColorBrush(): Brush {
+fun Player.getMultiColorBrush(isDark: Boolean = false): Brush {
     val rawPositions = this.defaultPosition.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     val positions = PositionUtils.sortPositions(rawPositions)
+    val defaultColor = if (isDark) Color(0xFF1E293B) else Color.White
     val colors = positions.map { pos ->
         val category = PositionUtils.getPositionCategory(pos)
-        if (category == PositionCategory.OTHER) Color.White else category.lightBgColor
+        when {
+            category == PositionCategory.OTHER -> defaultColor
+            isDark -> androidx.compose.ui.graphics.lerp(category.lightBgColor, Color(0xFF0F172A), 0.58f)
+            else -> category.lightBgColor
+        }
     }.distinct()
 
-    if (colors.isEmpty()) return Brush.horizontalGradient(listOf(Color.White, Color.White))
+    if (colors.isEmpty()) return Brush.horizontalGradient(listOf(defaultColor, defaultColor))
     if (colors.size == 1) return Brush.horizontalGradient(listOf(colors[0], colors[0]))
 
     // 境界をぼかさず、等分割でパキッと色が切り替わるように colorStops を設定する
@@ -30,10 +35,15 @@ fun Player.getMultiColorBrush(): Brush {
     return Brush.horizontalGradient(colorStops = stops.toTypedArray())
 }
 
-fun Player.getSinglePrimaryColor(): Color {
+fun Player.getSinglePrimaryColor(isDark: Boolean = false): Color {
     val rawPositions = this.defaultPosition.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     val positions = PositionUtils.sortPositions(rawPositions)
-    if (positions.isEmpty()) return Color.White
+    val defaultColor = if (isDark) Color(0xFF1E293B) else Color.White
+    if (positions.isEmpty()) return defaultColor
     val category = PositionUtils.getPositionCategory(positions.first())
-    return if (category == PositionCategory.OTHER) Color.White else category.lightBgColor
+    return when {
+        category == PositionCategory.OTHER -> defaultColor
+        isDark -> androidx.compose.ui.graphics.lerp(category.lightBgColor, Color(0xFF0F172A), 0.58f)
+        else -> category.lightBgColor
+    }
 }

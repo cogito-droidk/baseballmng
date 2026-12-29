@@ -272,7 +272,7 @@ object ScoreSheetRenderer {
                         color = COLOR_TEXT_MAIN
                     }
                     drawFittedLeftText(canvas, pName, xNameStart + 2f, baseline, colNameW - 4f, namePaint)
-                    drawCenteredText(canvas, pNum, xNumStart, colNumW, baseline, namePaint)
+                    drawFittedCenteredText(canvas, pNum, xNumStart, colNumW, baseline, colNumW - 2f, namePaint)
                     val posPaint = Paint(namePaint).apply {
                         textSize = (if (pPos.length >= 3) 5.8f else 6.8f) * slotScale
                     }

@@ -139,7 +139,7 @@ fun StatsImportScreen(
         if (uri != null) {
             try {
                 val sample = CsvStatsImporter.formatGuide(mode).sampleCsv
-                context.contentResolver.openOutputStream(uri)?.use { out ->
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     // Excel文字化け防止のためUTF-8 BOM付きで出力
                     out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
                     out.write(sample.toByteArray(Charsets.UTF_8))

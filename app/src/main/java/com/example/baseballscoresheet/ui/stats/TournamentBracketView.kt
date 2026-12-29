@@ -314,8 +314,24 @@ object TournamentBracketImageExporter {
                 }
                 val aPaint = if (winnerId != null && winnerId == m.teamAId) winnerPaint else textPaint
                 val bPaint = if (winnerId != null && winnerId == m.teamBId) winnerPaint else textPaint
-                canvas.drawText(ellipsizeText("$aName$aScore", aPaint, colWidth - 28f), x + 14f, y + 32f, aPaint)
-                canvas.drawText(ellipsizeText("$bName$bScore", bPaint, colWidth - 28f), x + 14f, y + 72f, bPaint)
+                fun drawNameAndScore(name: String, score: String, baselineY: Float, basePaint: Paint) {
+                    val innerRight = x + colWidth - 14f
+                    val innerLeft = x + 14f
+                    val scoreW = if (score.isNotEmpty()) basePaint.measureText(score) else 0f
+                    if (score.isNotEmpty()) {
+                        val sp = Paint(basePaint).apply { textAlign = Paint.Align.RIGHT }
+                        canvas.drawText(score, innerRight, baselineY, sp)
+                    }
+                    val availW = (innerRight - innerLeft - scoreW - if (scoreW > 0f) 6f else 0f).coerceAtLeast(10f)
+                    val np = Paint(basePaint)
+                    val minSize = np.textSize * 0.7f
+                    while (np.textSize > minSize && np.measureText(name) > availW) {
+                        np.textSize -= 0.5f
+                    }
+                    canvas.drawText(ellipsizeText(name, np, availW), innerLeft, baselineY, np)
+                }
+                drawNameAndScore(aName, aScore.trim(), y + 32f, aPaint)
+                drawNameAndScore(bName, bScore.trim(), y + 72f, bPaint)
             }
         }
 

@@ -991,10 +991,13 @@ fun GameDetailScreen(
                                         ReviewRow("登板投手（後攻）", hPitchText)
 
                                         if (pendingMemos.isNotEmpty()) {
+                                            val isDarkMemo = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                                            val memoBg = if (isDarkMemo) Color(0xFF3B280A) else Color(0xFFFEF9C3)
+                                            val memoFg = if (isDarkMemo) Color(0xFFFDE68A) else Color(0xFF713F12)
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .background(Color(0xFFFEF9C3), RoundedCornerShape(8.dp))
+                                                    .background(memoBg, RoundedCornerShape(8.dp))
                                                     .padding(8.dp),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
@@ -1002,13 +1005,13 @@ fun GameDetailScreen(
                                                     text = "保留・メモ",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF713F12)
+                                                    color = memoFg
                                                 )
                                                 pendingMemos.forEach { rec ->
                                                     Text(
                                                         text = "${rec.inning}回${if (rec.isTop) "表" else "裏"}: ${rec.memo.ifBlank { "保留プレイ（要確認）" }}",
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = Color(0xFF713F12)
+                                                        color = memoFg
                                                     )
                                                 }
                                             }

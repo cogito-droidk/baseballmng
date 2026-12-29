@@ -175,7 +175,7 @@ class FastTranscribeViewModel(
             currentPitcher = currentPitcher,
             lastAtBatRecord = lastAtBat,
             lastLogSummary = computedLog,
-            canUndo = undoStack.isNotEmpty()
+            canUndo = undoStack.isNotEmpty() || gameRecords.isNotEmpty()
         )
     }
 
@@ -406,7 +406,13 @@ class FastTranscribeViewModel(
             recordMutex.withLock {
                 val state = currentSnapshot()
                 if (state.game?.isFinished == true) return@withLock
-                val entry = _undoStack.value.lastOrNull() ?: return@withLock
+                val entry = _undoStack.value.lastOrNull()
+                if (entry == null) {
+                    val lastRecord = state.pitchRecords.lastOrNull() ?: return@withLock
+                    repository.deletePitchRecord(lastRecord.id)
+                    _lastLog.value = "直前の記録を取り消しました"
+                    return@withLock
+                }
                 _undoStack.update { it.dropLast(1) }
 
                 entry.previousRecord?.let { prev ->

@@ -24,6 +24,7 @@ object TournamentBoardStore {
     private val legacyJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        coerceInputValues = true
     }
     private val listSerializer = ListSerializer(TournamentBoard.serializer())
 
