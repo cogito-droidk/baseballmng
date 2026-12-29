@@ -535,4 +535,34 @@ class ScoreSheetModelBuilderTest {
         )
         assertEquals(1, fielding[7]?.putOuts ?: 0)
     }
+
+    @Test
+    fun computeFieldingByOrder_doesNotMisreadCaptainAsCatcherToken() {
+        val homeLineups = listOf(
+            GameLineup(gameId = game.id, teamId = homeTeam.id, playerId = 2002L, battingOrder = 2, position = "キャッチャー", isStarter = true),
+            GameLineup(gameId = game.id, teamId = homeTeam.id, playerId = 2003L, battingOrder = 3, position = "ファースト", isStarter = true)
+        )
+        val subRecord = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = 2003L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+            pitchResult = "選手交代", playResultDetail = "守備変更",
+            memo = "CAPTAIN→3",
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_SUBSTITUTION
+        )
+        val outAtThree = PitchRecord(
+            id = 2L, gameId = game.id, inning = 2, isTop = true,
+            batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+            fielderInvolved = 3, playSequence = "3", runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(1001L, 0, 0, isOut = true, outCount = 1))
+        )
+        val fielding = ScoreSheetModelBuilder.computeFieldingByOrder(
+            records = listOf(subRecord, outAtThree),
+            lineups = homeLineups
+        )
+        assertEquals(1, fielding[3]?.putOuts ?: 0)
+        assertEquals(0, fielding[2]?.putOuts ?: 0)
+    }
 }

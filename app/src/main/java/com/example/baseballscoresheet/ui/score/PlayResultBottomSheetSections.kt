@@ -373,7 +373,8 @@ internal fun PlayResultFieldPickerSection(
         showOutfieldGapButtons = category == PlayCategory.HIT,
         hitLocation = hitLocation,
         onGapTapped = onGapTapped,
-        helperHint = hint
+        helperHint = hint,
+        maxFielders = 10
     )
 
     // かんたんモードでは詳細オプション（打球種別・落下位置・バント安打・はじき・ベースカバー）を非表示
@@ -1075,7 +1076,8 @@ private fun PlayResultRunnerOutChainSection(
             quickSuggestions = runnerOutSuggestions,
             onSuggestionSelected = onRouteSelected,
             onChainDragged = onRouteSelected,
-            helperHint = "走者をアウトにした送球経路をタップ／なぞって指定"
+            helperHint = "走者をアウトにした送球経路をタップ／なぞって指定",
+            maxFielders = 10
         )
     } else {
         Row(
@@ -1100,7 +1102,7 @@ private fun PlayResultRunnerOutChainSection(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+            fielderChipOptions(maxFielders = 10).forEach { (num, label) ->
                 AssistChip(
                     onClick = { onFielderTapped(num) },
                     enabled = runnerOutFielders.lastOrNull() != num,
@@ -1258,10 +1260,10 @@ internal fun PlayResultExtraErrorCard(
     onClose: () -> Unit
 ) {
     val preferredSet = remember(selectedFielders.toList()) {
-        selectedFielders.filter { it in 1..9 }.toSet()
+        selectedFielders.filter { it in 1..10 }.toSet()
     }
     val orderedFielders = remember(selectedFielders.toList()) {
-        ScoreInputAssist.prioritizeExtraErrorFielders(selectedFielders)
+        ScoreInputAssist.prioritizeExtraErrorFielders(selectedFielders, maxFielders = 10)
     }
 
     val borderColor = when {
@@ -1329,7 +1331,7 @@ internal fun PlayResultExtraErrorCard(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     rowItems.forEach { num ->
-                        val baseLabel = FIELDER_CHIP_OPTIONS.find { it.first == num }?.second ?: num.toString()
+                        val baseLabel = fielderChipOptions(maxFielders = 10).find { it.first == num }?.second ?: num.toString()
                         val isPreferred = num in preferredSet
                         val prefix = if (isPreferred) "★" else ""
                         HitOptionToggleCell(

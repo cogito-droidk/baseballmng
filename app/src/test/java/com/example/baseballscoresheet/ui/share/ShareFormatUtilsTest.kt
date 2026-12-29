@@ -103,4 +103,12 @@ class ShareFormatUtilsTest {
         assertEquals("⚾🏆…", ShareFormatUtils.truncateWithEllipsis(text, 2))
         assertEquals(text, ShareFormatUtils.truncateWithEllipsis(text, 6))
     }
+
+    @Test
+    fun buildSafeGalleryFileName_preservesPngExtensionForLongNames() {
+        val longBase = "a".repeat(80)
+        val safe = ShareFileHelper.buildSafeGalleryFileName("$longBase.png")
+        assertEquals(true, safe.endsWith(".png"))
+        assertEquals(60, safe.length)
+    }
 }

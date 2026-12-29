@@ -1535,4 +1535,11 @@ class PitchRecordEditHelperTest {
         assertEquals(0, neutralizedR3.rbi)
         assertEquals(3, neutralizedR3.outsBefore)
     }
+
+    @Test
+    fun formatFielderShort_supportsPositionTen() {
+        assertEquals("中セ", PitchRecordEditHelper.formatFielderShort(10))
+        assertEquals("中", PitchRecordEditHelper.formatFielderShort(8))
+        assertEquals("", PitchRecordEditHelper.formatFielderShort(11))
+    }
 }

@@ -34,6 +34,13 @@ internal val FIELDER_CHIP_OPTIONS: List<Pair<Int, String>> = listOf(
     9 to "9右"
 )
 
+internal fun fielderChipOptions(maxFielders: Int = 9): List<Pair<Int, String>> =
+    if (maxFielders >= 10) {
+        FIELDER_CHIP_OPTIONS + (10 to "10中セ")
+    } else {
+        FIELDER_CHIP_OPTIONS
+    }
+
 internal val BASE_COVER_OPTIONS: List<Pair<String, String>> = listOf(
     "A" to "A(1塁)",
     "B" to "B(2塁)",

@@ -165,9 +165,6 @@ fun GameSetupScreen(
                 appliedTournamentRuleName = matchedRule.tournamentName
                 val applied = TournamentRuleLogic.applyTournamentRule(matchedRule)
                 applyRuleState(applied)
-                scope.launch {
-                    repository.updateDefaultSheetInnings(applied.maxInnings)
-                }
                 AppToast.show("「${matchedRule.tournamentName}」のルール（${TournamentRuleLogic.formatRuleSummary(applied)}）を自動反映しました")
             }
         } else if (appliedTournamentRuleName != null) {

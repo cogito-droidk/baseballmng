@@ -1701,7 +1701,7 @@ internal object ScoreSheetModelBuilder {
         return seq.split(UNIFIED_SEQ_DELIMITER_REGEX).filter { it.isNotBlank() }
     }
 
-    private val DEFENSE_POS_TOKEN_REGEX = Regex("(ピッチャー|キャッチャー|ファースト|セカンド|サード|ショート|レフト|センター|ライト|一塁手?|二塁手?|三塁手?|遊撃手|左翼手|中堅手|右翼手|中セン|中堅|投手|捕手|10|DH|1B|2B|3B|SS|LF|CF|RF|[投捕一二三遊左中右]|[1-9]|[PC])")
+    private val DEFENSE_POS_TOKEN_REGEX = Regex("(ピッチャー|キャッチャー|ファースト|セカンド|サード|ショート|レフト|センター|ライト|一塁手?|二塁手?|三塁手?|遊撃手|左翼手|中堅手|右翼手|中セン|中堅|投手|捕手|10|DH|1B|2B|3B|SS|LF|CF|RF|[投捕一二三遊左中右]|[1-9]|(?<![A-Za-z])[PC](?![A-Za-z]))")
 
     private fun extractPositionTokenBeforeArrow(memo: String): Int? {
         val before = memo.substringBefore("→").trim()

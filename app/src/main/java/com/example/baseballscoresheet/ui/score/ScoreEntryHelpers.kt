@@ -637,14 +637,16 @@ internal fun formatPlaySequenceWithDeflections(
     baseCoverSuffix: String? = null,
     maxFielders: Int = 10
 ): String? {
-    val cleaned = selectedFielders.filter { it in 1..maxFielders }
-    if (cleaned.isEmpty()) return null
+    val keptIndices = selectedFielders.indices.filter { selectedFielders[it] in 1..maxFielders }
+    if (keptIndices.isEmpty()) return null
     val baseRoute = buildString {
-        cleaned.forEachIndexed { idx, fielder ->
-            if (idx > 0) {
-                append(if ((idx - 1) in deflectedBoundaryIndices) "・" else "-")
+        keptIndices.forEachIndexed { newIdx, origIdx ->
+            if (newIdx > 0) {
+                val prevOrigIdx = keptIndices[newIdx - 1]
+                val hasDeflectionBetween = (prevOrigIdx until origIdx).any { it in deflectedBoundaryIndices }
+                append(if (hasDeflectionBetween) "・" else "-")
             }
-            append(fielder)
+            append(selectedFielders[origIdx])
         }
     }
     val suffix = baseCoverSuffix?.trim()?.uppercase()?.takeIf { it in VALID_BASE_COVER_SUFFIXES }
