@@ -818,8 +818,6 @@ private fun PlayerCardShareDialog(
                                 com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.Failed ->
                                     AppToast.show("画像の保存に失敗しました")
                             }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
                         } finally {
                             isSharing = false
                         }
