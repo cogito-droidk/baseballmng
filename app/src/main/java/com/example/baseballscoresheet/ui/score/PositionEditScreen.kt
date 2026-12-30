@@ -386,7 +386,8 @@ fun PositionEditScreen(
                 currentLineups.maxOfOrNull { it.battingOrder } ?: 9
             )
             // 変更前後の差分から守備交代・選手交代履歴を記録
-            val originalByOrder = lineups
+            val latestLineups = repository.lineups.value
+            val originalByOrder = latestLineups
                 .filter { it.gameId == gameId && it.teamId == teamId && it.battingOrder in 1..maxOrder }
                 .associateBy { it.battingOrder }
             val updatedByOrder = currentLineups
@@ -989,39 +990,47 @@ fun PositionEditScreen(
         }
 
         if (showAddBenchDialog) {
+            var isAddingBench by remember { mutableStateOf(false) }
             AppFormBottomSheet(
                 title = "${team?.name ?: "チーム"} の控え選手を追加",
-                onDismiss = { showAddBenchDialog = false },
+                onDismiss = { if (!isAddingBench) showAddBenchDialog = false },
                 confirmText = "追加",
+                confirmEnabled = !isAddingBench,
                 onConfirm = {
+                    if (isAddingBench) return@AppFormBottomSheet
+                    isAddingBench = true
                     scope.launch {
-                        val nextNum = newBenchNum.toIntOrNull() ?: Player.UNIFORM_NUMBER_NONE
-                        val resolvedName = newBenchName.trim().ifBlank { "${team?.abbreviation ?: "控え"}#${teamPlayers.size + 1}" }
-                        val newId = System.currentTimeMillis()
-                        val newPlayer = Player(
-                            id = newId,
-                            teamId = teamId,
-                            name = resolvedName,
-                            kana = "",
-                            defaultUniformNumber = nextNum,
-                            throwBat = "右投右打",
-                            defaultPosition = "控え",
-                            isTemporary = team?.isMyTeam != true
-                        )
-                        repository.insertPlayer(newPlayer)
-                        currentLineups.add(
-                            GameLineup(
-                                gameId = gameId,
-                                playerId = newId,
+                        try {
+                            val nextNum = newBenchNum.toIntOrNull() ?: Player.UNIFORM_NUMBER_NONE
+                            val resolvedName = newBenchName.trim().ifBlank { "${team?.abbreviation ?: "控え"}#${teamPlayers.size + 1}" }
+                            val newId = (repository.players.value.maxOfOrNull { it.id } ?: 0L) + 1L
+                            val newPlayer = Player(
+                                id = newId,
                                 teamId = teamId,
-                                battingOrder = 0,
-                                position = "控え",
-                                isStarter = false
+                                name = resolvedName,
+                                kana = "",
+                                defaultUniformNumber = nextNum,
+                                throwBat = "右投右打",
+                                defaultPosition = "控え",
+                                isTemporary = team?.isMyTeam != true
                             )
-                        )
-                        hasChanges = true
-                        showAddBenchDialog = false
-                        AppToast.show("控え選手「$resolvedName」を追加しました")
+                            repository.insertPlayer(newPlayer)
+                            currentLineups.add(
+                                GameLineup(
+                                    gameId = gameId,
+                                    playerId = newId,
+                                    teamId = teamId,
+                                    battingOrder = 0,
+                                    position = "控え",
+                                    isStarter = false
+                                )
+                            )
+                            hasChanges = true
+                            showAddBenchDialog = false
+                            AppToast.show("控え選手「$resolvedName」を追加しました")
+                        } finally {
+                            isAddingBench = false
+                        }
                     }
                 }
             ) {

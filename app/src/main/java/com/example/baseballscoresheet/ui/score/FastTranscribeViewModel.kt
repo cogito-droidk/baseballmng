@@ -583,6 +583,10 @@ class FastTranscribeViewModel(
     private var isFinishingGame = false
 
     fun finishGame(onFinished: (Long) -> Unit, onBlocked: () -> Unit = {}) {
+        if (isFinishingGame) {
+            onBlocked()
+            return
+        }
         viewModelScope.launch {
             var finishedId: Long? = null
             var didAcquireFinish = false
@@ -590,10 +594,7 @@ class FastTranscribeViewModel(
                 recordMutex.withLock {
                     if (isFinishingGame) return@withLock
                     val game = repository.games.value.find { it.id == gameId } ?: return@withLock
-                    if (game.isFinished) {
-                        finishedId = game.id
-                        return@withLock
-                    }
+                    if (game.isFinished) return@withLock
                     isFinishingGame = true
                     didAcquireFinish = true
                     val resolvedEndTime = game.endTime.ifBlank {

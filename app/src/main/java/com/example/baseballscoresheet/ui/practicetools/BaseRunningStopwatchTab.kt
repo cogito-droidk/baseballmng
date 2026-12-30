@@ -157,7 +157,7 @@ internal fun BaseRunningStopwatchTab(
                     players = players,
                     selectedPlayerId = selectedPlayerId,
                     onSelectPlayer = { nextId ->
-                        if (nextId != selectedPlayerId && sessionMillis.isNotEmpty()) {
+                        if (nextId != selectedPlayerId && (sessionMillis.isNotEmpty() || isRunning || elapsedMillis > 0L)) {
                             setSessionMillis(emptyList())
                             elapsedMillis = 0L
                             isRunning = false
@@ -179,7 +179,14 @@ internal fun BaseRunningStopwatchTab(
                     BaseLengthPreset.entries.forEach { preset ->
                         FilterChip(
                             selected = basePreset == preset,
-                            onClick = { basePresetName = preset.name },
+                            onClick = {
+                                if (basePreset != preset) {
+                                    basePresetName = preset.name
+                                    setSessionMillis(emptyList())
+                                    elapsedMillis = 0L
+                                    hintMessage = null
+                                }
+                            },
                             enabled = !isRunning,
                             label = { Text(preset.shortLabel) }
                         )
@@ -197,7 +204,14 @@ internal fun BaseRunningStopwatchTab(
                     BaseCourse.entries.forEach { c ->
                         FilterChip(
                             selected = course == c,
-                            onClick = { courseName = c.name },
+                            onClick = {
+                                if (course != c) {
+                                    courseName = c.name
+                                    setSessionMillis(emptyList())
+                                    elapsedMillis = 0L
+                                    hintMessage = null
+                                }
+                            },
                             enabled = !isRunning,
                             label = { Text(c.label) }
                         )
@@ -407,23 +421,38 @@ internal fun BaseRunningStopwatchTab(
             ) {
                 Text("リセット")
             }
+            var isSaving by remember { mutableStateOf(false) }
             Button(
                 onClick = {
                     val target = selectedPlayer ?: return@Button
-                    if (sessionMillis.isEmpty()) return@Button
+                    if (isSaving || sessionMillis.isEmpty()) return@Button
                     val timesToSave = sessionMillis
+                    val savedPreset = basePreset
+                    val savedCourse = course
+                    isSaving = true
                     scope.launch {
-                        val ok = onSaveSession(target.id, basePreset.meters, course.baseCount, timesToSave)
-                        if (ok) {
-                            setSessionMillis(emptyList())
-                            elapsedMillis = 0L
-                            AppToast.show("${target.name}の走塁サマリーを保存しました")
-                        } else {
-                            AppToast.show("保存に失敗しました。もう一度お試しください")
+                        try {
+                            val ok = onSaveSession(target.id, savedPreset.meters, savedCourse.baseCount, timesToSave)
+                            if (ok) {
+                                if (selectedPlayerId == target.id &&
+                                    basePreset == savedPreset &&
+                                    course == savedCourse &&
+                                    !isRunning &&
+                                    sessionMillis == timesToSave
+                                ) {
+                                    setSessionMillis(emptyList())
+                                    elapsedMillis = 0L
+                                }
+                                AppToast.show("${target.name}の走塁サマリーを保存しました")
+                            } else {
+                                AppToast.show("保存に失敗しました。もう一度お試しください")
+                            }
+                        } finally {
+                            isSaving = false
                         }
                     }
                 },
-                enabled = selectedPlayer != null && sessionMillis.isNotEmpty() && !isRunning,
+                enabled = selectedPlayer != null && sessionMillis.isNotEmpty() && !isRunning && !isSaving,
                 modifier = Modifier.weight(1.6f)
             ) {
                 Text(

@@ -8,7 +8,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.ui.home.HomeScreen
 import com.example.baseballscoresheet.ui.team.TeamManagerScreen
@@ -60,6 +62,10 @@ fun MainNavigation(repository: DataRepository) {
   NavDisplay(
     backStack = backStack,
     onBack = handleBack,
+    entryDecorators = listOf(
+      rememberSaveableStateHolderNavEntryDecorator(),
+      rememberViewModelStoreNavEntryDecorator()
+    ),
     transitionSpec = {
       val animDuration = 240
       (slideInHorizontally(

@@ -139,9 +139,9 @@ fun ScoreEntryScreen(
     )
 
     // サヨナラ勝ち検知
-    LaunchedEffect(live.homeTotalRuns, live.visitorTotalRuns, live.inning, live.isTop, maxInnings) {
+    LaunchedEffect(live.homeTotalRuns, live.visitorTotalRuns, live.inning, live.isTop, maxInnings, game?.isFinished) {
         val isBottomFinalLeading = !live.isTop && live.inning >= maxInnings && live.homeTotalRuns > live.visitorTotalRuns
-        if (isBottomFinalLeading && !dialogState.walkoffDismissed && game != null) {
+        if (isBottomFinalLeading && !dialogState.walkoffDismissed && game != null && !game.isFinished) {
             dialogState.showWalkoffDialog = true
         }
     }

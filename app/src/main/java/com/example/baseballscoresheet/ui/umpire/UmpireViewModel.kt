@@ -108,6 +108,11 @@ class UmpireViewModel : ViewModel() {
     var maxInnings by mutableStateOf(7) // 追加：最大イニング数
     var changeRuleText by mutableStateOf("") // 追加：攻守交代ルール
     var isSimpleScoreMode by mutableStateOf(false) // 簡易スコアモード（得点・イニング・タイマーに集中）
+    var hasCheckedRestoreSaved by mutableStateOf(false)
+    var defaultMutedApplied by mutableStateOf(false)
+    var selectedTournamentRuleName by mutableStateOf<String?>(null)
+    var lastAnnouncedInning by mutableStateOf(0)
+    var registeredHistoryIds by mutableStateOf<Set<Long>>(emptySet())
 
     // チーム名（自チームは登録済みの自チーム名を既定とし、任意に編集可能）
     var defaultHomeTeamName by mutableStateOf("")

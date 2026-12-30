@@ -121,10 +121,16 @@ fun UmpireModeScreen(
         }
     }
 
-    var selectedTournamentRuleName by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTournamentRuleName: String?
+        get() = viewModel.selectedTournamentRuleName
+        set(value) { viewModel.selectedTournamentRuleName = value }
     val dialogStates = remember { UmpireDialogStates() }
-    var hasCheckedRestoreSaved by rememberSaveable { mutableStateOf(false) }
-    var defaultMutedApplied by rememberSaveable { mutableStateOf(false) }
+    var hasCheckedRestoreSaved: Boolean
+        get() = viewModel.hasCheckedRestoreSaved
+        set(value) { viewModel.hasCheckedRestoreSaved = value }
+    var defaultMutedApplied: Boolean
+        get() = viewModel.defaultMutedApplied
+        set(value) { viewModel.defaultMutedApplied = value }
 
     LaunchedEffect(hasCheckedRestoreSaved) {
         if (!hasCheckedRestoreSaved) {
@@ -732,12 +738,11 @@ private fun UmpireTimerAndInningMonitor(
     }
 
     // イニング制限監視（最終イニング通知）
-    var lastAnnouncedInning by remember { mutableIntStateOf(0) }
     LaunchedEffect(viewModel.inning, viewModel.maxInnings) {
-        if (viewModel.inning == viewModel.maxInnings && lastAnnouncedInning != viewModel.inning) {
+        if (viewModel.inning == viewModel.maxInnings && viewModel.lastAnnouncedInning != viewModel.inning) {
             currentOnSpeak("最終回に入りました")
             haptics.vibratePattern(longArrayOf(0, 300, 100, 300), intArrayOf(0, 255, 0, 255))
-            lastAnnouncedInning = viewModel.inning
+            viewModel.lastAnnouncedInning = viewModel.inning
         }
     }
 }

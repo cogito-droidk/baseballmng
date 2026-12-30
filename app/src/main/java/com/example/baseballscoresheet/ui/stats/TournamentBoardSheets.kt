@@ -109,7 +109,7 @@ fun TournamentBoardCreateSheet(
     var boardType by remember(initialBoardId) {
         mutableStateOf(initialBoard?.type ?: TournamentBoardType.LEAGUE)
     }
-    var selectedSeasonId by remember(initialBoardId, defaultSeasonId) {
+    var selectedSeasonId by remember(initialBoardId, initialBoardUpdatedAt, defaultSeasonId) {
         mutableStateOf(if (initialBoard != null) initialBoard.seasonId else defaultSeasonId)
     }
     var tournamentName by androidx.compose.runtime.saveable.rememberSaveable(initialBoardId, initialBoardUpdatedAt) {
@@ -194,8 +194,8 @@ fun TournamentBoardCreateSheet(
         seedTeamIds.filter { id -> assembledTeams.any { it.id == id } },
         assembledTeams.associate { it.id to it.shortName }
     )
-    val initialSnapshot = remember(initialBoardId) { currentSnapshot }
-    var showDiscardConfirm by remember(initialBoardId) { mutableStateOf(false) }
+    val initialSnapshot = remember(initialBoardId, initialBoardUpdatedAt) { currentSnapshot }
+    var showDiscardConfirm by remember(initialBoardId, initialBoardUpdatedAt) { mutableStateOf(false) }
 
     val requestDismiss: () -> Unit = {
         if (currentSnapshot != initialSnapshot) showDiscardConfirm = true else onDismiss()

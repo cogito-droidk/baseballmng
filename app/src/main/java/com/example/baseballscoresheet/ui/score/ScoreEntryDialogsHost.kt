@@ -201,6 +201,7 @@ private fun PlayAndRunnerSheetsHost(
             runner3 = state.runner3Player,
             onDismiss = { dialogState.activePlaySheetRequest = null },
             onConfirm = { input ->
+                dialogState.pendingRunnerSheetRecordCount = null
                 vm.recordPlayResult(input)
                 dialogState.activePlaySheetRequest = null
             },
@@ -306,7 +307,10 @@ private fun PlayAndRunnerSheetsHost(
             initialEventName = dialogState.runnerEventInitialName,
             currentBalls = live.balls,
             currentStrikes = live.strikes,
-            onDismiss = { dialogState.showRunnerEventSheet = false },
+            onDismiss = {
+                dialogState.pendingRunnerSheetRecordCount = null
+                dialogState.showRunnerEventSheet = false
+            },
             onConfirm = { input ->
                 vm.recordRunnerEvent(input)
                 dialogState.showRunnerEventSheet = false
@@ -318,6 +322,7 @@ private fun PlayAndRunnerSheetsHost(
                 dialogState.runnerEventInitialName = null
             },
             onRequestPinchRunner = { base ->
+                dialogState.showRunnerEventSheet = false
                 dialogState.quickRunnerSelectBase = base
             },
             previousBattingOrder = ScoreInputAssist.previousAtBatOrder(
@@ -696,7 +701,8 @@ private fun GameControlDialogsHost(
         live.homeTotalRuns,
         maxInnings,
         game.isFinished,
-        state.pitchRecords.size
+        state.pitchRecords.size,
+        dialogState.hasAnyModalOpen
     ) {
         if (!game.isFinished && !dialogState.hasAnyModalOpen) {
             val currentHalfRecords = state.pitchRecords.filter { it.inning == live.inning && it.isTop == live.isTop }
@@ -787,7 +793,7 @@ private fun GameControlDialogsHost(
             },
             onFinishAnyway = {
                 dialogState.showFinishPendingConfirm = false
-                vm.finishGame(endReason = game.endReason) { onGameFinished(gameId) }
+                vm.finishGame(endReason = "") { onGameFinished(gameId) }
             },
             onDismiss = { dialogState.showFinishPendingConfirm = false }
         )

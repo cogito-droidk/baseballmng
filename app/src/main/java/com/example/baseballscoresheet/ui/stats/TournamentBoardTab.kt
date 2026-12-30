@@ -247,17 +247,25 @@ fun TournamentBoardTab(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
+                                var isSyncing by remember(activeBoard.id) { mutableStateOf(false) }
                                 Button(
+                                    enabled = !isSyncing,
                                     onClick = {
+                                        if (isSyncing) return@Button
+                                        isSyncing = true
                                         val (synced, count) = LeagueStandingCalculator.syncAllMatchingGames(
                                             board = activeBoard,
                                             candidates = gameCandidates
                                         )
                                         coroutineScope.launch {
-                                            boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                TournamentBoardStore.upsertBoard(context, synced)
+                                            try {
+                                                boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    TournamentBoardStore.upsertBoard(context, synced)
+                                                }
+                                                AppToast.show("${count}件の試合結果を反映しました")
+                                            } finally {
+                                                isSyncing = false
                                             }
-                                            AppToast.show("${count}件の試合結果を反映しました")
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp),
@@ -456,12 +464,16 @@ fun TournamentBoardTab(
             initialBoard = editingBoard,
             onCreate = { saved ->
                 coroutineScope.launch {
-                    boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        TournamentBoardStore.upsertBoard(context, saved)
+                    try {
+                        boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            TournamentBoardStore.upsertBoard(context, saved)
+                        }
+                        selectedBoardId = saved.id
+                        showCreateSheet = false
+                        editingBoard = null
+                    } catch (_: Exception) {
+                        AppToast.show("大会表の保存に失敗しました")
                     }
-                    selectedBoardId = saved.id
-                    showCreateSheet = false
-                    editingBoard = null
                 }
             },
             onDismiss = {

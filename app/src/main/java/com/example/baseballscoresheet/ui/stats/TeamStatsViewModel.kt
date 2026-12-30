@@ -657,6 +657,8 @@ class TeamStatsViewModel(
         }
     }
 
+    private val customMetricsMutex = kotlinx.coroutines.sync.Mutex()
+
     fun upsertCustomMetric(
         existingId: Long?,
         name: String,
@@ -668,7 +670,6 @@ class TeamStatsViewModel(
         val trimmedFormula = formula.trim()
         val validationError = CustomMetricEvaluator.validate(trimmedFormula, target)
         if (validationError != null) return validationError
-        val current = uiState.value.customMetrics
         val metric = CustomStatsMetric(
             id = existingId ?: System.currentTimeMillis(),
             name = name.trim(),
@@ -677,21 +678,32 @@ class TeamStatsViewModel(
             format = format,
             higherIsBetter = higherIsBetter
         )
-        val updated = if (existingId != null && current.any { it.id == existingId }) {
-            current.map { if (it.id == existingId) metric else it }
-        } else {
-            current + metric
-        }
         scope.launch {
-            repository.updateCustomStatsMetrics(updated)
+            customMetricsMutex.lock()
+            try {
+                val current = repository.appSettings.first().customStatsMetrics
+                val updated = if (existingId != null && current.any { it.id == existingId }) {
+                    current.map { if (it.id == existingId) metric else it }
+                } else {
+                    current + metric
+                }
+                repository.updateCustomStatsMetrics(updated)
+            } finally {
+                customMetricsMutex.unlock()
+            }
         }
         return null
     }
 
     fun deleteCustomMetric(metricId: Long) {
-        val updated = uiState.value.customMetrics.filter { it.id != metricId }
         scope.launch {
-            repository.updateCustomStatsMetrics(updated)
+            customMetricsMutex.lock()
+            try {
+                val current = repository.appSettings.first().customStatsMetrics
+                repository.updateCustomStatsMetrics(current.filter { it.id != metricId })
+            } finally {
+                customMetricsMutex.unlock()
+            }
         }
     }
 
@@ -881,7 +893,9 @@ class TeamStatsViewModel(
         fallbackDivisionId: Long? = null,
         duplicatePolicy: CsvDuplicateMergePolicy = CsvDuplicateMergePolicy.SKIP_EXISTING
     ): Int {
-        val myTeam = uiState.value.snapshot.myTeam ?: return 0
+        val myTeam = uiState.value.snapshot.myTeam
+            ?: repository.teams.first().let { teams -> teams.find { it.isMyTeam } ?: teams.firstOrNull() }
+            ?: return 0
         val myDivisions = uiState.value.myTeamDivisions
         val existingTeams = repository.teams.first().toMutableList()
         val existingGames = repository.games.first().toMutableList()

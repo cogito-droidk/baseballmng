@@ -1229,6 +1229,7 @@ fun GameDetailScreen(
                         }
                     }
                     4 -> {
+                        var isMutatingHistory by remember(game.id) { mutableStateOf(false) }
                         PlayHistoryEditTab(
                             pitchRecords = pitchRecords,
                             maxFielders = com.example.baseballscoresheet.data.PlayClassification.maxFieldersFor(
@@ -1241,8 +1242,12 @@ fun GameDetailScreen(
                             isGameFinished = game.isFinished,
                             onResumeGameClick = { showResumeConfirmDialog = true },
                             onUpdateRecord = { updated ->
-                                val previous = pitchRecords.find { it.id == updated.id }
-                                val replacedList = pitchRecords.map { if (it.id == updated.id) updated else it }
+                                if (isMutatingHistory) return@PlayHistoryEditTab
+                                val latestGameRecords = repository.pitchRecords.value
+                                    .filter { it.gameId == gameId }
+                                    .sortedBy { it.id }
+                                val previous = latestGameRecords.find { it.id == updated.id }
+                                val replacedList = latestGameRecords.map { if (it.id == updated.id) updated else it }
                                 val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
                                     allRecords = replacedList,
                                     inning = updated.inning,
@@ -1254,43 +1259,54 @@ fun GameDetailScreen(
                                 if (impact.neutralizedCount > 0) {
                                     pendingPlayEditImpact = Triple(updated, impact.changedRecords, impact.neutralizedCount)
                                 } else {
+                                    isMutatingHistory = true
                                     coroutineScope.launch {
-                                        repository.insertPitchRecord(updated)
-                                        // batterId/pitcherId 変更時は同一半イニングで直前に連続する同一打者の未完了 EVENT_PITCH も追従更新
-                                        if (previous != null && (previous.batterId != updated.batterId || previous.pitcherId != updated.pitcherId)) {
-                                            val sameHalf = pitchRecords
-                                                .filter { it.inning == updated.inning && it.isTop == updated.isTop }
-                                                .sortedBy { it.id }
-                                            val targetIdx = sameHalf.indexOfFirst { it.id == updated.id }
-                                            var idx = targetIdx - 1
-                                            while (idx >= 0) {
-                                                val prevRec = sameHalf[idx]
-                                                val isUnfinishedPitch = prevRec.eventType == PitchRecord.EVENT_PITCH &&
-                                                    prevRec.playResultType.isNullOrBlank() &&
-                                                    prevRec.playResultDetail.isNullOrBlank() &&
-                                                    prevRec.batterId == previous.batterId
-                                                if (!isUnfinishedPitch) break
-                                                repository.insertPitchRecord(
-                                                    prevRec.copy(batterId = updated.batterId, pitcherId = updated.pitcherId)
-                                                )
-                                                idx--
+                                        try {
+                                            repository.insertPitchRecord(updated)
+                                            // batterId/pitcherId 変更時は同一半イニングで直前に連続する同一打者の未完了 EVENT_PITCH も追従更新
+                                            if (previous != null && (previous.batterId != updated.batterId || previous.pitcherId != updated.pitcherId)) {
+                                                val sameHalf = latestGameRecords
+                                                    .filter { it.inning == updated.inning && it.isTop == updated.isTop }
+                                                    .sortedBy { it.id }
+                                                val targetIdx = sameHalf.indexOfFirst { it.id == updated.id }
+                                                var idx = targetIdx - 1
+                                                while (idx >= 0) {
+                                                    val prevRec = sameHalf[idx]
+                                                    val isUnfinishedPitch = prevRec.eventType == PitchRecord.EVENT_PITCH &&
+                                                        prevRec.playResultType.isNullOrBlank() &&
+                                                        prevRec.playResultDetail.isNullOrBlank() &&
+                                                        prevRec.batterId == previous.batterId
+                                                    if (!isUnfinishedPitch) break
+                                                    repository.insertPitchRecord(
+                                                        prevRec.copy(batterId = updated.batterId, pitcherId = updated.pitcherId)
+                                                    )
+                                                    idx--
+                                                }
                                             }
+                                            impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
+                                            AppToast.show("記録を更新し、成績を再計算しました")
+                                        } finally {
+                                            isMutatingHistory = false
                                         }
-                                        impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
-                                        AppToast.show("記録を更新し、成績を再計算しました")
                                     }
                                 }
                             },
                             onDeleteRecord = { recordId ->
+                                if (isMutatingHistory) return@PlayHistoryEditTab
+                                isMutatingHistory = true
                                 coroutineScope.launch {
-                                    val target = pitchRecords.find { it.id == recordId }
+                                    try {
+                                    val latestRecords = repository.pitchRecords.value
+                                        .filter { it.gameId == gameId }
+                                        .sortedBy { it.id }
+                                    val target = latestRecords.find { it.id == recordId }
                                     val deleteIds = mutableSetOf(recordId)
                                     if (target != null &&
                                         PlayClassification.isPlateAppearance(target) &&
                                         target.batterId > 0L
                                     ) {
                                         // 確定打席の削除時は、同一打席に属する直前の未完了 EVENT_PITCH も一括削除してカウント・球数の孤立を防ぐ
-                                        val precedingInHalf = pitchRecords
+                                        val precedingInHalf = latestRecords
                                             .filter { it.inning == target.inning && it.isTop == target.isTop && it.id < target.id }
                                             .sortedByDescending { it.id }
                                         for (prev in precedingInHalf) {
@@ -1312,7 +1328,7 @@ fun GameDetailScreen(
                                     }
                                     deleteIds.forEach { id -> repository.deletePitchRecord(id) }
                                     if (target != null) {
-                                        val remaining = pitchRecords.filter { it.id !in deleteIds }
+                                        val remaining = latestRecords.filter { it.id !in deleteIds }
                                         val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
                                             allRecords = remaining,
                                             inning = target.inning,
@@ -1327,6 +1343,9 @@ fun GameDetailScreen(
                                         "プレイ記録を削除し、成績を再計算しました"
                                     }
                                     AppToast.show(message)
+                                    } finally {
+                                        isMutatingHistory = false
+                                    }
                                 }
                             }
                         )
@@ -1380,7 +1399,7 @@ fun GameDetailScreen(
                         onClick = {
                             showResumeConfirmDialog = false
                             coroutineScope.launch {
-                                repository.insertGame(game.copy(isFinished = false))
+                                repository.insertGame(game.copy(isFinished = false, endTime = "", endReason = ""))
                                 onResumeFastTranscribe(game.id)
                             }
                         },
@@ -1395,7 +1414,7 @@ fun GameDetailScreen(
                     onClick = {
                         showResumeConfirmDialog = false
                         coroutineScope.launch {
-                            repository.insertGame(game.copy(isFinished = false))
+                            repository.insertGame(game.copy(isFinished = false, endTime = "", endReason = ""))
                             onResumeScoreEntry(game.id)
                         }
                     }
@@ -1412,19 +1431,19 @@ fun GameDetailScreen(
     }
 
     if (showMetaEditDialog) {
-        var tournament by remember(game) { mutableStateOf(game.tournamentName) }
-        var startTime by remember(game) { mutableStateOf(game.startTime) }
-        var endTime by remember(game) { mutableStateOf(game.endTime) }
-        var location by remember(game) { mutableStateOf(game.location) }
-        var weather by remember(game) { mutableStateOf(game.weather) }
-        var endReason by remember(game) { mutableStateOf(game.endReason) }
-        var plateUmpire by remember(game) { mutableStateOf(game.plateUmpire) }
-        var baseUmpires by remember(game) { mutableStateOf(game.baseUmpires) }
-        var lineUmpire by remember(game) { mutableStateOf(game.lineUmpire) }
-        var managerName by remember(game) { mutableStateOf(game.managerName) }
-        var announcerName by remember(game) { mutableStateOf(game.announcerName) }
-        var scorerName by remember(game) { mutableStateOf(game.scorerName) }
-        var memo by remember(game) { mutableStateOf(game.memo) }
+        var tournament by remember(game.id) { mutableStateOf(game.tournamentName) }
+        var startTime by remember(game.id) { mutableStateOf(game.startTime) }
+        var endTime by remember(game.id) { mutableStateOf(game.endTime) }
+        var location by remember(game.id) { mutableStateOf(game.location) }
+        var weather by remember(game.id) { mutableStateOf(game.weather) }
+        var endReason by remember(game.id) { mutableStateOf(game.endReason) }
+        var plateUmpire by remember(game.id) { mutableStateOf(game.plateUmpire) }
+        var baseUmpires by remember(game.id) { mutableStateOf(game.baseUmpires) }
+        var lineUmpire by remember(game.id) { mutableStateOf(game.lineUmpire) }
+        var managerName by remember(game.id) { mutableStateOf(game.managerName) }
+        var announcerName by remember(game.id) { mutableStateOf(game.announcerName) }
+        var scorerName by remember(game.id) { mutableStateOf(game.scorerName) }
+        var memo by remember(game.id) { mutableStateOf(game.memo) }
 
         AppFormBottomSheet(
             title = "公式シート情報の編集",

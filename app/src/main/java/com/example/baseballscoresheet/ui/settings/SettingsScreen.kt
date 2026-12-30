@@ -105,7 +105,12 @@ fun SettingsScreen(
 
     var pendingImportBackup by remember { mutableStateOf<AppBackupData?>(null) }
     var pendingExportMode by remember { mutableStateOf<PendingExportMode?>(null) }
-    var selectedExportCategories by remember { mutableStateOf(BackupCategory.entries.toSet()) }
+    var selectedExportCategories by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.listSaver(
+            save = { set -> set.map { it.name } },
+            restore = { list -> list.mapNotNull { name -> BackupCategory.entries.find { it.name == name } }.toSet() }
+        )
+    ) { mutableStateOf(BackupCategory.entries.toSet()) }
     var isProcessing by remember { mutableStateOf(false) }
     var editingSymbolCategory by remember { mutableStateOf<SymbolCategory?>(null) }
     var editingMasterType by remember { mutableStateOf<MasterListType?>(null) }
@@ -344,9 +349,14 @@ fun SettingsScreen(
                 pendingImportBackup = null
                 scope.launch {
                     isProcessing = true
-                    val ok = viewModel.importSelectedData(target, selectedCats)
-                    isProcessing = false
-                    AppToast.show(if (ok) "選択した${selectedCats.size}項目を復元しました" else "復元に失敗しました")
+                    try {
+                        val ok = viewModel.importSelectedData(target, selectedCats)
+                        AppToast.show(if (ok) "選択した${selectedCats.size}項目を復元しました" else "復元に失敗しました")
+                    } catch (_: Exception) {
+                        AppToast.show("復元中にエラーが発生しました")
+                    } finally {
+                        isProcessing = false
+                    }
                 }
             },
             onDismiss = { pendingImportBackup = null }

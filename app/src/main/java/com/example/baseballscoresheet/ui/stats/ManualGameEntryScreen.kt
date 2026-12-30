@@ -171,28 +171,27 @@ private fun ManualGameEntryContent(
 ) {
     val todayStr = remember { computeTodayDateString() }
 
-    var date by remember { mutableStateOf(todayStr) }
-    var selectedOpponentId by remember { mutableStateOf<Long?>(null) }
-    var newOpponentName by remember { mutableStateOf("") }
-    var newOpponentAbbr by remember { mutableStateOf("") }
-    var myScoreStr by remember { mutableStateOf("0") }
-    var oppScoreStr by remember { mutableStateOf("0") }
-    var gameType by remember { mutableStateOf(StatsGameTypeFilter.REGULAR) }
-    var endReason by remember { mutableStateOf("") }
-    var selectedDivisionId by remember { mutableStateOf<Long?>(null) }
-    var tournamentName by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var memo by remember { mutableStateOf("") }
-
-    val batterDrafts = remember { mutableStateListOf<BatterDraft>() }
-    val pitcherDrafts = remember { mutableStateListOf<PitcherDraft>() }
-    var pickerMode by remember { mutableStateOf<String?>(null) } // "batter" / "pitcher"
-
-    var optionalDetailsExpanded by remember { mutableStateOf(false) }
-    var initializedGameId by remember { mutableStateOf<Long?>(null) }
-    var linesInitializedGameId by remember { mutableStateOf<Long?>(null) }
-
     val editingGameId = editingGame?.id
+    var date by remember(editingGameId) { mutableStateOf(todayStr) }
+    var selectedOpponentId by remember(editingGameId) { mutableStateOf<Long?>(null) }
+    var newOpponentName by remember(editingGameId) { mutableStateOf("") }
+    var newOpponentAbbr by remember(editingGameId) { mutableStateOf("") }
+    var myScoreStr by remember(editingGameId) { mutableStateOf("0") }
+    var oppScoreStr by remember(editingGameId) { mutableStateOf("0") }
+    var gameType by remember(editingGameId) { mutableStateOf(StatsGameTypeFilter.REGULAR) }
+    var endReason by remember(editingGameId) { mutableStateOf("") }
+    var selectedDivisionId by remember(editingGameId) { mutableStateOf<Long?>(null) }
+    var tournamentName by remember(editingGameId) { mutableStateOf("") }
+    var location by remember(editingGameId) { mutableStateOf("") }
+    var memo by remember(editingGameId) { mutableStateOf("") }
+
+    val batterDrafts = remember(editingGameId) { mutableStateListOf<BatterDraft>() }
+    val pitcherDrafts = remember(editingGameId) { mutableStateListOf<PitcherDraft>() }
+    var pickerMode by remember(editingGameId) { mutableStateOf<String?>(null) } // "batter" / "pitcher"
+
+    var optionalDetailsExpanded by remember(editingGameId) { mutableStateOf(false) }
+    var initializedGameId by remember(editingGameId) { mutableStateOf<Long?>(null) }
+    var linesInitializedGameId by remember(editingGameId) { mutableStateOf<Long?>(null) }
     val editingManualStats = editingGame?.manualStats
     val initialEditBatterIds = editingManualStats?.batterLines?.map { it.playerId }
     val initialEditPitcherIds = editingManualStats?.pitcherLines?.map { it.playerId }

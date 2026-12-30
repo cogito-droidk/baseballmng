@@ -107,7 +107,7 @@ fun AttendanceEditScreen(
             }
         )
     }
-    var selectedSeasonId by remember(recordId, defaultSeasonId) {
+    var selectedSeasonId by remember(recordId) {
         mutableStateOf(existingRecord?.seasonId ?: defaultSeasonId)
     }
     val selectedDivisionIds = remember(recordId) {
@@ -178,8 +178,11 @@ fun AttendanceEditScreen(
             guestPlayerNames.addAll(existingRecord.guestPlayerNames)
             isSyncedFromRepo = true
             initialSnapshot = currentSnapshot()
-        } else if (existingRecord == null && initialSnapshot.seasonId == null && selectedSeasonId != null) {
-            initialSnapshot = initialSnapshot.copy(seasonId = selectedSeasonId)
+        } else if (existingRecord == null && selectedSeasonId == null && defaultSeasonId != null) {
+            selectedSeasonId = defaultSeasonId
+            if (initialSnapshot.seasonId == null) {
+                initialSnapshot = initialSnapshot.copy(seasonId = defaultSeasonId)
+            }
         }
     }
 

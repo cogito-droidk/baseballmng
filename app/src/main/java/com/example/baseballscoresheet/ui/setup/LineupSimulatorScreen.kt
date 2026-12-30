@@ -87,14 +87,18 @@ fun LineupSimulatorScreen(
     val currentPlan = remember(allLineupPlans, planId) { allLineupPlans.find { it.id == planId } }
 
     // Tボール / トスボール フラグ & 想定イニング数（未設定時はアプリ設定の基本イニング数）
-    var isTeeBall by remember { mutableStateOf(currentPlan?.isTeeBall ?: false) }
-    var isTossBall by remember { mutableStateOf(currentPlan?.isTossBall ?: false) }
-    var plannedInnings by remember { mutableIntStateOf(currentPlan?.plannedInnings ?: appSettings.defaultSheetInnings) }
-    var hasSyncedPlannedInnings by remember { mutableStateOf(false) }
-    LaunchedEffect(currentPlan?.isTeeBall, currentPlan?.isTossBall, currentPlan?.plannedInnings, appSettings.defaultSheetInnings) {
+    var isTeeBall by remember(planId) { mutableStateOf(currentPlan?.isTeeBall ?: false) }
+    var isTossBall by remember(planId) { mutableStateOf(currentPlan?.isTossBall ?: false) }
+    var plannedInnings by remember(planId) { mutableIntStateOf(currentPlan?.plannedInnings ?: appSettings.defaultSheetInnings) }
+    var hasSyncedPlannedInnings by remember(planId) { mutableStateOf(false) }
+    var hasSyncedPlanRules by remember(planId) { mutableStateOf(false) }
+    LaunchedEffect(planId, currentPlan?.id, appSettings.defaultSheetInnings) {
         if (currentPlan != null) {
-            isTeeBall = currentPlan.isTeeBall
-            isTossBall = currentPlan.isTossBall
+            if (!hasSyncedPlanRules) {
+                isTeeBall = currentPlan.isTeeBall
+                isTossBall = currentPlan.isTossBall
+                hasSyncedPlanRules = true
+            }
             if (!hasSyncedPlannedInnings) {
                 plannedInnings = currentPlan.plannedInnings ?: appSettings.defaultSheetInnings
                 hasSyncedPlannedInnings = true
@@ -129,8 +133,8 @@ fun LineupSimulatorScreen(
         if (selectedTeamId == null) selectedTeamId = teamId
     }
 
-    val simulatorLineups = remember { mutableStateListOf<GameLineup>() }
-    val subSteps = remember { mutableStateListOf<SubStep>() }
+    val simulatorLineups = remember(planId) { mutableStateListOf<GameLineup>() }
+    val subSteps = remember(planId) { mutableStateListOf<SubStep>() }
     var showBenchPlayers by remember { mutableStateOf(true) }
     var hideRestingPlayers by remember { mutableStateOf(true) }
     var isTeamOptionsExpanded by remember { mutableStateOf(false) }
@@ -139,10 +143,10 @@ fun LineupSimulatorScreen(
     var hideAttendanceAbsentPlayers by remember(planId) { mutableStateOf(false) }
     var showAttendancePickerDialog by remember { mutableStateOf(false) }
     var showAddSubStepDialog by remember { mutableStateOf(false) }
-    var useDH by remember { mutableStateOf(false) }
-    var selectedInningForPreview by rememberSaveable { mutableStateOf("スタメン") }
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var selectedPlayerId by remember { mutableStateOf<Long?>(null) }
+    var useDH by remember(planId) { mutableStateOf(false) }
+    var selectedInningForPreview by rememberSaveable(planId) { mutableStateOf("スタメン") }
+    var selectedTabIndex by rememberSaveable(planId) { mutableIntStateOf(0) }
+    var selectedPlayerId by remember(planId) { mutableStateOf<Long?>(null) }
     var selectedFromField by remember { mutableStateOf(false) }
     var activeIndexForPositionSelect by remember { mutableStateOf<Int?>(null) }
     var draggingOrder by remember { mutableStateOf<Int?>(null) }
@@ -334,25 +338,32 @@ fun LineupSimulatorScreen(
         )
     }
 
+    var isSavingSimulator by remember(planId) { mutableStateOf(false) }
     fun saveSimulatorLineup(onSaved: (() -> Unit)? = null) {
+        if (isSavingSimulator) return
         if (selectedTeamId == null) {
             onSaved?.invoke()
             return
         }
+        isSavingSimulator = true
         scope.launch {
-            val validation = viewModel.saveSimulatorLineup(
-                lineups = simulatorLineups.toList(),
-                subSteps = subSteps.toList(),
-                currentPlan = currentPlan,
-                isTeeBall = isTeeBall,
-                isTossBall = isTossBall,
-                useDH = useDH,
-                plannedInnings = plannedInnings,
-                divisionId = selectedDivisionFilterId
-            )
-            savedSnapshot = computeCurrentSnapshot()
-            AppToast.show(if (validation.isDraft) "下書き（未設定項目あり）を保存しました" else "スタメン設定を保存しました")
-            onSaved?.invoke()
+            try {
+                val validation = viewModel.saveSimulatorLineup(
+                    lineups = simulatorLineups.toList(),
+                    subSteps = subSteps.toList(),
+                    currentPlan = currentPlan,
+                    isTeeBall = isTeeBall,
+                    isTossBall = isTossBall,
+                    useDH = useDH,
+                    plannedInnings = plannedInnings,
+                    divisionId = selectedDivisionFilterId
+                )
+                savedSnapshot = computeCurrentSnapshot()
+                AppToast.show(if (validation.isDraft) "下書き（未設定項目あり）を保存しました" else "スタメン設定を保存しました")
+                onSaved?.invoke()
+            } finally {
+                isSavingSimulator = false
+            }
         }
     }
 
@@ -505,7 +516,10 @@ fun LineupSimulatorScreen(
                             com.example.baseballscoresheet.data.GuestFielderHelper.PRESET_LABELS.forEach { presetLabel ->
                                 OutlinedButton(
                                     onClick = {
-                                        val nextGuestId = -((simulatorLineups.count { it.isDefenseOnly } + 1) * 1000L + planId)
+                                        val existingGuestCount = simulatorLineups
+                                            .filter { it.isDefenseOnly && it.playerId < 0L }
+                                            .maxOfOrNull { (-it.playerId - planId) / 1000L } ?: 0L
+                                        val nextGuestId = -((existingGuestCount + 1L) * 1000L + planId)
                                         val occupied = simulatorLineups.map { it.position }.toSet()
                                         val freePos = PositionUtils.standardPositions.firstOrNull { it !in occupied } ?: "ライト"
                                         simulatorLineups.add(
@@ -857,17 +871,20 @@ fun LineupSimulatorScreen(
         }
         LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRules, simulationRerunTrigger) {
             isSimulationRunning = true
-            val res = withContext(Dispatchers.Default) {
-                LineupExpectedRunsSimulator.simulate(
-                    battingOrder = batterProfiles,
-                    innings = plannedInnings,
-                    simulations = simulationCount,
-                    seed = LineupExpectedRunsSimulator.DEFAULT_SEED,
-                    rules = simulationRules
-                )
+            try {
+                val res = withContext(Dispatchers.Default) {
+                    LineupExpectedRunsSimulator.simulate(
+                        battingOrder = batterProfiles,
+                        innings = plannedInnings,
+                        simulations = simulationCount,
+                        seed = LineupExpectedRunsSimulator.DEFAULT_SEED,
+                        rules = simulationRules
+                    )
+                }
+                simulationResult = res
+            } finally {
+                isSimulationRunning = false
             }
-            simulationResult = res
-            isSimulationRunning = false
         }
         LineupSimulationSheet(
             innings = plannedInnings,

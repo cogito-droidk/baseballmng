@@ -347,24 +347,31 @@ fun GameSetupScreen(
     }
 
     // シミュレータ画面を開く前の準備
+    var isOpeningSimulator by remember { mutableStateOf(false) }
     fun openSimulatorFor(isTop: Boolean) {
+        if (isOpeningSimulator) return
+        isOpeningSimulator = true
         scope.launch {
-            val (tid, tName) = if (isTop) {
-                ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム", visitorTeamAbbr).also {
-                    visitorTeamId = it.first; visitorTeamName = it.second
+            try {
+                val (tid, tName) = if (isTop) {
+                    ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム", visitorTeamAbbr).also {
+                        visitorTeamId = it.first; visitorTeamName = it.second
+                    }
+                } else {
+                    ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr).also {
+                        homeTeamId = it.first; homeTeamName = it.second
+                    }
                 }
-            } else {
-                ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム", homeTeamAbbr).also {
-                    homeTeamId = it.first; homeTeamName = it.second
+                val planId = if (isTop) visitorPlanId else homePlanId
+                val current = dbLineups.filter { it.gameId == planId }
+                if (current.isEmpty()) {
+                    createTemporaryLineup(tid, tName, planId)
                 }
+                // 試合セットアップの一時スタメンはスタメン検討一覧（自チーム専用）へ混入させないため LineupPlan には登録しない
+                onNavigateToSimulator(planId, tid)
+            } finally {
+                isOpeningSimulator = false
             }
-            val planId = if (isTop) visitorPlanId else homePlanId
-            val current = dbLineups.filter { it.gameId == planId }
-            if (current.isEmpty()) {
-                createTemporaryLineup(tid, tName, planId)
-            }
-            // 試合セットアップの一時スタメンはスタメン検討一覧（自チーム専用）へ混入させないため LineupPlan には登録しない
-            onNavigateToSimulator(planId, tid)
         }
     }
 
@@ -529,9 +536,8 @@ fun GameSetupScreen(
                 } else {
                     onStartGame(gameId)
                 }
-            } catch (e: Exception) {
+            } finally {
                 isStarting = false
-                throw e
             }
         }
     }

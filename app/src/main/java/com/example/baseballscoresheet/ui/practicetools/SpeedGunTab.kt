@@ -90,6 +90,7 @@ internal fun SpeedGunTab(
     var showPbEditSheet by remember { mutableStateOf(false) }
     var showPbJumpConfirm by remember { mutableStateOf(false) }
     var pendingSaveSpeeds by remember { mutableStateOf<List<Double>>(emptyList()) }
+    var isSaving by remember { mutableStateOf(false) }
 
     val selectedPreset = remember(presetName) {
         PitchDistancePreset.entries.find { it.name == presetName } ?: PitchDistancePreset.ELEMENTARY
@@ -283,15 +284,26 @@ internal fun SpeedGunTab(
 
     val executeSave: (List<Double>) -> Unit = { speedsToSave ->
         val target = selectedPlayer
-        if (target != null && isDistanceValid && speedsToSave.isNotEmpty()) {
+        if (!isSaving && target != null && isDistanceValid && speedsToSave.isNotEmpty()) {
+            val savedDist = distanceMeters
+            isSaving = true
             scope.launch {
-                val ok = onSaveSession(target.id, distanceMeters, speedsToSave)
-                if (ok) {
-                    setSessionSpeeds(emptyList())
-                    invalidHint = null
-                    AppToast.show("${target.name}の球速サマリーを保存しました")
-                } else {
-                    AppToast.show("保存に失敗しました。もう一度お試しください")
+                try {
+                    val ok = onSaveSession(target.id, savedDist, speedsToSave)
+                    if (ok) {
+                        if (selectedPlayerId == target.id &&
+                            distanceMeters == savedDist &&
+                            sessionSpeeds == speedsToSave
+                        ) {
+                            setSessionSpeeds(emptyList())
+                            invalidHint = null
+                        }
+                        AppToast.show("${target.name}の球速サマリーを保存しました")
+                    } else {
+                        AppToast.show("保存に失敗しました。もう一度お試しください")
+                    }
+                } finally {
+                    isSaving = false
                 }
             }
         }
@@ -382,8 +394,21 @@ internal fun SpeedGunTab(
                 }
                 selectedPlayerId = nextId
             },
-            onSelectPreset = { presetName = it.name; invalidHint = null },
-            onCustomDistanceChange = { customDistanceText = it },
+            onSelectPreset = { next ->
+                if (selectedPreset != next && sessionSpeeds.isNotEmpty()) {
+                    setSessionSpeeds(emptyList())
+                    AppToast.show("距離を切り替えたため未保存計測をクリアしました")
+                }
+                presetName = next.name
+                invalidHint = null
+            },
+            onCustomDistanceChange = { nextText ->
+                if (customDistanceText != nextText && sessionSpeeds.isNotEmpty()) {
+                    setSessionSpeeds(emptyList())
+                    AppToast.show("距離を変更したため未保存計測をクリアしました")
+                }
+                customDistanceText = nextText
+            },
             onSelectMeasureMode = { audioDetector.stop(); isMeasuring = false; measureModeName = it.name },
             onSelectRubberBall = { isRubberBall = it },
             onToggleBeep = { beepEnabled = !beepEnabled },
@@ -445,7 +470,7 @@ internal fun SpeedGunTab(
                         executeSave(sessionSpeeds)
                     }
                 },
-                enabled = selectedPlayer != null && sessionSpeeds.isNotEmpty() && isDistanceValid,
+                enabled = !isSaving && selectedPlayer != null && sessionSpeeds.isNotEmpty() && isDistanceValid,
                 modifier = Modifier.weight(1.6f)
             ) {
                 Text(
