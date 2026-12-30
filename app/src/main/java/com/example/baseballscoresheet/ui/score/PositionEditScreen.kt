@@ -631,12 +631,12 @@ fun PositionEditScreen(
             val effectiveSelectedPlayerId = if (isRotationMode) rotationPlayerIds.lastOrNull() else selectedPlayerId
 
             // モード切替（通常入替・交代 / ローテーション入替）
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
                 FilterChip(
                     selected = !isRotationMode,
@@ -743,7 +743,7 @@ fun PositionEditScreen(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(18.dp)
+                                                    .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
                                                     .clip(CircleShape)
                                                     .background(MaterialTheme.colorScheme.primary),
                                                 contentAlignment = Alignment.Center

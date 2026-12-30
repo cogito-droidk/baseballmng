@@ -604,9 +604,10 @@ internal fun SpeedGunMeasurePad(
             )
         }
     } else {
-        Modifier.pointerInput(isDistanceValid, distanceMeters) {
+        Modifier.pointerInput(isDistanceValid, distanceMeters, isMeasuring) {
             detectTapGestures(
                 onPress = {
+                    if (isMeasuring) return@detectTapGestures
                     if (!isDistanceValid) {
                         onStart()
                         return@detectTapGestures

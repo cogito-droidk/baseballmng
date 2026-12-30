@@ -238,25 +238,78 @@ fun ScoreEntryScreen(
         },
         modifier = modifier
     ) { innerPadding ->
-        ScoreEntryCockpitLayout(
-            innerPadding = innerPadding,
-            game = game,
-            state = state,
-            vm = vm,
-            dialogState = dialogState,
-            haptics = haptics,
-            refined = refined,
-            maxDeckFontScale = maxDeckFontScale,
-            visitorAbbr = visitorAbbr,
-            homeAbbr = homeAbbr,
-            scheduledEndTimeValue = scheduledEndTimeValue,
-            remainingMinutes = remainingMinutes,
-            durationMinutes = durationMinutes,
-            pitchLimitWarning = pitchLimitWarning,
-            pitchLimitMax = pitchLimitMax,
-            changeRuleRunsLimit = changeRuleRunsLimit,
-            isRunLimitReached = isRunLimitReached
-        )
+        val pitcherCount = state.currentPitcherStats?.pitchCount ?: 0
+        val isPitchLimitMaxReached = currentPitcher != null &&
+            TournamentRuleLogic.evaluatePitchLimitState(pitcherCount, pitchLimitWarning, pitchLimitMax) ==
+            PitchLimitState.MAX_REACHED &&
+            game?.isFinished != true
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (isPitchLimitMaxReached && currentPitcher != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            start = 8.dp,
+                            end = 8.dp,
+                            bottom = 4.dp
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${currentPitcher.name} 球数上限到達（${pitcherCount} / ${pitchLimitMax}球）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        TextButton(onClick = { dialogState.showQuickPitcherSelect = true }) {
+                            Text(
+                                text = "投手交代",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+            ScoreEntryCockpitLayout(
+                innerPadding = if (isPitchLimitMaxReached) {
+                    PaddingValues(
+                        bottom = innerPadding.calculateBottomPadding()
+                    )
+                } else {
+                    innerPadding
+                },
+                game = game,
+                state = state,
+                vm = vm,
+                dialogState = dialogState,
+                haptics = haptics,
+                refined = refined,
+                maxDeckFontScale = maxDeckFontScale,
+                visitorAbbr = visitorAbbr,
+                homeAbbr = homeAbbr,
+                scheduledEndTimeValue = scheduledEndTimeValue,
+                remainingMinutes = remainingMinutes,
+                durationMinutes = durationMinutes,
+                pitchLimitWarning = pitchLimitWarning,
+                pitchLimitMax = pitchLimitMax,
+                changeRuleRunsLimit = changeRuleRunsLimit,
+                isRunLimitReached = isRunLimitReached
+            )
+        }
     }
 
     ScoreEntryDialogsHost(

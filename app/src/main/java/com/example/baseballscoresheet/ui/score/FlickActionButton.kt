@@ -18,6 +18,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,8 +131,9 @@ fun FlickActionButton(
                 val maxX = (windowSize.width - popupContentSize.width - popupHorizontalMarginPx)
                     .coerceAtLeast(popupHorizontalMarginPx)
                 val clampedX = idealX.coerceIn(popupHorizontalMarginPx, maxX)
+                val topClampPx = popupHorizontalMarginPx + with(density) { 28.dp.roundToPx() }
                 val idealY = anchorBounds.top - popupContentSize.height - popupVerticalGapPx
-                val clampedY = idealY.coerceAtLeast(popupHorizontalMarginPx)
+                val clampedY = idealY.coerceAtLeast(topClampPx)
                 return IntOffset(clampedX, clampedY)
             }
         }
@@ -162,7 +168,19 @@ fun FlickActionButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(btnShape)
-                .pointerInput(Unit) {
+                .semantics {
+                    role = Role.Button
+                    contentDescription = if (subHint.isNotBlank()) "$label（$subHint）" else label
+                    onClick(label = label) {
+                        if (currentEnabled) {
+                            currentOnTap()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
+                .pointerInput(thresholdPx) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
@@ -249,12 +267,12 @@ fun FlickActionButton(
                 if (subHint.isNotBlank()) {
                     Text(
                         text = subHint,
-                        fontSize = 9.sp,
-                        color = contentColor.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
+                        color = contentColor.copy(alpha = 0.92f),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        lineHeight = 10.sp
+                        lineHeight = 12.sp
                     )
                 }
             }
@@ -376,7 +394,8 @@ private fun FlickGuideChip(
             fontSize = if (isSelected) 12.sp else 11.sp,
             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
             color = fg,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
