@@ -253,7 +253,7 @@ private fun ManualGameEntryContent(
             )
         val ms = game.manualStats
         batterDrafts.clear()
-        ms?.batterLines?.forEach { line ->
+        ms?.batterLines?.distinctBy { it.playerId }?.forEach { line ->
             val player = resolveOrPlaceholder(line.playerId)
             batterDrafts.add(
                 BatterDraft(
@@ -277,7 +277,7 @@ private fun ManualGameEntryContent(
             )
         }
         pitcherDrafts.clear()
-        ms?.pitcherLines?.forEach { line ->
+        ms?.pitcherLines?.distinctBy { it.playerId }?.forEach { line ->
             val player = resolveOrPlaceholder(line.playerId)
             val whole = line.outsRecorded / 3
             val partial = line.outsRecorded % 3

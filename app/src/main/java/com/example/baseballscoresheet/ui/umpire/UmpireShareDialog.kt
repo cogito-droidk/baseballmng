@@ -106,6 +106,8 @@ fun UmpireShareDialog(
                             delay(100)
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                             saveUmpireBitmapToGallery(context, bitmap)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             AppToast.show("画像の保存に失敗しました: ${e.message}")
                         } finally {
@@ -124,6 +126,8 @@ fun UmpireShareDialog(
                             delay(100)
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                             shareUmpireBitmap(context, bitmap, snapshot)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             AppToast.show("画像の共有に失敗しました: ${e.message}")
                         } finally {
@@ -234,6 +238,8 @@ fun UmpireShareDialog(
                                         delay(100)
                                         val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                                         saveUmpireBitmapToGallery(context, bitmap)
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
                                     } catch (e: Exception) {
                                         AppToast.show("画像の保存に失敗しました: ${e.message}")
                                     } finally {
@@ -264,6 +270,8 @@ fun UmpireShareDialog(
                                         delay(100)
                                         val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                                         shareUmpireBitmap(context, bitmap, snapshot)
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
                                     } catch (e: Exception) {
                                         AppToast.show("画像の共有に失敗しました: ${e.message}")
                                     } finally {
@@ -675,7 +683,7 @@ private fun PitcherSummaryLine(
     }
 }
 
-private fun saveUmpireBitmapToGallery(
+private suspend fun saveUmpireBitmapToGallery(
     context: Context,
     bitmap: Bitmap
 ) {
@@ -685,15 +693,23 @@ private fun saveUmpireBitmapToGallery(
         timestamp = timestamp,
         extension = "png"
     )
-    val saved = ShareFileHelper.saveBitmapToGallery(
-        context = context,
-        bitmap = bitmap,
-        fileName = fileName
-    )
-    AppToast.show(if (saved) "試合カウント画像を端末に保存しました" else "画像の保存に失敗しました")
+    when (
+        ShareFileHelper.saveBitmapToGalleryOrShareFallback(
+            context = context,
+            bitmap = bitmap,
+            fileName = fileName,
+            chooserTitle = "試合カウント画像を保存・共有"
+        )
+    ) {
+        ShareFileHelper.GallerySaveOutcome.SavedToGallery ->
+            AppToast.show("試合カウント画像を端末に保存しました")
+        ShareFileHelper.GallerySaveOutcome.SharedFallback -> Unit
+        ShareFileHelper.GallerySaveOutcome.Failed ->
+            AppToast.show("画像の保存に失敗しました")
+    }
 }
 
-private fun shareUmpireBitmap(
+private suspend fun shareUmpireBitmap(
     context: Context,
     bitmap: Bitmap,
     history: UmpireGameHistory
@@ -703,14 +719,16 @@ private fun shareUmpireBitmap(
         timestamp = System.currentTimeMillis().toString(),
         extension = "png"
     )
-    val ok = ShareFileHelper.shareBitmap(
-        context = context,
-        bitmap = bitmap,
-        fileName = fileName,
-        chooserTitle = "試合カウント画像を共有",
-        subject = history.title.ifBlank { "試合カウント記録" },
-        cacheSubDir = "images"
-    )
+    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        ShareFileHelper.shareBitmap(
+            context = context,
+            bitmap = bitmap,
+            fileName = fileName,
+            chooserTitle = "試合カウント画像を共有",
+            subject = history.title.ifBlank { "試合カウント記録" },
+            cacheSubDir = "images"
+        )
+    }
     if (!ok) {
         AppToast.show("画像の共有に失敗しました")
     }

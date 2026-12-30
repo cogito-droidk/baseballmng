@@ -38,6 +38,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import java.io.File
+import kotlinx.coroutines.launch
 
 /**
  * 相手チームスタメン表を写真撮影／画像選択し、ML Kit 日本語OCRで自動認識・整合性チェック・編集して一括登録するダイアログ。
@@ -70,6 +71,7 @@ fun LineupOcrImportDialog(
         }
     }
 
+    val scope = rememberCoroutineScope()
     var disposed by remember { mutableStateOf(false) }
     var activeRecognizer by remember { mutableStateOf<com.google.mlkit.vision.text.TextRecognizer?>(null) }
 
@@ -88,33 +90,59 @@ fun LineupOcrImportDialog(
             return
         }
         isRecognizing = true
-        try {
-            val scaledBitmap = decodeSampledBitmapForOcr(context, uri, maxDimensionPx = 2048)
-            val image = if (scaledBitmap != null) {
-                InputImage.fromBitmap(scaledBitmap, 0)
-            } else {
-                InputImage.fromFilePath(context, uri)
-            }
-            val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
-            activeRecognizer = recognizer
-            recognizer.process(image)
-                .addOnSuccessListener { visionText ->
-                    if (disposed) {
-                        runCatching { recognizer.close() }
-                        deleteTempCaptureFile(tempFileToDelete)
-                        return@addOnSuccessListener
+        scope.launch {
+            var scaledBitmap: android.graphics.Bitmap? = null
+            try {
+                val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val bmp = decodeSampledBitmapForOcr(context, uri, maxDimensionPx = 2048)
+                    val input = if (bmp != null) {
+                        InputImage.fromBitmap(bmp, 0)
+                    } else {
+                        InputImage.fromFilePath(context, uri)
                     }
-                    activeRecognizer = null
-                    val boxes = mutableListOf<OcrTextBox>()
-                    for (block in visionText.textBlocks) {
-                        for (line in block.lines) {
-                            // 1行内に複数列がスペース区切りで繋がるケースを Element 単位に分解して精度を上げる
-                            if (line.elements.size >= 2) {
-                                for (el in line.elements) {
-                                    val rect = el.boundingBox ?: continue
+                    bmp to input
+                }
+                scaledBitmap = decoded.first
+                val image = decoded.second
+                if (disposed) {
+                    scaledBitmap?.recycle()
+                    deleteTempCaptureFile(tempFileToDelete)
+                    return@launch
+                }
+                val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+                activeRecognizer = recognizer
+                recognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        scaledBitmap?.recycle()
+                        scaledBitmap = null
+                        if (disposed) {
+                            runCatching { recognizer.close() }
+                            deleteTempCaptureFile(tempFileToDelete)
+                            return@addOnSuccessListener
+                        }
+                        activeRecognizer = null
+                        val boxes = mutableListOf<OcrTextBox>()
+                        for (block in visionText.textBlocks) {
+                            for (line in block.lines) {
+                                // 1行内に複数列がスペース区切りで繋がるケースを Element 単位に分解して精度を上げる
+                                if (line.elements.size >= 2) {
+                                    for (el in line.elements) {
+                                        val rect = el.boundingBox ?: continue
+                                        boxes.add(
+                                            OcrTextBox(
+                                                text = el.text,
+                                                left = rect.left.toFloat(),
+                                                top = rect.top.toFloat(),
+                                                right = rect.right.toFloat(),
+                                                bottom = rect.bottom.toFloat()
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    val rect = line.boundingBox ?: continue
                                     boxes.add(
                                         OcrTextBox(
-                                            text = el.text,
+                                            text = line.text,
                                             left = rect.left.toFloat(),
                                             top = rect.top.toFloat(),
                                             right = rect.right.toFloat(),
@@ -122,44 +150,47 @@ fun LineupOcrImportDialog(
                                         )
                                     )
                                 }
-                            } else {
-                                val rect = line.boundingBox ?: continue
-                                boxes.add(
-                                    OcrTextBox(
-                                        text = line.text,
-                                        left = rect.left.toFloat(),
-                                        top = rect.top.toFloat(),
-                                        right = rect.right.toFloat(),
-                                        bottom = rect.bottom.toFloat()
-                                    )
-                                )
                             }
                         }
+                        val result = LineupOcrParser.parse(boxes, expectedStarterCount = expectedStarterCount)
+                        parseResult = result
+                        editableRows.clear()
+                        editableRows.addAll(result.rows.map(::wrapRow))
+                        isRecognizing = false
+                        recognizer.close()
+                        deleteTempCaptureFile(tempFileToDelete)
                     }
-                    val result = LineupOcrParser.parse(boxes, expectedStarterCount = expectedStarterCount)
-                    parseResult = result
-                    editableRows.clear()
-                    editableRows.addAll(result.rows.map(::wrapRow))
-                    isRecognizing = false
-                    recognizer.close()
-                    deleteTempCaptureFile(tempFileToDelete)
-                }
-                .addOnFailureListener {
-                    runCatching { recognizer.close() }
-                    deleteTempCaptureFile(tempFileToDelete)
-                    if (disposed) return@addOnFailureListener
-                    activeRecognizer = null
-                    isRecognizing = false
-                    AppToast.show("OCR読み取りに失敗しました。画像を確認して再度お試しください", longDuration = true)
-                }
-        } catch (_: Exception) {
-            isRecognizing = false
-            deleteTempCaptureFile(tempFileToDelete)
-            AppToast.show("画像の読み込みに失敗しました。別の画像でお試しください", longDuration = true)
-        } catch (_: OutOfMemoryError) {
-            isRecognizing = false
-            deleteTempCaptureFile(tempFileToDelete)
-            AppToast.show("画像が大きすぎるため読み込めませんでした。別の画像でお試しください", longDuration = true)
+                    .addOnFailureListener {
+                        scaledBitmap?.recycle()
+                        scaledBitmap = null
+                        runCatching { recognizer.close() }
+                        deleteTempCaptureFile(tempFileToDelete)
+                        if (disposed) return@addOnFailureListener
+                        activeRecognizer = null
+                        isRecognizing = false
+                        AppToast.show("OCR読み取りに失敗しました。画像を確認して再度お試しください", longDuration = true)
+                    }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                scaledBitmap?.recycle()
+                runCatching { activeRecognizer?.close() }
+                activeRecognizer = null
+                deleteTempCaptureFile(tempFileToDelete)
+                throw e
+            } catch (_: Exception) {
+                scaledBitmap?.recycle()
+                runCatching { activeRecognizer?.close() }
+                activeRecognizer = null
+                isRecognizing = false
+                deleteTempCaptureFile(tempFileToDelete)
+                AppToast.show("画像の読み込みに失敗しました。別の画像でお試しください", longDuration = true)
+            } catch (_: OutOfMemoryError) {
+                scaledBitmap?.recycle()
+                runCatching { activeRecognizer?.close() }
+                activeRecognizer = null
+                isRecognizing = false
+                deleteTempCaptureFile(tempFileToDelete)
+                AppToast.show("画像が大きすぎるため読み込めませんでした。別の画像でお試しください", longDuration = true)
+            }
         }
     }
 

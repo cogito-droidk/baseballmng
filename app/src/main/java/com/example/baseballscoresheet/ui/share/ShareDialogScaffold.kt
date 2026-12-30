@@ -220,17 +220,17 @@ fun BitmapSharePreviewDialog(
                         extension = "png"
                     )
                     scope.launch {
-                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            ShareFileHelper.saveBitmapToGallery(
-                                context = context,
-                                bitmap = bitmap,
-                                fileName = fileName
-                            )
-                        }
-                        if (ok) {
-                            com.example.baseballscoresheet.ui.components.AppToast.success("画像を端末に保存しました")
-                        } else {
-                            com.example.baseballscoresheet.ui.components.AppToast.error("画像の保存に失敗しました")
+                        val outcome = ShareFileHelper.saveBitmapToGalleryOrShareFallback(
+                            context = context,
+                            bitmap = bitmap,
+                            fileName = fileName
+                        )
+                        when (outcome) {
+                            ShareFileHelper.GallerySaveOutcome.SavedToGallery ->
+                                com.example.baseballscoresheet.ui.components.AppToast.success("画像を端末に保存しました")
+                            ShareFileHelper.GallerySaveOutcome.SharedFallback -> Unit
+                            ShareFileHelper.GallerySaveOutcome.Failed ->
+                                com.example.baseballscoresheet.ui.components.AppToast.error("画像の保存に失敗しました")
                         }
                     }
                 },

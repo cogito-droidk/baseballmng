@@ -99,7 +99,7 @@ fun DrillNoteEditScreen(
             save = { it },
             restore = { it.toList() }
         )
-    ) { mutableStateOf(existingNote?.imageUris ?: emptyList()) }
+    ) { mutableStateOf(existingNote?.imageUris?.distinct() ?: emptyList()) }
     var isFavorite by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.isFavorite ?: false) }
 
     var showAddUrlImageDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -114,7 +114,7 @@ fun DrillNoteEditScreen(
             description = existingNote?.description ?: "",
             videoUrl = existingNote?.videoUrl ?: "",
             keyPoints = existingNote?.keyPoints ?: listOf(""),
-            imageUris = existingNote?.imageUris ?: emptyList(),
+            imageUris = existingNote?.imageUris?.distinct() ?: emptyList(),
             isFavorite = existingNote?.isFavorite ?: false
         )
     }
@@ -162,11 +162,17 @@ fun DrillNoteEditScreen(
                         val degrees = DrillImageLoader.readExifRotationDegrees(context, uri)
                         val bmp = DrillImageLoader.rotateBitmapIfNeeded(decoded, degrees)
                         val outFile = java.io.File(imgDir, "${java.util.UUID.randomUUID()}.jpg")
-                        java.io.FileOutputStream(outFile).use { fos ->
-                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, fos)
+                        try {
+                            java.io.FileOutputStream(outFile).use { fos ->
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, fos)
+                            }
+                            outFile.absolutePath
+                        } catch (e: Throwable) {
+                            runCatching { outFile.delete() }
+                            throw e
+                        } finally {
+                            bmp.recycle()
                         }
-                        bmp.recycle()
-                        outFile.absolutePath
                     }.getOrNull()
                 }
                 if (persistedPaths.isNotEmpty()) {

@@ -555,14 +555,19 @@ internal fun StatsImagePreviewDialog(
                     isSharing = true
                     scope.launch {
                         try {
-                            val ok = withContext(Dispatchers.IO) {
-                                com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                            val outcome = com.example.baseballscoresheet.ui.share.ShareFileHelper
+                                .saveBitmapToGalleryOrShareFallback(
                                     context = context,
                                     bitmap = bmp,
                                     fileName = "stats_${selectedKind.name.lowercase(java.util.Locale.US)}.png"
                                 )
+                            when (outcome) {
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.SavedToGallery ->
+                                    AppToast.show("ギャラリーにPNG画像を保存しました")
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.SharedFallback -> Unit
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.Failed ->
+                                    AppToast.show("画像の保存に失敗しました")
                             }
-                            AppToast.show(if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました")
                         } finally {
                             isSharing = false
                         }

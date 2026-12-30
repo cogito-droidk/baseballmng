@@ -365,11 +365,13 @@ object StatsImageExporter {
             Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
             val fallbackScale = (scale * 0.5f).coerceAtLeast(0.15f)
-            Bitmap.createBitmap(
-                (logicalWidth * fallbackScale).toInt().coerceAtLeast(1),
-                (logicalHeight * fallbackScale).toInt().coerceAtLeast(1),
-                Bitmap.Config.ARGB_8888
-            )
+            runCatching {
+                Bitmap.createBitmap(
+                    (logicalWidth * fallbackScale).toInt().coerceAtLeast(1),
+                    (logicalHeight * fallbackScale).toInt().coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888
+                )
+            }.getOrNull() ?: throw OutOfMemoryError("成績表画像のメモリ確保に失敗しました")
         }
         val canvas = Canvas(bmp)
         canvas.save()

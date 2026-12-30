@@ -161,7 +161,7 @@ android {
       checkTestSources = false
       checkDependencies = false
       checkGeneratedSources = false
-      checkReleaseBuilds = false
+      checkReleaseBuilds = true
       htmlReport = false
       xmlReport = false
       sarifReport = false

@@ -117,7 +117,9 @@ object AttendanceChartsImageExporter {
             Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
             val fb = (scale * 0.5f).coerceAtLeast(0.15f)
-            Bitmap.createBitmap((IMAGE_WIDTH * fb).toInt().coerceAtLeast(1), (height * fb).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            runCatching {
+                Bitmap.createBitmap((IMAGE_WIDTH * fb).toInt().coerceAtLeast(1), (height * fb).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            }.getOrNull() ?: throw OutOfMemoryError("出欠レポート画像のメモリ確保に失敗しました")
         }
         val canvas = Canvas(bmp)
         canvas.save()

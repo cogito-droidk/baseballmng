@@ -261,7 +261,7 @@ fun DrillNoteDetailScreen(
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(note.imageUris, key = { it }) { imageUri ->
+                        items(note.imageUris.distinct(), key = { it }) { imageUri ->
                             FlatSectionCard(
                                 modifier = Modifier.size(200.dp, 150.dp),
                                 onClick = { selectedImageForZoom = imageUri }

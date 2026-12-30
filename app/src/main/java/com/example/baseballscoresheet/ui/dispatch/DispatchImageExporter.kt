@@ -137,7 +137,9 @@ object DispatchImageExporter {
             Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
             val fb = (scale * 0.5f).coerceAtLeast(0.15f)
-            Bitmap.createBitmap((width * fb).toInt().coerceAtLeast(1), (totalHeight * fb).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            runCatching {
+                Bitmap.createBitmap((width * fb).toInt().coerceAtLeast(1), (totalHeight * fb).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            }.getOrNull() ?: throw OutOfMemoryError("配車表画像のメモリ確保に失敗しました")
         }
         val canvas = Canvas(bmp)
         canvas.save()

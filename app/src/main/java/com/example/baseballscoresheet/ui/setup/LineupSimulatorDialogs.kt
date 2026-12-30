@@ -332,7 +332,7 @@ internal fun QuickAddSubStepDialog(
     maxInnings: Int = 9
 ) {
     var selectedInning by remember { mutableStateOf("1") }
-    var subModeIndex by remember { mutableIntStateOf(if (isTeeBall) 1 else 0) } // 0: 投手交代, 1: 守備入れ替え, 2: 控え投入, 3: 詳細指定
+    var subModeIndex by remember(isTeeBall) { mutableIntStateOf(if (isTeeBall) 1 else 0) } // 0: 投手交代, 1: 守備入れ替え, 2: 控え投入, 3: 詳細指定
 
     fun positionOf(player: Player, inningStr: String): String =
         getPositionAtInning(player, inningStr, simulatorLineups, subSteps)

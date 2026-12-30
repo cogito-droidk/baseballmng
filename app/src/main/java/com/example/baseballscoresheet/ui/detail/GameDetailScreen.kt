@@ -352,38 +352,17 @@ fun GameDetailScreen(
 
     suspend fun saveCustomBitmapAsync(bitmap: Bitmap, fileName: String, successMessage: String) {
         try {
-            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
-                // Android 9 (API 28) 以下は WRITE_EXTERNAL_STORAGE 権限なしで MediaStore へ直接書き込めないため、FileProvider 共有へフォールバック
-                val file = withContext(Dispatchers.IO) {
-                    ShareFileHelper.createSharedFile(
-                        context = context,
-                        subDir = "game_images",
-                        rawFileName = fileName,
-                        extension = "png"
-                    ).also { target ->
-                        FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-                    }
-                }
-                val shared = ShareFileHelper.shareFile(
-                    context = context,
-                    file = file,
-                    mimeType = "image/png",
-                    chooserTitle = "画像を保存・共有"
-                )
-                if (!shared) {
-                    AppToast.show("画像の保存に失敗しました")
-                }
-                return
+            val outcome = ShareFileHelper.saveBitmapToGalleryOrShareFallback(
+                context = context,
+                bitmap = bitmap,
+                fileName = fileName,
+                shareSubDir = "game_images"
+            )
+            when (outcome) {
+                ShareFileHelper.GallerySaveOutcome.SavedToGallery -> AppToast.show(successMessage)
+                ShareFileHelper.GallerySaveOutcome.SharedFallback -> Unit
+                ShareFileHelper.GallerySaveOutcome.Failed -> AppToast.show("画像の保存に失敗しました")
             }
-
-            val saved = withContext(Dispatchers.IO) {
-                ShareFileHelper.saveBitmapToGallery(
-                    context = context,
-                    bitmap = bitmap,
-                    fileName = fileName
-                )
-            }
-            AppToast.show(if (saved) successMessage else "画像の保存に失敗しました")
         } finally {
             bitmap.recycle()
         }
