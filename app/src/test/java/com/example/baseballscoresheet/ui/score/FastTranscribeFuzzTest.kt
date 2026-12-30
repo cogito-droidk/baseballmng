@@ -121,7 +121,7 @@ class FastTranscribeFuzzTest {
                         gameId = game.id,
                         liveState = live,
                         pitcherId = pitcherLineup.playerId,
-                        currentBattingOrder = batterLineup.battingOrder,
+                        currentBattingOrder = batterLineup.battingOrder ?: (atkIdx + 1),
                         mode = FastTranscribeTieBreakerMode.NO_OUT_12,
                         runnerPlayerIds = mapOf(1 to atkOrder[0].playerId, 2 to atkOrder[1].playerId)
                     )
@@ -138,7 +138,7 @@ class FastTranscribeFuzzTest {
                         gameId = game.id,
                         liveState = live,
                         pitcherId = pitcherLineup.playerId,
-                        currentBattingOrder = batterLineup.battingOrder,
+                        currentBattingOrder = batterLineup.battingOrder ?: (atkIdx + 1),
                         eventKind = rKind,
                         targetBase = null
                     )
@@ -210,7 +210,7 @@ class FastTranscribeFuzzTest {
                         liveState = live,
                         batterId = batterLineup.playerId,
                         pitcherId = pitcherLineup.playerId,
-                        battingOrder = batterLineup.battingOrder,
+                        battingOrder = batterLineup.battingOrder ?: (atkIdx + 1),
                         kind = kind,
                         direction = dir,
                         countAsPitch = rng.nextBoolean()
@@ -245,8 +245,8 @@ class FastTranscribeFuzzTest {
 
         assertEquals("seed=$seed visitor runs vs sheetTop", live.visitorTotalRuns, sheetTop.inningColumnStats.values.sumOf { it.runs })
         assertEquals("seed=$seed home runs vs sheetBottom", live.homeTotalRuns, sheetBottom.inningColumnStats.values.sumOf { it.runs })
-        assertEquals("seed=$seed home LOB vs sheetBottom", live.homeStats.leftOnBase, sheetBottom.inningColumnStats.values.sumOf { it.leftOnBase })
-        assertEquals("seed=$seed visitor LOB vs sheetTop", live.visitorStats.leftOnBase, sheetTop.inningColumnStats.values.sumOf { it.leftOnBase })
+        assertEquals("seed=$seed home LOB vs sheetBottom", live.homeTeamStats.leftOnBase, sheetBottom.rows.sumOf { it.stats.leftOnBase })
+        assertEquals("seed=$seed visitor LOB vs sheetTop", live.visitorTeamStats.leftOnBase, sheetTop.rows.sumOf { it.stats.leftOnBase })
 
         for (p in snapshot.pitchers) {
             assertTrue("seed=$seed pitcher(${p.playerId}) 0<=ER<=RA", p.earnedRuns in 0..p.runsAllowed)

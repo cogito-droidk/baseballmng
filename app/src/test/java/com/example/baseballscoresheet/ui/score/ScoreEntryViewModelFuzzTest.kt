@@ -790,12 +790,12 @@ class ScoreEntryViewModelFuzzTest {
         assertEquals("$ctx [表] 相手投手アウト合計 == 表総アウト数", topTotalOuts, hPitchers.sumOf { it.outsRecorded })
         assertEquals("$ctx [裏] 相手投手アウト合計 == 裏総アウト数", bottomTotalOuts, vPitchers.sumOf { it.outsRecorded })
 
-        assertEquals("$ctx [表] シート安打合計 == 個人安打合計", vBatters.sumOf { it.hits }, sheetTop.rows.sumOf { it.stats.hits })
-        assertEquals("$ctx [裏] シート安打合計 == 個人安打合計", hBatters.sumOf { it.hits }, sheetBottom.rows.sumOf { it.stats.hits })
-        assertEquals("$ctx [表] シート四死球合計 == 個人四死球合計", vBatters.sumOf { it.walks }, sheetTop.rows.sumOf { it.stats.walks + it.stats.hbp })
-        assertEquals("$ctx [裏] シート四死球合計 == 個人四死球合計", hBatters.sumOf { it.walks }, sheetBottom.rows.sumOf { it.stats.walks + it.stats.hbp })
-        assertEquals("$ctx [表] シート残塁合計 == チーム残塁", live.visitorStats.leftOnBase, sheetTop.inningColumnStats.values.sumOf { it.leftOnBase })
-        assertEquals("$ctx [裏] シート残塁合計 == チーム残塁", live.homeStats.leftOnBase, sheetBottom.inningColumnStats.values.sumOf { it.leftOnBase })
+        assertEquals("$ctx [表] シート安打合計 == 個人安打合計", vBatters.sumOf { it.hits }, sheetTop.rows.sumOf { row -> row.stats.hits })
+        assertEquals("$ctx [裏] シート安打合計 == 個人安打合計", hBatters.sumOf { it.hits }, sheetBottom.rows.sumOf { row -> row.stats.hits })
+        assertEquals("$ctx [表] シート四死球合計 == 個人四死球合計", vBatters.sumOf { it.walks }, sheetTop.rows.sumOf { row -> row.stats.walks + row.stats.hbp })
+        assertEquals("$ctx [裏] シート四死球合計 == 個人四死球合計", hBatters.sumOf { it.walks }, sheetBottom.rows.sumOf { row -> row.stats.walks + row.stats.hbp })
+        assertEquals("$ctx [表] シート残塁合計 == チーム残塁", live.visitorTeamStats.leftOnBase, sheetTop.rows.sumOf { it.stats.leftOnBase })
+        assertEquals("$ctx [裏] シート残塁合計 == チーム残塁", live.homeTeamStats.leftOnBase, sheetBottom.rows.sumOf { it.stats.leftOnBase })
 
         for ((pid, bStats) in live.batterStatsMap) {
             val interferences = records.count {

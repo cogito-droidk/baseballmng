@@ -118,7 +118,7 @@ class ExtremeMockGameWalkthroughTest {
                 pitchNumberInAtBat = 1, pitchResult = "牽制", playResultType = "アウト", playResultDetail = "牽制死",
                 outsBefore = 0, outsRecorded = 1, runnerStatusBefore = "111", runnerStatusAfter = "011",
                 eventType = PitchRecord.EVENT_RUNNER, runnerOutSequence = "1-3",
-                runnerMovements = listOf(RunnerMovement(vPlayers[2].id, 1, 1, isOut = true, outNumber = 1, cause = "PO"))
+                runnerMovements = listOf(RunnerMovement(vPlayers[2].id, 1, 1, isOut = true, cause = "PO"))
             )
         )
         // スクイズ本塁憤死（2死）
@@ -130,7 +130,7 @@ class ExtremeMockGameWalkthroughTest {
                 outsBefore = 1, outsRecorded = 1, runnerStatusBefore = "011", runnerStatusAfter = "110",
                 eventType = PitchRecord.EVENT_AT_BAT, playSequence = "1-2",
                 runnerMovements = listOf(
-                    RunnerMovement(vPlayers[0].id, 3, 4, isOut = true, outNumber = 2),
+                    RunnerMovement(vPlayers[0].id, 3, 4, isOut = true),
                     RunnerMovement(vPlayers[1].id, 2, 2, isOut = false),
                     RunnerMovement(vPlayers[3].id, 0, 1, isOut = false)
                 )
@@ -153,7 +153,7 @@ class ExtremeMockGameWalkthroughTest {
                 pitchNumberInAtBat = 2, pitchResult = "走塁イベント", playResultType = "アウト", playResultDetail = "盗塁死",
                 outsBefore = 2, outsRecorded = 1, runnerStatusBefore = "110", runnerStatusAfter = "100",
                 eventType = PitchRecord.EVENT_RUNNER, runnerOutSequence = "2-4",
-                runnerMovements = listOf(RunnerMovement(vPlayers[1].id, 2, 3, isOut = true, outNumber = 3, cause = "CS"))
+                runnerMovements = listOf(RunnerMovement(vPlayers[1].id, 2, 3, isOut = true, cause = "CS"))
             )
         )
 
@@ -163,8 +163,8 @@ class ExtremeMockGameWalkthroughTest {
             lineups = lineups, allPlayers = allPlayers, pitchRecords = records
         )
         assertEquals(3, live.pitcherStatsMap[hPlayers[0].id]?.outsRecorded)
-        assertEquals(1, live.visitorStats.leftOnBase)
-        assertEquals(1, sheet.inningColumnStats.values.sumOf { it.leftOnBase })
+        assertEquals(1, live.visitorTeamStats.leftOnBase)
+        assertEquals(1, sheet.rows.sumOf { it.stats.leftOnBase })
         assertEquals(0, live.balls)
         assertEquals(0, live.strikes)
     }
@@ -239,7 +239,7 @@ class ExtremeMockGameWalkthroughTest {
                     fielderInvolved = 8, outsBefore = k, outsRecorded = 1,
                     runnerStatusBefore = "011", runnerStatusAfter = "011",
                     eventType = PitchRecord.EVENT_AT_BAT,
-                    runnerMovements = listOf(RunnerMovement(vPlayers[k].id, 0, 1, isOut = true, outNumber = k + 1))
+                    runnerMovements = listOf(RunnerMovement(vPlayers[k].id, 0, 1, isOut = true))
                 )
             )
         }
@@ -251,7 +251,7 @@ class ExtremeMockGameWalkthroughTest {
         )
         assertEquals(7, live.visitorTotalRuns)
         assertEquals(7, sheet.inningColumnStats.values.sumOf { it.runs })
-        assertEquals(2, sheet.inningColumnStats.values.sumOf { it.leftOnBase })
+        assertEquals(2, sheet.rows.sumOf { it.stats.leftOnBase })
         assertEquals(3, live.pitcherStatsMap[guestPitcherId]?.outsRecorded)
         assertEquals(2, sheet.inningColumnStats.size) // 1巡目列と2巡目列に正しく分かれること
     }
@@ -306,8 +306,8 @@ class ExtremeMockGameWalkthroughTest {
         )
         assertEquals(1, live.homeTotalRuns)
         assertEquals(0, live.pitcherStatsMap[vPlayers[0].id]?.earnedRuns)
-        assertEquals(3, live.homeStats.leftOnBase)
-        assertEquals(3, sheet.inningColumnStats.values.sumOf { it.leftOnBase })
+        assertEquals(3, live.homeTeamStats.leftOnBase)
+        assertEquals(3, sheet.rows.sumOf { it.stats.leftOnBase })
     }
 
     // 模擬試合4: 過去プレイを安打→アウトへ遡及編集し、後続の正規化と試合終了後の集計一致を検証
@@ -342,9 +342,13 @@ class ExtremeMockGameWalkthroughTest {
 
         val editedRes = PitchRecordEditHelper.applyPlayResultEditWithValidation(
             record = rec1,
-            newPlayResultType = "アウト",
-            newPlayResultDetail = "ゴロ",
-            newFielderInvolved = 6
+            newDetail = "ゴロ",
+            fielderInvolved = 6,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = rec1.batterId,
+            pitcherId = rec1.pitcherId
         )
         assertTrue(editedRes.errorMessage == null && editedRes.updatedRecord != null)
         val edited1 = checkNotNull(editedRes.updatedRecord)
