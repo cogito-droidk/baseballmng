@@ -896,4 +896,128 @@ class DataRepositoryTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun importGameData_linksMatchingMyTeamAndPlayers_andIncludesInStatsCalculator() = runBlocking {
+        val repo = createRepo("import_myteam_link")
+        val myTeam = repo.teams.value.first { it.isMyTeam }
+        val localP1 = Player(
+            id = 10L, teamId = myTeam.id, name = "山田　太郎", kana = "やまだ たろう",
+            defaultUniformNumber = 1, throwBat = "右投右打"
+        )
+        val localP2 = Player(
+            id = 11L, teamId = myTeam.id, name = "鈴木 一郎", kana = "すずき いちろう",
+            defaultUniformNumber = 51, throwBat = "右投左打"
+        )
+        repo.insertPlayer(localP1)
+        repo.insertPlayer(localP2)
+
+        val extMyTeam = Team(
+            id = 900L, name = "  ${myTeam.name.replace(" ", "　")}  ", abbreviation = "外自", isMyTeam = true
+        )
+        val extOppTeam = Team(id = 901L, name = "外部相手", abbreviation = "外相", isMyTeam = false)
+        // 氏名+背番号一致 → localP1 (10L) へマップ
+        val extP1 = Player(id = 8001L, teamId = 900L, name = "山田 太郎", kana = "別かな", defaultUniformNumber = 1, throwBat = "左投左打")
+        // 氏名のみ一意一致（背番号違い）→ localP2 (11L) へマップ
+        val extP2 = Player(id = 8002L, teamId = 900L, name = "鈴木　一郎", kana = "", defaultUniformNumber = 9, throwBat = "右投右打")
+        // 未登録選手 → 新規追加
+        val extP3 = Player(id = 8003L, teamId = 900L, name = "佐藤 新規", kana = "", defaultUniformNumber = 7, throwBat = "右投右打")
+        val extOppP1 = Player(id = 8101L, teamId = 901L, name = "相手 投手", kana = "", defaultUniformNumber = 18, throwBat = "右投右打")
+
+        val game = Game(
+            id = 7777L, date = "2026-08-01", homeTeamId = 900L, visitorTeamId = 901L,
+            location = "市民球場", memo = "遠征試合", isFinished = true,
+            manualStats = ManualGameStats(myTeamScore = 3, opponentScore = 1)
+        )
+        val exportData = GameExportData(
+            game = game,
+            homeTeam = extMyTeam,
+            visitorTeam = extOppTeam,
+            homePlayers = listOf(extP1, extP2, extP3),
+            visitorPlayers = listOf(extOppP1),
+            lineups = listOf(
+                GameLineup(7777L, extP1.id, 900L, 1, "ショート", true, 1),
+                GameLineup(7777L, extP2.id, 900L, 2, "センター", true, 9),
+                GameLineup(7777L, extP3.id, 900L, 3, "ライト", true, 7)
+            ),
+            pitchRecords = listOf(
+                PitchRecord(
+                    id = 500L, gameId = 7777L, inning = 1, isTop = false,
+                    batterId = extP1.id, pitcherId = extOppP1.id, pitchNumberInAtBat = 1,
+                    pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                    runnerStatusBefore = "000", runnerStatusAfter = "100"
+                )
+            )
+        )
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .encodeToString(GameExportData.serializer(), exportData)
+        val teamCountBefore = repo.teams.value.size
+
+        assertTrue(repo.importGameData(json))
+
+        // 自チームは複製されず、相手チーム1件だけ増える
+        assertEquals(teamCountBefore + 1, repo.teams.value.size)
+        val importedGame = repo.games.value.first { it.id == 7777L }
+        assertEquals(myTeam.id, importedGame.homeTeamId)
+
+        // 既存選手は上書きされず、未登録の佐藤のみ追加
+        assertEquals("やまだ たろう", repo.players.value.first { it.id == localP1.id }.kana)
+        assertEquals(51, repo.players.value.first { it.id == localP2.id }.defaultUniformNumber)
+        assertTrue(repo.players.value.any { it.teamId == myTeam.id && it.name == "佐藤 新規" })
+        assertEquals(localP1.id, repo.pitchRecords.value.first { it.gameId == 7777L }.batterId)
+
+        // StatsCalculator の集計対象に含まれること
+        val snapshot = StatsCalculator.calculate(
+            teams = repo.teams.value,
+            players = repo.players.value,
+            games = repo.games.value,
+            pitchRecords = repo.pitchRecords.value,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        assertEquals(1, snapshot.record.games)
+        assertEquals(1, snapshot.batters.first { it.playerId == localP1.id }.hits)
+    }
+
+    @Test
+    fun importGameData_unmatchedTeamsRemainNonMyTeam_andRollbackProtectsExistingMyTeam() = runBlocking {
+        val repo = createRepo("import_unmatched_and_rollback")
+        val myTeam = repo.teams.value.first { it.isMyTeam }
+        val localPlayer = Player(
+            id = 20L, teamId = myTeam.id, name = "既存 選手", kana = "",
+            defaultUniformNumber = 10, throwBat = "右投右打"
+        )
+        repo.insertPlayer(localPlayer)
+
+        // 1) 自チーム名が一致しない試合は両方 isMyTeam = false で取り込まれる
+        val otherExport = GameExportData(
+            game = Game(id = 8888L, date = "2026-08-02", homeTeamId = 950L, visitorTeamId = 951L, location = "", memo = ""),
+            homeTeam = Team(id = 950L, name = "別チームA", abbreviation = "別A", isMyTeam = true),
+            visitorTeam = Team(id = 951L, name = "別チームB", abbreviation = "別B", isMyTeam = false),
+            homePlayers = emptyList(),
+            visitorPlayers = emptyList(),
+            lineups = emptyList(),
+            pitchRecords = emptyList()
+        )
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .encodeToString(GameExportData.serializer(), otherExport)
+        assertTrue(repo.importGameData(json))
+        assertFalse(repo.teams.value.first { it.id == 950L }.isMyTeam)
+        assertFalse(repo.teams.value.first { it.id == 951L }.isMyTeam)
+
+        // 2) targetMyTeamId 指定で紐付けたあと、game.homeTeamId が不正で中断しても既存自チーム・既存選手は残る
+        val brokenExport = GameExportData(
+            game = Game(id = 9999L, date = "2026-08-03", homeTeamId = 999999L, visitorTeamId = 961L, location = "", memo = ""),
+            homeTeam = Team(id = 960L, name = "別名自チーム", abbreviation = "別自", isMyTeam = true),
+            visitorTeam = Team(id = 961L, name = "相手Z", abbreviation = "相Z", isMyTeam = false),
+            homePlayers = listOf(Player(id = 9601L, teamId = 960L, name = "既存 選手", kana = "", defaultUniformNumber = 10, throwBat = "右投右打")),
+            visitorPlayers = emptyList(),
+            lineups = emptyList(),
+            pitchRecords = emptyList()
+        )
+        val brokenJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .encodeToString(GameExportData.serializer(), brokenExport)
+        assertFalse(repo.importGameData(brokenJson, targetMyTeamId = myTeam.id, attachToMyTeam = true))
+        assertTrue(repo.teams.value.any { it.id == myTeam.id && it.isMyTeam })
+        assertTrue(repo.players.value.any { it.id == localPlayer.id && it.teamId == myTeam.id })
+    }
 }
