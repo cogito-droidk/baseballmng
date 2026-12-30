@@ -191,6 +191,8 @@ class AutoBackupManager internal constructor(
                 val now = System.currentTimeMillis()
                 settingsStore.recordAutoBackupResult(lastSyncedAt = now, lastError = "")
                 AutoBackupSyncResult.Success(now)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() }
                     ?: "保存先フォルダへの書き出しに失敗しました"
@@ -238,7 +240,10 @@ class AutoBackupManager internal constructor(
     private fun isReadableValidBackupStream(resolver: ContentResolver, uri: Uri): Boolean {
         return try {
             resolver.openInputStream(uri)?.use { stream ->
-                val raw = stream.bufferedReader(Charsets.UTF_8).readText().removePrefix("\uFEFF").trim()
+                val raw = com.example.baseballscoresheet.util.SecurityUtils
+                    .readTextWithLimit(stream, AutoBackupLogic.maxBakReadBytes())
+                    .removePrefix("\uFEFF")
+                    .trim()
                 if (raw.isEmpty() || !raw.startsWith("{") || !raw.endsWith("}")) return@use false
                 BackupCodec.decode(raw) != null
             } ?: false

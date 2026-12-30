@@ -85,6 +85,7 @@ import com.example.baseballscoresheet.ui.icons.outlined.TipsAndUpdates
 import com.example.baseballscoresheet.ui.share.ShareBottomActionBar
 import com.example.baseballscoresheet.ui.share.ShareFullScreenDialogScaffold
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -747,6 +748,7 @@ private fun PlayerCardShareDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
     var isSharing by remember { mutableStateOf(false) }
@@ -806,9 +808,22 @@ private fun PlayerCardShareDialog(
                     val bmp = previewBitmap ?: return@ShareBottomActionBar
                     if (isSharing) return@ShareBottomActionBar
                     isSharing = true
-                    val ok = PlayerCardImageExporter.savePlayerCardToGallery(context, profile, bmp)
-                    isSharing = false
-                    AppToast.show(if (ok) "ギャラリーに選手カードを保存しました" else "画像の保存に失敗しました")
+                    coroutineScope.launch {
+                        try {
+                            when (PlayerCardImageExporter.savePlayerCardToGallery(context, profile, bmp)) {
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.SavedToGallery ->
+                                    AppToast.show("ギャラリーに選手カードを保存しました")
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.SharedFallback ->
+                                    Unit
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.Failed ->
+                                    AppToast.show("画像の保存に失敗しました")
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } finally {
+                            isSharing = false
+                        }
+                    }
                 },
                 primaryLabel = if (isSharing) "処理中..." else "画像を共有",
                 primaryIcon = Icons.Outlined.Share,

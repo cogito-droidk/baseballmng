@@ -82,21 +82,22 @@ object PlayerCardImageExporter {
         )
     }
 
-    fun savePlayerCardToGallery(
+    suspend fun savePlayerCardToGallery(
         context: Context,
         profile: PlayerAbilityProfile,
         bitmap: Bitmap
-    ): Boolean {
+    ): ShareFileHelper.GallerySaveOutcome {
         val fileName = ShareFormatUtils.buildExportFileName(
             prefix = "player_card",
             title = profile.player.name,
             timestamp = System.currentTimeMillis().toString(),
             extension = "png"
         )
-        return ShareFileHelper.saveBitmapToGallery(
+        return ShareFileHelper.saveBitmapToGalleryOrShareFallback(
             context = context,
             bitmap = bitmap,
-            fileName = fileName
+            fileName = fileName,
+            chooserTitle = "${profile.player.name} 選手能力カード"
         )
     }
 

@@ -841,6 +841,8 @@ object PracticePdfExporter {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 buildPracticePdfFile(context, plan, teamName, allPlayers, includeBreaks)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }

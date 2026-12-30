@@ -134,14 +134,21 @@ fun PracticeShareDialog(
                         try {
                             delay(100)
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
-                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                            val outcome = com.example.baseballscoresheet.ui.share.ShareFileHelper
+                                .saveBitmapToGalleryOrShareFallback(
                                     context = context,
                                     bitmap = bitmap,
                                     fileName = "${teamName}_${plan.date}_practice.png"
                                 )
+                            when (outcome) {
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.SavedToGallery ->
+                                    AppToast.show("ギャラリーにPNG画像を保存しました")
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.SharedFallback -> Unit
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.GallerySaveOutcome.Failed ->
+                                    AppToast.show("画像の保存に失敗しました")
                             }
-                            AppToast.show(if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました")
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             AppToast.show("画像の保存に失敗しました: ${e.message}")
                         } finally {
@@ -164,6 +171,8 @@ fun PracticeShareDialog(
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                 sharePracticeBitmap(context, bitmap, title)
                             }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             AppToast.show("画像の生成に失敗しました: ${e.message}")
                         } finally {
@@ -401,6 +410,8 @@ fun PracticeShareDialog(
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                         sharePracticeBitmap(context, bitmap, title)
                                     }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     AppToast.show("画像の生成に失敗しました: ${e.message}")
                                 } finally {

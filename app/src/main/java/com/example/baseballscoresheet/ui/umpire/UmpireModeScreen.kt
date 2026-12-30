@@ -55,6 +55,7 @@ import com.example.baseballscoresheet.ui.components.ResponsiveWindowPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -169,20 +170,30 @@ fun UmpireModeScreen(
     var ttsReady by remember { mutableStateOf(false) }
     var availableJaVoices by remember { mutableStateOf<List<JapaneseVoiceOption>>(emptyList()) }
 
+    var isDisposed by remember { mutableStateOf(false) }
+
     LaunchedEffect(context) {
         delay(300L) // 画面遷移アニメーション（240ms）完了後に TTS を初期化してカクつきを防止
         val instance = runCatching {
             TextToSpeech(context.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
+                if (status == TextToSpeech.SUCCESS && !isDisposed) {
                     ttsReady = true
                 }
             }
         }.getOrNull()
-        tts = instance
+        if (instance != null && (isDisposed || !isActive)) {
+            runCatching {
+                instance.stop()
+                instance.shutdown()
+            }
+        } else {
+            tts = instance
+        }
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            isDisposed = true
             val toRelease = tts
             tts = null
             ttsReady = false

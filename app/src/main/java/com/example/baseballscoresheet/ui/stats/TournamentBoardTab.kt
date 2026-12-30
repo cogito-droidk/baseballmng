@@ -253,8 +253,12 @@ fun TournamentBoardTab(
                                             board = activeBoard,
                                             candidates = gameCandidates
                                         )
-                                        boards = TournamentBoardStore.upsertBoard(context, synced)
-                                        AppToast.show("${count}件の試合結果を反映しました")
+                                        coroutineScope.launch {
+                                            boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                TournamentBoardStore.upsertBoard(context, synced)
+                                            }
+                                            AppToast.show("${count}件の試合結果を反映しました")
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),

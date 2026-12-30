@@ -268,7 +268,9 @@ object ShareFileHelper {
 
     /**
      * Bitmap を端末ギャラリー（Pictures/[relativeSubDir]）へ PNG 保存する。
-     * API 24〜28 でも安全に動作するよう RELATIVE_PATH は API 29 以降のみ設定する。
+     * API 29 (Android 10) 以上で WRITE_EXTERNAL_STORAGE 権限不要。
+     * API 24〜28 では権限なしでは MediaStore 挿入に失敗する可能性があるため、
+     * 画面側からは [saveBitmapToGalleryOrShareFallback] の利用を推奨する。
      */
     fun saveBitmapToGallery(
         context: Context,
@@ -308,6 +310,62 @@ object ShareFileHelper {
             }
             false
         }
+    }
+
+    sealed class GallerySaveOutcome {
+        data object SavedToGallery : GallerySaveOutcome()
+        data object SharedFallback : GallerySaveOutcome()
+        data object Failed : GallerySaveOutcome()
+    }
+
+    /**
+     * API 29 以上はギャラリーへ直接 PNG 保存し、API 24〜28 では WRITE_EXTERNAL_STORAGE 不要な
+     * FileProvider 共有シートへフォールバックする共通ヘルパー。
+     */
+    suspend fun saveBitmapToGalleryOrShareFallback(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String,
+        relativeSubDir: String = "BaseballScoreSheet",
+        shareSubDir: String = "shared_images",
+        chooserTitle: String = "画像を保存・共有"
+    ): GallerySaveOutcome {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val rawBase = fileName.substringBeforeLast('.')
+                val target = createSharedFile(
+                    context = context,
+                    subDir = shareSubDir,
+                    rawFileName = rawBase,
+                    extension = "png"
+                )
+                val ok = try {
+                    java.io.FileOutputStream(target).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                } catch (_: Exception) {
+                    runCatching { target.delete() }
+                    false
+                }
+                if (ok) target else null
+            } ?: return GallerySaveOutcome.Failed
+            val shared = shareFile(
+                context = context,
+                file = file,
+                mimeType = "image/png",
+                chooserTitle = chooserTitle
+            )
+            return if (shared) GallerySaveOutcome.SharedFallback else GallerySaveOutcome.Failed
+        }
+        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            saveBitmapToGallery(
+                context = context,
+                bitmap = bitmap,
+                fileName = fileName,
+                relativeSubDir = relativeSubDir
+            )
+        }
+        return if (saved) GallerySaveOutcome.SavedToGallery else GallerySaveOutcome.Failed
     }
 
     /**

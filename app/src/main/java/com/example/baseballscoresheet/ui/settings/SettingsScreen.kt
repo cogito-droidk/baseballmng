@@ -53,7 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.example.baseballscoresheet.theme.LocalRefinedUi
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.BuildConfig
@@ -270,18 +269,16 @@ fun SettingsScreen(
                                     writeText(jsonText, Charsets.UTF_8)
                                 }
                             }
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                ShareFileHelper.fileProviderAuthority(context),
-                                shareFile
+                            val shared = ShareFileHelper.shareFile(
+                                context = context,
+                                file = shareFile,
+                                mimeType = "application/json",
+                                chooserTitle = "バックアップファイルを共有",
+                                subject = "ベボマネ バックアップ ($timestamp)"
                             )
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_SUBJECT, "ベボマネ バックアップ ($timestamp)")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (!shared) {
+                                AppToast.show("バックアップの共有に失敗しました")
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "バックアップファイルを共有"))
                         } catch (_: Exception) {
                             AppToast.show("バックアップの共有に失敗しました")
                         } finally {
