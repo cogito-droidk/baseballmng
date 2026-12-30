@@ -481,7 +481,8 @@ object FastTranscribeEngine {
             }
 
             FastTranscribeRunnerEventKind.WILD_PITCH,
-            FastTranscribeRunnerEventKind.PASSED_BALL -> {
+            FastTranscribeRunnerEventKind.PASSED_BALL,
+            FastTranscribeRunnerEventKind.BALK -> {
                 // 全走者が+1塁進塁
                 if (liveState.runner3 != null) { r3Dest = 4; advancedBases.add(3) }
                 if (liveState.runner2 != null) { r2Dest = 3; advancedBases.add(2) }

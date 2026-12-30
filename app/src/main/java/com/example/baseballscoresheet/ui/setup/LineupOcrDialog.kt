@@ -165,7 +165,7 @@ fun LineupOcrImportDialog(
                         scaledBitmap = null
                         runCatching { recognizer.close() }
                         deleteTempCaptureFile(tempFileToDelete)
-                        if (disposed) return@addOnFailureListener
+                        if (disposed.get()) return@addOnFailureListener
                         activeRecognizer = null
                         isRecognizing = false
                         AppToast.show("OCR読み取りに失敗しました。画像を確認して再度お試しください", longDuration = true)
