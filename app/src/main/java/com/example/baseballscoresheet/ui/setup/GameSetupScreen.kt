@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.baseballscoresheet.theme.AppSpacing
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.*
@@ -815,59 +816,85 @@ fun GameSetupScreen(
                 }
             }
 
-            // ── 3. 先攻スタメンカード ──
-            TeamLineupSetupCard(
-                sideLabel = "先攻",
-                teamName = visitorTeamName.ifBlank { "先攻チーム" },
-                lineup = visitorLineup,
-                allPlayers = allPlayers,
-                onLoadFromPastGame = { showPastGamePickerForTop = true },
-                onLoadFromPlan = { showPlanPickerForTop = true },
-                onOcrImport = { showOcrImportForTop = true },
-                onOpenSimulator = { openSimulatorFor(isTop = true) },
-                onCreateTempOrder = {
-                    scope.launch {
-                        val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
-                        visitorTeamId = tid; visitorTeamName = tName
-                        createTemporaryLineup(tid, tName, visitorPlanId)
-                        AppToast.show("${tName}の仮オーダーを作成しました")
-                    }
-                },
-                onOpenPlayerManager = {
-                    scope.launch {
-                        val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
-                        visitorTeamId = tid; visitorTeamName = tName
-                        onNavigateToPlayerManager(tid)
-                    }
-                }
-            )
+            // ── 3. スタメン設定（先攻／後攻タブ切替で縦スクロールを短縮） ──
+            var showVisitorLineupTab by rememberSaveable { mutableStateOf(true) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+            ) {
+                FilterChip(
+                    selected = showVisitorLineupTab,
+                    onClick = { showVisitorLineupTab = true },
+                    label = {
+                        val countLabel = if (visitorLineup.isNotEmpty()) " (${visitorLineup.size}名)" else ""
+                        Text("先攻：${visitorTeamName.ifBlank { "先攻" }.take(6)}$countLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = !showVisitorLineupTab,
+                    onClick = { showVisitorLineupTab = false },
+                    label = {
+                        val countLabel = if (homeLineup.isNotEmpty()) " (${homeLineup.size}名)" else ""
+                        Text("後攻：${homeTeamName.ifBlank { "後攻" }.take(6)}$countLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-            // ── 4. 後攻スタメンカード ──
-            TeamLineupSetupCard(
-                sideLabel = "後攻",
-                teamName = homeTeamName.ifBlank { "後攻チーム" },
-                lineup = homeLineup,
-                allPlayers = allPlayers,
-                onLoadFromPastGame = { showPastGamePickerForTop = false },
-                onLoadFromPlan = { showPlanPickerForTop = false },
-                onOcrImport = { showOcrImportForTop = false },
-                onOpenSimulator = { openSimulatorFor(isTop = false) },
-                onCreateTempOrder = {
-                    scope.launch {
-                        val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
-                        homeTeamId = tid; homeTeamName = tName
-                        createTemporaryLineup(tid, tName, homePlanId)
-                        AppToast.show("${tName}の仮オーダーを作成しました")
+            if (showVisitorLineupTab) {
+                TeamLineupSetupCard(
+                    sideLabel = "先攻",
+                    teamName = visitorTeamName.ifBlank { "先攻チーム" },
+                    lineup = visitorLineup,
+                    allPlayers = allPlayers,
+                    onLoadFromPastGame = { showPastGamePickerForTop = true },
+                    onLoadFromPlan = { showPlanPickerForTop = true },
+                    onOcrImport = { showOcrImportForTop = true },
+                    onOpenSimulator = { openSimulatorFor(isTop = true) },
+                    onCreateTempOrder = {
+                        scope.launch {
+                            val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
+                            visitorTeamId = tid; visitorTeamName = tName
+                            createTemporaryLineup(tid, tName, visitorPlanId)
+                            AppToast.show("${tName}の仮オーダーを作成しました")
+                        }
+                    },
+                    onOpenPlayerManager = {
+                        scope.launch {
+                            val (tid, tName) = ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム")
+                            visitorTeamId = tid; visitorTeamName = tName
+                            onNavigateToPlayerManager(tid)
+                        }
                     }
-                },
-                onOpenPlayerManager = {
-                    scope.launch {
-                        val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
-                        homeTeamId = tid; homeTeamName = tName
-                        onNavigateToPlayerManager(tid)
+                )
+            } else {
+                TeamLineupSetupCard(
+                    sideLabel = "後攻",
+                    teamName = homeTeamName.ifBlank { "後攻チーム" },
+                    lineup = homeLineup,
+                    allPlayers = allPlayers,
+                    onLoadFromPastGame = { showPastGamePickerForTop = false },
+                    onLoadFromPlan = { showPlanPickerForTop = false },
+                    onOcrImport = { showOcrImportForTop = false },
+                    onOpenSimulator = { openSimulatorFor(isTop = false) },
+                    onCreateTempOrder = {
+                        scope.launch {
+                            val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
+                            homeTeamId = tid; homeTeamName = tName
+                            createTemporaryLineup(tid, tName, homePlanId)
+                            AppToast.show("${tName}の仮オーダーを作成しました")
+                        }
+                    },
+                    onOpenPlayerManager = {
+                        scope.launch {
+                            val (tid, tName) = ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム")
+                            homeTeamId = tid; homeTeamName = tName
+                            onNavigateToPlayerManager(tid)
+                        }
                     }
-                }
-            )
+                )
+            }
 
             // ── 開始方式（リアルタイム入力 / 紙スコア高速転記） ──
             if (onStartFastTranscribe != null) {
@@ -1225,6 +1252,20 @@ private fun TeamLineupSetupCard(
                     modifier = Modifier.heightIn(min = 38.dp)
                 ) {
                     Text("選手登録", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+            }
+
+            if (lineup.size in 1..8) {
+                TextButton(
+                    onClick = onOpenSimulator,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
+                ) {
+                    Text(
+                        text = "人数不足（${lineup.size}名）→ スタメン編集で助っ人守備（打席なし）を追加できます",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
 

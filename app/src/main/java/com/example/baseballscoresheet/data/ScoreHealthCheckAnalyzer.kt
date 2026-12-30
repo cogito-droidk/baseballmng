@@ -52,7 +52,9 @@ object ScoreHealthCheckAnalyzer {
         val items = mutableListOf<HealthCheckItem>()
 
         // 1. 保留（?）マーク残件
-        val pendingRecords = records.filter { it.playResultType == "?" || it.playResultDetail?.contains("?") == true }
+        val pendingRecords = records.filter {
+            it.isPending || it.playResultType == "?" || it.playResultDetail?.contains("?") == true
+        }
         if (pendingRecords.isNotEmpty()) {
             val first = pendingRecords.first()
             items.add(
@@ -108,6 +110,16 @@ object ScoreHealthCheckAnalyzer {
                         target = HealthCheckTarget.RETROACTIVE_SUB
                     )
                 )
+            } else {
+                items.add(
+                    HealthCheckItem(
+                        id = "pitch_limit_ok",
+                        severity = HealthCheckSeverity.OK,
+                        title = "問題なし：投手球数上限",
+                        detail = "全投手が上限 ${game.pitchLimitMax}球 以内に収まっています",
+                        target = HealthCheckTarget.RETROACTIVE_SUB
+                    )
+                )
             }
         }
 
@@ -126,6 +138,16 @@ object ScoreHealthCheckAnalyzer {
                     target = HealthCheckTarget.ZERO_PITCH_AT_BAT,
                     targetInning = first.inning,
                     targetRecordId = first.id
+                )
+            )
+        } else {
+            items.add(
+                HealthCheckItem(
+                    id = "zero_pitch_ab_ok",
+                    severity = HealthCheckSeverity.OK,
+                    title = "問題なし：0球打席チェック",
+                    detail = "球数未入力のインプレイ打席はありません",
+                    target = HealthCheckTarget.ZERO_PITCH_AT_BAT
                 )
             )
         }

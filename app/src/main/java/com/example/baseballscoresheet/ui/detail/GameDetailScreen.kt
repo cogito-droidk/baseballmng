@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.baseballscoresheet.theme.AppSpacing
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -766,12 +767,18 @@ fun GameDetailScreen(
                             }
                         }
 
+                        Spacer(modifier = Modifier.height(AppSpacing.md))
+
                         ScoreHealthCheckCard(
                             report = healthReport,
                             onOpenSheet = { showHealthCheckSheet = true }
                         )
 
+                        Spacer(modifier = Modifier.height(AppSpacing.md))
+
                         GameFlowGraphCard(summary = gameFlowSummary)
+
+                        Spacer(modifier = Modifier.height(AppSpacing.md))
 
                         val scoreSheetPreviewSection: @Composable () -> Unit = {
                             Text("公式スコアシート（タップで拡大）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

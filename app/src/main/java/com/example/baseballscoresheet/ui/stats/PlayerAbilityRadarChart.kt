@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -126,7 +127,8 @@ fun AbilityGradeBadge(
 fun PlayerAbilityRadarChart(
     radar: PlayerRadarParams,
     modifier: Modifier = Modifier,
-    animationProgress: Float = 1f
+    animationProgress: Float = 1f,
+    ghostRadar: PlayerRadarParams? = null
 ) {
     val safeProgress = animationProgress.coerceIn(0f, 1f)
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -244,6 +246,30 @@ fun PlayerAbilityRadarChart(
                     start = Offset(cx, cy),
                     end = outer,
                     strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            // 成長ゴースト（過去）の破線ポリゴン
+            if (ghostRadar != null) {
+                val ghostValues = ghostRadar.axisValues
+                val ghostPath = Path()
+                for (i in 0 until axisCount) {
+                    val ratio = (ghostValues[i] / 99f).coerceIn(0.05f, 1.0f)
+                    val pt = vertexOffset(i, ratio)
+                    if (i == 0) ghostPath.moveTo(pt.x, pt.y) else ghostPath.lineTo(pt.x, pt.y)
+                }
+                ghostPath.close()
+                drawPath(
+                    path = ghostPath,
+                    color = subLabelColor.copy(alpha = 0.12f)
+                )
+                drawPath(
+                    path = ghostPath,
+                    color = subLabelColor.copy(alpha = 0.7f),
+                    style = Stroke(
+                        width = 1.8.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    )
                 )
             }
 

@@ -110,6 +110,14 @@ fun GameFlowGraphCard(
 
             summary.shadowMvpPlay?.let { mvp ->
                 val pct = (mvp.wpaDelta * 100.0).roundToInt()
+                val mvpPlayText = buildString {
+                    append(mvp.label)
+                    if (mvp.playerName.isNotBlank()) {
+                        append("・")
+                        append(mvp.playerName)
+                    }
+                    append("（${mvp.myScore}-${mvp.oppScore}）")
+                }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
@@ -130,7 +138,7 @@ fun GameFlowGraphCard(
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                             Text(
-                                text = "${mvp.label}（${mvp.myScore}-${mvp.oppScore}）",
+                                text = mvpPlayText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -142,6 +150,42 @@ fun GameFlowGraphCard(
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+                }
+            }
+
+            val topPoints = summary.topTurningPoints
+                .filter { it.recordId != summary.shadowMvpPlay?.recordId }
+                .take(2)
+            if (topPoints.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "その他のターニングポイント",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    topPoints.forEachIndexed { idx, pt ->
+                        val pct = (pt.wpaDelta * 100.0).roundToInt()
+                        val nameSuffix = if (pt.playerName.isNotBlank()) "・${pt.playerName}" else ""
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${idx + 2}. ${pt.label}$nameSuffix（${pt.myScore}-${pt.oppScore}）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%+d%%", pct),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (pct >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }

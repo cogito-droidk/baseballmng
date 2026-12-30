@@ -253,7 +253,26 @@ private fun AbilityOverviewSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
-        // 6角形レーダーチャートカード
+        // 6角形レーダーチャートカード（成長ゴースト重ね比較統合）
+        val ghostComparison = if (pastRadarResolver != null) {
+            val cutoffDate = remember(selectedGhostPeriod) {
+                com.example.baseballscoresheet.data.GrowthGhostCalculator.computeCutoffDate(selectedGhostPeriod)
+            }
+            val pastRadar = remember(profile.player.id, selectedGhostPeriod, pastRadarResolver) {
+                pastRadarResolver(selectedGhostPeriod)
+            }
+            remember(selectedGhostPeriod, profile.radar, pastRadar, cutoffDate) {
+                com.example.baseballscoresheet.data.GrowthGhostCalculator.compare(
+                    period = selectedGhostPeriod,
+                    currentRadar = profile.radar,
+                    pastRadar = pastRadar,
+                    cutoffDate = cutoffDate
+                )
+            }
+        } else {
+            null
+        }
+
         FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(AppSpacing.lg)) {
                 val radarProgress = com.example.baseballscoresheet.ui.components.rememberEnterProgress(
@@ -262,8 +281,48 @@ private fun AbilityOverviewSection(
                 )
                 PlayerAbilityRadarChart(
                     radar = profile.radar,
-                    animationProgress = radarProgress
+                    animationProgress = radarProgress,
+                    ghostRadar = if (selectedGhostPeriod != com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE) {
+                        ghostComparison?.pastRadar
+                    } else {
+                        null
+                    }
                 )
+                if (ghostComparison != null) {
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
+                    Text(
+                        text = "成長ゴースト比較（過去を破線で重ね表示）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        com.example.baseballscoresheet.data.GrowthGhostPeriod.entries.forEach { p ->
+                            androidx.compose.material3.FilterChip(
+                                selected = selectedGhostPeriod == p,
+                                onClick = { onSelectGhostPeriod(p) },
+                                label = { Text(p.label) }
+                            )
+                        }
+                    }
+                    if (selectedGhostPeriod != com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = ghostComparison.summaryText(profile.radar.isPitcherAxis),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (ghostComparison.hasData) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
                 if (profile.radar.isLowSample) {
                     Spacer(modifier = Modifier.height(AppSpacing.sm))
                     Surface(
@@ -285,29 +344,6 @@ private fun AbilityOverviewSection(
                     }
                 }
             }
-        }
-
-        if (pastRadarResolver != null) {
-            val cutoffDate = remember(selectedGhostPeriod) {
-                com.example.baseballscoresheet.data.GrowthGhostCalculator.computeCutoffDate(selectedGhostPeriod)
-            }
-            val pastRadar = remember(profile.player.id, selectedGhostPeriod, pastRadarResolver) {
-                pastRadarResolver(selectedGhostPeriod)
-            }
-            val comparison = remember(selectedGhostPeriod, profile.radar, pastRadar, cutoffDate) {
-                com.example.baseballscoresheet.data.GrowthGhostCalculator.compare(
-                    period = selectedGhostPeriod,
-                    currentRadar = profile.radar,
-                    pastRadar = pastRadar,
-                    cutoffDate = cutoffDate
-                )
-            }
-            GrowthGhostRadarSection(
-                currentRadar = profile.radar,
-                selectedPeriod = selectedGhostPeriod,
-                comparison = comparison,
-                onSelectPeriod = onSelectGhostPeriod
-            )
         }
 
         // 獲得済み特殊能力バッジ
