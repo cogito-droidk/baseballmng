@@ -571,7 +571,7 @@ object LineupExpectedRunsSimulator {
         }
 
         fun addCandidate(order: List<BatterRunProfile>) {
-            val key = order.map { "${it.playerId}:${it.name}:${it.singleRate}:${it.homeRunRate}" }
+            val key = order.map { "${it.playerId}:${it.singleRate}:${it.doubleRate}:${it.homeRunRate}:${it.walkRate}" }
             if (seen.add(key)) {
                 candidateOrders.add(order)
             }

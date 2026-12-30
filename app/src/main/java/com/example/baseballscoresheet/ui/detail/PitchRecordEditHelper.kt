@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.detail
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.RunnerMovement
+import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.resolveRunnerEventCauseCode
 
 /**
