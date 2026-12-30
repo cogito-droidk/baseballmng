@@ -133,7 +133,7 @@ class PracticePdfExporterTest {
         // 2チーム
         assertTrue(text.contains("👥 [試合] 紅白戦 (90分)"))
         assertTrue(text.contains("【紅組 / 担当: 山田監督】: 高学年 太郎[13時早退]"))
-        assertTrue(text.contains("【Bチーム / 担当: 佐藤コーチ】: 低学年 次郎, 🌟助っ人(体験)"))
+        assertTrue(text.contains("【Bチーム / 担当: 佐藤コーチ [午前のみ]】: 低学年 次郎, 🌟助っ人(体験)"))
     }
 
     @Test

@@ -334,7 +334,9 @@ internal object ScoreSheetModelBuilder {
             posNum?.toString(),
             shortName?.takeIf { it.isNotBlank() }
         ).joinToString(" ")
-        if (posNum != 1 && label.isNotBlank() && label !in ctx.pendingDefenseChanges) {
+        val shouldAddNormalLabel = label.isNotBlank() && label !in ctx.pendingDefenseChanges
+        val isPureReliefPitcherChange = posNum == null && record.playResultDetail == "投手交代"
+        if (posNum != 1 && !isPureReliefPitcherChange && shouldAddNormalLabel) {
             ctx.pendingDefenseChanges.add(label)
         } else if (record.playResultDetail == "投手交代" && record.memo.contains("→")) {
             // 投手⇄野手スワップ（旧投手の野手移動）も守備変更ラベルへ反映
