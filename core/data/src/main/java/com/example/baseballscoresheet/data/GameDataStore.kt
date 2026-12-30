@@ -86,8 +86,8 @@ class GameDataStore(
 
     suspend fun insertGame(
         game: Game,
-        currentMyTeamSeasonId: () -> Long?,
-        assignCurrentSeasonIfMissing: Boolean = true
+        assignCurrentSeasonIfMissing: Boolean = true,
+        currentMyTeamSeasonId: () -> Long?
     ) = withContext(ioDispatcher) {
         mutex.withLock {
             val existing = _games.value.find { it.id == game.id }

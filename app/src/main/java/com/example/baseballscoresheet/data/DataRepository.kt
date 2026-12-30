@@ -523,7 +523,7 @@ class DefaultDataRepository(
     }
 
     // --- 試合・スコア・ラインナップ・プリセット ---
-    override suspend fun insertGame(game: Game) = afterInitUnit { gameStore.insertGame(game, teamStore::currentMyTeamSeasonId) }
+    override suspend fun insertGame(game: Game) = afterInitUnit { gameStore.insertGame(game, currentMyTeamSeasonId = teamStore::currentMyTeamSeasonId) }
     override suspend fun deleteGame(gameId: Long) = afterInit { gameStore.deleteGame(gameId) }
 
     override suspend fun insertLineups(lineups: List<GameLineup>) = afterInitUnit {
@@ -746,7 +746,7 @@ class DefaultDataRepository(
                     )
                 }
 
-                gameStore.insertGame(remappedGame, teamStore::currentMyTeamSeasonId, assignCurrentSeasonIfMissing = false)
+                gameStore.insertGame(remappedGame, assignCurrentSeasonIfMissing = false, currentMyTeamSeasonId = teamStore::currentMyTeamSeasonId)
                 createdGameId = newGameId
                 if (scopedLineups.isNotEmpty()) {
                     gameStore.insertLineups(scopedLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
