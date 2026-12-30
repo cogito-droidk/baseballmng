@@ -1263,8 +1263,7 @@ private fun TeamLineupSetupCard(
                 ) {
                     Text(
                         text = "人数不足（${lineup.size}名）→ スタメン編集で助っ人守備（打席なし）を追加できます",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
             }

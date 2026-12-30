@@ -719,7 +719,7 @@ object FastTranscribeEngine {
             FastTranscribeSubstitutionType.PINCH_RUNNER -> outLineup.position
         }
 
-        val updatedLineups = if (inLineup != null && inLineup.battingOrder > 0 && inPlayerId != outPlayerId) {
+        val updatedLineups = if (inLineup != null && (inLineup.battingOrder > 0 || inLineup.isDefenseOnly) && inPlayerId != outPlayerId) {
             // 出場中選手同士の守備位置交換（打順スロットは維持）
             lineups.map { item ->
                 if (item.gameId != game.id || item.teamId != teamId) {
@@ -1016,7 +1016,7 @@ object FastTranscribeEngine {
                 batterDest = 0,
                 r1Dest = if (r1) 0 else null,
                 r2Dest = if (r2 && (!r1 || !r3)) 0 else if (r2) 2 else null,
-                r3Dest = if (r3 && r1 && r2) 0 else if (r3) 3 else null
+                r3Dest = if (r3 && r2) 0 else if (r3) 3 else null
             )
 
             FastTranscribeAtBatKind.SAC_HIT -> StandardDestinations(

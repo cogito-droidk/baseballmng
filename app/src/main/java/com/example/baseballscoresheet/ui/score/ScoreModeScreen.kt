@@ -403,6 +403,22 @@ fun ScoreModeScreen(
                                         expanded = showCardMenu,
                                         onDismissRequest = { showCardMenu = false }
                                     ) {
+                                        if (!game.isFinished) {
+                                            DropdownMenuItem(
+                                                text = { Text("高速転記で再開") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Outlined.EditNote,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showCardMenu = false
+                                                    onItemClick(FastTranscribe(game.id))
+                                                }
+                                            )
+                                        }
                                         DropdownMenuItem(
                                             text = { Text("登録選手を編集") },
                                             leadingIcon = {

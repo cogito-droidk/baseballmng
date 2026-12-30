@@ -45,7 +45,7 @@ internal object BaseballRuleWebConfig {
 
         val rawPath = uri.rawPath.orEmpty()
         val decodedPath = uri.path.orEmpty()
-        val hasEncodedTraversal = listOf("%2e", "%2f", "%5c", "\\").any { token ->
+        val hasEncodedTraversal = listOf("%2e", "%2f", "%5c", "%25", "\\").any { token ->
             rawPath.contains(token, ignoreCase = true) || decodedPath.contains(token, ignoreCase = true)
         }
         val normalizedPath = uri.normalize().path.orEmpty()

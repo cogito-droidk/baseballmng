@@ -94,6 +94,7 @@ fun GameDetailScreen(
     onNavigateToHome: () -> Unit = onBackToHome,
     fromGameFinished: Boolean = false,
     onResumeScoreEntry: (Long) -> Unit = {},
+    onResumeFastTranscribe: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -520,11 +521,13 @@ fun GameDetailScreen(
             dismissedIds = dismissedHealthIds.toSet()
         )
     }
-    val gameFlowSummary = remember(game, pitchRecords, myTeamIdForFlow) {
+    val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
+    val gameFlowSummary = remember(game, pitchRecords, myTeamIdForFlow, playersById) {
         GameFlowAnalyzer.analyze(
             game = game,
             pitchRecords = pitchRecords,
-            myTeamId = myTeamIdForFlow
+            myTeamId = myTeamIdForFlow,
+            playerNameResolver = { id -> playersById[id]?.name.orEmpty() }
         )
     }
     var lastRetroSnapshot by remember { mutableStateOf<RetroactiveSnapshot?>(null) }
@@ -550,14 +553,36 @@ fun GameDetailScreen(
                     IconButton(onClick = { showRetroactiveSubSheet = true }) {
                         Icon(Icons.Outlined.History, contentDescription = "交代忘れを一括修正")
                     }
-                    IconButton(onClick = {
-                        if (game.isFinished) {
-                            showResumeConfirmDialog = true
-                        } else {
-                            onResumeScoreEntry(game.id)
+                    var showResumeMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = {
+                            if (game.isFinished) {
+                                showResumeConfirmDialog = true
+                            } else {
+                                showResumeMenu = true
+                            }
+                        }) {
+                            Icon(Icons.Outlined.EditNote, contentDescription = "記録を再開・修正")
                         }
-                    }) {
-                        Icon(Icons.Outlined.EditNote, contentDescription = "記録を再開・修正")
+                        DropdownMenu(
+                            expanded = showResumeMenu,
+                            onDismissRequest = { showResumeMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("通常入力で再開") },
+                                onClick = {
+                                    showResumeMenu = false
+                                    onResumeScoreEntry(game.id)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("高速転記で再開") },
+                                onClick = {
+                                    showResumeMenu = false
+                                    onResumeFastTranscribe(game.id)
+                                }
+                            )
+                        }
                     }
                     IconButton(onClick = { showShareDialog = true }) {
                         Icon(Icons.Outlined.Share, contentDescription = "スコアシートを共有")
@@ -1348,7 +1373,23 @@ fun GameDetailScreen(
         AlertDialog(
             onDismissRequest = { showResumeConfirmDialog = false },
             title = { Text("試合終了を解除しますか？") },
-            text = { Text("試合ステータスを「記録中」に戻し、スコア入力画面を開きます。Undoや追加記録、再度の試合終了が行えます。") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("試合ステータスを「記録中」に戻し、スコア入力画面を開きます。Undoや追加記録、再度の試合終了が行えます。")
+                    OutlinedButton(
+                        onClick = {
+                            showResumeConfirmDialog = false
+                            coroutineScope.launch {
+                                repository.insertGame(game.copy(isFinished = false))
+                                onResumeFastTranscribe(game.id)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("高速転記で再開する")
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1359,7 +1400,7 @@ fun GameDetailScreen(
                         }
                     }
                 ) {
-                    Text("記録を再開する", color = MaterialTheme.colorScheme.error)
+                    Text("通常入力で再開する", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {

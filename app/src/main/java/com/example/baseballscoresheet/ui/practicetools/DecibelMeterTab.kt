@@ -150,18 +150,42 @@ internal fun DecibelMeterTab(
                 return@launch
             }
 
-            withContext(Dispatchers.Main) {
-                if (!isActive) {
-                    runCatching {
-                        if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                            recorder.stop()
-                        }
+            if (!isActive) {
+                runCatching {
+                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        recorder.stop()
                     }
-                    runCatching { recorder.release() }
-                    return@withContext
                 }
-                audioRecordRef = recorder
-                isMeasuring = true
+                runCatching { recorder.release() }
+                return@launch
+            }
+            val registered = try {
+                withContext(Dispatchers.Main) {
+                    if (!isActive) {
+                        false
+                    } else {
+                        audioRecordRef = recorder
+                        isMeasuring = true
+                        true
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                runCatching {
+                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        recorder.stop()
+                    }
+                }
+                runCatching { recorder.release() }
+                throw e
+            }
+            if (!registered) {
+                runCatching {
+                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        recorder.stop()
+                    }
+                }
+                runCatching { recorder.release() }
+                return@launch
             }
             val buffer = ShortArray(1024)
             try {

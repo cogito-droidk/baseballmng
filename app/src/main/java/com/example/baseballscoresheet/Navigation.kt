@@ -164,6 +164,12 @@ fun MainNavigation(repository: DataRepository) {
               }
               pushUnique(GameDetail(gameId, fromGameFinished = true))
             },
+            onSwitchToFastTranscribe = { switchGameId ->
+              if (backStack.lastOrNull() is ScoreEntry) {
+                backStack.removeLastOrNull()
+              }
+              pushUnique(FastTranscribe(switchGameId))
+            },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -208,6 +214,12 @@ fun MainNavigation(repository: DataRepository) {
                 backStack.removeLastOrNull()
               }
               pushUnique(ScoreEntry(resumeGameId))
+            },
+            onResumeFastTranscribe = { resumeGameId ->
+              if (backStack.lastOrNull() is GameDetail) {
+                backStack.removeLastOrNull()
+              }
+              pushUnique(FastTranscribe(resumeGameId))
             },
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )

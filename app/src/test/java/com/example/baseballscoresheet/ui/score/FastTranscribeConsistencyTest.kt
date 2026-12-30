@@ -638,4 +638,57 @@ class FastTranscribeConsistencyTest {
         )
         assertTrue(report.items.none { it.id == "zero_pitch_ab" })
     }
+
+    @Test
+    fun triplePlay_withRunnersOnSecondAndThird_recordsThreeOuts() {
+        val r2Id = visitorPlayers[0].id
+        val r3Id = visitorPlayers[1].id
+        val batterId = visitorPlayers[2].id
+        val live = LiveGameState(
+            inning = 1, isTop = true, outs = 0,
+            runner1 = null, runner2 = r2Id, runner3 = r3Id
+        )
+        val tp = FastTranscribeEngine.buildAtBatRecord(
+            id = 500L, gameId = game.id, liveState = live,
+            batterId = batterId, pitcherId = homePlayers[0].id,
+            battingOrder = 3, kind = FastTranscribeAtBatKind.TRIPLE_PLAY, direction = FastTranscribeDirection.B3
+        )
+        assertEquals(3, tp.outsRecorded)
+        assertEquals(0, tp.runsScored)
+        assertEquals(0, tp.rbi)
+        assertEquals(3, tp.runnerMovements.count { it.isOut })
+    }
+
+    @Test
+    fun buildSubstitution_defenseOnlyPlayerSwap_preservesBattingOrder() {
+        val starter = homePlayers[0]
+        val defenseOnlyPlayer = homePlayers[9]
+        val lineupsWithDefOnly = initialLineups.map { item ->
+            if (item.teamId == homeTeam.id && item.playerId == defenseOnlyPlayer.id) {
+                item.copy(battingOrder = 0, position = "レフト", isDefenseOnly = true)
+            } else {
+                item
+            }
+        }
+        val live = LiveGameState(inning = 2, isTop = true, outs = 0)
+        val res = FastTranscribeEngine.buildSubstitution(
+            recordId = 510L,
+            subId = 511L,
+            game = game,
+            lineups = lineupsWithDefOnly,
+            liveState = live,
+            subType = FastTranscribeSubstitutionType.DEFENSE,
+            teamId = homeTeam.id,
+            outPlayerId = starter.id,
+            inPlayerId = defenseOnlyPlayer.id
+        )
+        val checkedRes = requireNotNull(res)
+        val updatedStarter = checkedRes.updatedLineups.first { it.playerId == starter.id }
+        val updatedDefOnly = checkedRes.updatedLineups.first { it.playerId == defenseOnlyPlayer.id }
+        assertEquals(1, updatedStarter.battingOrder)
+        assertEquals("レフト", updatedStarter.position)
+        assertEquals(0, updatedDefOnly.battingOrder)
+        assertTrue(updatedDefOnly.isDefenseOnly)
+        assertEquals("ピッチャー", updatedDefOnly.position)
+    }
 }

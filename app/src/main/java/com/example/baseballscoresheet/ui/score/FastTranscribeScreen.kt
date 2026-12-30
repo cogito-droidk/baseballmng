@@ -103,10 +103,19 @@ fun FastTranscribeScreen(
     var showFinishConfirmDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var isFinishing by remember { mutableStateOf(false) }
     var editingRecordId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
-    var cellRecordsToPick by remember { mutableStateOf<List<com.example.baseballscoresheet.data.PitchRecord>?>(null) }
-    var recordPendingDelete by remember { mutableStateOf<com.example.baseballscoresheet.data.PitchRecord?>(null) }
+    var cellRecordIdsToPick by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
+    var recordPendingDeleteId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var showGridTop by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     val editingRecord = editingRecordId?.let { id -> state.pitchRecords.find { it.id == id } }
+    val cellRecordsToPick = remember(cellRecordIdsToPick, state.pitchRecords) {
+        if (cellRecordIdsToPick.isEmpty()) {
+            null
+        } else {
+            val idSet = cellRecordIdsToPick.toSet()
+            state.pitchRecords.filter { it.id in idSet }.takeIf { it.isNotEmpty() }
+        }
+    }
+    val recordPendingDelete = recordPendingDeleteId?.let { id -> state.pitchRecords.find { it.id == id } }
 
     androidx.compose.runtime.LaunchedEffect(state.liveState.isTop) {
         showGridTop = state.liveState.isTop
@@ -197,7 +206,7 @@ fun FastTranscribeScreen(
                 onToggleSide = { showGridTop = it },
                 onTapCellRecords = { records ->
                     if (records.size > 1) {
-                        cellRecordsToPick = records
+                        cellRecordIdsToPick = records.map { it.id }
                     } else {
                         editingRecordId = records.firstOrNull()?.id
                     }
@@ -439,9 +448,10 @@ fun FastTranscribeScreen(
                 FastTranscribeTieBreakerMode.entries.forEach { tbMode ->
                     OutlinedButton(
                         onClick = {
-                            vm.applyTieBreaker(tbMode)
                             showTieBreakerSheet = false
-                            AppToast.show("タイブレーク配置（${tbMode.label}）を記録")
+                            vm.applyTieBreaker(tbMode) {
+                                AppToast.show("タイブレーク配置（${tbMode.label}）を記録")
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -455,7 +465,7 @@ fun FastTranscribeScreen(
     cellRecordsToPick?.let { list ->
         com.example.baseballscoresheet.ui.components.AppFormBottomSheet(
             title = "編集する記録を選択（${list.size}件）",
-            onDismiss = { cellRecordsToPick = null }
+            onDismiss = { cellRecordIdsToPick = emptyList() }
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                 list.forEach { item ->
@@ -465,7 +475,7 @@ fun FastTranscribeScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .clickable {
-                                cellRecordsToPick = null
+                                cellRecordIdsToPick = emptyList()
                                 editingRecordId = item.id
                             }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -480,8 +490,8 @@ fun FastTranscribeScreen(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = {
-                            cellRecordsToPick = null
-                            recordPendingDelete = item
+                            cellRecordIdsToPick = emptyList()
+                            recordPendingDeleteId = item.id
                         }) {
                             Icon(
                                 imageVector = Icons.Outlined.Delete,
@@ -504,10 +514,10 @@ fun FastTranscribeScreen(
             ),
             onConfirm = {
                 vm.deletePitchRecord(delTarget)
-                recordPendingDelete = null
+                recordPendingDeleteId = null
                 AppToast.show("記録を削除しました")
             },
-            onDismiss = { recordPendingDelete = null }
+            onDismiss = { recordPendingDeleteId = null }
         )
     }
 

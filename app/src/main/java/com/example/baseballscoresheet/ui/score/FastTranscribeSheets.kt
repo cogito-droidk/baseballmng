@@ -102,7 +102,14 @@ internal fun FastTranscribeSubstitutionSheet(
         }
     }
     val benchPlayers = remember(teamLineups, state.allPlayers, targetTeamId, selectedType, selectedOutPlayerId) {
-        val activeIds = teamLineups.filter { it.battingOrder > 0 }.map { it.playerId }.toSet()
+        val activeIds = teamLineups
+            .filter { l ->
+                l.battingOrder > 0 ||
+                    l.isDefenseOnly ||
+                    (l.position.isNotBlank() && l.position != "控え")
+            }
+            .map { it.playerId }
+            .toSet()
         val bench = state.allPlayers
             .filter { it.teamId == targetTeamId && it.id !in activeIds }
             .sortedBy { it.defaultUniformNumber }
