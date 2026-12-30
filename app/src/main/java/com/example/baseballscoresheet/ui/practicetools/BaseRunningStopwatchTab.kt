@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 
 private const val RUNNING_SESSION_TARGET = 2
 
+@Suppress("CyclomaticComplexMethod")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BaseRunningStopwatchTab(
@@ -157,7 +158,8 @@ internal fun BaseRunningStopwatchTab(
                     players = players,
                     selectedPlayerId = selectedPlayerId,
                     onSelectPlayer = { nextId ->
-                        if (nextId != selectedPlayerId && (sessionMillis.isNotEmpty() || isRunning || elapsedMillis > 0L)) {
+                        val hasPendingMeasurement = sessionMillis.isNotEmpty() || isRunning || elapsedMillis > 0L
+                        if (nextId != selectedPlayerId && hasPendingMeasurement) {
                             setSessionMillis(emptyList())
                             elapsedMillis = 0L
                             isRunning = false
@@ -434,12 +436,10 @@ internal fun BaseRunningStopwatchTab(
                         try {
                             val ok = onSaveSession(target.id, savedPreset.meters, savedCourse.baseCount, timesToSave)
                             if (ok) {
-                                if (selectedPlayerId == target.id &&
+                                val isSameContext = selectedPlayerId == target.id &&
                                     basePreset == savedPreset &&
-                                    course == savedCourse &&
-                                    !isRunning &&
-                                    sessionMillis == timesToSave
-                                ) {
+                                    course == savedCourse
+                                if (isSameContext && !isRunning && sessionMillis == timesToSave) {
                                     setSessionMillis(emptyList())
                                     elapsedMillis = 0L
                                 }

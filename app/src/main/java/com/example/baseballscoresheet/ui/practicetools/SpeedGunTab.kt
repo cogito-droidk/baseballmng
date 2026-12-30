@@ -284,7 +284,8 @@ internal fun SpeedGunTab(
 
     val executeSave: (List<Double>) -> Unit = { speedsToSave ->
         val target = selectedPlayer
-        if (!isSaving && target != null && isDistanceValid && speedsToSave.isNotEmpty()) {
+        val canSave = !isSaving && target != null && isDistanceValid
+        if (canSave && speedsToSave.isNotEmpty()) {
             val savedDist = distanceMeters
             isSaving = true
             scope.launch {
