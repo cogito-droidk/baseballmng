@@ -957,22 +957,36 @@ object PitchRecordEditHelper {
                     )
                 else -> rec.rbi
             }
-            val updatedOutsRecorded = if (movementsWerePruned || outRenumberedMovements.isNotEmpty()) {
+            val nextOutsRecorded = if (movementsWerePruned || outRenumberedMovements.isNotEmpty()) {
                 outRenumberedMovements.count { it.isOut }
             } else {
                 rec.outsRecorded
             }
+            val downgradedDetail = if (
+                (rec.playResultDetail == "併殺打" || rec.playResultDetail == "三重殺") &&
+                (nextOutsRecorded ?: 0) <= 1
+            ) {
+                "ゴロ"
+            } else {
+                rec.playResultDetail
+            }
+            val updatedBatterId = if (canRemap && isRunnerEvent && rec.batterId == oldBatterId) {
+                newBatterId
+            } else {
+                rec.batterId
+            }
 
             val updatedRec = rec.copy(
+                batterId = updatedBatterId,
                 outsBefore = if (isTiebreakSetup) rec.outsBefore else currentOuts,
                 runnerStatusBefore = if (isTiebreakSetup) rec.runnerStatusBefore else currentStatus,
                 runnerStatusAfter = nextStatus,
                 runnerMovements = outRenumberedMovements,
                 runsScored = updatedRunsScored,
                 rbi = updatedRbi,
-                outsRecorded = updatedOutsRecorded,
+                outsRecorded = nextOutsRecorded,
                 playResultType = if (isOrphanedRunnerEvent) "その他" else rec.playResultType,
-                playResultDetail = if (isOrphanedRunnerEvent) "その他進塁" else rec.playResultDetail,
+                playResultDetail = if (isOrphanedRunnerEvent) "その他進塁" else downgradedDetail,
                 errorFielder = if (isOrphanedRunnerEvent) null else rec.errorFielder,
                 secondaryErrorFielder = if (isOrphanedRunnerEvent) null else rec.secondaryErrorFielder
             )

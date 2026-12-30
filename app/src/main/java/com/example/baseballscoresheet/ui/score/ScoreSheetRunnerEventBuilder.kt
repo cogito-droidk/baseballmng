@@ -252,9 +252,24 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
             }
         }
     }
-    if (1 !in movedFromBases && ctx.base1Key != null && next1 == null) next1 = ctx.base1Key
-    if (2 !in movedFromBases && ctx.base2Key != null && next2 == null) next2 = ctx.base2Key
-    if (3 !in movedFromBases && ctx.base3Key != null && next3 == null) next3 = ctx.base3Key
+    // 未記載の既存走者を保持し、移動先と衝突する場合は空き塁へ押し出す（サイレント消失防止）
+    fun placePreserved(preferredBase: Int, key: Pair<Int, Int>) {
+        when (preferredBase) {
+            1 -> when {
+                next1 == null -> next1 = key
+                next2 == null -> next2 = key
+                next3 == null -> next3 = key
+            }
+            2 -> when {
+                next2 == null -> next2 = key
+                next3 == null -> next3 = key
+            }
+            3 -> if (next3 == null) next3 = key
+        }
+    }
+    if (3 !in movedFromBases) ctx.base3Key?.let { placePreserved(3, it) }
+    if (2 !in movedFromBases) ctx.base2Key?.let { placePreserved(2, it) }
+    if (1 !in movedFromBases) ctx.base1Key?.let { placePreserved(1, it) }
     ctx.base1Key = next1
     ctx.base2Key = next2
     ctx.base3Key = next3

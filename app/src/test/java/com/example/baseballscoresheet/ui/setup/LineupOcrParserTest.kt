@@ -275,4 +275,26 @@ class LineupOcrParserTest {
         assertEquals("", LineupOcrParser.normalizePosition("8(右)"))
         assertEquals("", LineupOcrParser.normalizePosition("投(DH)"))
     }
+
+    @Test
+    fun parse_doesNotSwitchToReserveOnInlineChangeWord() {
+        val boxes = listOf(
+            OcrTextBox("打順", 0f, 0f, 40f, 20f),
+            OcrTextBox("位置", 50f, 0f, 90f, 20f),
+            OcrTextBox("背番号", 100f, 0f, 140f, 20f),
+            OcrTextBox("選手名", 150f, 0f, 220f, 20f),
+            OcrTextBox("1", 0f, 30f, 40f, 50f),
+            OcrTextBox("投", 50f, 30f, 90f, 50f),
+            OcrTextBox("10", 100f, 30f, 140f, 50f),
+            OcrTextBox("山田太郎", 150f, 30f, 220f, 50f),
+            OcrTextBox("交代", 230f, 30f, 270f, 50f),
+            OcrTextBox("2", 0f, 60f, 40f, 80f),
+            OcrTextBox("捕", 50f, 60f, 90f, 80f),
+            OcrTextBox("2", 100f, 60f, 140f, 80f),
+            OcrTextBox("佐藤次郎", 150f, 60f, 220f, 80f)
+        )
+        val result = LineupOcrParser.parse(boxes, expectedStarterCount = 2)
+        assertEquals(2, result.importedStarterCount)
+        assertEquals(0, result.importedReserveCount)
+    }
 }

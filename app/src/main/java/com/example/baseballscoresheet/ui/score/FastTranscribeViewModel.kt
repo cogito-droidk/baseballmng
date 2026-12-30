@@ -472,6 +472,10 @@ class FastTranscribeViewModel(
             recordMutex.withLock {
                 val state = currentSnapshot()
                 if (state.game?.isFinished == true) return@withLock
+                if (GameStateReducer.resolveEventType(record) == PitchRecord.EVENT_SUBSTITUTION) {
+                    _lastLog.value = "交代記録は履歴削除できません（Undoまたは交代メニューから修正してください）"
+                    return@withLock
+                }
                 repository.deletePitchRecord(record.id)
                 val remaining = repository.pitchRecords.value.filter { it.gameId == gameId && it.id != record.id }
                 val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
@@ -568,6 +572,7 @@ class FastTranscribeViewModel(
                             }
                         }
                     }
+                    onResult(message)
                     return@withLock
                 }
                 _undoStack.update { it.dropLast(1) }

@@ -573,8 +573,9 @@ class RetroactiveSubstitutionTest {
             position = "ショート"
         )
         val scope = RetroactiveSubstitutionEngine.resolveTargetScope(req, records, subs)
-        assertEquals(listOf(1L, 2L), scope.targetRecords.map { it.id })
-        assertNull(scope.autoStoppedAtSub)
+        // 新仕様: DEFENSE でも同イニング内後続の公式守備交代（GameSubstitution）で AUTO_STOP が止まる
+        assertEquals(listOf(1L), scope.targetRecords.map { it.id })
+        assertEquals(subs.first().id, scope.autoStoppedAtSub?.id)
     }
 
     @Test

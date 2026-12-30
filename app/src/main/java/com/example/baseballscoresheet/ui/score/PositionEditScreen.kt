@@ -355,15 +355,17 @@ fun PositionEditScreen(
                         val activePlayer = currentLineups[activeIdx]
                         val sub = currentLineups[subIdx]
 
-                        // 控え選手が出場中選手の打順と守備位置を引き継ぐ（再出場時の先発フラグは維持）
+                        // 控え選手が出場中選手の打順・守備位置・守備専任フラグを引き継ぐ（再出場時の先発フラグは維持）
                         currentLineups[subIdx] = sub.copy(
                             battingOrder = activePlayer.battingOrder,
-                            position = activePlayer.position
+                            position = activePlayer.position,
+                            isDefenseOnly = activePlayer.isDefenseOnly
                         )
-                        // 退いた選手は控えになる（先発フラグ isStarter は維持する）
+                        // 退いた選手は控えになる（先発フラグ isStarter は維持し、守備専任は解除）
                         currentLineups[activeIdx] = activePlayer.copy(
                             battingOrder = 0,
-                            position = "控え"
+                            position = "控え",
+                            isDefenseOnly = false
                         )
                         hasChanges = true
                         AppToast.show("選手を交代しました")

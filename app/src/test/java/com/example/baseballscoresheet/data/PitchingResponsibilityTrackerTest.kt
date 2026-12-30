@@ -167,4 +167,40 @@ class PitchingResponsibilityTrackerTest {
         assertEquals(2, mixed.runAttributions.sumOf { it.runsAllowed })
         assertEquals(1, mixed.runAttributions.sumOf { it.earnedRuns })
     }
+
+    @Test
+    fun batterErrorReach_keepsCleanExistingRunnerEarned() {
+        val tracker = PitchingResponsibilityTracker()
+        // 3塁にクリーンな走者10を出塁させる
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 40L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "三塁打",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "001",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(10L, 0, 3))
+            ),
+            runnersAfter = Triple(null, null, 10L)
+        )
+        // 打者がエラー出塁した同一プレーで、既存クリーン走者10が scoredByError=false で生還 → 自責点1
+        val errPlay = tracker.processPlay(
+            record = PitchRecord(
+                id = 41L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "エラー",
+                outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 0,
+                runnerStatusBefore = "001", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT, isEarnedRun = true,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 3, 4, isOut = false, scoredByError = false),
+                    RunnerMovement(11L, 0, 1, isOut = false, cause = "E")
+                )
+            ),
+            runnersAfter = Triple(11L, null, null)
+        )
+        assertEquals(1, errPlay.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(1, errPlay.runAttributions.sumOf { it.earnedRuns })
+        assertEquals(true, errPlay.scoredRunnerEarnedMap[10L])
+    }
 }

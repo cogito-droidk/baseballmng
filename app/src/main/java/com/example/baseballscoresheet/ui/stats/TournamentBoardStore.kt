@@ -72,7 +72,7 @@ object TournamentBoardStore {
         store.writeList(boardsFile(store), boards)
     }
 
-    fun replaceFromBackup(context: Context, boards: List<TournamentBoard>): Boolean {
+    fun replaceFromBackup(context: Context, boards: List<TournamentBoard>): Boolean = synchronized(storeLock) {
         val store = storeFor(context)
         val written = store.writeList(boardsFile(store), boards)
         if (written) {
@@ -81,7 +81,7 @@ object TournamentBoardStore {
                 .remove(LEGACY_KEY_BOARDS_JSON)
                 .apply()
         }
-        return written
+        written
     }
 
     fun upsertBoard(context: Context, board: TournamentBoard): List<TournamentBoard> = synchronized(storeLock) {

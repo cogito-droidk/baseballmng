@@ -174,6 +174,81 @@ class FastTranscribeViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun undoWithEmptyStack_invokesOnResultCallback() = runTest(testDispatcher) {
+        val game = Game(
+            id = 3L, date = "2026-10-01",
+            homeTeamId = 2L, visitorTeamId = 1L, location = "球場", memo = ""
+        )
+        val visitor = Team(1L, "先攻", "先", isMyTeam = true)
+        val home = Team(2L, "後攻", "後", isMyTeam = false)
+        val players = listOf(
+            Player(101L, 1L, "打1", "", 1, "右投右打"),
+            Player(201L, 2L, "投1", "", 1, "右投右打")
+        )
+        val lineups = listOf(
+            GameLineup(3L, 101L, 1L, 1, "センター", isStarter = true),
+            GameLineup(3L, 201L, 2L, 1, "ピッチャー", isStarter = true)
+        )
+        val rec = PitchRecord(
+            id = 30L, gameId = 3L, inning = 1, isTop = true,
+            batterId = 101L, pitcherId = 201L, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "100",
+            battingOrder = 1, eventType = PitchRecord.EVENT_AT_BAT,
+            runnerMovements = listOf(RunnerMovement(101L, 0, 1))
+        )
+        val repo = MinimalFakeRepository(
+            teams = listOf(visitor, home),
+            players = players,
+            games = listOf(game),
+            lineups = lineups,
+            pitchRecords = listOf(rec)
+        )
+        val vm = FastTranscribeViewModel(repo, gameId = 3L)
+        val collectJob = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+
+        var callbackMsg: String? = null
+        vm.undo { msg -> callbackMsg = msg }
+        assertEquals("直前の操作を取り消しました", callbackMsg)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun deletePitchRecord_guardsSubstitutionEvent() = runTest(testDispatcher) {
+        val game = Game(
+            id = 4L, date = "2026-10-01",
+            homeTeamId = 2L, visitorTeamId = 1L, location = "球場", memo = ""
+        )
+        val visitor = Team(1L, "先攻", "先", isMyTeam = true)
+        val home = Team(2L, "後攻", "後", isMyTeam = false)
+        val subRec = PitchRecord(
+            id = 40L, gameId = 4L, inning = 1, isTop = true,
+            batterId = 101L, pitcherId = 201L, pitchNumberInAtBat = 0,
+            pitchResult = "選手交代", playResultDetail = "代打",
+            outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "000",
+            battingOrder = 1, eventType = PitchRecord.EVENT_SUBSTITUTION
+        )
+        val repo = MinimalFakeRepository(
+            teams = listOf(visitor, home),
+            players = listOf(Player(101L, 1L, "打1", "", 1, "右投右打"), Player(201L, 2L, "投1", "", 1, "右投右打")),
+            games = listOf(game),
+            lineups = listOf(
+                GameLineup(4L, 101L, 1L, 1, "センター", isStarter = true),
+                GameLineup(4L, 201L, 2L, 1, "ピッチャー", isStarter = true)
+            ),
+            pitchRecords = listOf(subRec)
+        )
+        val vm = FastTranscribeViewModel(repo, gameId = 4L)
+        val collectJob = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+
+        vm.deletePitchRecord(subRec)
+        assertEquals(1, repo.pitchRecords.value.size)
+
+        collectJob.cancel()
+    }
+
     private class MinimalFakeRepository(
         teams: List<Team>,
         players: List<Player>,

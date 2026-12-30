@@ -1081,6 +1081,33 @@ class ScoreSheetModelBuilderTest {
         assertEquals(1, byPlayer[defOnly.id]?.putOuts ?: 0)
     }
 
+    @Test
+    fun negativeIdGuests_trackedIndividuallyInReducerAndFielding() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val guest1Id = -1001L
+        val guest2Id = -1002L
+        val vLineups = starterLineups(visitorTeam.id, vPlayers).dropLast(2) + listOf(
+            GameLineup(game.id, guest1Id, visitorTeam.id, 8, "センター", isStarter = true, guestDisplayName = "助っ人A"),
+            GameLineup(game.id, guest2Id, visitorTeam.id, 9, "ライト", isStarter = true, guestDisplayName = "助っ人B")
+        )
+        val hLineups = starterLineups(homeTeam.id, hPlayers).filterNot { it.position == "レフト" } + listOf(
+            GameLineup(game.id, guest1Id, homeTeam.id, 0, "レフト", isStarter = true, isDefenseOnly = true, guestDisplayName = "守備助")
+        )
+        val records = listOf(
+            atBat(1L, 1, 8, guest1Id, playResultType = "安打", playResultDetail = "単打"),
+            atBat(2L, 1, 9, guest2Id, playResultType = "アウト", playResultDetail = "フライ", fielderInvolved = 7)
+        )
+        val live = GameStateReducer.reduceGameState(game, vLineups + starterLineups(homeTeam.id, hPlayers), records)
+        assertEquals(1, live.batterStatsMap[guest1Id]?.hits)
+        assertEquals(1, live.batterStatsMap[guest2Id]?.atBats)
+
+        val fieldingByPlayer = ScoreSheetFieldingBuilder.computeFieldingByPlayerId(
+            records = listOf(records[1]), lineups = hLineups, defenseAttackIsTop = true
+        )
+        assertEquals(1, fieldingByPlayer[guest1Id]?.putOuts ?: 0)
+    }
+
     private fun vTeam() = visitorTeam
     private fun hTeam() = homeTeam
 }

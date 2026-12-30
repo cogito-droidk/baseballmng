@@ -379,9 +379,11 @@ object FastTranscribeEngine {
             errorFielder = fielding.errorFielder,
             battedBallType = fielding.battedBallType,
             hitLocation = fielding.hitLocation,
-            isEarnedRun = normalizedType != "エラー" &&
-                kind != FastTranscribeAtBatKind.ERROR &&
-                kind != FastTranscribeAtBatKind.INTERFERENCE,
+            isEarnedRun = PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = normalizedType,
+                playResultDetail = effectiveDetail,
+                memo = memo.trim().ifBlank { fielding.memo }
+            ),
             memo = memo.trim().ifBlank { fielding.memo }
         )
     }
@@ -765,12 +767,10 @@ object FastTranscribeEngine {
                             battingOrder = if (outLineup.isDefenseOnly) 0 else outLineup.battingOrder,
                             position = resolvedNewPos,
                             isDefenseOnly = outLineup.isDefenseOnly,
-                            guestDisplayName = if (outLineup.isDefenseOnly && item.guestDisplayName.isNotBlank()) {
-                                item.guestDisplayName
-                            } else if (outLineup.isDefenseOnly && item.playerId < 0L) {
-                                outLineup.guestDisplayName
-                            } else {
-                                ""
+                            guestDisplayName = when {
+                                item.guestDisplayName.isNotBlank() -> item.guestDisplayName
+                                outLineup.isDefenseOnly && item.playerId < 0L -> outLineup.guestDisplayName
+                                else -> ""
                             }
                         )
                         else -> item

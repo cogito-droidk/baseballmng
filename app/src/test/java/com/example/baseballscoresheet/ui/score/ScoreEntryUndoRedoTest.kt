@@ -483,7 +483,9 @@ class ScoreEntryUndoRedoTest {
         override suspend fun insertGame(game: Game) {}
         override suspend fun deleteGame(gameId: Long) {}
         override suspend fun insertLineups(lineups: List<GameLineup>) { _lineups.value = lineups }
-        override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) {}
+        override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) {
+            _lineups.value = _lineups.value.filterNot { it.gameId == gameId && it.teamId == teamId } + teamLineups
+        }
         override suspend fun insertSubstitution(substitution: GameSubstitution) {
             _substitutions.value = _substitutions.value.filterNot { it.id == substitution.id } + substitution
         }

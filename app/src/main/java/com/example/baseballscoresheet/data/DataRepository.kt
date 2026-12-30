@@ -710,7 +710,7 @@ class DefaultDataRepository(
                         gameId = newGameId,
                         batterId = if (rec.batterId > 0L) (playerIdMap[rec.batterId] ?: 0L) else rec.batterId,
                         pitcherId = if (rec.pitcherId > 0L) (playerIdMap[rec.pitcherId] ?: 0L) else rec.pitcherId,
-                        subNewPlayerId = rec.subNewPlayerId?.let { if (it > 0L) playerIdMap[it] else null },
+                        subNewPlayerId = rec.subNewPlayerId?.let { if (it > 0L) playerIdMap[it] else it },
                         runnerMovements = rec.runnerMovements.mapNotNull { mv ->
                             if (mv.playerId > 0L) {
                                 playerIdMap[mv.playerId]?.let { mv.copy(playerId = it) }

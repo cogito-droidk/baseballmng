@@ -686,10 +686,12 @@ object PracticePdfExporter {
                 }
             } else if (item.type == PracticeItemType.TWO_TEAM) {
                 sb.appendLine("${idx + 1}. $timeRange 👥 $categoryPrefix${item.title} (${item.durationMinutes}分)")
-                for (tIdx in 0..1) {
+                val teamCount = maxOf(2, item.groups.size, item.stations.size)
+                for (tIdx in 0 until teamCount) {
                     val st = item.stations.getOrNull(tIdx)
                     val grp = item.groups.getOrNull(tIdx)
-                    val teamName = grp?.groupName?.ifBlank { if (tIdx == 0) "Aチーム" else "Bチーム" } ?: if (tIdx == 0) "Aチーム" else "Bチーム"
+                    val defaultTeamName = if (tIdx == 0) "Aチーム" else if (tIdx == 1) "Bチーム" else "グループ${tIdx + 1}"
+                    val teamName = grp?.groupName?.ifBlank { defaultTeamName } ?: defaultTeamName
                     val pNames = (grp?.playerIds?.mapNotNull { pId ->
                         allPlayers.find { it.id == pId }
                     } ?: emptyList()).sortedByGradeAndNumber().map { p ->
@@ -697,7 +699,13 @@ object PracticePdfExporter {
                         "${p.name}$att"
                     } + (grp?.customPlayerNames?.filter { it.isNotBlank() }?.map { "🌟$it(体験)" } ?: emptyList())
                     val cNames = st?.getEffectiveCoachNames() ?: emptyList()
-                    val coachStr = if (cNames.isNotEmpty()) " / 担当: ${cNames.joinToString(", ")}" else ""
+                    val coachStr = if (cNames.isNotEmpty()) {
+                        val namesWithAtt = cNames.joinToString(", ") { cName ->
+                            val coachAtt = if (plan.coachAttendances.containsKey(cName)) " [${plan.coachAttendances[cName]}]" else ""
+                            "$cName$coachAtt"
+                        }
+                        " / 担当: $namesWithAtt"
+                    } else ""
                     sb.appendLine("   【$teamName$coachStr】: ${pNames.joinToString(", ")}")
                 }
             } else {

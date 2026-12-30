@@ -118,7 +118,8 @@ object StatsImageExporter {
     ): Bitmap? {
         val width = 1080
         val topBatters = qualifiedBatters.filter { it.ab > 0 }.sortedByDescending { it.avg ?: -1.0 }.take(5)
-        val height = 1020 + if (topBatters.isNotEmpty()) (80 + topBatters.size * 52) else 0
+        // 折り返し行の下端見切れを防ぐため十分な縦余白を確保
+        val height = 1220 + if (topBatters.isNotEmpty()) (100 + topBatters.size * 68) else 0
         val bmp = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
         val canvas = Canvas(bmp)
         canvas.drawColor(COLOR_BG)
@@ -184,7 +185,7 @@ object StatsImageExporter {
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>,
         batters: List<BatterStats> = snapshot.batters
-    ): Bitmap {
+    ): Bitmap? {
         val customCols = customMetrics.filter { it.target == CustomMetricTarget.BATTER }
         val headers = mutableListOf("選手", "打席", "打数", "安打", "打率", "出塁", "OPS", "四死", "三振", "得点", "打点", "盗塁")
         customCols.forEach { headers.add(it.name.take(6)) }
@@ -285,7 +286,7 @@ object StatsImageExporter {
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>,
         pitchers: List<PitcherStats> = snapshot.pitchers
-    ): Bitmap {
+    ): Bitmap? {
         val (headers, rows) = buildPitchingTableData(snapshot, anonymizeNames, customMetrics, pitchers)
 
         val teamLabel = if (anonymizeNames) "自チーム" else (snapshot.myTeam?.name ?: "自チーム")
@@ -348,7 +349,7 @@ object StatsImageExporter {
         subtitle: String,
         headers: List<String>,
         rows: List<List<String>>
-    ): Bitmap {
+    ): Bitmap? {
         val nameColW = 220f
         val dataColW = 96f
         val pad = 36f
@@ -371,7 +372,7 @@ object StatsImageExporter {
                     (logicalHeight * fallbackScale).toInt().coerceAtLeast(1),
                     Bitmap.Config.ARGB_8888
                 )
-            }.getOrNull() ?: throw OutOfMemoryError("成績表画像のメモリ確保に失敗しました")
+            }.getOrNull() ?: return null
         }
         val canvas = Canvas(bmp)
         canvas.save()
@@ -494,8 +495,6 @@ object StatsImageExporter {
         val pad = 40f
         val innerPad = 24f
         val rowH = 46f
-        val cardH = 56f + rows.size * rowH + innerPad
-        val rect = RectF(pad, startY, width - pad, startY + cardH)
 
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_SURFACE }
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -503,8 +502,6 @@ object StatsImageExporter {
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
-        canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
 
         val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_HEADER_BG
