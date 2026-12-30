@@ -599,7 +599,7 @@ class StatsAuditPhaseABRegressionTest {
             val line = savedGame?.manualStats?.pitcherLines?.firstOrNull { it.playerId == pitcher.id }
             assertNotNull(line)
             assertEquals(5, line?.runsAllowed)
-            assertNull(line?.earnedRuns) // 片側 null 時は runsAllowed 補完を行わず null を維持
+            assertEquals(4, line?.earnedRuns) // 片側 null 時は既知の自責点 + null側の失点で保持 (3 + 1 = 4)
         } finally {
             scope.cancel()
         }
