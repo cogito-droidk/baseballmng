@@ -12,11 +12,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,8 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.baseballscoresheet.MainActivity
 import com.example.baseballscoresheet.data.PitchDistancePreset
@@ -54,6 +59,7 @@ import kotlinx.coroutines.launch
 private const val SPEED_TIMEOUT_NANOS = 2_500_000_000L
 private const val PB_JUMP_CONFIRM_THRESHOLD_KMH = 15.0
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
 internal fun SpeedGunTab(
@@ -94,6 +100,7 @@ internal fun SpeedGunTab(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPbEditSheet by remember { mutableStateOf(false) }
     var showPbJumpConfirm by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var pendingSaveSpeeds by remember { mutableStateOf<List<Double>>(emptyList()) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -287,6 +294,7 @@ internal fun SpeedGunTab(
     }
 
     val currentVolumeEnabled by rememberUpdatedState(volumeKeyEnabled)
+    val currentMeasureMode by rememberUpdatedState(measureMode)
     val currentIsMeasuring by rememberUpdatedState(isMeasuring)
     val currentStartFn by rememberUpdatedState(startMeasurement)
     val currentStopFn by rememberUpdatedState(finalizeMeasurement)
@@ -294,13 +302,35 @@ internal fun SpeedGunTab(
     DisposableEffect(activity) {
         val listener: (KeyEvent) -> Boolean = listener@{ event ->
             if (!currentVolumeEnabled) return@listener false
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount == 0) {
-                    if (currentIsMeasuring) currentStopFn(SystemClock.elapsedRealtimeNanos(), false) else currentStartFn()
+            if (currentMeasureMode == SpeedMeasureMode.HOLD) {
+                when (event.action) {
+                    KeyEvent.ACTION_DOWN -> {
+                        if (event.repeatCount == 0 && !currentIsMeasuring) {
+                            currentStartFn()
+                        }
+                        return@listener true
+                    }
+                    KeyEvent.ACTION_UP -> {
+                        if (currentIsMeasuring) {
+                            currentStopFn(SystemClock.elapsedRealtimeNanos(), false)
+                        }
+                        return@listener true
+                    }
+                    else -> return@listener false
                 }
-                return@listener true
+            } else {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.repeatCount == 0) {
+                        if (currentIsMeasuring) {
+                            currentStopFn(SystemClock.elapsedRealtimeNanos(), false)
+                        } else {
+                            currentStartFn()
+                        }
+                    }
+                    return@listener true
+                }
+                event.action == KeyEvent.ACTION_UP
             }
-            event.action == KeyEvent.ACTION_UP
         }
         val prev = activity?.volumeKeyListener
         activity?.volumeKeyListener = listener
@@ -410,13 +440,8 @@ internal fun SpeedGunTab(
         )
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
-    ) {
-        SpeedGunOptionsCard(
-            players = players,
-            selectedPlayerId = selectedPlayerId,
+    if (showSettingsSheet) {
+        SpeedGunSettingsSheet(
             selectedPreset = selectedPreset,
             customDistanceText = customDistanceText,
             isDistanceValid = isDistanceValid,
@@ -428,14 +453,7 @@ internal fun SpeedGunTab(
             soundStopEnabled = soundStopEnabled,
             soundSensitivity = soundSensitivity,
             isPitcherSide = isPitcherSide,
-            onSelectPlayer = { nextId ->
-                if (nextId != selectedPlayerId && sessionSpeeds.isNotEmpty()) {
-                    setSessionSpeeds(emptyList())
-                    invalidHint = null
-                    AppToast.show("選手を切り替えたため未保存計測をクリアしました")
-                }
-                selectedPlayerId = nextId
-            },
+            savedSummary = savedSummary,
             onSelectPreset = { next ->
                 if (selectedPreset != next && sessionSpeeds.isNotEmpty()) {
                     setSessionSpeeds(emptyList())
@@ -451,7 +469,6 @@ internal fun SpeedGunTab(
                 }
                 customDistanceText = nextText
             },
-            onSelectMeasureMode = { audioDetector.stop(); isMeasuring = false; measureModeName = it.name },
             onSelectRubberBall = { isRubberBall = it },
             onToggleBeep = { beepEnabled = !beepEnabled },
             onToggleTts = { ttsEnabled = !ttsEnabled },
@@ -466,12 +483,81 @@ internal fun SpeedGunTab(
                 }
             },
             onSelectSensitivity = { soundSensitivityName = it.name },
-            onSelectPitcherSide = { isPitcherSide = it }
+            onSelectPitcherSide = { isPitcherSide = it },
+            onEditPb = { showPbEditSheet = true },
+            onDeleteSummary = { showDeleteConfirm = true },
+            onDismiss = { showSettingsSheet = false }
         )
-        SpeedGunSummaryCards(sessionMedian, sessionMax, sessionSpeeds.size, estInitialAvg, estInitialMax, savedSummary)
-        if (sessionSpeeds.isNotEmpty()) {
-            SpeedGunSessionChipsCard(sessionSpeeds = sessionSpeeds, onUpdateSpeeds = setSessionSpeeds)
+    }
+
+    val pbBadgeText = savedSummary?.takeIf { it.pbMaxKmh > 0.0 }?.let {
+        String.format(Locale.US, "PB %.1f", it.pbMaxKmh)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+    ) {
+        // 1. 上部1行バー: 選手選択（PBバッジ付） + 設定ボタン
+        CompactPlayerSelectorBar(
+            players = players,
+            selectedPlayerId = selectedPlayerId,
+            onSelectPlayer = { nextId ->
+                if (nextId != selectedPlayerId && sessionSpeeds.isNotEmpty()) {
+                    setSessionSpeeds(emptyList())
+                    invalidHint = null
+                    AppToast.show("選手を切り替えたため未保存計測をクリアしました")
+                }
+                selectedPlayerId = nextId
+            },
+            pbBadgeText = pbBadgeText,
+            onPbClick = if (savedSummary != null) { { showPbEditSheet = true } } else null,
+            onSettingsClick = { showSettingsSheet = true },
+            settingsContentDescription = "球速測定の設定を開く"
+        )
+
+        // 2. 設定サマリーストリップ（1行固定・タップで設定シートを開く）
+        SpeedGunSettingsSummaryStrip(
+            distanceMeters = distanceMeters,
+            isDistanceValid = isDistanceValid,
+            isRubberBall = isRubberBall,
+            volumeKeyEnabled = volumeKeyEnabled,
+            beepEnabled = beepEnabled,
+            ttsEnabled = ttsEnabled,
+            soundStopEnabled = soundStopEnabled,
+            measureMode = measureMode,
+            onClick = { showSettingsSheet = true }
+        )
+
+        // 3. 計測方式切替
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SpeedMeasureMode.entries.forEachIndexed { idx, mode ->
+                SegmentedButton(
+                    selected = measureMode == mode,
+                    onClick = {
+                        audioDetector.stop()
+                        isMeasuring = false
+                        liveElapsedNanos = 0L
+                        measureModeName = mode.name
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(idx, SpeedMeasureMode.entries.size),
+                    label = { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+            }
         }
+
+        // 4. サマリー2枚カード（高さ固定）
+        SpeedGunSummaryCards(sessionMedian, sessionMax, sessionSpeeds.size, estInitialAvg, estInitialMax, savedSummary)
+
+        // 5. 計測結果履歴ストリップ（40.dp 固定・横スクロール1行）
+        SpeedGunSessionHistoryStrip(
+            sessionSpeeds = sessionSpeeds,
+            onUpdateSpeeds = setSessionSpeeds
+        )
+
+        // 6. 大型計測パッド（残りの高さをすべて占有・位置完全固定）
         SpeedGunMeasurePad(
             measureMode = measureMode,
             isMeasuring = isMeasuring,
@@ -479,34 +565,24 @@ internal fun SpeedGunTab(
             distanceMeters = distanceMeters,
             liveElapsedNanos = liveElapsedNanos,
             selectedPlayerName = selectedPlayer?.name,
+            volumeKeyEnabled = volumeKeyEnabled,
+            statusMessage = statusMessage,
+            invalidHint = invalidHint,
             onStart = startMeasurement,
             onStop = { endNanos -> finalizeMeasurement(endNanos, false) },
-            onCancel = { audioDetector.stop(); isMeasuring = false; liveElapsedNanos = 0L }
+            onCancel = { audioDetector.stop(); isMeasuring = false; liveElapsedNanos = 0L },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
         )
-        statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        invalidHint?.let { hint ->
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+
+        // 7. 最下部固定アクション行
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             OutlinedButton(
-                onClick = { setSessionSpeeds(emptyList()); invalidHint = null },
+                onClick = { setSessionSpeeds(emptyList()); invalidHint = null; statusMessage = null },
                 enabled = sessionSpeeds.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             ) { Text("リセット") }
@@ -530,13 +606,6 @@ internal fun SpeedGunTab(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-        savedSummary?.let { sum ->
-            SpeedGunSavedSummaryCard(
-                summary = sum,
-                onEditPb = { showPbEditSheet = true },
-                onDelete = { showDeleteConfirm = true }
-            )
         }
     }
 }
