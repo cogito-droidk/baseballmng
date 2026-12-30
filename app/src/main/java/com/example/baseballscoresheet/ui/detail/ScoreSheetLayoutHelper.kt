@@ -308,7 +308,7 @@ internal object ScoreSheetLayoutHelper {
         val maxVisible = effectiveRows * columns
         val maxByHeight = minOf(5.0f, rowPitch * 0.92f)
         val maxByWidth = if (colWidth.isFinite()) (colWidth / columns) * 0.92f else maxByHeight
-        // Q14: 投球記号の可読性下限（3.5pt）を確保し、超過分は +N 表示へ退避
+        // Q14: 投球記号の可読性下限（3.5pt）を確保し、超過分は +N 表示へ退避（描画側で colStep 幅フィット）
         val textSize = minOf(maxByHeight, maxByWidth).coerceAtLeast(3.5f)
         return PitchSymbolGridSpec(
             columns = columns,

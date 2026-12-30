@@ -344,7 +344,7 @@ object ScoreSheetRenderer {
                 st.stolenBases,
                 st.sacrificeBunts,
                 st.sacrificeFlies,
-                st.walks,
+                st.walks + st.hbp,
                 st.strikeouts,
                 st.leftOnBase
             )
@@ -530,7 +530,7 @@ object ScoreSheetRenderer {
         val totalSb = model.rows.sumOf { it.stats.stolenBases }
         val totalSacB = model.rows.sumOf { it.stats.sacrificeBunts }
         val totalSacF = model.rows.sumOf { it.stats.sacrificeFlies }
-        val totalWalks = model.rows.sumOf { it.stats.walks }
+        val totalWalks = model.rows.sumOf { it.stats.walks + it.stats.hbp }
         val totalSo = model.rows.sumOf { it.stats.strikeouts }
         val totalLob = model.rows.sumOf { it.stats.leftOnBase }
         val teamTotals13 = listOf(
@@ -1056,7 +1056,11 @@ object ScoreSheetRenderer {
                         )
                         symPaint.textAlign = Paint.Align.CENTER
                     } else {
-                        canvas.drawText(displaySym, px, py, symPaint)
+                        drawFittedCenteredText(
+                            canvas, displaySym,
+                            bcLeftX + colStep * colIdx, colStep, py,
+                            maxOf(2f, colStep - 0.4f), symPaint
+                        )
                     }
                 }
             }

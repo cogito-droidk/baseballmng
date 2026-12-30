@@ -134,10 +134,31 @@ class FastTranscribeViewModel(
         val visitorOrder = GameStateReducer.getTeamOrder(gameLineups, game.visitorTeamId)
         val homeOrder = GameStateReducer.getTeamOrder(gameLineups, game.homeTeamId)
 
+        fun resolvePlayerOrGuest(playerId: Long?, lineupHint: GameLineup? = null): Player? {
+            if (playerId == null || playerId == 0L || playerId == -1L) return null
+            players.find { it.id == playerId }?.let { return it }
+            val lu = lineupHint?.takeIf { it.playerId == playerId } ?: gameLineups.find { it.playerId == playerId }
+            return if (lu != null && (lu.playerId < 0L || lu.guestDisplayName.isNotBlank())) {
+                Player(
+                    id = lu.playerId,
+                    teamId = lu.teamId,
+                    name = lu.guestDisplayName.takeIf { it.isNotBlank() } ?: "助っ人",
+                    kana = "",
+                    defaultUniformNumber = lu.uniformNumber ?: Player.UNIFORM_NUMBER_NONE,
+                    throwBat = "右投右打",
+                    defaultPosition = lu.position,
+                    isActive = true,
+                    isTemporary = true
+                )
+            } else {
+                null
+            }
+        }
+
         val activeOrder = if (live.isTop) visitorOrder else homeOrder
         val activeIndex = if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex
         val batterLineup = activeOrder.getOrNull(activeIndex)
-        val currentBatter = players.find { it.id == batterLineup?.playerId }
+        val currentBatter = resolvePlayerOrGuest(batterLineup?.playerId, batterLineup)
         val orderNum = batterLineup?.battingOrder ?: (activeIndex + 1)
 
         val defenseTeamId = if (live.isTop) game.homeTeamId else game.visitorTeamId
@@ -145,7 +166,7 @@ class FastTranscribeViewModel(
         val pitcherLineup = gameLineups.find { it.teamId == defenseTeamId && it.position == "ピッチャー" }
             ?: defenseOrder.find { it.position == "ピッチャー" }
             ?: defenseOrder.firstOrNull()
-        val currentPitcher = players.find { it.id == pitcherLineup?.playerId }
+        val currentPitcher = resolvePlayerOrGuest(pitcherLineup?.playerId, pitcherLineup)
 
         val lastRealRecord = gameRecords.lastOrNull {
             it.playResultDetail != FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL

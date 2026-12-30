@@ -274,7 +274,7 @@ object GameStateReducer {
                         }
                     } else if (isValidPlayerId(record.batterId) &&
                         (record.playResultDetail == "代打" ||
-                            record.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
+                            record.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走"))
                     ) {
                         responsibilityTracker.onPinchHitter(record.batterId, newId)
                     }
@@ -649,6 +649,15 @@ object GameStateReducer {
             // 3アウトでチェンジ
             if (outs >= 3) {
                 recordLobAndSwitchHalfInning(isTop)
+            }
+        }
+
+        // 試合終了時（3アウト未満のサヨナラ・コールド・時間切れ終了）の残塁を計上
+        if (game.isFinished && outs < 3) {
+            val lobRunners = listOfNotNull(runner1, runner2, runner3)
+            if (isTop) visitorStats.leftOnBase += lobRunners.size else homeStats.leftOnBase += lobRunners.size
+            lobRunners.forEach { id ->
+                if (isValidPlayerId(id)) getBatter(id).leftOnBase++
             }
         }
 

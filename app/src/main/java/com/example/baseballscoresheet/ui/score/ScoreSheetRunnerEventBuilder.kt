@@ -35,6 +35,13 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
             ctx.pendingPitchSymbols.add(ctx.symbols.foul)
         }
     }
+    val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount }
+        ?: ((ctx.simulatedBatterIndex % ctx.orderCount) + 1)
+    if (runnerBatterOrder in ctx.ordersSeenInCol) {
+        ctx.currentCol++
+        ctx.ordersSeenInCol.clear()
+        ctx.colToInning[ctx.currentCol] = ctx.currentInning
+    }
     val runnerEffType = GameStateReducer.effectivePlayResultType(record)
     if (runnerEffType == "エラー" || record.errorFielder != null) {
         ctx.colToInning.putIfAbsent(ctx.currentCol, ctx.currentInning)
@@ -45,8 +52,6 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
         ctx.errorsByCol[ctx.currentCol] = (ctx.errorsByCol[ctx.currentCol] ?: 0) + 1
     }
     val detail = record.playResultDetail ?: ""
-    val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount }
-        ?: ((ctx.simulatedBatterIndex % ctx.orderCount) + 1)
     val isRunnerUnearnedEvent = detail in setOf("送球エラー進塁", "けん制悪送球", "盗塁+送球エラー", "挟殺エラー", "捕逸") ||
         !record.isEarnedRun
     val baseCode = resolveRunnerEventBaseCode(detail, ctx.symbols)

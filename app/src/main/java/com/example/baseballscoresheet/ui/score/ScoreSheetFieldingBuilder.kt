@@ -314,7 +314,7 @@ internal object ScoreSheetFieldingBuilder {
                         val f = record.fielderInvolved ?: return@forEachIndexed
                         if (isDp) {
                             tally(f)?.let { it.putOuts += dpOuts }
-                        } else if (detail == "ゴロ" || detail == "犠打") {
+                        } else if (detail == "ゴロ" || detail in PlayClassification.SAC_HIT_DETAILS) {
                             if (f != 3) tally(f)?.let { it.assists++ }
                             tally(3)?.let { it.putOuts++ }
                         } else {

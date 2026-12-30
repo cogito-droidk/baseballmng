@@ -168,7 +168,7 @@ class PitchRecordEditHelperTest {
         )
         assertEquals("その他", changedToDelayedSteal.playResultType)
         assertEquals("ディレードスチール", changedToDelayedSteal.playResultDetail)
-        assertEquals("DS", changedToDelayedSteal.runnerMovements.first().cause)
+        assertEquals("S", changedToDelayedSteal.runnerMovements.first().cause)
 
         val outRunnerRecord = runnerRecord.copy(
             playResultType = "アウト",

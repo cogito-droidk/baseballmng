@@ -148,7 +148,7 @@ object PlayClassification {
             when (detail) {
                 in HIT_DETAILS -> return "安打"
                 in WALK_AND_HBP_DETAILS -> return "四死球"
-                "エラー" -> return "エラー"
+                "エラー", "ファウル落球エラー" -> return "エラー"
                 "野選" -> return "野選"
                 "振り逃げ(セーフ)", "振り逃げ" -> return "その他"
                 in INTERFERENCE_DETAILS -> return "その他"
