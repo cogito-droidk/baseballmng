@@ -400,6 +400,7 @@ private fun ScoreEntryHistoryListSection(
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 @Composable
 private fun ScoreEntryHistoryRow(
     record: PitchRecord,
