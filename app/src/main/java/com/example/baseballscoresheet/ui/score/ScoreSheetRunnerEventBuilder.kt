@@ -97,6 +97,8 @@ internal fun ScoreSheetModelBuilder.applyTieBreakerPlacement(ctx: ScoreSheetBuil
                 isSubstitutionBoundary = false
             )
         }
+        // タイブレーク配置走者は常に非自責（ordersSeenInCol は汚さず1打席目での不要な列分割を防ぐ）
+        cell.isEarnedRun = false
         when (mv.toBase) {
             1 -> {
                 cell.dest1Cause = "TB"

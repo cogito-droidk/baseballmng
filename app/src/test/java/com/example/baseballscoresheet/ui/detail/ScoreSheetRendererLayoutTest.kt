@@ -232,8 +232,9 @@ class ScoreSheetRendererLayoutTest {
         val wide = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 15, availH = 38f, colWidth = 12f)
         val narrow = ScoreSheetLayoutHelper.computePitchSymbolGrid(symbolCount = 15, availH = 38f, colWidth = 8.4f)
         assertTrue(narrow.columns >= 2)
-        assertTrue(narrow.textSize <= (8.4f / narrow.columns) * 0.92f + 0.001f)
-        assertTrue(narrow.textSize >= 2.4f)
+        // Q14: 可読性下限 3.5f を優先しつつ狭幅時はクランプされる
+        assertTrue(narrow.textSize <= maxOf(3.5f, (8.4f / narrow.columns) * 0.92f) + 0.001f)
+        assertTrue(narrow.textSize >= 3.5f)
         assertTrue(narrow.textSize <= wide.textSize)
     }
 

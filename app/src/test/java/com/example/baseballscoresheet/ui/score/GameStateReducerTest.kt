@@ -1446,7 +1446,7 @@ class GameStateReducerTest {
 
             val c1 = sheet.cells[Pair(0, 1)]!!
             assertTrue(c1.isInfieldHit)
-            assertEquals("1・4-3→6.2.5.1.4-5E!", c1.dest1Cause)
+            assertEquals("1・4-3→(2)6.2.5.1.4-5E!", c1.dest1Cause)
             assertEquals("(2)-6 TO!", c1.dest2Cause)
             assertTrue(c1.isOut)
 

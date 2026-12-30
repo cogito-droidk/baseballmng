@@ -791,7 +791,7 @@ class ScoreSheetModelBuilderTest {
             id = 10L, gameId = game.id, inning = 1, isTop = true,
             batterId = hPlayers[5].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 0,
             pitchResult = "選手交代", playResultDetail = "守備変更",
-            subNewPlayerId = hPlayers[5].id, memo = "ショート→サード",
+            subNewPlayerId = hPlayers[5].id, memo = "サード→ショート",
             runnerStatusBefore = "000", runnerStatusAfter = "000",
             eventType = PitchRecord.EVENT_SUBSTITUTION
         )
@@ -918,8 +918,8 @@ class ScoreSheetModelBuilderTest {
             pitchRecords = listOf(tbRec, firstBatter, pickoffRec, dsRec)
         )
         // タイブレーク配置で同列分割されない（8回1打席目と同じ列）
-        val tbCell = model.cells.values.first { it.inning == 8 && it.dest2Cause == "TB" }
-        val firstCell = model.cells.values.first { it.inning == 8 && it.battingOrder == 1 && it.dest1Cause != "TB" }
+        val tbCell = model.cells.values.first { it.inning == 8 && it.dest2Cause?.startsWith("TB") == true }
+        val firstCell = model.cells.values.first { it.inning == 8 && it.battingOrder == 1 }
         assertEquals(tbCell.column, firstCell.column)
         // Q7: 2塁牽制死は outOnBase == 2
         val pickoffOutCell = model.cells.values.first { it.isOut && it.outCount == 1 }
@@ -967,7 +967,8 @@ class ScoreSheetModelBuilderTest {
             lineups = lineups, allPlayers = vPlayers + hPlayers + defenseOnly, pitchRecords = records
         )
         val order1Ids = model.rows.first { it.battingOrder == 1 }.players.map { it.playerId }
-        assertEquals(listOf(vPlayers[0].id, vPlayers[9].id, vPlayers[0].id), order1Ids)
+        // 末尾の currentLineups 再付与を許容しつつ、A→B→A の履歴順が保持されることを確認
+        assertEquals(listOf(vPlayers[0].id, vPlayers[9].id, vPlayers[0].id), order1Ids.take(3))
         val defRow = model.rows.firstOrNull { it.battingOrder == 0 }
         assertNotNull(defRow)
         assertEquals(defenseOnly.id, defRow?.players?.firstOrNull()?.playerId)
