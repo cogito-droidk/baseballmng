@@ -72,6 +72,7 @@ internal fun SpeedGunTab(
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var presetName by rememberSaveable { mutableStateOf(PitchDistancePreset.ELEMENTARY.name) }
     var customDistanceText by rememberSaveable { mutableStateOf("16.0") }
+    var isRubberBall by rememberSaveable { mutableStateOf(true) }
     var sessionSpeedsCsv by rememberSaveable { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -105,6 +106,12 @@ internal fun SpeedGunTab(
 
     val sessionAvg = remember(sessionSpeeds) { PracticeToolsLogic.calculateSessionAverage(sessionSpeeds) }
     val sessionMax = remember(sessionSpeeds) { PracticeToolsLogic.calculateSessionMax(sessionSpeeds) }
+    val estInitialAvg = remember(sessionAvg, distanceMeters, isRubberBall) {
+        sessionAvg?.let { PracticeToolsLogic.estimateInitialPitchSpeedKmh(it, distanceMeters, isRubberBall) }
+    }
+    val estInitialMax = remember(sessionMax, distanceMeters, isRubberBall) {
+        sessionMax?.let { PracticeToolsLogic.estimateInitialPitchSpeedKmh(it, distanceMeters, isRubberBall) }
+    }
     val selectedPlayer = remember(players, selectedPlayerId) {
         selectedPlayerId?.let { pid -> players.find { it.id == pid } }
     }
@@ -205,6 +212,26 @@ internal fun SpeedGunTab(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "初速換算",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilterChip(
+                        selected = isRubberBall,
+                        onClick = { isRubberBall = true },
+                        label = { Text("軟式") }
+                    )
+                    FilterChip(
+                        selected = !isRubberBall,
+                        onClick = { isRubberBall = false },
+                        label = { Text("硬式") }
+                    )
+                }
             }
         }
 
@@ -238,6 +265,13 @@ internal fun SpeedGunTab(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    estInitialAvg?.let { est ->
+                        Text(
+                            text = String.format(Locale.US, "初速(参考) 約%.1f", est),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
             }
             FlatSectionCard(modifier = Modifier.weight(1f)) {
@@ -267,6 +301,13 @@ internal fun SpeedGunTab(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    estInitialMax?.let { est ->
+                        Text(
+                            text = String.format(Locale.US, "初速(参考) 約%.1f", est),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
             }
         }

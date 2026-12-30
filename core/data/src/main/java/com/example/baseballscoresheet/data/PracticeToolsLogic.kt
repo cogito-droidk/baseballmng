@@ -22,6 +22,8 @@ object PracticeToolsLogic {
     private const val MAX_DB = 105
     private const val DB_CALIBRATION_OFFSET = 96.0
     private const val BASE_LENGTH_MATCH_EPSILON = 0.01
+    private const val RUBBER_BALL_DRAG_K = 0.0075
+    private const val HARD_BALL_DRAG_K = 0.006
 
     /** Issue #125 準拠の8段階の身近な音量たとえ区分。 */
     val decibelLevels: List<DecibelLevel> = listOf(
@@ -47,6 +49,24 @@ object PracticeToolsLogic {
         if (seconds < MIN_VALID_PITCH_SECONDS || seconds > MAX_VALID_PITCH_SECONDS) return null
         val kmh = (distanceMeters / seconds) * MPS_TO_KMH
         return kmh.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    /**
+     * 平均球速(km/h)から空気抵抗モデル（dv/dt = -k*v^2）で推定初速(km/h)を算出する。
+     * v0 = v_avg * (exp(k * d) - 1) / (k * d)。無効値は null。
+     */
+    fun estimateInitialPitchSpeedKmh(
+        avgSpeedKmh: Double,
+        distanceMeters: Double,
+        isRubberBall: Boolean = true
+    ): Double? {
+        if (!avgSpeedKmh.isFinite() || avgSpeedKmh <= 0.0) return null
+        if (!distanceMeters.isFinite() || distanceMeters <= 0.0) return null
+        val k = if (isRubberBall) RUBBER_BALL_DRAG_K else HARD_BALL_DRAG_K
+        val kd = k * distanceMeters
+        val factor = (kotlin.math.exp(kd) - 1.0) / kd
+        val initialKmh = avgSpeedKmh * factor
+        return initialKmh.takeIf { it.isFinite() && it > 0.0 }
     }
 
     /** 塁間距離・塁数・経過ミリ秒から距離・推定走速(m/s, km/h)を算出する。 */
