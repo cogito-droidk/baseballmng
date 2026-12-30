@@ -34,6 +34,18 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
     step: RunnerStepResult
 ) {
     if (record.runnerMovements.isNotEmpty()) {
+        val stolenRunners = record.runnerMovements.filter { PlayClassification.isStolenBaseMovement(record, it) }
+        for (mv in stolenRunners) {
+            val stealOrder = when (mv.fromBase) {
+                1 -> ctx.base1Key
+                2 -> ctx.base2Key
+                3 -> ctx.base3Key
+                else -> ctx.runnerPlayerToKey[mv.playerId]
+            }?.second ?: ctx.orderToPlayerIds.entries.firstOrNull { mv.playerId in it.value }?.key
+            if (stealOrder != null) {
+                ctx.orderStatsMap.getOrPut(stealOrder) { ScoreSheetModelBuilder.OrderStatsTally() }.stolenBases++
+            }
+        }
         for (mv in record.runnerMovements.filter { it.fromBase > 0 }) {
             step.movedFromBases.add(mv.fromBase)
             val rKey = when (mv.fromBase) {
@@ -56,7 +68,13 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                 step.localOuts++
                 rCell.isOut = true
                 rCell.outCount = mv.outCount ?: step.localOuts
-                rCell.outOnBase = if (mv.toBase in 2..4) mv.toBase else (mv.fromBase + 1).coerceIn(2, 4)
+                val parsedTagOutBase = when {
+                    mv.cause.contains("(本)") || mv.cause.contains("(4)") -> 4
+                    mv.cause.contains("(3)") -> 3
+                    mv.cause.contains("(2)") -> 2
+                    else -> null
+                }
+                rCell.outOnBase = parsedTagOutBase ?: if (mv.toBase in 2..4) mv.toBase else (mv.fromBase + 1).coerceIn(2, 4)
                 if (detail == "併殺打") {
                     rCell.isDoublePlayPart = true
                     rCell.doublePlayGroupId = eventDpGroupId
@@ -334,7 +352,8 @@ internal fun ScoreSheetModelBuilder.applyBatterHitResult(
     cell.hitBases = bases
     cell.isRunningHomeRun = isRunningHr
     val seqParts = extractFielderNumbers(pSeq)
-    val isOutfieldGap = seqParts.size == 2 && seqParts.all { it in 7..9 }
+    val maxOutfieldPos = if (ctx.game.isTeeBall || ctx.game.isTossBall) 10 else 9
+    val isOutfieldGap = seqParts.size == 2 && seqParts.all { it in 7..maxOutfieldPos }
     val isInfield = record.isBuntHit || (bases == 1 && (record.fielderInvolved in 1..6) && !isOutfieldGap)
     cell.isInfieldHit = isInfield
     cell.hitLocation = if (record.hitLocation == "TEXAS") null else record.hitLocation
@@ -370,6 +389,7 @@ internal fun ScoreSheetModelBuilder.applyBatterHitResult(
     }
     cell.dest1IsHit = true
     val extraErrCause = record.errorFielder?.let { "${symbols.error}$it" }
+        ?: batterMovement?.cause?.takeIf { it == "E" || it.contains(symbols.error) }?.let { symbols.error }
     if (batterIsOut) {
         if (bases >= 2) {
             cell.dest2Cause = ""

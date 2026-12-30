@@ -70,12 +70,7 @@ internal fun ScoreEntryHistoryAndEditHost(
                 editingPlayRecord = rec
             },
             onClearPending = { rec ->
-                vm.updatePitchRecordDetails(
-                    record = rec,
-                    selectedFielders = extractFielderNumbers(rec.playSequence),
-                    memo = rec.memo,
-                    isPending = false
-                )
+                vm.clearPendingFlag(rec)
                 AppToast.show("保留（?）を解除しました")
             },
             onDismiss = { dialogState.showPendingCheckSheet = false },
@@ -154,27 +149,20 @@ internal fun ScoreEntryHistoryAndEditHost(
             ),
             summaryText = formatRecordSummary(targetRecord, state.allPlayers, includeInning = true),
             onDismiss = { editingPlayRecord = null },
-            onSave = { fielders, newMemo, stillPending, newRunnerDetail, newPlayDetail ->
+            onSaveWithDetails = { fielders, newMemo, stillPending, newRunnerDetail, newPlayDetail, newBattedBallType, newHitLocation ->
                 vm.updatePitchRecordDetails(
                     record = targetRecord,
                     selectedFielders = fielders,
                     memo = newMemo,
                     isPending = stillPending,
                     newRunnerEventDetail = newRunnerDetail,
-                    newPlayResultDetail = newPlayDetail
+                    newPlayResultDetail = newPlayDetail,
+                    battedBallType = newBattedBallType,
+                    hitLocation = newHitLocation,
+                    updateBattedBall = true
                 )
                 editingPlayRecord = null
                 AppToast.show(if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました")
-            },
-            onBattedBallChanged = { newBallType, newHitLoc ->
-                val updated = targetRecord.copy(battedBallType = newBallType, hitLocation = newHitLoc)
-                editingPlayRecord = updated
-                vm.updatePitchRecordDetails(
-                    record = updated,
-                    selectedFielders = extractFielderNumbers(updated.playSequence),
-                    memo = updated.memo,
-                    isPending = updated.isPending
-                )
             }
         )
     }

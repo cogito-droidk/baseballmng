@@ -42,6 +42,7 @@ internal fun ScoreEntryViewModel.substitutePitcherImpl(candidatePlayerId: Long) 
             val defenseTeamId = if (state.liveState.isTop) game.homeTeamId else game.visitorTeamId
             val lineups = state.lineups
             val currentPitcherLineup = lineups.find { it.teamId == defenseTeamId && it.position == "ピッチャー" }
+            if (candidatePlayerId == currentPitcherLineup?.playerId) return@withLock
             val candidateLineup = lineups.find { it.teamId == defenseTeamId && it.playerId == candidatePlayerId }
 
             val updated = if (candidateLineup != null && candidateLineup.battingOrder > 0) {
@@ -321,6 +322,49 @@ internal fun ScoreEntryViewModel.quickEditPlayerImpl(
                         }
                     }
                     repository.insertLineups(updatedLineups)
+                    if (positionChanged && newPosition != null) {
+                        val live = currentSnapshot().liveState
+                        val sub = GameSubstitution(
+                            id = nextUniqueId(),
+                            gameId = gameId,
+                            inning = live.inning,
+                            isTop = live.isTop,
+                            teamId = targetLineup.teamId,
+                            battingOrder = targetLineup.battingOrder,
+                            outPlayerId = existingHolder?.playerId ?: player.id,
+                            inPlayerId = player.id,
+                            type = "守備変更",
+                            oldPosition = oldPosition,
+                            newPosition = newPosition
+                        )
+                        repository.insertSubstitution(sub)
+                        val bits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
+                        insertPitchRecordAndClearRedoUnlocked(
+                            record = PitchRecord(
+                                id = nextUniqueId(),
+                                gameId = gameId,
+                                inning = live.inning,
+                                isTop = live.isTop,
+                                batterId = player.id,
+                                pitcherId = currentSnapshot().currentPitcher?.id ?: -1L,
+                                pitchNumberInAtBat = 0,
+                                pitchResult = "選手交代",
+                                playResultType = "その他",
+                                playResultDetail = "守備変更",
+                                outsBefore = live.outs,
+                                runnerStatusBefore = bits,
+                                runnerStatusAfter = bits,
+                                eventType = PitchRecord.EVENT_SUBSTITUTION,
+                                battingOrder = targetLineup.battingOrder.takeIf { it > 0 },
+                                isPitchCounted = false,
+                                subNewPlayerId = existingHolder?.playerId,
+                                memo = "${oldPosition.toPositionShort()}→${newPosition.toPositionShort()}"
+                            ),
+                            lineupsBefore = currentLineups,
+                            lineupsAfter = updatedLineups,
+                            addedSubstitutions = listOf(sub)
+                        )
+                    }
                 }
             }
         }
@@ -368,6 +412,7 @@ internal fun ScoreEntryViewModel.addBenchPlayerForTeamImpl(teamId: Long, name: S
  * 試合中に新しい控え選手を追加し、必要に応じて即座に投手交代・代打・代走として起用する
  * （相手チームの控え選手登録・交代にも対応）
  */
+@Suppress("CyclomaticComplexMethod")
 internal fun ScoreEntryViewModel.addPlayerAndSubstituteImpl(
     teamId: Long,
     name: String,
@@ -375,24 +420,40 @@ internal fun ScoreEntryViewModel.addPlayerAndSubstituteImpl(
     substituteRole: String, // "PITCHER", "BATTER", "RUNNER_1", "RUNNER_2", "RUNNER_3", "BENCH_ONLY"
     isTemporaryTeam: Boolean = true
 ) {
-    val state = uiState.value
-    val existingCount = state.allPlayers.count { it.teamId == teamId }
-    val resolvedName = name.trim().ifBlank { "控え#${existingCount + 1}" }
-    val newPlayerId = nextUniqueId()
-    val newPlayer = Player(
-        id = newPlayerId,
-        teamId = teamId,
-        name = resolvedName,
-        kana = "",
-        defaultUniformNumber = uniformNumber,
-        throwBat = "右投右打",
-        defaultPosition = "控え",
-        isTemporary = isTemporaryTeam
-    )
-
     viewModelScope.launch {
         recordMutex.withLock {
             val state = currentSnapshot()
+            val existingCount = state.allPlayers.count { it.teamId == teamId }
+            val resolvedName = name.trim().ifBlank { "控え#${existingCount + 1}" }
+            val newPlayerId = nextUniqueId()
+            val newPlayer = Player(
+                id = newPlayerId,
+                teamId = teamId,
+                name = resolvedName,
+                kana = "",
+                defaultUniformNumber = uniformNumber,
+                throwBat = "右投右打",
+                defaultPosition = "控え",
+                isTemporary = isTemporaryTeam
+            )
+            val live = state.liveState
+            when {
+                substituteRole == "BATTER" -> {
+                    val curBatter = state.currentBatterLineup
+                    if (curBatter == null || curBatter.teamId != teamId) return@withLock
+                }
+                substituteRole.startsWith("RUNNER_") -> {
+                    val baseNum = substituteRole.removePrefix("RUNNER_").toIntOrNull()
+                    val curRunnerId = when (baseNum) {
+                        1 -> live.runner1
+                        2 -> live.runner2
+                        3 -> live.runner3
+                        else -> null
+                    } ?: return@withLock
+                    val orig = state.lineups.find { it.teamId == teamId && it.playerId == curRunnerId }
+                    if (orig == null) return@withLock
+                }
+            }
             repository.insertPlayer(newPlayer)
             val baseLineups = state.lineups + GameLineup(
                 gameId = gameId,
@@ -406,7 +467,6 @@ internal fun ScoreEntryViewModel.addPlayerAndSubstituteImpl(
             repository.insertLineups(baseLineups)
 
             val lineupsBefore = state.lineups
-            val live = state.liveState
             val bits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
             when {
                 substituteRole == "PITCHER" -> {

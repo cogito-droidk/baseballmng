@@ -324,6 +324,7 @@ internal fun formatMatrixCellLabel(record: PitchRecord): String {
 /**
  * 記録済みプレイの打撃結果・送球経路・コメント・保留状態を後から修正するダイアログ
  */
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
 internal fun EditPlayRecordDialog(
     record: PitchRecord,
@@ -335,7 +336,16 @@ internal fun EditPlayRecordDialog(
         isPending: Boolean,
         newRunnerEventDetail: String?,
         newPlayResultDetail: String?
-    ) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSaveWithDetails: ((
+        selectedFielders: List<Int>,
+        memo: String,
+        isPending: Boolean,
+        newRunnerEventDetail: String?,
+        newPlayResultDetail: String?,
+        battedBallType: String?,
+        hitLocation: String?
+    ) -> Unit)? = null,
     onBattedBallChanged: ((battedBallType: String?, hitLocation: String?) -> Unit)? = null,
     maxFielders: Int = 9
 ) {
@@ -361,6 +371,7 @@ internal fun EditPlayRecordDialog(
         record.eventType != PitchRecord.EVENT_SUBSTITUTION &&
         !record.playResultDetail.isNullOrBlank()
     val hasRunnerOut = record.runnerMovements.any { it.isOut } || record.playResultType == "アウト"
+    var runnerIsOutMode by remember(record.id) { mutableStateOf(hasRunnerOut) }
     var runnerEventDetail by remember(record.id) { mutableStateOf(record.playResultDetail.orEmpty()) }
     var playResultDetail by remember(record.id) { mutableStateOf(record.playResultDetail.orEmpty()) }
     val initialOutCount = remember(record.id, record.playResultDetail) {
@@ -374,11 +385,11 @@ internal fun EditPlayRecordDialog(
         if (outDelta == 0) outDeltaConfirmed = false
     }
 
-    val editableRunnerChoices = remember(isRunnerEvent, hasRunnerOut, record.id) {
+    val editableRunnerChoices = remember(isRunnerEvent, runnerIsOutMode, record.id) {
         if (!isRunnerEvent) {
             emptyList()
         } else {
-            val base = if (hasRunnerOut) {
+            val base = if (runnerIsOutMode) {
                 PitchRecordEditHelper.editableRunnerOutDetails
             } else {
                 PitchRecordEditHelper.editableRunnerAdvanceDetails
@@ -414,16 +425,30 @@ internal fun EditPlayRecordDialog(
         confirmText = if (isPending) "更新する" else "確認済みで保存",
         confirmEnabled = outDelta == 0 || outDeltaConfirmed,
         onConfirm = {
-            if (isAtBatEditable) {
-                onBattedBallChanged?.invoke(selectedBattedBallType, selectedHitLocation)
+            val runnerDetail = if (isRunnerEvent) runnerEventDetail.takeIf { it.isNotBlank() } else null
+            val playDetail = if (isAtBatEditable) playResultDetail.takeIf { it.isNotBlank() && it != record.playResultDetail } else null
+            if (onSaveWithDetails != null) {
+                onSaveWithDetails(
+                    selectedFielders.toList(),
+                    memoText,
+                    isPending,
+                    runnerDetail,
+                    playDetail,
+                    if (isAtBatEditable) selectedBattedBallType else record.battedBallType,
+                    if (isAtBatEditable) selectedHitLocation else record.hitLocation
+                )
+            } else {
+                if (isAtBatEditable) {
+                    onBattedBallChanged?.invoke(selectedBattedBallType, selectedHitLocation)
+                }
+                onSave(
+                    selectedFielders.toList(),
+                    memoText,
+                    isPending,
+                    runnerDetail,
+                    playDetail
+                )
             }
-            onSave(
-                selectedFielders.toList(),
-                memoText,
-                isPending,
-                if (isRunnerEvent) runnerEventDetail.takeIf { it.isNotBlank() } else null,
-                if (isAtBatEditable) playResultDetail.takeIf { it.isNotBlank() && it != record.playResultDetail } else null
-            )
         }
     ) {
         Column(
@@ -451,13 +476,27 @@ internal fun EditPlayRecordDialog(
                     FilterChip(
                         selected = editScopeMode == 0,
                         onClick = { editScopeMode = 0 },
-                        label = { Text("アウト数が変わらない修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        label = {
+                            Text(
+                                "アウト数不変",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = editScopeMode == 1,
                         onClick = { editScopeMode = 1 },
-                        label = { Text("アウト数が変わる修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        label = {
+                            Text(
+                                "アウト数変更",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -500,11 +539,44 @@ internal fun EditPlayRecordDialog(
 
             if (isRunnerEvent && editableRunnerChoices.isNotEmpty()) {
                 Text(
-                    text = "走塁イベント種別（暴投/捕逸などの修正）",
+                    text = "走塁イベント種別（盗塁⇔盗塁死・暴投/捕逸など）",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = !runnerIsOutMode,
+                        onClick = {
+                            if (runnerIsOutMode) {
+                                runnerIsOutMode = false
+                                val advanceChoices = PitchRecordEditHelper.editableRunnerAdvanceDetails
+                                if (runnerEventDetail !in advanceChoices) {
+                                    runnerEventDetail = if (runnerEventDetail == "盗塁死") "盗塁" else advanceChoices.first()
+                                }
+                            }
+                        },
+                        label = { Text("進塁系", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = runnerIsOutMode,
+                        onClick = {
+                            if (!runnerIsOutMode) {
+                                runnerIsOutMode = true
+                                val outChoices = PitchRecordEditHelper.editableRunnerOutDetails
+                                if (runnerEventDetail !in outChoices) {
+                                    runnerEventDetail = if (runnerEventDetail == "盗塁") "盗塁死" else outChoices.first()
+                                }
+                            }
+                        },
+                        label = { Text("アウト系", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

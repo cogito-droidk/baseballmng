@@ -693,6 +693,12 @@ object PitchRecordEditHelper {
             record.playResultDetail == "申告敬遠" && newDetail != "申告敬遠" -> true
             else -> record.isPitchCounted
         }
+        val updatedPlaySequence = when {
+            resolvedType in setOf("安打", "四死球") -> null
+            newDetail in setOf("空振り三振", "見逃し三振", "三振", "スリーバント失敗", "振り逃げ(セーフ)", "打撃妨害", "走塁妨害") -> null
+            fielderInvolved != record.fielderInvolved -> fielderInvolved?.toString()
+            else -> record.playSequence
+        }
         return PlayResultEditOutcome(
             record = record.copy(
                 eventType = updatedEventType,
@@ -701,6 +707,7 @@ object PitchRecordEditHelper {
                 isPitchCounted = updatedIsPitchCounted,
                 playResultType = resolvedType,
                 playResultDetail = newDetail,
+                playSequence = updatedPlaySequence,
                 fielderInvolved = fielderInvolved,
                 errorFielder = updatedErrorFielder,
                 secondaryErrorFielder = updatedSecondaryErrorFielder,

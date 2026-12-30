@@ -120,6 +120,13 @@ class ScoreEntryViewModel(
         before: PitchRecord,
         after: PitchRecord
     ) = recordMutex.withLock {
+        recordEditAndClearRedoUnlocked(before = before, after = after)
+    }
+
+    private suspend fun recordEditAndClearRedoUnlocked(
+        before: PitchRecord,
+        after: PitchRecord
+    ) {
         val currentGameRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
         val replacedRecords = currentGameRecords.map { if (it.id == after.id) after else it }
         val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
@@ -533,6 +540,51 @@ class ScoreEntryViewModel(
     internal suspend fun recordPlayResultUnlocked(input: PlayResultInput) {
         val state = currentSnapshot()
         val live = state.liveState
+        val hasR1 = live.runner1 != null
+        val hasR2 = live.runner2 != null
+        val hasR3 = live.runner3 != null
+        if (hasRunnerOvertake(
+                batterDest = input.batterDest,
+                runner1Dest = input.runner1Dest,
+                runner2Dest = input.runner2Dest,
+                runner3Dest = input.runner3Dest,
+                hasRunner1 = hasR1,
+                hasRunner2 = hasR2,
+                hasRunner3 = hasR3
+            )
+        ) {
+            AppToast.show("走者の追い越しになるため記録できません")
+            return
+        }
+        val newOutsInPlay = countNewOutsInPlay(
+            batterDest = input.batterDest,
+            hasRunner1 = hasR1,
+            runner1Dest = input.runner1Dest,
+            hasRunner2 = hasR2,
+            runner2Dest = input.runner2Dest,
+            hasRunner3 = hasR3,
+            runner3Dest = input.runner3Dest
+        )
+        if (isOutsExceeded(live.outs, newOutsInPlay)) {
+            AppToast.show("アウト数が3を超えるため記録できません")
+            return
+        }
+        if (hasInvalidThirdOutRun(
+                outsBefore = live.outs,
+                batterDest = input.batterDest,
+                hasRunner1 = hasR1,
+                runner1Dest = input.runner1Dest,
+                hasRunner2 = hasR2,
+                runner2Dest = input.runner2Dest,
+                hasRunner3 = hasR3,
+                runner3Dest = input.runner3Dest,
+                isForceOut = input.isForceOut,
+                detail = input.detail
+            )
+        ) {
+            AppToast.show("第3アウトのフォース／打者アウト時の得点は記録できません")
+            return
+        }
         val batterId = state.currentBatter?.id ?: -1L
         val pitcherId = state.currentPitcher?.id ?: -1L
         val orderNum = state.currentBattingOrderNumber
@@ -700,7 +752,21 @@ class ScoreEntryViewModel(
     }
 
     /**
-     * 記録済みプレイの送球経路・コメント・保留状態・走塁種別・打撃結果をあとから修正して上書き保存する
+     * 記録済みプレイの保留フラグ（isPending）のみを解除する専用メソッド
+     */
+    fun clearPendingFlag(record: PitchRecord) {
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val latest = repository.pitchRecords.value
+                    .find { it.gameId == gameId && it.id == record.id } ?: return@withLock
+                if (!latest.isPending) return@withLock
+                recordEditAndClearRedoUnlocked(before = latest, after = latest.copy(isPending = false))
+            }
+        }
+    }
+
+    /**
+     * 記録済みプレイの送球経路・コメント・保留状態・走塁種別・打撃結果・打球情報をあとから修正して上書き保存する
      */
     fun updatePitchRecordDetails(
         record: PitchRecord,
@@ -708,18 +774,32 @@ class ScoreEntryViewModel(
         memo: String,
         isPending: Boolean,
         newRunnerEventDetail: String? = null,
-        newPlayResultDetail: String? = null
+        newPlayResultDetail: String? = null,
+        battedBallType: String? = null,
+        hitLocation: String? = null,
+        updateBattedBall: Boolean = false
     ) {
-        val updated = applyPlayRecordEdit(
-            record = record,
-            selectedFielders = selectedFielders,
-            memo = memo,
-            isPending = isPending,
-            newRunnerEventDetail = newRunnerEventDetail,
-            newPlayResultDetail = newPlayResultDetail
-        )
         viewModelScope.launch {
-            recordEditAndClearRedo(before = record, after = updated)
+            recordMutex.withLock {
+                val latest = repository.pitchRecords.value
+                    .find { it.gameId == gameId && it.id == record.id } ?: record
+                val game = repository.games.value.find { it.id == gameId }
+                val updated = applyPlayRecordEdit(
+                    record = latest,
+                    selectedFielders = selectedFielders,
+                    memo = memo,
+                    isPending = isPending,
+                    newRunnerEventDetail = newRunnerEventDetail,
+                    newPlayResultDetail = newPlayResultDetail,
+                    maxFielders = PlayClassification.maxFieldersFor(
+                        isTeeBall = game?.isTeeBall == true,
+                        isTossBall = game?.isTossBall == true
+                    ),
+                    battedBallType = if (updateBattedBall) battedBallType else latest.battedBallType,
+                    hitLocation = if (updateBattedBall) hitLocation else latest.hitLocation
+                )
+                recordEditAndClearRedoUnlocked(before = latest, after = updated)
+            }
         }
     }
 
@@ -1121,6 +1201,7 @@ class ScoreEntryViewModel(
                     _redoStack.update { (it + editEntry).takeLast(MAX_UNDO_STEPS) }
                     repository.insertPitchRecord(beforeRecord)
                     editEntry.normalizedBefore.forEach { repository.insertPitchRecord(it) }
+                    com.example.baseballscoresheet.ui.components.AppToast.info("編集を元に戻しました")
                     return@withLock
                 }
 
@@ -1160,6 +1241,7 @@ class ScoreEntryViewModel(
                 if (entry.addedSubstitutions.isNotEmpty()) {
                     repository.deleteSubstitutions(entry.addedSubstitutions.map { it.id })
                 }
+                com.example.baseballscoresheet.ui.components.AppToast.info("直前の記録を元に戻しました")
             }
         }
     }

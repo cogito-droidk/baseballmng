@@ -331,10 +331,21 @@ internal fun ScoreSheetModelBuilder.applyLegacyRunnerEvent(
             ctx.base1Key = null
         }
         if (detail in PlayClassification.STEAL_EVENT_DETAILS) {
-            val stealOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount }
-                ?: ctx.base2Key?.second ?: ctx.base1Key?.second ?: ctx.base3Key?.second
-                ?: ((ctx.simulatedBatterIndex % ctx.orderCount) + 1)
-            ctx.orderStatsMap.getOrPut(stealOrder) { OrderStatsTally() }.stolenBases++
+            val stolenOrders = buildList {
+                if (b3Scored && b3k != null) add(b3k.second)
+                if (b2To3 && b2k != null) add(b2k.second)
+                if (b1To2 && b1k != null) add(b1k.second)
+            }.distinct()
+            if (stolenOrders.isNotEmpty()) {
+                stolenOrders.forEach { order ->
+                    ctx.orderStatsMap.getOrPut(order) { OrderStatsTally() }.stolenBases++
+                }
+            } else {
+                val stealOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount }
+                    ?: ctx.base2Key?.second ?: ctx.base1Key?.second ?: ctx.base3Key?.second
+                    ?: ((ctx.simulatedBatterIndex % ctx.orderCount) + 1)
+                ctx.orderStatsMap.getOrPut(stealOrder) { OrderStatsTally() }.stolenBases++
+            }
         }
     }
 }

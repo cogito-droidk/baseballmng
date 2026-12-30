@@ -146,6 +146,8 @@ fun ScoreEntryScreen(
         val isGameActive = game != null && !game.isFinished
         if (isBottomFinalLeading && !dialogState.walkoffDismissed && isGameActive) {
             dialogState.showWalkoffDialog = true
+        } else if (!isBottomFinalLeading) {
+            dialogState.walkoffDismissed = false
         }
     }
 
@@ -873,11 +875,7 @@ private fun ScoreEntryCenterMainPanel(
                 },
                 onUndo = {
                     haptics.vibrateUndo()
-                    val isRetro = vm.isTopUndoRetroactive()
                     vm.undoLastRecord()
-                    if (!isRetro) {
-                        AppToast.show("直前の記録を1つ戻しました")
-                    }
                 },
                 onRedo = {
                     vm.redoLastRecord()

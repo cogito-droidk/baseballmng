@@ -250,7 +250,9 @@ internal fun applyPlayRecordEdit(
     isPending: Boolean,
     newRunnerEventDetail: String? = null,
     newPlayResultDetail: String? = null,
-    maxFielders: Int = 10
+    maxFielders: Int = 10,
+    battedBallType: String? = record.battedBallType,
+    hitLocation: String? = record.hitLocation
 ): PitchRecord {
     val cleanedFielders = selectedFielders.filter { it in 1..maxFielders }
     val newSequence = if (
@@ -419,16 +421,24 @@ internal fun applyPlayRecordEdit(
         updatedRunsScored = updatedRunsScored,
         updatedIsEarnedRun = updatedIsEarnedRun
     )
+    val updatedIsPitchCounted = when {
+        updatedDetail == "申告敬遠" -> false
+        record.playResultDetail == "申告敬遠" && updatedDetail != "申告敬遠" -> true
+        else -> record.isPitchCounted
+    }
     return record.copy(
         eventType = updatedEventType,
         pitchResult = updatedPitchResult,
         pitchSubType = updatedPitchSubType,
+        isPitchCounted = updatedIsPitchCounted,
         playResultType = updatedPlayResultType,
         playResultDetail = updatedDetail,
         playSequence = newSequence,
         fielderInvolved = newFielder,
         errorFielder = newErrorFielder,
         secondaryErrorFielder = newSecondaryErrorFielder,
+        battedBallType = battedBallType,
+        hitLocation = hitLocation,
         isEarnedRun = updatedIsEarnedRun,
         runnerMovements = updatedMovements,
         runnerStatusAfter = updatedRunnerStatusAfter,

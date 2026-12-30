@@ -319,6 +319,7 @@ internal object ScoreSheetModelBuilder {
         val movedFromBases: MutableSet<Int> = mutableSetOf()
     )
 
+    @Suppress("CyclomaticComplexMethod")
     private fun processAtBatCompletion(ctx: ScoreSheetBuildContext, record: PitchRecord, evType: String) {
         val order = ctx.resolveOrderForRecord(record)
         if (order in ctx.ordersSeenInCol) {
@@ -395,9 +396,29 @@ internal object ScoreSheetModelBuilder {
         applyBatterResult(ctx, record, cell, atBatKey, effType, detail, orderStr, eventDpGroupId, step)
 
         if (record.runnerMovements.isNotEmpty()) {
-            if (1 !in step.movedFromBases && ctx.base1Key != null && step.next1 == null) step.next1 = ctx.base1Key
-            if (2 !in step.movedFromBases && ctx.base2Key != null && step.next2 == null) step.next2 = ctx.base2Key
-            if (3 !in step.movedFromBases && ctx.base3Key != null && step.next3 == null) step.next3 = ctx.base3Key
+            val unmoved = listOf(
+                3 to ctx.base3Key,
+                2 to ctx.base2Key,
+                1 to ctx.base1Key
+            ).filter { (base, key) -> key != null && base !in step.movedFromBases }
+            for ((base, key) in unmoved) {
+                val stayed = key ?: continue
+                when (base) {
+                    3 -> if (step.next3 == null) step.next3 = stayed
+                    2 -> if (step.next2 == null) {
+                        step.next2 = stayed
+                    } else if (step.next3 == null) {
+                        step.next3 = stayed
+                    }
+                    1 -> if (step.next1 == null) {
+                        step.next1 = stayed
+                    } else if (step.next2 == null) {
+                        step.next2 = stayed
+                    } else if (step.next3 == null) {
+                        step.next3 = stayed
+                    }
+                }
+            }
         }
         ctx.base1Key = step.next1
         ctx.base2Key = step.next2
