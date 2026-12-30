@@ -32,6 +32,7 @@ import com.example.baseballscoresheet.GameDetail
 import com.example.baseballscoresheet.GameSetup
 import com.example.baseballscoresheet.ScoreEntry
 import com.example.baseballscoresheet.ScoreTraining
+import com.example.baseballscoresheet.FastTranscribe
 import com.example.baseballscoresheet.TeamManager
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Game
