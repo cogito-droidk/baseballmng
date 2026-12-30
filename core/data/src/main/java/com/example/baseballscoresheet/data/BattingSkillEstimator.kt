@@ -170,13 +170,13 @@ object BattingSkillEstimator {
         }
 
         for (game in games) {
-            if (!game.isFinished) continue
-            if (game.id in gameIdsWithPitchRecords) continue
-            val manual = game.manualStats
-            val matchesTeam = teamId == null || game.homeTeamId == teamId || game.visitorTeamId == teamId
-            if (manual != null && matchesTeam) {
-                val weight = gameWeightById[game.id] ?: WEIGHT_RECENT_1_TO_10
-                accumulateManualLines(manual.batterLines, mutable, weight)
+            if (game.isFinished && game.id !in gameIdsWithPitchRecords) {
+                val manual = game.manualStats
+                val matchesTeam = teamId == null || game.homeTeamId == teamId || game.visitorTeamId == teamId
+                if (manual != null && matchesTeam) {
+                    val weight = gameWeightById[game.id] ?: WEIGHT_RECENT_1_TO_10
+                    accumulateManualLines(manual.batterLines, mutable, weight)
+                }
             }
         }
 

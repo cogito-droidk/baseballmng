@@ -671,15 +671,22 @@ class FastTranscribeViewModel(
         val idx = sorted.indexOfFirst { it.id == target.id }
         if (idx <= 0) return emptyList()
         val collected = mutableListOf<PitchRecord>()
-        for (i in (idx - 1) downTo 0) {
+        var i = idx - 1
+        var scanning = true
+        while (i >= 0 && scanning) {
             val prev = sorted[i]
-            if (prev.inning != target.inning || prev.isTop != target.isTop) break
             val prevType = GameStateReducer.resolveEventType(prev)
-            if (prevType == PitchRecord.EVENT_RUNNER) continue
+            val sameHalf = prev.inning == target.inning && prev.isTop == target.isTop
             val sameAtBat = prev.batterId == target.batterId &&
                 prevType == PitchRecord.EVENT_PITCH &&
                 prev.playResultDetail == null
-            if (sameAtBat) collected.add(prev) else break
+            when {
+                !sameHalf -> scanning = false
+                prevType == PitchRecord.EVENT_RUNNER -> Unit
+                sameAtBat -> collected.add(prev)
+                else -> scanning = false
+            }
+            i--
         }
         return collected
     }
