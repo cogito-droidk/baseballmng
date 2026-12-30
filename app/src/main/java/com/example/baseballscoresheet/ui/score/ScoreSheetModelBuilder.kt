@@ -83,11 +83,12 @@ internal object ScoreSheetModelBuilder {
                 }
                 if (evType == PitchRecord.EVENT_SUBSTITUTION) {
                     val newId = record.subNewPlayerId
-                    if (newId != null && newId != 0L && newId != -1L) {
+                    val hasValidBatter = GameStateReducer.isValidPlayerId(record.batterId)
+                    if (newId != null && GameStateReducer.isValidPlayerId(newId)) {
                         val subBase = record.subBase
-                        if (subBase != null && record.batterId != 0L && record.batterId != -1L) {
+                        if (subBase != null && hasValidBatter) {
                             respTracker.onPinchRunner(subBase, newId, record.batterId)
-                        } else if (record.playResultDetail == "代打" && record.batterId != 0L && record.batterId != -1L) {
+                        } else if (record.playResultDetail == "代打" && hasValidBatter) {
                             respTracker.onPinchHitter(newId, record.batterId)
                         }
                     }
@@ -338,7 +339,7 @@ internal object ScoreSheetModelBuilder {
         } else if (record.playResultDetail == "投手交代" && record.memo.contains("→")) {
             // 投手⇄野手スワップ（旧投手の野手移動）も守備変更ラベルへ反映
             val fromPos = ScoreSheetFieldingBuilder.extractPositionTokenBeforeArrow(record.memo)
-            if (fromPos != null && fromPos != 1 && record.batterId != 0L && record.batterId != -1L) {
+            if (fromPos != null && fromPos != 1 && GameStateReducer.isValidPlayerId(record.batterId)) {
                 val oldPitcher = ctx.opponentPlayers.find { it.id == record.batterId }
                     ?: ctx.allPlayers.find { it.id == record.batterId }
                 val oldName = oldPitcher?.name?.trim()?.split(Regex("[\\s　]+"))?.firstOrNull()?.take(4)
@@ -598,7 +599,7 @@ internal object ScoreSheetModelBuilder {
         }
         fun addIfScored(baseIndex: Int, afterOccupied: Boolean, key: Pair<Int, Int>?) {
             val id = key?.let { ctx.cellMap[it]?.batterId } ?: return
-            if (record.runnerStatusBefore.getOrNull(baseIndex) == '1' && !afterOccupied && id != 0L && id != -1L) {
+            if (record.runnerStatusBefore.getOrNull(baseIndex) == '1' && !afterOccupied && GameStateReducer.isValidPlayerId(id)) {
                 result.add(id)
             }
         }

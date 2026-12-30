@@ -367,7 +367,8 @@ class PitchingResponsibilityTracker {
                 }
             }
             for (mv in record.runnerMovements) {
-                if (!mv.isOut && mv.playerId != 0L && mv.playerId != -1L && mv.toBase in 1..3) {
+                val validRunner = mv.playerId != 0L && mv.playerId != -1L
+                if (!mv.isOut && validRunner && mv.toBase in 1..3) {
                     val target = mv.toBase
                     when (target) {
                         1 -> {
