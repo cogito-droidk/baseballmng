@@ -367,4 +367,24 @@ class CsvStatsImporterTest {
         val parsed = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, emptyList())
         assertTrue(parsed.warnings.any { it.contains("単打") && it.contains("安打") })
     }
+
+    @Test
+    fun parseBattingAndPitching_readsGamesColumnAndNormalizesFullWidthAndApostrophe() {
+        val battingCsv = """
+            背番号,選手名,試合数,打席,安打
+            1,田中,３,'４,２
+        """.trimIndent()
+        val parsedBat = CsvStatsImporter.parse(battingCsv, CsvImportMode.BATTING, emptyList())
+        assertEquals(3, parsedBat.batterRows.single().line.gamesPlayed)
+        assertEquals(4, parsedBat.batterRows.single().line.pa)
+        assertEquals(2, parsedBat.batterRows.single().line.hits)
+
+        val pitchingCsv = """
+            背番号,選手名,登板,投球回,投球数
+            1,田中,'２,3,'４５
+        """.trimIndent()
+        val parsedPit = CsvStatsImporter.parse(pitchingCsv, CsvImportMode.PITCHING, emptyList())
+        assertEquals(2, parsedPit.pitcherRows.single().line.gamesPitched)
+        assertEquals(45, parsedPit.pitcherRows.single().line.pitchCount)
+    }
 }

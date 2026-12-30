@@ -170,11 +170,12 @@ class AutoBackupManager internal constructor(
                         AutoBackupLogic.MIME_JSON,
                         AutoBackupLogic.AUTO_BACKUP_BAK_FILENAME
                     )
-                    if (bakUri != null) {
-                        val bakOk = copyStreamSafely(resolver, existingUri, bakUri)
-                        if (!bakOk) {
-                            error("直前バックアップ(.bak.json)の退避に失敗したため上書きを中止しました")
-                        }
+                    if (bakUri == null) {
+                        error("直前バックアップ(.bak.json)を作成できないため上書きを中止しました")
+                    }
+                    val bakOk = copyStreamSafely(resolver, existingUri, bakUri)
+                    if (!bakOk) {
+                        error("直前バックアップ(.bak.json)の退避に失敗したため上書きを中止しました")
                     }
                 }
 

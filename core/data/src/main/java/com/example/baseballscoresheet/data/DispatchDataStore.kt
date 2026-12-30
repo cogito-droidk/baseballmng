@@ -331,6 +331,26 @@ class DispatchDataStore(
         }
     }
 
+    suspend fun removeSeasonReference(seasonId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            val remainingSv = _seasonVehicles.value.filter { it.seasonId != seasonId }
+            if (remainingSv.size != _seasonVehicles.value.size && store.writeList(seasonVehiclesFile, remainingSv)) {
+                _seasonVehicles.value = remainingSv
+            }
+
+            var dispatchChanged = false
+            val updatedDispatchPlans = _dispatchPlans.value.map { dp ->
+                if (dp.seasonId == seasonId) {
+                    dispatchChanged = true
+                    dp.copy(seasonId = null)
+                } else dp
+            }
+            if (dispatchChanged && store.writeList(dispatchPlansFile, updatedDispatchPlans)) {
+                _dispatchPlans.value = updatedDispatchPlans
+            }
+        }
+    }
+
     suspend fun replaceFromBackup(
         vehicles: List<TeamVehicle>,
         seasonVehicles: List<SeasonVehicle>,

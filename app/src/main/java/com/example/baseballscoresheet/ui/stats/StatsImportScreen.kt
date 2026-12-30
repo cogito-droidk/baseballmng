@@ -805,25 +805,27 @@ private fun StatsImportContent(
                 }
             }
 
-            if (mode != CsvImportMode.GAME_RESULTS) {
-                Text(
-                    text = "同一試合に既存選手がいる場合の処理（既定は既存を維持して上書きを防止）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                ) {
-                    CsvDuplicateMergePolicy.entries.forEach { policy ->
-                        FilterChip(
-                            selected = duplicatePolicy == policy,
-                            onClick = { onDuplicatePolicyChange(policy) },
-                            label = { Text(policy.label) }
-                        )
-                    }
+            Text(
+                text = if (mode == CsvImportMode.GAME_RESULTS) {
+                    "同一日付・対戦相手の既存試合がある場合の処理（既定は既存を維持して上書きを防止）"
+                } else {
+                    "同一試合に既存選手がいる場合の処理（既定は既存を維持して上書きを防止）"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                CsvDuplicateMergePolicy.entries.forEach { policy ->
+                    FilterChip(
+                        selected = duplicatePolicy == policy,
+                        onClick = { onDuplicatePolicyChange(policy) },
+                        label = { Text(policy.label) }
+                    )
                 }
             }
 

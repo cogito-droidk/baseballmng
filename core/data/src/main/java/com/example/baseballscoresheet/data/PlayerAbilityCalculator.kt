@@ -120,7 +120,7 @@ object PlayerAbilityCalculator {
                 }
             }
 
-            if (game.manualStats != null) {
+            if (game.manualStats != null && gameRecords.isEmpty()) {
                 game.manualStats.batterLines.forEach { bLine ->
                     accMap[bLine.playerId]?.let { acc ->
                         acc.participatedGameIds.add(game.id)
@@ -574,14 +574,20 @@ object PlayerAbilityCalculator {
 
         val defense = run {
             val games = input.gamesPlayed
+            val hasDefenseData = input.defensiveErrors > 0 ||
+                input.errorlessGames > 0 ||
+                input.assists > 0 ||
+                input.doublePlays > 0 ||
+                input.caughtStealingAssists > 0 ||
+                input.positionsPlayed.any { it != "ピッチャー" && it != "DH" }
             val sampleConfidence = (games / 12.0).coerceIn(0.0, 1.0)
-            val cleanScore = if (games > 0) {
+            val cleanScore = if (games > 0 && hasDefenseData) {
                 (1.0 - (input.defensiveErrors.toDouble() / games).coerceIn(0.0, 1.0)) * 32.0 * sampleConfidence
             } else 0.0
             val expBonus = (input.errorlessGames * 1.8).coerceAtMost(24.0)
             val versatility = (input.positionsPlayed.size * 3.0).coerceAtMost(12.0)
             val playBonus = (input.assists * 1.2 + input.doublePlays * 4.0 + input.caughtStealingAssists * 4.0).coerceAtMost(13.0)
-            val base = if (games > 0) 18.0 else 30.0
+            val base = if (games > 0 && hasDefenseData) 18.0 else 30.0
             (base + cleanScore + expBonus + versatility + playBonus).roundToInt().coerceIn(0, 99)
         }
 
@@ -795,7 +801,10 @@ object PlayerAbilityCalculator {
             .sortedWith(compareByDescending<Game> { it.date }.thenByDescending { it.id })
 
         return filter.recentGamesLimit?.takeIf { it > 0 }?.let { limit ->
-            base.filterNot { g -> (g.manualStats?.gameCountOverride ?: 1) > 1 }.take(limit)
+            base.filterNot { g ->
+                val override = g.manualStats?.gameCountOverride
+                override != null && (override > 1 || override == 0)
+            }.take(limit)
         } ?: base
     }
 

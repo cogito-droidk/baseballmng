@@ -514,7 +514,7 @@ class ScoreEntryUndoRedoTest {
         override suspend fun insertRotationStationTemplate(template: RotationStationTemplate) {}
         override suspend fun deleteRotationStationTemplate(templateId: Long) {}
         override suspend fun resetRotationStationTemplatesToDefault() {}
-        override suspend fun insertDrillNote(note: DrillNote) {}
+        override suspend fun insertDrillNote(note: DrillNote): Boolean = true
         override suspend fun deleteDrillNote(noteId: Long) {}
         override suspend fun toggleDrillFavorite(noteId: Long) {}
         override suspend fun saveUmpireState(state: UmpireSavedState) {}

@@ -357,7 +357,9 @@ object ScoreStatsUtils {
                 continue
             }
 
-            val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER || rec.pitchResult == "走者イベント"
+            val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER ||
+                rec.pitchResult == "走塁イベント" ||
+                rec.pitchResult == "牽制"
             if (!isRunnerEvent && rec.batterId != currentBatterId) {
                 currentBatterId = rec.batterId
                 countBalls = 0
@@ -565,7 +567,7 @@ object ScoreStatsUtils {
         if (!PlayClassification.isCountedPitch(rec)) return balls to strikes
         return when (rec.pitchResult) {
             "ボール" -> (balls + 1) to strikes
-            "見逃し", "空振り", "見逃しストライク", "空振りストライク" -> balls to (strikes + 1)
+            "ストライク", "見逃し", "空振り", "見逃しストライク", "空振りストライク" -> balls to (strikes + 1)
             "ファウル" -> balls to if (strikes < 2) strikes + 1 else strikes
             else -> balls to strikes
         }

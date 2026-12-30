@@ -297,7 +297,7 @@ object BattingSkillEstimator {
     ): Set<Long> = buildSet {
         for (g in games) {
             val matchesTeam = teamId == null || g.homeTeamId == teamId || g.visitorTeamId == teamId
-            if (matchesTeam && g.manualStats != null) add(g.id)
+            if (g.isFinished && matchesTeam && g.manualStats != null) add(g.id)
         }
         for (r in pitchRecords) {
             val g = gameMap[r.gameId]
@@ -305,7 +305,8 @@ object BattingSkillEstimator {
             val isOffensive = PlayClassification.isPlateAppearance(r) ||
                 r.runnerMovements.isNotEmpty() ||
                 r.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS
-            if (matchesTeam && isOffensive) add(r.gameId)
+            val isFinishedGame = g != null && g.isFinished
+            if (isFinishedGame && matchesTeam && isOffensive) add(r.gameId)
         }
     }
 

@@ -727,26 +727,31 @@ internal fun BoardTeamOrderDragHandle(
     onDragStep: (Int, Float) -> Int,
     onDragFinally: (Int) -> Unit
 ) {
+    val currentSlotIdx by rememberUpdatedState(slotIdx)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragEndOrCancel by rememberUpdatedState(onDragEndOrCancel)
+    val currentOnDragStep by rememberUpdatedState(onDragStep)
+    val currentOnDragFinally by rememberUpdatedState(onDragFinally)
     Box(
         modifier = Modifier
             .size(width = 24.dp, height = 28.dp)
             .pointerInput(boardType, teamCount) {
-                var currentIdx = slotIdx
+                var currentIdx = currentSlotIdx
                 try {
                     detectDragGestures(
                         onDragStart = {
-                            currentIdx = slotIdx
-                            onDragStart(currentIdx)
+                            currentIdx = currentSlotIdx
+                            currentOnDragStart(currentIdx)
                         },
-                        onDragEnd = onDragEndOrCancel,
-                        onDragCancel = onDragEndOrCancel,
+                        onDragEnd = { currentOnDragEndOrCancel() },
+                        onDragCancel = { currentOnDragEndOrCancel() },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            currentIdx = onDragStep(currentIdx, dragAmount.y)
+                            currentIdx = currentOnDragStep(currentIdx, dragAmount.y)
                         }
                     )
                 } finally {
-                    onDragFinally(currentIdx)
+                    currentOnDragFinally(currentIdx)
                 }
             },
         contentAlignment = Alignment.Center

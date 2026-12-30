@@ -619,16 +619,23 @@ internal fun SpeedGunMeasurePad(
                         currentOnStart()
                         return@detectTapGestures
                     }
+                    val pressStartNanos = SystemClock.elapsedRealtimeNanos()
                     currentOnStart()
+                    var startedByThisPress = true
                     val released = try {
                         tryAwaitRelease()
                     } catch (e: kotlinx.coroutines.CancellationException) {
-                        if (currentIsMeasuring) currentOnCancel()
+                        if (currentIsMeasuring || startedByThisPress) currentOnCancel()
                         throw e
                     }
+                    val elapsedNanos = SystemClock.elapsedRealtimeNanos() - pressStartNanos
+                    val isLikelyUltraShortPress = !currentIsMeasuring && startedByThisPress && elapsedNanos < SPEED_TIMEOUT_NANOS
                     if (currentIsMeasuring) {
                         if (released) currentOnStop(SystemClock.elapsedRealtimeNanos()) else currentOnCancel()
+                    } else if (isLikelyUltraShortPress) {
+                        currentOnCancel()
                     }
+                    startedByThisPress = false
                 }
             )
         }

@@ -154,18 +154,20 @@ internal class PracticeDataStore(
         }
     }
 
-    suspend fun insertDrillNote(note: DrillNote) = withContext(ioDispatcher) {
+    suspend fun insertDrillNote(note: DrillNote): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val prev = _drillNotes.value.find { it.id == note.id }
             val current = _drillNotes.value.filter { it.id != note.id } + note
             val sorted = sortDrillNotes(current)
-            if (store.writeList(drillNotesFile, sorted)) {
+            val saved = store.writeList(drillNotesFile, sorted)
+            if (saved) {
                 _drillNotes.value = sorted
                 if (prev != null) {
                     val removed = prev.imageUris.filter { it !in note.imageUris }
                     deleteUnusedDrillImageFiles(removed, sorted)
                 }
             }
+            saved
         }
     }
 
@@ -203,6 +205,21 @@ internal class PracticeDataStore(
             if (changed) {
                 _practicePlans.value = updated
                 store.writeList(practicePlansFile, updated)
+            }
+        }
+    }
+
+    suspend fun removeSeasonReference(seasonId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            var changed = false
+            val updated = _practicePlans.value.map { pp ->
+                if (pp.seasonId == seasonId) {
+                    changed = true
+                    pp.copy(seasonId = null)
+                } else pp
+            }
+            if (changed && store.writeList(practicePlansFile, updated)) {
+                _practicePlans.value = updated
             }
         }
     }

@@ -239,7 +239,8 @@ fun TeamStatsScreen(
                 lineups = repository.lineups.value,
                 substitutions = repository.substitutions.value,
                 attendanceRecords = repository.attendanceRecords.value,
-                baseFilter = uiState.filter
+                baseFilter = uiState.filter,
+                currentSeason = currentSeason
             )
         },
         speedGunSummaries = practiceToolsData.speedGunSummaries,

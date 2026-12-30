@@ -354,6 +354,32 @@ class GameDataStore(
         }
     }
 
+    suspend fun removeSeasonReference(seasonId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            var gamesChanged = false
+            val updatedGames = _games.value.map { g ->
+                if (g.seasonId == seasonId) {
+                    gamesChanged = true
+                    g.copy(seasonId = null)
+                } else g
+            }
+            if (gamesChanged && store.writeList(gamesFile, updatedGames)) {
+                _games.value = updatedGames
+            }
+
+            var lineupPlansChanged = false
+            val updatedLineupPlans = _lineupPlans.value.map { lp ->
+                if (lp.seasonId == seasonId) {
+                    lineupPlansChanged = true
+                    lp.copy(seasonId = null)
+                } else lp
+            }
+            if (lineupPlansChanged && store.writeList(lineupPlansFile, updatedLineupPlans)) {
+                _lineupPlans.value = updatedLineupPlans
+            }
+        }
+    }
+
     suspend fun replaceGamesFromBackup(
         games: List<Game>,
         pitchRecords: List<PitchRecord>,
