@@ -694,6 +694,7 @@ object FastTranscribeEngine {
     /**
      * 交代挿入（投手交代・代打・代走・守備交代）の GameSubstitution / PitchRecord / 更新後ラインナップを生成する。
      */
+    @Suppress("CyclomaticComplexMethod")
     fun buildSubstitution(
         recordId: Long,
         subId: Long,
