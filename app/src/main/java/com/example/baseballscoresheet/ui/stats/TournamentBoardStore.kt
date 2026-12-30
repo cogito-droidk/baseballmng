@@ -61,15 +61,15 @@ object TournamentBoardStore {
         }
     }
 
-    fun loadBoards(context: Context): List<TournamentBoard> {
+    fun loadBoards(context: Context): List<TournamentBoard> = synchronized(storeLock) {
         val store = storeFor(context)
         migrateLegacyPrefsIfNeeded(context, store)
-        return store.readList(boardsFile(store))
+        store.readList(boardsFile(store))
     }
 
-    fun saveBoards(context: Context, boards: List<TournamentBoard>): Boolean {
+    fun saveBoards(context: Context, boards: List<TournamentBoard>): Boolean = synchronized(storeLock) {
         val store = storeFor(context)
-        return store.writeList(boardsFile(store), boards)
+        store.writeList(boardsFile(store), boards)
     }
 
     fun replaceFromBackup(context: Context, boards: List<TournamentBoard>): Boolean {

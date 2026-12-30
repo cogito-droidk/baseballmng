@@ -227,6 +227,7 @@ object StatsCalculator {
                 val responsibilityTracker = PitchingResponsibilityTracker()
 
                 for (rec in gameRecords) {
+                    if (PlayClassification.isNeutralizedAfterThirdOut(rec)) continue
                     val isMyAttack = rec.isTop == myAttackIsTop
                     val halfKey = Pair(rec.inning, rec.isTop)
                     if (currentHalfKey != halfKey && rec.eventType != PitchRecord.EVENT_INNING_CHANGE && rec.pitchResult != "チェンジ") {

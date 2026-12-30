@@ -99,6 +99,7 @@ internal fun ScoreEntryHistoryAndEditHost(
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
+            Box(modifier = Modifier.navigationBarsPadding()) {
             ScoreEntryHistorySheetContent(
                 state = state,
                 historyViewMode = dialogState.historyViewMode,
@@ -110,6 +111,7 @@ internal fun ScoreEntryHistoryAndEditHost(
                 onEditRecord = { editingPlayRecord = it },
                 onSelectMultipleRecords = { matrixCellRecordsToPick = it }
             )
+            }
         }
     }
 

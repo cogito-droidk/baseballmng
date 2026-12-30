@@ -22,6 +22,7 @@ internal object ScoreSheetFieldingBuilder {
         isTeeBall: Boolean = false,
         isTossBall: Boolean = false
     ): Map<Int, FieldingSummary> {
+        val sortedRecords = records.sortedBy { it.id }
         val validFielders = PlayClassification.validFielderRange(isTeeBall, isTossBall)
         val maxFielders = validFielders.last
         val orderToPos = mutableMapOf<Int, Int>()
@@ -164,7 +165,8 @@ internal object ScoreSheetFieldingBuilder {
         var strikes = 0
         var currentInning = records.firstOrNull()?.inning ?: 1
         var currentIsTop = records.firstOrNull()?.isTop ?: true
-        records.forEachIndexed { idx, record ->
+        sortedRecords.forEachIndexed { idx, record ->
+            if (PlayClassification.isNeutralizedAfterThirdOut(record)) return@forEachIndexed
             val evType = GameStateReducer.resolveEventType(record)
             if (evType == PitchRecord.EVENT_INNING_CHANGE) {
                 balls = 0
@@ -331,9 +333,9 @@ internal object ScoreSheetFieldingBuilder {
             "5", "三", "サード", "三塁", "三塁手", "3B" -> 5
             "6", "遊", "ショート", "遊撃手", "SS" -> 6
             "7", "左", "レフト", "左翼手", "LF" -> 7
-            "8", "中", "センター", "中堅手", "CF" -> 8
+            "8", "中", "センター", "中堅手", "中堅", "CF" -> 8
             "9", "右", "ライト", "右翼手", "RF" -> 9
-            "10", "中セン", "中堅" -> 10
+            "10", "中セン" -> 10
             else -> null
         }
     }

@@ -188,7 +188,7 @@ internal fun UmpireBsoBoardCard(
             // Strike (アンバーゴールド) / Foul (スレートネイビー)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("S", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = StrikeAmber, modifier = Modifier.width(26.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     repeat(2) { index ->
                         Surface(
                             shape = CircleShape,
@@ -205,10 +205,10 @@ internal fun UmpireBsoBoardCard(
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                    modifier = Modifier.padding(end = 6.dp).height(buttonHeight)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(end = 6.dp).heightIn(min = buttonHeight)
                 ) {
-                    Text("ファウル", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("ファウル", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = onStrike,
@@ -217,10 +217,10 @@ internal fun UmpireBsoBoardCard(
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                    modifier = Modifier.height(buttonHeight)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.heightIn(min = buttonHeight)
                 ) {
-                    Text("ストライク", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("ストライク", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
 

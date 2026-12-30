@@ -33,18 +33,18 @@ fun MercyRuleStatusChip(
     val containerColor = when (evaluation.state) {
         MercyRuleState.CALLED -> MaterialTheme.colorScheme.primaryContainer
         MercyRuleState.PENDING_HALF_END -> MaterialTheme.colorScheme.secondaryContainer
-        MercyRuleState.TRAILING_DANGER -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-        MercyRuleState.LEADING_APPROACHING -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        MercyRuleState.TRAILING_DANGER -> MaterialTheme.colorScheme.errorContainer
+        MercyRuleState.LEADING_APPROACHING -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val contentColor = when (evaluation.state) {
         MercyRuleState.CALLED -> MaterialTheme.colorScheme.onPrimaryContainer
         MercyRuleState.PENDING_HALF_END -> MaterialTheme.colorScheme.onSecondaryContainer
         MercyRuleState.TRAILING_DANGER -> MaterialTheme.colorScheme.onErrorContainer
-        MercyRuleState.LEADING_APPROACHING -> MaterialTheme.colorScheme.onPrimaryContainer
+        MercyRuleState.LEADING_APPROACHING -> MaterialTheme.colorScheme.onSurface
     }
     val borderColor = when (evaluation.state) {
         MercyRuleState.CALLED -> MaterialTheme.colorScheme.primary
-        MercyRuleState.TRAILING_DANGER -> MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+        MercyRuleState.TRAILING_DANGER -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 

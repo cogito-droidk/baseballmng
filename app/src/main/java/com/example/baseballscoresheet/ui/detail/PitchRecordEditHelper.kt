@@ -1,37 +1,8 @@
 package com.example.baseballscoresheet.ui.detail
 
-import com.example.baseballscoresheet.ui.components.AppToast
-import com.example.baseballscoresheet.ui.components.NumberStepperRow
-import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
-import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import com.example.baseballscoresheet.ui.icons.outlined.EditNote
-import com.example.baseballscoresheet.ui.icons.outlined.History
-import com.example.baseballscoresheet.ui.icons.outlined.Remove
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
-import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.RunnerMovement
-import com.example.baseballscoresheet.theme.AppSpacing
-import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
-import com.example.baseballscoresheet.ui.components.EmptyStateView
-import com.example.baseballscoresheet.ui.components.FlatSectionCard
-import com.example.baseballscoresheet.ui.components.NeutralTag
-import com.example.baseballscoresheet.ui.score.FieldDirectionPicker
 import com.example.baseballscoresheet.ui.score.resolveRunnerEventCauseCode
 
 /**
@@ -113,6 +84,9 @@ object PitchRecordEditHelper {
         8 to "8:中",
         9 to "9:右"
     )
+
+    fun fielderOptionsFor(isTeeBall: Boolean, isTossBall: Boolean): List<Pair<Int?, String>> =
+        if (isTeeBall || isTossBall) fielderOptions + (10 to "10:中セ") else fielderOptions
 
     /**
      * 履歴一覧に表示して事後編集対象とする確定プレイかどうかを判定する。
@@ -811,13 +785,14 @@ object PitchRecordEditHelper {
                 continue
             }
 
-            val isTiebreakSetup = rec.playResultDetail == "タイブレーク配置"
+            val isTiebreakSetup = PlayClassification.isTieBreakerRecord(rec)
             if (!isTiebreakSetup && currentOuts >= 3) {
                 val neutralized = rec.copy(
                     outsBefore = 3,
                     outsRecorded = 0,
                     runsScored = 0,
                     rbi = 0,
+                    isPitchCounted = false,
                     playResultType = null,
                     playResultDetail = null,
                     hitLocation = null,

@@ -363,6 +363,18 @@ object PlayClassification {
 
     fun isHbp(record: PitchRecord): Boolean = record.playResultDetail in HBP_DETAILS
 
+    /**
+     * normalizeHalfInningAfterEditWithImpact で3アウト後に無効化された後続レコードかどうかを判定する。
+     */
+    fun isNeutralizedAfterThirdOut(record: PitchRecord): Boolean =
+        record.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+            record.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+            record.outsBefore >= 3 &&
+            record.outsRecorded == 0 &&
+            record.playResultType == null &&
+            record.playResultDetail == null &&
+            record.runnerMovements.isEmpty()
+
     fun isWalkOrHbp(record: PitchRecord): Boolean = record.playResultDetail in WALK_AND_HBP_DETAILS
 
     fun isStrikeout(record: PitchRecord): Boolean = record.playResultDetail in STRIKEOUT_DETAILS

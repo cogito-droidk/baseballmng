@@ -266,12 +266,13 @@ class PitchingResponsibilityTracker {
         isDtsPassedBall: Boolean,
         legacyScoredIds: List<Long>
     ): List<PitcherRunAttribution> {
-        val isPlayUnearned = !record.isEarnedRun ||
+        val isRecordBaseUnearned = !record.isEarnedRun ||
             effType == "エラー" ||
             detail == "エラー" ||
             isDtsPassedBall ||
-            PlayClassification.isPassedBallRecord(record) ||
             detail in UNEARNED_RUNNER_ADVANCE_DETAILS
+        val isPlayUnearned = isRecordBaseUnearned ||
+            (record.runnerMovements.isEmpty() && PlayClassification.isPassedBallRecord(record))
 
         val runsByPitcher = linkedMapOf<Long, Pair<Int, Int>>() // pitcherId -> (runs, earnedRuns)
         fun addAttribution(pitcherId: Long, isEarned: Boolean) {
@@ -284,15 +285,21 @@ class PitchingResponsibilityTracker {
             val scoredMovements = record.runnerMovements
                 .filter { !it.isOut && it.toBase == 4 }
                 .take(record.runsScored)
+            val hasMovementLevelPb = scoredMovements.any { it.cause.contains("PB") || it.cause.contains("捕逸") }
+            val recordLevelPbUnearned = PlayClassification.isPassedBallRecord(record) && !hasMovementLevelPb
             for (mv in scoredMovements) {
                 val respPitcherId = if (mv.fromBase == 0) {
                     record.pitcherId
                 } else {
                     runnerPitcherId[mv.playerId] ?: record.pitcherId
                 }
-                val isEarned = !isPlayUnearned &&
+                val isMvPbOrErr = mv.scoredByError ||
+                    mv.cause.contains("PB") || mv.cause.contains("捕逸") ||
+                    mv.cause.contains("E")
+                val isEarned = !isRecordBaseUnearned &&
+                    !recordLevelPbUnearned &&
                     virtualOuts < 3 &&
-                    !mv.scoredByError &&
+                    !isMvPbOrErr &&
                     mv.playerId !in unearnedRunnerIds &&
                     (isHomeRun || mv.playerId !in unearnedAdvanceRunnerIds)
                 addAttribution(respPitcherId, isEarned)
