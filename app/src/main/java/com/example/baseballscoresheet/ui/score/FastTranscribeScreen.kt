@@ -496,24 +496,18 @@ fun FastTranscribeScreen(
     }
 
     recordPendingDelete?.let { delTarget ->
-        AlertDialog(
-            onDismissRequest = { recordPendingDelete = null },
-            title = { Text("この記録を削除しますか？") },
-            text = { Text(formatRecordSummary(delTarget, state.allPlayers, includeInning = true)) },
-            dismissButton = {
-                TextButton(onClick = { recordPendingDelete = null }) {
-                    Text("キャンセル")
-                }
+        com.example.baseballscoresheet.ui.components.DeleteConfirmDialog(
+            content = com.example.baseballscoresheet.ui.components.DeleteConfirmContent(
+                title = "この記録を削除しますか？",
+                message = formatRecordSummary(delTarget, state.allPlayers, includeInning = true),
+                confirmLabel = "削除"
+            ),
+            onConfirm = {
+                vm.deletePitchRecord(delTarget)
+                recordPendingDelete = null
+                AppToast.show("記録を削除しました")
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deletePitchRecord(delTarget)
-                    recordPendingDelete = null
-                    AppToast.show("記録を削除しました")
-                }) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
-                }
-            }
+            onDismiss = { recordPendingDelete = null }
         )
     }
 
