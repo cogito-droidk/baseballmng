@@ -305,7 +305,8 @@ object BattingSkillEstimator {
             val isOffensive = PlayClassification.isPlateAppearance(r) ||
                 r.runnerMovements.isNotEmpty() ||
                 r.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS
-            if (g != null && g.isFinished && matchesTeam && isOffensive) add(r.gameId)
+            val isFinishedGame = g != null && g.isFinished
+            if (isFinishedGame && matchesTeam && isOffensive) add(r.gameId)
         }
     }
 
