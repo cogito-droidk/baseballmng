@@ -35,7 +35,8 @@ data class SpeedGunSummary(
     val latestMaxKmh: Double = 0.0,
     val latestDate: Long = 0L,
     val pbMaxKmh: Double = 0.0,
-    val sampleCount: Int = 0
+    val sampleCount: Int = 0,
+    val previousPbMaxKmh: Double = 0.0
 )
 
 /** 走塁ストップウォッチ 1選手×条件ごとの最新＋自己ベストサマリー（Batch 21軽量化）。 */

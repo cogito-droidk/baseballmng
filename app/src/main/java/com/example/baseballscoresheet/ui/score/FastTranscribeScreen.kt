@@ -449,9 +449,15 @@ fun FastTranscribeScreen(
                     OutlinedButton(
                         onClick = {
                             showTieBreakerSheet = false
-                            vm.applyTieBreaker(tbMode) {
-                                AppToast.show("タイブレーク配置（${tbMode.label}）を記録")
-                            }
+                            vm.applyTieBreaker(
+                                mode = tbMode,
+                                onApplied = {
+                                    AppToast.show("タイブレーク配置（${tbMode.label}）を記録")
+                                },
+                                onBlocked = { msg ->
+                                    AppToast.show(msg)
+                                }
+                            )
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

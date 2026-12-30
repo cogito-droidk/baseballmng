@@ -99,11 +99,13 @@ fun PlayerAbilitySheet(
     periodLabel: String,
     teamName: String = "",
     pastRadarResolver: ((com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
+    speedGunSummaries: List<com.example.baseballscoresheet.data.SpeedGunSummary> = emptyList(),
     onDismiss: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedCategoryKey by rememberSaveable { mutableStateOf("ALL") }
     var showNegativeAbilities by rememberSaveable { mutableStateOf(false) }
+    var showSpeedDetails by rememberSaveable { mutableStateOf(false) }
     var ghostPeriodName by rememberSaveable {
         mutableStateOf(com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE.name)
     }
@@ -167,6 +169,74 @@ fun PlayerAbilitySheet(
                     text = "特能 ${profile.unlockedBadges.size}個",
                     accent = profile.unlockedBadges.isNotEmpty()
                 )
+                val playerSpeeds = remember(speedGunSummaries, player.id) {
+                    speedGunSummaries
+                        .filter { it.playerId == player.id && it.pbMaxKmh > 0.0 }
+                        .sortedByDescending { it.pbMaxKmh }
+                }
+                val primarySpeed = remember(playerSpeeds) {
+                    playerSpeeds.firstOrNull { kotlin.math.abs(it.distanceMeters - 16.0) < 0.01 }
+                        ?: playerSpeeds.firstOrNull()
+                }
+                if (primarySpeed != null) {
+                    val distLabel = if (primarySpeed.distanceMeters % 1.0 == 0.0) {
+                        "${primarySpeed.distanceMeters.toInt()}m"
+                    } else {
+                        String.format(java.util.Locale.US, "%.2fm", primarySpeed.distanceMeters)
+                    }
+                    NeutralTag(
+                        text = String.format(java.util.Locale.US, "最速 %.1f km/h（%s）", primarySpeed.pbMaxKmh, distLabel),
+                        accent = true,
+                        modifier = if (playerSpeeds.size > 1) {
+                            Modifier.clickable { showSpeedDetails = !showSpeedDetails }
+                        } else {
+                            Modifier
+                        }
+                    )
+                }
+            }
+
+            // 複数距離の自己ベスト一覧（タップ展開）
+            val playerSpeedList = remember(speedGunSummaries, player.id) {
+                speedGunSummaries
+                    .filter { it.playerId == player.id && it.pbMaxKmh > 0.0 }
+                    .sortedBy { it.distanceMeters }
+            }
+            if (showSpeedDetails && playerSpeedList.size > 1) {
+                FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(AppSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "球速自己ベスト（距離別・身体計測）",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        playerSpeedList.forEach { s ->
+                            val estInit = com.example.baseballscoresheet.data.PracticeToolsLogic
+                                .estimateInitialPitchSpeedKmh(s.pbMaxKmh, s.distanceMeters, isRubberBall = true)
+                            val estSuffix = estInit?.let {
+                                String.format(java.util.Locale.US, " / 初速約%.1f", it)
+                            }.orEmpty()
+                            Text(
+                                text = String.format(
+                                    java.util.Locale.US,
+                                    "%.1fm: 最速 %.1f ・ 安定 %.1f%s km/h",
+                                    s.distanceMeters,
+                                    s.pbMaxKmh,
+                                    s.latestAvgKmh,
+                                    estSuffix
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
             }
 
             // タブ切替

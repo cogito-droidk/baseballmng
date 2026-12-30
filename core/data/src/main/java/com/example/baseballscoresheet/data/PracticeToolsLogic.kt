@@ -14,7 +14,10 @@ object PracticeToolsLogic {
     private const val MILLIS_PER_SECOND = 1_000.0
     private const val MPS_TO_KMH = 3.6
     private const val MIN_VALID_PITCH_SECONDS = 0.05
-    private const val MAX_VALID_PITCH_SECONDS = 10.0
+    const val MAX_VALID_PITCH_SECONDS = 2.5
+    const val MIN_VALID_PITCH_SPEED_KMH = 25.0
+    const val MAX_VALID_PITCH_SPEED_KMH = 170.0
+    private const val SPEED_OF_SOUND_MPS = 340.0
     private const val MIN_VALID_RUN_SECONDS = 0.1
     private const val PCM16_MAX = 32767.0
     private const val CLIPPING_THRESHOLD = 31500
@@ -42,13 +45,28 @@ object PracticeToolsLogic {
         return elapsedNanos / NANOS_PER_SECOND
     }
 
-    /** 距離(m)と経過ナノ秒から目安球速(km/h)を算出する。無効値は null。 */
+    /** 距離(m)と経過ナノ秒から目安球速(km/h)を算出する。無効値・現実レンジ外は null。 */
     fun calculatePitchSpeedKmh(distanceMeters: Double, elapsedNanos: Long): Double? {
         if (!distanceMeters.isFinite() || distanceMeters <= 0.0 || elapsedNanos <= 0L) return null
         val seconds = elapsedNanosToSeconds(elapsedNanos)
         if (seconds < MIN_VALID_PITCH_SECONDS || seconds > MAX_VALID_PITCH_SECONDS) return null
         val kmh = (distanceMeters / seconds) * MPS_TO_KMH
-        return kmh.takeIf { it.isFinite() && it > 0.0 }
+        return kmh.takeIf { it.isFinite() && it in MIN_VALID_PITCH_SPEED_KMH..MAX_VALID_PITCH_SPEED_KMH }
+    }
+
+    /**
+     * 捕球音オートストップ時の音速遅延補正。
+     * 投手横で計測している場合は捕球音が届くまでの時間（distanceMeters / 340.0 秒）を差し引く。
+     */
+    fun compensateSoundTravelNanos(
+        elapsedNanos: Long,
+        distanceMeters: Double,
+        isPitcherSide: Boolean
+    ): Long {
+        if (elapsedNanos <= 0L) return 0L
+        if (!isPitcherSide || !distanceMeters.isFinite() || distanceMeters <= 0.0) return elapsedNanos
+        val travelNanos = ((distanceMeters / SPEED_OF_SOUND_MPS) * NANOS_PER_SECOND).roundToLong()
+        return (elapsedNanos - travelNanos).coerceAtLeast(0L)
     }
 
     /**
@@ -124,6 +142,18 @@ object PracticeToolsLogic {
         return valid.average()
     }
 
+    /** 1球のタイミングズレを吸収するための中央値を算出する。 */
+    fun calculateSessionMedian(values: List<Double>): Double? {
+        val sorted = values.filter { it.isFinite() && it > 0.0 }.sorted()
+        if (sorted.isEmpty()) return null
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) {
+            sorted[mid]
+        } else {
+            (sorted[mid - 1] + sorted[mid]) / 2.0
+        }
+    }
+
     fun calculateSessionMax(values: List<Double>): Double? =
         values.filter { it.isFinite() && it > 0.0 }.maxOrNull()
 
@@ -175,22 +205,56 @@ object PracticeToolsLogic {
         if (playerId <= 0L || !distanceMeters.isFinite() || distanceMeters <= 0.0) return existing
         val valid = sessionSpeedsKmh.filter { it.isFinite() && it > 0.0 }
         if (valid.isEmpty()) return existing
-        val avg = valid.average()
+        val median = calculateSessionMedian(valid) ?: return existing
         val max = valid.max()
         val prev = findSpeedGunSummary(existing, playerId, distanceMeters)
+        val prevPb = prev?.pbMaxKmh ?: 0.0
+        val newPb = maxOf(prevPb, max)
+        val newPreviousPb = if (prevPb > 0.0 && max > prevPb) prevPb else (prev?.previousPbMaxKmh ?: 0.0)
         val updatedEntry = SpeedGunSummary(
             playerId = playerId,
             distanceMeters = distanceMeters,
-            latestAvgKmh = avg,
+            latestAvgKmh = median,
             latestMaxKmh = max,
             latestDate = measuredAt,
-            pbMaxKmh = maxOf(prev?.pbMaxKmh ?: 0.0, max),
-            sampleCount = valid.size
+            pbMaxKmh = newPb,
+            sampleCount = valid.size,
+            previousPbMaxKmh = newPreviousPb
         )
         val filtered = existing.filterNot {
             it.playerId == playerId && abs(it.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON
         }
         return listOf(updatedEntry) + filtered
+    }
+
+    /**
+     * 自己ベストのみを修正・復旧・クリアする（最新中央値や球数は維持）。
+     */
+    fun updateSpeedGunPersonalBest(
+        existing: List<SpeedGunSummary>,
+        playerId: Long,
+        distanceMeters: Double,
+        newPbMaxKmh: Double,
+        clearPreviousPb: Boolean = false
+    ): List<SpeedGunSummary> {
+        if (playerId <= 0L || !distanceMeters.isFinite() || distanceMeters <= 0.0) return existing
+        val prev = findSpeedGunSummary(existing, playerId, distanceMeters) ?: return existing
+        val sanitizedPb = if (newPbMaxKmh.isFinite() && newPbMaxKmh > 0.0) {
+            newPbMaxKmh.coerceIn(MIN_VALID_PITCH_SPEED_KMH, MAX_VALID_PITCH_SPEED_KMH)
+        } else {
+            0.0
+        }
+        val updatedEntry = prev.copy(
+            pbMaxKmh = sanitizedPb,
+            previousPbMaxKmh = if (clearPreviousPb) 0.0 else prev.previousPbMaxKmh
+        )
+        return existing.map { item ->
+            if (item.playerId == playerId && abs(item.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON) {
+                updatedEntry
+            } else {
+                item
+            }
+        }
     }
 
     /**

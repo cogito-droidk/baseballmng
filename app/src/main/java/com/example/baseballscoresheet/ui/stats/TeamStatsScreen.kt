@@ -167,6 +167,7 @@ fun TeamStatsScreen(
     val allTeams by repository.teams.collectAsState()
     val allPitchRecords by repository.pitchRecords.collectAsState()
     val appSettings by repository.appSettings.collectAsState()
+    val practiceToolsData by repository.practiceToolsData.collectAsState()
     val myTeamId = uiState.snapshot.myTeam?.id
     val currentSeason = remember(uiState.myTeamSeasons) {
         uiState.myTeamSeasons.firstOrNull { it.isCurrent } ?: uiState.myTeamSeasons.firstOrNull()
@@ -1081,6 +1082,7 @@ private fun TeamStatsScreenContent(
                 pastRadarResolver = pastRadarResolverForPlayer?.let { resolver ->
                     { ghostPeriod -> resolver(profile.player.id, ghostPeriod) }
                 },
+                speedGunSummaries = practiceToolsData.speedGunSummaries,
                 onDismiss = { selectedAbilityPlayerId = null }
             )
         }

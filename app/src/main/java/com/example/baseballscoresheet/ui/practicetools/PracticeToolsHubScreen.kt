@@ -146,6 +146,14 @@ fun PracticeToolsHubScreen(
                             },
                             onDeleteSummary = { playerId, distanceMeters ->
                                 repository.deleteSpeedGunSummary(playerId, distanceMeters)
+                            },
+                            onUpdatePb = { playerId, distanceMeters, newPbMaxKmh, clearPreviousPb ->
+                                repository.updateSpeedGunPersonalBest(
+                                    playerId = playerId,
+                                    distanceMeters = distanceMeters,
+                                    newPbMaxKmh = newPbMaxKmh,
+                                    clearPreviousPb = clearPreviousPb
+                                )
                             }
                         )
                     }

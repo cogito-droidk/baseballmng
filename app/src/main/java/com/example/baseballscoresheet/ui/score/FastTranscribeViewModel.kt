@@ -393,16 +393,24 @@ class FastTranscribeViewModel(
 
     fun applyTieBreaker(
         mode: FastTranscribeTieBreakerMode,
-        onApplied: () -> Unit = {}
+        onApplied: () -> Unit = {},
+        onBlocked: (String) -> Unit = {}
     ) {
         viewModelScope.launch {
             var applied = false
+            var blockedMessage: String? = null
             recordMutex.withLock {
                 val state = currentSnapshot()
                 val game = state.game ?: return@withLock
-                if (game.isFinished) return@withLock
+                if (game.isFinished) {
+                    blockedMessage = "終了済みの試合には配置できません"
+                    return@withLock
+                }
                 val order = state.activeOrder
-                if (order.isEmpty()) return@withLock
+                if (order.size < mode.runnerBases.size) {
+                    blockedMessage = "タイブレーク配置に必要な打順人数が不足しています"
+                    return@withLock
+                }
                 val currentIdx = if (state.liveState.isTop) {
                     state.liveState.visitorBatterIndex
                 } else {
@@ -417,7 +425,10 @@ class FastTranscribeViewModel(
                         runnerMap[base] = candidateId
                     }
                 }
-                if (runnerMap.size != mode.runnerBases.size) return@withLock
+                if (runnerMap.size != mode.runnerBases.size) {
+                    blockedMessage = "同一走者が重複するためタイブレーク配置できません"
+                    return@withLock
+                }
                 val rec = FastTranscribeEngine.buildTieBreakerRecord(
                     id = nextUniqueId(),
                     gameId = game.id,
@@ -432,7 +443,11 @@ class FastTranscribeViewModel(
                 _lastLog.value = "タイブレーク配置（${mode.label}）"
                 applied = true
             }
-            if (applied) onApplied()
+            if (applied) {
+                onApplied()
+            } else {
+                blockedMessage?.let(onBlocked)
+            }
         }
     }
 

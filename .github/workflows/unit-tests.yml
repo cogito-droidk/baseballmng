@@ -49,7 +49,7 @@ jobs:
       - name: Run Detekt static analysis
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:detekt
+          ./gradlew :app:detekt :core:data:detekt
 
       - name: Run Debug unit tests
         run: ./gradlew :app:testDebugUnitTest
