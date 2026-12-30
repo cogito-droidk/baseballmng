@@ -700,12 +700,8 @@ object FastTranscribeEngine {
         } else {
             record.errorFielder
         }
-        val nextSecondaryErrorFielder = if (
-            isErrorAdjust &&
-            record.errorFielder != null &&
-            record.secondaryErrorFielder == null &&
-            record.fielderInvolved != record.errorFielder
-        ) {
+        val canSetSecondaryError = isErrorAdjust && record.errorFielder != null && record.secondaryErrorFielder == null
+        val nextSecondaryErrorFielder = if (canSetSecondaryError && record.fielderInvolved != record.errorFielder) {
             record.fielderInvolved?.takeIf { it > 0 }
         } else {
             record.secondaryErrorFielder
