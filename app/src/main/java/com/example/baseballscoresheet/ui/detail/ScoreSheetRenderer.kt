@@ -1056,7 +1056,11 @@ object ScoreSheetRenderer {
                         )
                         symPaint.textAlign = Paint.Align.CENTER
                     } else {
-                        canvas.drawText(displaySym, px, py, symPaint)
+                        drawFittedCenteredText(
+                            canvas, displaySym,
+                            bcLeftX + colStep * colIdx, colStep, py,
+                            maxOf(2f, colStep - 0.4f), symPaint
+                        )
                     }
                 }
             }

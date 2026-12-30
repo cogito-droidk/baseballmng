@@ -299,18 +299,17 @@ internal object ScoreSheetLayoutHelper {
             count <= maxSingleCol * 3 -> 3
             else -> 4
         }
-        val maxColsByWidth = if (colWidth.isFinite()) (colWidth / 3.5f).toInt().coerceIn(1, 4) else 4
+        val maxColsByWidth = if (colWidth.isFinite()) (colWidth / 2.2f).toInt().coerceIn(1, 4) else 4
         val columns = minOf(rawColumns, maxColsByWidth)
-        val colStep = if (colWidth.isFinite()) colWidth / columns else 5.0f
         val rowsPerCol = maxOf(1, (count + columns - 1) / columns)
         val rowPitch = minOf(5.4f, safeH / rowsPerCol).coerceAtLeast(3.5f)
         val maxRowsFit = maxOf(1, (safeH / rowPitch).toInt())
         val effectiveRows = minOf(rowsPerCol, maxRowsFit)
         val maxVisible = effectiveRows * columns
         val maxByHeight = minOf(5.0f, rowPitch * 0.92f)
-        val maxByWidth = colStep * 0.92f
-        // Q14: 記号が colStep 内に収まる範囲で可読性を確保し、超過分は +N 表示へ退避
-        val textSize = minOf(maxByHeight, maxByWidth).coerceIn(minOf(2.4f, maxByWidth), maxByHeight)
+        val maxByWidth = if (colWidth.isFinite()) (colWidth / columns) * 0.92f else maxByHeight
+        // Q14: 投球記号の可読性下限（3.5pt）を確保し、超過分は +N 表示へ退避（描画側で colStep 幅フィット）
+        val textSize = minOf(maxByHeight, maxByWidth).coerceAtLeast(3.5f)
         return PitchSymbolGridSpec(
             columns = columns,
             rowsPerColumn = effectiveRows,
