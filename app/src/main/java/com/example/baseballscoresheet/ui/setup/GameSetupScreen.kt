@@ -849,7 +849,7 @@ fun GameSetupScreen(
             }
 
             if (showVisitorLineupTab) {
-                val isVisitorMyTeam = visitorTeamId != null && allTeams.find { it.id == visitorTeamId }?.isMyTeam == true
+                val isVisitorMyTeam = visitorTeamId != null && teams.find { it.id == visitorTeamId }?.isMyTeam == true
                 TeamLineupSetupCard(
                     sideLabel = "先攻",
                     teamName = visitorTeamName.ifBlank { "先攻チーム" },
@@ -877,7 +877,7 @@ fun GameSetupScreen(
                     }
                 )
             } else {
-                val isHomeMyTeam = homeTeamId != null && allTeams.find { it.id == homeTeamId }?.isMyTeam == true
+                val isHomeMyTeam = homeTeamId != null && teams.find { it.id == homeTeamId }?.isMyTeam == true
                 TeamLineupSetupCard(
                     sideLabel = "後攻",
                     teamName = homeTeamName.ifBlank { "後攻チーム" },
