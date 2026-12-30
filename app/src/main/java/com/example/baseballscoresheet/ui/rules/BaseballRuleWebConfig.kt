@@ -49,9 +49,11 @@ internal object BaseballRuleWebConfig {
             rawPath.contains(token, ignoreCase = true) || decodedPath.contains(token, ignoreCase = true)
         }
         val normalizedPath = uri.normalize().path.orEmpty()
+        val isValidAssetPath = !hasEncodedTraversal && normalizedPath.startsWith("/assets/bebomane-rules/")
+        val normalizedPathOk = uri.port == -1 && uri.userInfo == null && isValidAssetPath
         return when {
             scheme == "https" && host == ASSET_HOST -> {
-                if (uri.port == -1 && uri.userInfo == null && !hasEncodedTraversal && normalizedPath.startsWith("/assets/bebomane-rules/")) {
+                if (normalizedPathOk) {
                     UrlAction.LOAD_IN_WEBVIEW
                 } else {
                     UrlAction.BLOCK
