@@ -1472,7 +1472,7 @@ private fun MasterListManageDialog(
                                         )
                                     }
                                     if (pendingDeleteItem) {
-                                        DeleteConfirmDialog(
+                                        com.example.baseballscoresheet.ui.components.DeleteConfirmDialog(
                                             content = com.example.baseballscoresheet.ui.components.DeleteConfirmContent(
                                                 title = "項目を削除しますか？",
                                                 message = "「$item」を一覧から削除します。"
