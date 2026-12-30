@@ -593,18 +593,15 @@ internal object ScoreSheetModelBuilder {
         if (detail == "本塁打" || detail == "ランニング本塁打") {
             if (record.batterId > 0L) result.add(record.batterId)
         }
-        val b3Id = ctx.base3Key?.let { ctx.cellMap[it]?.batterId }
-        val b2Id = ctx.base2Key?.let { ctx.cellMap[it]?.batterId }
-        val b1Id = ctx.base1Key?.let { ctx.cellMap[it]?.batterId }
-        if (record.runnerStatusBefore.getOrNull(2) == '1' && !a3 && b3Id != null && b3Id > 0L) {
-            result.add(b3Id)
+        fun addIfScored(baseIndex: Int, afterOccupied: Boolean, key: Pair<Int, Int>?) {
+            val id = key?.let { ctx.cellMap[it]?.batterId } ?: return
+            if (record.runnerStatusBefore.getOrNull(baseIndex) == '1' && !afterOccupied && id > 0L) {
+                result.add(id)
+            }
         }
-        if (record.runnerStatusBefore.getOrNull(1) == '1' && !a2 && b2Id != null && b2Id > 0L) {
-            result.add(b2Id)
-        }
-        if (record.runnerStatusBefore.getOrNull(0) == '1' && !a1 && b1Id != null && b1Id > 0L) {
-            result.add(b1Id)
-        }
+        addIfScored(2, a3, ctx.base3Key)
+        addIfScored(1, a2, ctx.base2Key)
+        addIfScored(0, a1, ctx.base1Key)
         return result.take(record.runsScored)
     }
 
