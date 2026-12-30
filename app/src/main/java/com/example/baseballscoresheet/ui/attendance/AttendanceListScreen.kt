@@ -249,7 +249,6 @@ fun AttendanceListScreen(
         onOpenCsvImport = {
             csvImportLauncher.safeLaunch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel"), context)
         },
-        onOpenTeamBalancer = onNavigateToTeamBalancer,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },
         onEdit = { record -> onNavigateToEdit(record.id, record.teamId, false) },
         onDuplicate = { record -> onNavigateToEdit(record.id, record.teamId, true) },
