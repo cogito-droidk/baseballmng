@@ -8,19 +8,17 @@ class ScoreTrainingStateTest {
 
     @Test
     fun recordSandboxPitch_thirdStrike_triggersStrikeoutInsteadOfStuckAtTwo() {
-        val state = ScoreTrainingState()
-        val drill = state.uiState.value.currentDrill
-        if (drill != null) {
-            state.recordSandboxPitch("ストライク")
-            state.recordSandboxPitch("ストライク")
-            val beforeThird = state.uiState.value.gameState
-            if (!state.uiState.value.isCompleted) {
-                assertEquals(2, beforeThird.strikes)
-                state.recordSandboxPitch("ストライク")
-                assertTrue(
-                    state.uiState.value.isCompleted || state.uiState.value.gameState.strikes == 0
-                )
-            }
+        val scenario = ScoreTrainingGames.allScenarios.first()
+        val vm = ScoreTrainingViewModel(scenario.id)
+        vm.recordSandboxPitch("ストライク")
+        vm.recordSandboxPitch("ストライク")
+        val beforeThird = vm.uiState.value.gameState
+        if (!vm.uiState.value.isCompleted) {
+            assertEquals(2, beforeThird.strikes)
+            vm.recordSandboxPitch("ストライク")
+            assertTrue(
+                vm.uiState.value.isCompleted || vm.uiState.value.gameState.strikes == 0
+            )
         }
     }
 }

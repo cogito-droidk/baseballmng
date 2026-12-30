@@ -188,7 +188,7 @@ class PitcherConditionAnalyzerTest {
         assertEquals(0, snap.hbp)
         assertEquals(1, snap.byInning.sumOf { it.walksOrHbp })
 
-        val banner = buildInningChangeBanner(records, inning = 1, isTop = true, playerNameMap = mapOf(100L to "鈴木"))
+        val banner = buildInningChangeBanner(records, allPlayers = listOf(pitcher), inning = 1, isTop = true)
         assertEquals(1, banner?.walksOrHbp)
         assertEquals(1, banner?.pitcherLines?.first()?.walks)
         assertEquals(0, banner?.pitcherLines?.first()?.hbp)

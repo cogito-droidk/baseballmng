@@ -275,7 +275,7 @@ class PlayClassificationTest {
     fun catcherInterference_isNonRbiPlay_evenWithBasesLoaded() {
         assertEquals(
             0,
-            PlayClassification.resolveRbi(
+            PlayClassification.computeStandardRbi(
                 isRunnerEvent = false,
                 playResultType = "その他",
                 playResultDetail = "打撃妨害",
