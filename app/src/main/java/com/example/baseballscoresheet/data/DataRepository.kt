@@ -488,11 +488,12 @@ class DefaultDataRepository(
     override suspend fun setCurrentSeason(teamId: Long, seasonId: Long) = afterInit { teamStore.setCurrentSeason(teamId, seasonId) }
     override suspend fun deleteSeason(seasonId: Long) = afterInit {
         withContext(ioDispatcher) {
-            gameStore.removeSeasonReference(seasonId)
-            practiceStore.removeSeasonReference(seasonId)
-            attendanceStore.removeSeasonReference(seasonId)
-            dispatchStore.removeSeasonReference(seasonId)
-            teamStore.deleteSeason(seasonId)
+            if (teamStore.deleteSeason(seasonId)) {
+                gameStore.removeSeasonReference(seasonId)
+                practiceStore.removeSeasonReference(seasonId)
+                attendanceStore.removeSeasonReference(seasonId)
+                dispatchStore.removeSeasonReference(seasonId)
+            }
         }
     }
     override suspend fun upsertSeasonPlayer(seasonPlayer: SeasonPlayer) = afterInit { teamStore.upsertSeasonPlayer(seasonPlayer) }

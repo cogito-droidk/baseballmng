@@ -216,7 +216,7 @@ fun GameDetailScreen(
     LaunchedEffect(previewIsTop, topSheetModel, bottomSheetModel, substitutions, allPlayers) {
         val model = if (previewIsTop) topSheetModel else bottomSheetModel
         previewBitmap = withContext(Dispatchers.Default) {
-            ScoreSheetRenderer.renderToBitmap(model, scale = 1.6f, substitutions = substitutions, allPlayers = allPlayers).asImageBitmap()
+            ScoreSheetRenderer.renderToBitmap(model, scale = 1.6f, substitutions = substitutions, allPlayers = allPlayers)?.asImageBitmap()
         }
     }
 
@@ -233,7 +233,7 @@ fun GameDetailScreen(
                 maxDimensionPx = 8192,
                 substitutions = substitutions,
                 allPlayers = allPlayers
-            ).asImageBitmap()
+            )?.asImageBitmap()
         }
     }
 
@@ -318,6 +318,10 @@ fun GameDetailScreen(
         launchExport("画像の共有に失敗しました") {
             val bitmap = withContext(Dispatchers.Default) {
                 ScoreSheetRenderer.renderToBitmap(model, scale = 2.2f, substitutions = substitutions, allPlayers = allPlayers)
+            }
+            if (bitmap == null) {
+                AppToast.show("画像生成に失敗しました（メモリ不足）")
+                return@launchExport
             }
             shareCustomBitmapAsync(bitmap, "score_${game.date}_$side.png", "スコアシート画像を共有")
         }
@@ -461,6 +465,10 @@ fun GameDetailScreen(
                     allPlayers = allPlayers,
                     maxDimensionPx = 8192
                 )
+            }
+            if (bitmap == null) {
+                AppToast.show("画像生成に失敗しました（メモリ不足）")
+                return@launchExport
             }
             saveCustomBitmapAsync(bitmap, "score_${game.date}_${teamName}.png", "${teamName}のスコアシート画像を保存しました")
         }

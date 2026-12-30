@@ -496,11 +496,11 @@ class TeamDataStore(
         }
     }
 
-    suspend fun deleteSeason(seasonId: Long) = withContext(ioDispatcher) {
+    suspend fun deleteSeason(seasonId: Long): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            val target = _teamSeasons.value.find { it.id == seasonId } ?: return@withLock
+            val target = _teamSeasons.value.find { it.id == seasonId } ?: return@withLock false
             val sameTeamSeasons = _teamSeasons.value.filter { it.teamId == target.teamId && it.id != seasonId }
-            if (sameTeamSeasons.isEmpty()) return@withLock // 最後の1年度は削除不可
+            if (sameTeamSeasons.isEmpty()) return@withLock false // 最後の1年度は削除不可
 
             val remaining = _teamSeasons.value.filter { it.id != seasonId }
             val nextCurrentId = if (target.isCurrent) {
@@ -525,6 +525,7 @@ class TeamDataStore(
             if (nextCurrentId != null) {
                 syncSeasonToMasterFiles(target.teamId, nextCurrentId)
             }
+            true
         }
     }
 

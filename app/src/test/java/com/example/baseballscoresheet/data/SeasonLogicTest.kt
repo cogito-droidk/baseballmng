@@ -438,4 +438,43 @@ class SeasonLogicTest {
         assertFalse(SeasonLogic.resolveCoachForSeason(coach, seasonId = 10L, seasonCoach = null).isActive)
         assertTrue(SeasonLogic.resolveCoachForSeason(coach, seasonId = 10L, seasonCoach = sc).isActive)
     }
+
+    @Test
+    fun deleteSeason_lastRemainingSeason_preservesSeasonReferencesAndSeasonVehicles() =
+        kotlinx.coroutines.runBlocking {
+            val dir = java.nio.file.Files.createTempDirectory("delete_last_season").toFile()
+            try {
+                val repo = DefaultDataRepository(
+                    baseDir = dir,
+                    migrationStore = InMemoryPracticeMigrationStore(version = 4)
+                )
+                repo.awaitInitialized()
+                val myTeam = repo.teams.value.first { it.isMyTeam }
+                val onlySeason = repo.teamSeasons.value.first { it.teamId == myTeam.id }
+                val oppTeam = Team(id = 200L, name = "相手", abbreviation = "相", isMyTeam = false)
+                repo.insertTeam(oppTeam)
+                val game = Game(
+                    id = 300L,
+                    date = "2026-05-01",
+                    homeTeamId = myTeam.id,
+                    visitorTeamId = oppTeam.id,
+                    location = "",
+                    memo = "",
+                    seasonId = onlySeason.id
+                )
+                repo.insertGame(game)
+                val vehicle = TeamVehicle(id = 1L, teamId = myTeam.id, name = "テスト号", seatCapacity = 5)
+                repo.insertTeamVehicle(vehicle)
+                val beforeVehicles = repo.seasonVehicles.value.filter { it.seasonId == onlySeason.id }
+
+                // 最後の1年度を削除しようとしてもスキップされ、関連参照が壊れないこと
+                repo.deleteSeason(onlySeason.id)
+
+                assertTrue(repo.teamSeasons.value.any { it.id == onlySeason.id })
+                assertEquals(onlySeason.id, repo.games.value.first { it.id == game.id }.seasonId)
+                assertEquals(beforeVehicles, repo.seasonVehicles.value.filter { it.seasonId == onlySeason.id })
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
 }

@@ -485,8 +485,8 @@ class StatsAuditPhaseABRegressionTest {
 
         val pitcherStats = snapshot.pitchers.firstOrNull { it.playerId == pitcher.id }
         assertNotNull(pitcherStats)
-        assertEquals(0, pitcherStats?.last7DaysPitches)
-        assertEquals(null, pitcherStats?.lastAppearanceDate)
+        assertEquals(45, pitcherStats?.last7DaysPitches)
+        assertEquals("2026-06-13", pitcherStats?.lastAppearanceDate)
     }
 
     // 6. winsOverride 付き手動試合のスコア編集で勝敗更新

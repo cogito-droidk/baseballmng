@@ -952,7 +952,11 @@ object StatsCalculator {
                         perPitcherPitches[rec.pitcherId] = (perPitcherPitches[rec.pitcherId] ?: 0) + 1
                     }
                 }
-            } else if (game.manualStats != null && game.manualStats.gameCountOverride == 1) {
+            } else if (
+                game.manualStats != null &&
+                (game.manualStats.gameCountOverride == 1 ||
+                    (game.manualStats.gameCountOverride == 0 && game.manualStats.pitcherLines.isNotEmpty()))
+            ) {
                 for (line in game.manualStats.pitcherLines) {
                     if (myPlayerMap.containsKey(line.playerId) && line.pitchCount > 0) {
                         perPitcherPitches[line.playerId] = (perPitcherPitches[line.playerId] ?: 0) + line.pitchCount
