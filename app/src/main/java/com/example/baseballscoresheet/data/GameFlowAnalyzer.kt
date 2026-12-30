@@ -24,7 +24,8 @@ data class GameFlowPoint(
     val myScore: Int,
     val oppScore: Int,
     val winProbability: Double, // 0.0..1.0（自チーム視点）
-    val wpaDelta: Double        // 前プレーからの変化幅（自チーム視点）
+    val wpaDelta: Double,       // 前プレーからの変化幅（自チーム視点）
+    val playerName: String = "" // 対象選手名（攻撃時は打者・守備時は投手）
 )
 
 data class GameFlowSummary(
@@ -97,7 +98,8 @@ object GameFlowAnalyzer {
     fun analyze(
         game: Game,
         pitchRecords: List<PitchRecord>,
-        myTeamId: Long
+        myTeamId: Long,
+        playerNameResolver: (Long) -> String = { "" }
     ): GameFlowSummary {
         val myTeamIsHome = game.homeTeamId == myTeamId
         val plays = pitchRecords
@@ -157,6 +159,13 @@ object GameFlowAnalyzer {
             prevWp = wp
             val half = if (rec.isTop) "表" else "裏"
             val detail = rec.playResultDetail ?: rec.playResultType ?: rec.pitchResult
+            val isMyOffense = (myTeamIsHome && !rec.isTop) || (!myTeamIsHome && rec.isTop)
+            val keyPlayerId = if (isMyOffense) {
+                rec.batterId
+            } else {
+                if (rec.pitcherId > 0L) rec.pitcherId else rec.batterId
+            }
+            val resolvedName = if (keyPlayerId > 0L) playerNameResolver(keyPlayerId) else ""
             points.add(
                 GameFlowPoint(
                     index = idx,
@@ -167,7 +176,8 @@ object GameFlowAnalyzer {
                     myScore = myScore,
                     oppScore = oppScore,
                     winProbability = wp,
-                    wpaDelta = delta
+                    wpaDelta = delta,
+                    playerName = resolvedName
                 )
             )
         }

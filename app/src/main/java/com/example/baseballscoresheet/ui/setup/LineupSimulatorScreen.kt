@@ -489,16 +489,6 @@ fun LineupSimulatorScreen(
                 }
             )
 
-            // 各スタメン検討内から開く「投手リレー自動パズル」導線（#120）
-            OutlinedButton(
-                onClick = {
-                    onItemClick(com.example.baseballscoresheet.PitcherRelay(teamId = selectedTeamId ?: teamId))
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("投手リレー＆球数制限パズルを開く")
-            }
-
             // 9人未満時のみ表示する「助っ人守備（守備専任・打席なし）」バー（#127）
             var showAddGuestDialog by rememberSaveable { mutableStateOf(false) }
             val activeBattingCount = simulatorLineups.count { !it.isDefenseOnly && it.battingOrder > 0 }

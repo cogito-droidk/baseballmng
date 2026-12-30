@@ -58,4 +58,22 @@ class ScoreHealthCheckAnalyzerTest {
         )
         assertTrue(dismissed.isAllClear)
     }
+
+    @Test
+    fun analyze_detectsIsPendingFlagEvenWithoutQuestionMarkText() {
+        val game = sampleGame()
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 2, isTop = false,
+                batterId = 5L, pitcherId = 50L, pitchNumberInAtBat = 3,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                isPending = true
+            )
+        )
+        val report = ScoreHealthCheckAnalyzer.analyze(game, emptyList(), records)
+        assertFalse(report.isAllClear)
+        assertEquals(1, report.criticalCount)
+        assertEquals(75, report.healthScorePercent)
+    }
 }

@@ -775,31 +775,11 @@ private fun TournamentRuleEditSheet(
                         )
                     }
                 }
-                Text(
-                    text = "点差コールド規定",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                com.example.baseballscoresheet.ui.components.MercyRulesEditorSection(
+                    mercyRules = mercyRules,
+                    onChange = { mercyRules = it },
                     modifier = Modifier.padding(top = AppSpacing.xs)
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
-                    FilterChip(
-                        selected = mercyRules.isEmpty(),
-                        onClick = { mercyRules = emptyList() },
-                        label = { Text("なし", maxLines = 1, softWrap = false) }
-                    )
-                    com.example.baseballscoresheet.data.MercyRulePresets.ALL.forEach { (presetLabel, presetRules) ->
-                        FilterChip(
-                            selected = mercyRules == presetRules,
-                            onClick = { mercyRules = presetRules },
-                            label = { Text(presetLabel, maxLines = 1, softWrap = false) }
-                        )
-                    }
-                }
             }
 
             if (onClearRule != null) {
