@@ -94,23 +94,192 @@ object PracticeToolsLogic {
         }
         .minByOrNull { it.elapsedMillis }
 
+    fun buildBaseRunningDrillType(baseLengthMeters: Double, baseCount: Int): String =
+        String.format(java.util.Locale.US, "%.2fm_x%d", baseLengthMeters, baseCount)
+
+    fun calculateSessionAverage(values: List<Double>): Double? {
+        val valid = values.filter { it.isFinite() && it > 0.0 }
+        if (valid.isEmpty()) return null
+        return valid.average()
+    }
+
+    fun calculateSessionMax(values: List<Double>): Double? =
+        values.filter { it.isFinite() && it > 0.0 }.maxOrNull()
+
+    fun calculateSessionAverageMillis(values: List<Long>): Long? {
+        val valid = values.filter { it > 0L }
+        if (valid.isEmpty()) return null
+        return valid.average().roundToInt().toLong()
+    }
+
+    fun calculateSessionBestMillis(values: List<Long>): Long? =
+        values.filter { it > 0L }.minOrNull()
+
+    fun findSpeedGunSummary(
+        summaries: List<SpeedGunSummary>,
+        playerId: Long,
+        distanceMeters: Double
+    ): SpeedGunSummary? = summaries.firstOrNull {
+        it.playerId == playerId && abs(it.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON
+    }
+
+    fun findBaseRunningSummary(
+        summaries: List<BaseRunningSummary>,
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int
+    ): BaseRunningSummary? {
+        val drillType = buildBaseRunningDrillType(baseLengthMeters, baseCount)
+        return summaries.firstOrNull {
+            it.playerId == playerId && (
+                it.drillType == drillType || (
+                    it.baseCount == baseCount &&
+                        abs(it.baseLengthMeters - baseLengthMeters) < BASE_LENGTH_MATCH_EPSILON
+                    )
+                )
+        }
+    }
+
     /**
-     * 走塁計測の自己ベスト（m/s）から能力レーダー「走力」への補助値を算出（0..10）。
-     * 有効化されていない選手・記録なしの場合は 0。
+     * 球速セッション（複数球）を 1選手×距離 の1レコードとして upsert する。
+     * 選手未設定（playerId <= 0）または有効値なしの場合は変更せずそのまま返す。
      */
-    fun computeRunningAbilityBonus(
-        records: List<BaseRunningRecord>,
-        enabledPlayerIds: Set<Long>,
-        playerId: Long
-    ): Int {
-        if (playerId !in enabledPlayerIds) return 0
-        val bestMps = records
-            .asSequence()
-            .filter { it.playerId == playerId && it.speedMps > 0.0 }
-            .maxOfOrNull { it.speedMps } ?: return 0
-        // 学童〜一般の目安: 4.5 m/s 未満は +0、6.5 m/s 以上は +10 で線形補間
-        val normalized = ((bestMps - 4.5) / 2.0).coerceIn(0.0, 1.0)
-        return (normalized * 10.0).roundToInt()
+    fun upsertSpeedGunSummary(
+        existing: List<SpeedGunSummary>,
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        measuredAt: Long
+    ): List<SpeedGunSummary> {
+        if (playerId <= 0L || !distanceMeters.isFinite() || distanceMeters <= 0.0) return existing
+        val valid = sessionSpeedsKmh.filter { it.isFinite() && it > 0.0 }
+        if (valid.isEmpty()) return existing
+        val avg = valid.average()
+        val max = valid.max()
+        val prev = findSpeedGunSummary(existing, playerId, distanceMeters)
+        val updatedEntry = SpeedGunSummary(
+            playerId = playerId,
+            distanceMeters = distanceMeters,
+            latestAvgKmh = avg,
+            latestMaxKmh = max,
+            latestDate = measuredAt,
+            pbMaxKmh = maxOf(prev?.pbMaxKmh ?: 0.0, max),
+            sampleCount = valid.size
+        )
+        val filtered = existing.filterNot {
+            it.playerId == playerId && abs(it.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON
+        }
+        return listOf(updatedEntry) + filtered
+    }
+
+    /**
+     * 走塁セッション（複数本）を 1選手×条件（drillType）の1レコードとして upsert する。
+     * 選手未設定（playerId <= 0）または有効値なしの場合は変更せずそのまま返す。
+     */
+    fun upsertBaseRunningSummary(
+        existing: List<BaseRunningSummary>,
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int,
+        sessionMillis: List<Long>,
+        measuredAt: Long
+    ): List<BaseRunningSummary> {
+        val invalidLength = !baseLengthMeters.isFinite() || baseLengthMeters <= 0.0
+        if (playerId <= 0L || invalidLength || baseCount <= 0) {
+            return existing
+        }
+        val valid = sessionMillis.filter { it > 0L }
+        if (valid.isEmpty()) return existing
+        val avgMillis = valid.average().roundToInt().toLong()
+        val bestMillis = valid.min()
+        val bestMetrics = calculateBaseRunningMetrics(baseLengthMeters, baseCount, bestMillis)
+        val bestMps = bestMetrics?.speedMps ?: 0.0
+        val drillType = buildBaseRunningDrillType(baseLengthMeters, baseCount)
+        val prev = findBaseRunningSummary(existing, playerId, baseLengthMeters, baseCount)
+        val prevPbMillis = prev?.pbBestMillis ?: 0L
+        val isNewPb = prevPbMillis <= 0L || bestMillis < prevPbMillis
+        val updatedEntry = BaseRunningSummary(
+            playerId = playerId,
+            drillType = drillType,
+            baseLengthMeters = baseLengthMeters,
+            baseCount = baseCount,
+            latestAvgMillis = avgMillis,
+            latestBestMillis = bestMillis,
+            latestBestMps = bestMps,
+            latestDate = measuredAt,
+            pbBestMillis = if (isNewPb) bestMillis else prevPbMillis,
+            pbBestMps = if (isNewPb) bestMps else (prev?.pbBestMps ?: bestMps),
+            sampleCount = valid.size
+        )
+        val filtered = existing.filterNot {
+            it.playerId == playerId && (
+                it.drillType == drillType || (
+                    it.baseCount == baseCount &&
+                        abs(it.baseLengthMeters - baseLengthMeters) < BASE_LENGTH_MATCH_EPSILON
+                    )
+                )
+        }
+        return listOf(updatedEntry) + filtered
+    }
+
+    /**
+     * 旧 JSON（speedGunRecords / baseRunningRecords）を読み込んだ際にサマリー形式へ安全に集約移行する。
+     */
+    fun migrateLegacyRecordsIfNeeded(data: PracticeToolsData): PracticeToolsData {
+        var speedSummaries = data.speedGunSummaries
+        if (speedSummaries.isEmpty() && data.speedGunRecords.isNotEmpty()) {
+            data.speedGunRecords
+                .filter { it.playerId != null && it.playerId > 0L && it.speedKmh > 0.0 }
+                .groupBy { (it.playerId ?: 0L) to it.distanceMeters }
+                .forEach { (key, recs) ->
+                    val (pid, dist) = key
+                    val latest = recs.maxByOrNull { it.measuredAt }
+                    val pbMax = recs.maxOfOrNull { it.speedKmh } ?: 0.0
+                    speedSummaries = upsertSpeedGunSummary(
+                        existing = speedSummaries,
+                        playerId = pid,
+                        distanceMeters = dist,
+                        sessionSpeedsKmh = listOfNotNull(latest?.speedKmh),
+                        measuredAt = latest?.measuredAt ?: 0L
+                    ).map { s ->
+                        if (s.playerId == pid && abs(s.distanceMeters - dist) < BASE_LENGTH_MATCH_EPSILON) {
+                            s.copy(pbMaxKmh = maxOf(s.pbMaxKmh, pbMax))
+                        } else {
+                            s
+                        }
+                    }
+                }
+        }
+        var runSummaries = data.baseRunningSummaries
+        if (runSummaries.isEmpty() && data.baseRunningRecords.isNotEmpty()) {
+            data.baseRunningRecords
+                .filter { it.playerId != null && it.playerId > 0L && it.elapsedMillis > 0L }
+                .groupBy { Triple(it.playerId ?: 0L, it.baseLengthMeters, it.baseCount) }
+                .forEach { (key, recs) ->
+                    val (pid, len, count) = key
+                    val latest = recs.maxByOrNull { it.measuredAt }
+                    val bestRec = recs.minByOrNull { it.elapsedMillis }
+                    runSummaries = upsertBaseRunningSummary(
+                        existing = runSummaries,
+                        playerId = pid,
+                        baseLengthMeters = len,
+                        baseCount = count,
+                        sessionMillis = listOfNotNull(latest?.elapsedMillis),
+                        measuredAt = latest?.measuredAt ?: 0L
+                    ).map { s ->
+                        if (s.playerId == pid && s.drillType == buildBaseRunningDrillType(len, count) && bestRec != null) {
+                            val pbMs = if (s.pbBestMillis <= 0L) bestRec.elapsedMillis else minOf(s.pbBestMillis, bestRec.elapsedMillis)
+                            s.copy(pbBestMillis = pbMs, pbBestMps = maxOf(s.pbBestMps, bestRec.speedMps))
+                        } else {
+                            s
+                        }
+                    }
+                }
+        }
+        return data.copy(
+            speedGunSummaries = speedSummaries,
+            baseRunningSummaries = runSummaries
+        )
     }
 
     fun resolveDecibelLevel(db: Int): DecibelLevel =

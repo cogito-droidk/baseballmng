@@ -50,7 +50,7 @@ object LineupChemistryExplainer {
         }
         return combos
             .sortedByDescending { it.synergyScore }
-            .take(maxResults)
+            .take(maxResults.coerceAtLeast(0))
     }
 
     private fun buildCombo(

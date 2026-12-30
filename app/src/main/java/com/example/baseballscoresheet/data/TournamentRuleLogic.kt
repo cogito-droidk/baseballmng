@@ -353,7 +353,10 @@ object TournamentRuleLogic {
             .sortedBy { it.inning }
         if (sortedRules.isEmpty()) return null
 
-        val activeRule = sortedRules.firstOrNull { it.inning >= inning } ?: return null
+        val arrivedRule = sortedRules
+            .filter { it.inning <= inning }
+            .minByOrNull { it.runDiff }
+        val activeRule = arrivedRule ?: sortedRules.firstOrNull { it.inning > inning } ?: return null
         val targetInning = activeRule.inning
         val targetDiff = activeRule.runDiff
 
@@ -364,57 +367,69 @@ object TournamentRuleLogic {
         val isTopEnded = isTop && outs >= 3
         val isBottomEnded = !isTop && outs >= 3
 
-        val isCalledNow = when {
-            inning < targetInning -> false
-            isTop && homeLead >= targetDiff && isTopEnded -> true
-            !isTop && homeLead >= targetDiff -> true // サヨナラコールド成立
-            !isTop && visitorLead >= targetDiff && isBottomEnded -> true
+        val isCalledNow = arrivedRule != null && when {
+            isTop && homeLead >= arrivedRule.runDiff && isTopEnded -> true
+            !isTop && homeLead >= arrivedRule.runDiff -> true // サヨナラコールド成立
+            !isTop && visitorLead >= arrivedRule.runDiff && isBottomEnded -> true
             else -> false
         }
         if (isCalledNow) {
             return MercyRuleEvaluation(
                 state = MercyRuleState.CALLED,
-                targetInning = targetInning,
-                targetRunDiff = targetDiff,
+                targetInning = arrivedRule.inning,
+                targetRunDiff = arrivedRule.runDiff,
                 runsNeeded = 0,
                 label = "🏁 点差コールド成立"
             )
         }
 
-        val isPendingEnd = inning == targetInning && isTop && visitorLead >= targetDiff
+        val isPendingEnd = arrivedRule != null && isTop && visitorLead >= arrivedRule.runDiff
         if (isPendingEnd) {
+            val runsToAvoid = (visitorLead - arrivedRule.runDiff + 1).coerceAtLeast(1)
             val label = if (myTeamIsHome) {
-                "🛡️ ${targetInning}回裏で${targetDiff - homeLead}点返さないとコールド"
+                "🛡️ ${inning}回裏で${runsToAvoid}点返さないとコールド"
             } else {
-                "✅ ${targetInning}回裏終了でコールド圏内"
+                "✅ ${inning}回裏終了でコールド圏内"
             }
             return MercyRuleEvaluation(
                 state = MercyRuleState.PENDING_HALF_END,
-                targetInning = targetInning,
-                targetRunDiff = targetDiff,
+                targetInning = arrivedRule.inning,
+                targetRunDiff = arrivedRule.runDiff,
                 runsNeeded = 0,
                 label = label
             )
         }
 
         return if (myLead >= 0) {
-            val needed = (targetDiff - myLead).coerceAtLeast(1)
+            val label = if (myLead >= targetDiff) {
+                "✅ コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
+            } else {
+                val needed = (targetDiff - myLead).coerceAtLeast(1)
+                "⚡ あと${needed}点で${targetInning}回コールド"
+            }
+            val needed = (targetDiff - myLead).coerceAtLeast(0)
             MercyRuleEvaluation(
                 state = MercyRuleState.LEADING_APPROACHING,
                 targetInning = targetInning,
                 targetRunDiff = targetDiff,
                 runsNeeded = needed,
-                label = "⚡ あと${needed}点で${targetInning}回コールド"
+                label = label
             )
         } else {
             val oppLead = -myLead
-            val allowed = (targetDiff - oppLead).coerceAtLeast(1)
+            val label = if (oppLead >= targetDiff) {
+                "🛡️ コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
+            } else {
+                val allowed = (targetDiff - oppLead).coerceAtLeast(1)
+                "🛡️ あと${allowed}点失うと${targetInning}回コールド"
+            }
+            val allowed = (targetDiff - oppLead).coerceAtLeast(0)
             MercyRuleEvaluation(
                 state = MercyRuleState.TRAILING_DANGER,
                 targetInning = targetInning,
                 targetRunDiff = targetDiff,
                 runsNeeded = allowed,
-                label = "🛡️ あと${allowed}点失うと${targetInning}回コールド"
+                label = label
             )
         }
     }

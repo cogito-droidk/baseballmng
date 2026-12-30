@@ -31,11 +31,17 @@ object GuestFielderHelper {
     }
 
     /**
-     * スタメンが9人未満のとき、助っ人守備エントリを追加可能かどうか。
+     * スタメンが規定人数（通常9人／Tボール・トスボール10人）未満のとき、助っ人守備エントリを追加可能かどうか。
      */
-    fun canAddGuestFielder(lineups: List<GameLineup>, teamId: Long): Boolean {
+    fun canAddGuestFielder(
+        lineups: List<GameLineup>,
+        teamId: Long,
+        isTeeBall: Boolean = false,
+        isTossBall: Boolean = false
+    ): Boolean {
+        val maxFielders = PlayClassification.maxFieldersFor(isTeeBall, isTossBall)
         val battingCount = activeBattingLineup(lineups, teamId).size
-        return battingCount in 1..8
+        return battingCount in 1 until maxFielders
     }
 
     /**
@@ -50,8 +56,10 @@ object GuestFielderHelper {
         val hasAtBat = pitchRecords.any {
             it.gameId == lineup.gameId &&
                 it.batterId == lineup.playerId &&
-                it.pitchResult != "選手交代" &&
-                it.pitchResult != "チェンジ"
+                it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                it.eventType != PitchRecord.EVENT_RUNNER &&
+                !PlayClassification.isNonAtBatPitchResult(it.pitchResult)
         }
         return !hasAtBat
     }

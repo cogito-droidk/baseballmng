@@ -116,6 +116,10 @@ object PlayClassification {
         return !record.playResultType.isNullOrBlank() || record.playResultDetail in STRIKEOUT_DETAILS
     }
 
+    /** 選手交代・チェンジ・牽制などの非打席結果かどうか（単一ソース）。 */
+    fun isNonAtBatPitchResult(pitchResult: String): Boolean =
+        pitchResult in NON_AT_BAT_PITCH_RESULTS
+
     /**
      * このレコードが投手の投球数にカウントされるかどうかを判定する。
      * 申告敬遠・牽制・選手交代・チェンジ・isPitchCounted=false は除外する。

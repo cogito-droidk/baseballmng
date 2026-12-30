@@ -377,7 +377,15 @@ internal class BackupCoordinator(
                 if (importedTools != null && practiceToolsStore != null) {
                     val sanitizedTools = importedTools.copy(
                         speedGunRecords = importedTools.speedGunRecords.distinctBy { it.id },
-                        baseRunningRecords = importedTools.baseRunningRecords.distinctBy { it.id }
+                        baseRunningRecords = importedTools.baseRunningRecords.distinctBy { it.id },
+                        speedGunSummaries = importedTools.speedGunSummaries.distinctBy {
+                            it.playerId to String.format(java.util.Locale.US, "%.2f", it.distanceMeters)
+                        },
+                        baseRunningSummaries = importedTools.baseRunningSummaries.distinctBy {
+                            it.playerId to (it.drillType.ifBlank {
+                                PracticeToolsLogic.buildBaseRunningDrillType(it.baseLengthMeters, it.baseCount)
+                            })
+                        }
                     )
                     val okTools = practiceToolsStore.replaceFromBackup(sanitizedTools)
                     if (!okTools) {

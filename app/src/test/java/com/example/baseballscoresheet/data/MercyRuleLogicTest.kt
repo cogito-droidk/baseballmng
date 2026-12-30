@@ -67,4 +67,40 @@ class MercyRuleLogicTest {
         )
         assertTrue(summary.contains("コールド:3回10差/4回7差"))
     }
+
+    @Test
+    fun evaluateMercyRule_fixesTrailingSignAndKeepsArrivedRuleActive() {
+        // 3回表 0-10（後攻視点）: 1点返さないとコールド
+        val pendingHome = TournamentRuleLogic.evaluateMercyRule(
+            inning = 3, isTop = true, outs = 1,
+            visitorScore = 10, homeScore = 0, myTeamIsHome = true,
+            maxInnings = 6, mercyRules = rules
+        )
+        assertEquals(MercyRuleState.PENDING_HALF_END, pendingHome?.state)
+        assertTrue("Expected 1点返さないとコールド, got ${pendingHome?.label}", pendingHome?.label?.contains("1点返さないとコールド") == true)
+
+        // 4回以降も 3回10点差ルール（既到来）が引き続き有効（より緩い7点差があれば最小 runDiff を採用）
+        val inning4 = TournamentRuleLogic.evaluateMercyRule(
+            inning = 4, isTop = true, outs = 1,
+            visitorScore = 10, homeScore = 0, myTeamIsHome = true,
+            maxInnings = 6, mercyRules = listOf(MercyRuleCondition(3, 10))
+        )
+        assertEquals(MercyRuleState.PENDING_HALF_END, inning4?.state)
+
+        // 既到来前かつ既に点差 >= targetDiff の場合は「コールド圏内」
+        val earlyZone = TournamentRuleLogic.evaluateMercyRule(
+            inning = 2, isTop = false, outs = 1,
+            visitorScore = 0, homeScore = 12, myTeamIsHome = true,
+            maxInnings = 6, mercyRules = rules
+        )
+        assertTrue(earlyZone?.label?.contains("コールド圏内") == true)
+    }
+
+    @Test
+    fun gameSetupRuleState_preservesMercyRulesRoundTrip() {
+        val cfg = TournamentRuleConfig(maxInnings = 6, mercyRules = rules)
+        val state = TournamentRuleLogic.applyTournamentRule(cfg)
+        assertEquals(rules, state.mercyRules)
+        assertEquals(rules, state.toRuleConfig().mercyRules)
+    }
 }

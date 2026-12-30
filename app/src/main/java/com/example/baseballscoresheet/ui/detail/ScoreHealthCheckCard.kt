@@ -51,7 +51,7 @@ fun ScoreHealthCheckCard(
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
                 CircularProgressIndicator(
-                    progress = { report.healthScorePercent / 100f },
+                    progress = { (report.healthScorePercent / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier.size(44.dp),
                     strokeWidth = 4.dp,
                     color = if (report.isAllClear) {

@@ -54,7 +54,7 @@ class PracticeToolsLogicTest {
     }
 
     @Test
-    fun findPersonalBests_andRunningAbilityBonus() {
+    fun findPersonalBests_andSessionSummaryUpsert() {
         val speedRecords = listOf(
             SpeedGunRecord(id = 1, playerId = 10L, speedKmh = 82.0),
             SpeedGunRecord(id = 2, playerId = 10L, speedKmh = 91.5),
@@ -70,10 +70,35 @@ class PracticeToolsLogicTest {
         )
         assertEquals(3900L, PracticeToolsLogic.findBaseRunningPersonalBest(runRecords, 10L, 23.0, 1)?.elapsedMillis)
 
-        // Bonus only applies when player is enabled
-        assertEquals(0, PracticeToolsLogic.computeRunningAbilityBonus(runRecords, emptySet(), 10L))
-        val bonus = PracticeToolsLogic.computeRunningAbilityBonus(runRecords, setOf(10L), 10L)
-        assertTrue(bonus in 1..10)
+        // 選手未設定（playerId <= 0）は保存されない
+        val unset = PracticeToolsLogic.upsertSpeedGunSummary(emptyList(), 0L, 16.0, listOf(80.0, 82.0), 100L)
+        assertTrue(unset.isEmpty())
+
+        // 1回目セッション保存
+        val first = PracticeToolsLogic.upsertSpeedGunSummary(emptyList(), 10L, 16.0, listOf(80.0, 84.0, 88.0), 100L)
+        assertEquals(1, first.size)
+        assertEquals(84.0, first.first().latestAvgKmh, 0.01)
+        assertEquals(88.0, first.first().latestMaxKmh, 0.01)
+        assertEquals(88.0, first.first().pbMaxKmh, 0.01)
+        assertEquals(3, first.first().sampleCount)
+
+        // 同一 (playerId, distanceMeters) での2回目保存 -> 行数は増えず pbMaxKmh は維持される
+        val second = PracticeToolsLogic.upsertSpeedGunSummary(first, 10L, 16.0, listOf(78.0, 82.0), 200L)
+        assertEquals(1, second.size)
+        assertEquals(80.0, second.first().latestAvgKmh, 0.01)
+        assertEquals(82.0, second.first().latestMaxKmh, 0.01)
+        assertEquals(88.0, second.first().pbMaxKmh, 0.01)
+        assertEquals(2, second.first().sampleCount)
+
+        // 走塁サマリー upsert（タイムが短いほど自己ベスト更新）
+        val run1 = PracticeToolsLogic.upsertBaseRunningSummary(emptyList(), 10L, 23.0, 1, listOf(4200L, 4000L), 100L)
+        assertEquals(1, run1.size)
+        assertEquals(4100L, run1.first().latestAvgMillis)
+        assertEquals(4000L, run1.first().pbBestMillis)
+        val run2 = PracticeToolsLogic.upsertBaseRunningSummary(run1, 10L, 23.0, 1, listOf(4300L, 3800L), 200L)
+        assertEquals(1, run2.size)
+        assertEquals(4050L, run2.first().latestAvgMillis)
+        assertEquals(3800L, run2.first().pbBestMillis)
     }
 
     @Test

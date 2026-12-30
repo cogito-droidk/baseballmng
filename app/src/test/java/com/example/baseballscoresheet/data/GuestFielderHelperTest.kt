@@ -61,4 +61,23 @@ class GuestFielderHelperTest {
         assertEquals(0, converted.battingOrder)
         assertTrue(GuestFielderHelper.isExcludedFromBattingStats(converted))
     }
+
+    @Test
+    fun canAddGuestFielder_supportsTenPlayerMode_andExcludesPickoff() {
+        val nineBatters = (1..9).map { order ->
+            GameLineup(gameId = 1L, playerId = order.toLong(), teamId = 10L, battingOrder = order, position = "内野", isStarter = true)
+        }
+        assertFalse(GuestFielderHelper.canAddGuestFielder(nineBatters, 10L, isTeeBall = false))
+        assertTrue(GuestFielderHelper.canAddGuestFielder(nineBatters, 10L, isTeeBall = true))
+
+        val p9 = nineBatters.last()
+        val pickoffOnly = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = p9.playerId, pitcherId = 99L, pitchNumberInAtBat = 0,
+                pitchResult = "牽制", runnerStatusBefore = "100", runnerStatusAfter = "100"
+            )
+        )
+        assertTrue(GuestFielderHelper.canConvertToDefenseOnly(p9, pickoffOnly))
+    }
 }

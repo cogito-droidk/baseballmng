@@ -42,7 +42,6 @@ fun AttendanceListScreen(
     repository: DataRepository,
     onNavigateToEdit: (recordId: Long, teamId: Long, isCopy: Boolean) -> Unit,
     onBack: () -> Unit,
-    onNavigateToTeamBalancer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -250,7 +249,6 @@ fun AttendanceListScreen(
         onOpenCsvImport = {
             csvImportLauncher.safeLaunch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel"), context)
         },
-        onOpenTeamBalancer = onNavigateToTeamBalancer,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },
         onEdit = { record -> onNavigateToEdit(record.id, record.teamId, false) },
         onDuplicate = { record -> onNavigateToEdit(record.id, record.teamId, true) },
@@ -357,7 +355,6 @@ private fun AttendanceListContent(
     fallbackSeasonId: Long?,
     summaryResolver: (AttendanceRecord) -> Pair<AttendanceLogic.AttendanceSummary, AttendanceLogic.AttendanceSummary>,
     onOpenCsvImport: () -> Unit,
-    onOpenTeamBalancer: () -> Unit = {},
     onAddNew: () -> Unit,
     onEdit: (AttendanceRecord) -> Unit,
     onDuplicate: (AttendanceRecord) -> Unit,

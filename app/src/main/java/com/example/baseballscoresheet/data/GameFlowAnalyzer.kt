@@ -84,7 +84,8 @@ object GameFlowAnalyzer {
         val signedExpectancy = if (isMyOffense) re else -re
 
         // 残り攻撃回数（表裏を考慮して0.5回単位で計算）
-        val completedHalves = (inning - 1) * 2 + (if (isTop) 0 else 1)
+        val safeInning = max(inning, 1)
+        val completedHalves = (safeInning - 1) * 2 + (if (isTop) 0 else 1)
         val totalHalves = max(maxInnings, 1) * 2
         val remainingInnings = max((totalHalves - completedHalves) / 2.0, 0.5)
 
@@ -102,11 +103,13 @@ object GameFlowAnalyzer {
         val plays = pitchRecords
             .filter {
                 it.gameId == game.id &&
+                    it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                    it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+                    !PlayClassification.isNonAtBatPitchResult(it.pitchResult) &&
+                    !PlayClassification.isPitchSupplementRecord(it) &&
                     it.pitchResult != "ボール" &&
                     it.pitchResult != "ストライク" &&
-                    it.pitchResult != "ファウル" &&
-                    it.pitchResult != "選手交代" &&
-                    it.pitchResult != "チェンジ"
+                    it.pitchResult != "ファウル"
             }
             .sortedBy { it.id }
 

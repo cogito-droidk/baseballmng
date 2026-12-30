@@ -26,12 +26,41 @@ data class BaseRunningRecord(
     val measuredAt: Long = 0L
 )
 
-/** 練習ツール全体の永続データ。 */
+/** 簡易スピードガン 1選手×距離ごとの最新＋自己ベストサマリー（Batch 21軽量化）。 */
+@Serializable
+data class SpeedGunSummary(
+    val playerId: Long = 0L,
+    val distanceMeters: Double = 16.0,
+    val latestAvgKmh: Double = 0.0,
+    val latestMaxKmh: Double = 0.0,
+    val latestDate: Long = 0L,
+    val pbMaxKmh: Double = 0.0,
+    val sampleCount: Int = 0
+)
+
+/** 走塁ストップウォッチ 1選手×条件ごとの最新＋自己ベストサマリー（Batch 21軽量化）。 */
+@Serializable
+data class BaseRunningSummary(
+    val playerId: Long = 0L,
+    val drillType: String = "",
+    val baseLengthMeters: Double = 23.0,
+    val baseCount: Int = 1,
+    val latestAvgMillis: Long = 0L,
+    val latestBestMillis: Long = 0L,
+    val latestBestMps: Double = 0.0,
+    val latestDate: Long = 0L,
+    val pbBestMillis: Long = 0L,
+    val pbBestMps: Double = 0.0,
+    val sampleCount: Int = 0
+)
+
+/** 練習ツール全体の永続データ（旧ログ互換フィールド維持）。 */
 @Serializable
 data class PracticeToolsData(
     val speedGunRecords: List<SpeedGunRecord> = emptyList(),
     val baseRunningRecords: List<BaseRunningRecord> = emptyList(),
-    val applyRunningSpeedToAbilityPlayerIds: Set<Long> = emptySet()
+    val speedGunSummaries: List<SpeedGunSummary> = emptyList(),
+    val baseRunningSummaries: List<BaseRunningSummary> = emptyList()
 )
 
 enum class PitchDistancePreset(val label: String, val shortLabel: String, val meters: Double?) {

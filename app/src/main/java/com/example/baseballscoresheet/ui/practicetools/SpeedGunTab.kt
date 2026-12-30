@@ -2,9 +2,7 @@ package com.example.baseballscoresheet.ui.practicetools
 
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,18 +10,24 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,50 +44,65 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PitchDistancePreset
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolsLogic
-import com.example.baseballscoresheet.data.SpeedGunRecord
+import com.example.baseballscoresheet.data.SpeedGunSummary
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
-import com.example.baseballscoresheet.ui.components.NeutralTag
 import java.util.Locale
+
+private const val SPEED_SESSION_TARGET = 3
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SpeedGunTab(
     players: List<Player>,
-    records: List<SpeedGunRecord>,
-    onSaveRecord: (SpeedGunRecord) -> Unit,
+    summaries: List<SpeedGunSummary>,
+    onSaveSession: (playerId: Long, distanceMeters: Double, sessionSpeedsKmh: List<Double>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var presetName by rememberSaveable { mutableStateOf(PitchDistancePreset.ELEMENTARY.name) }
     var customDistanceText by rememberSaveable { mutableStateOf("16.0") }
+    var sessionSpeedsCsv by rememberSaveable { mutableStateOf("") }
 
     val selectedPreset = remember(presetName) {
         PitchDistancePreset.entries.find { it.name == presetName } ?: PitchDistancePreset.ELEMENTARY
     }
-    val distanceMeters = remember(selectedPreset, customDistanceText) {
-        selectedPreset.meters ?: (PracticeToolsLogic.parseCustomDistanceMeters(customDistanceText) ?: 16.0)
+    val customDistanceParsed = remember(selectedPreset, customDistanceText) {
+        if (selectedPreset == PitchDistancePreset.CUSTOM) {
+            PracticeToolsLogic.parseCustomDistanceMeters(customDistanceText)
+        } else {
+            selectedPreset.meters
+        }
+    }
+    val isDistanceValid = customDistanceParsed != null && customDistanceParsed > 0.0
+    val distanceMeters = customDistanceParsed ?: 0.0
+
+    val sessionSpeeds = remember(sessionSpeedsCsv) {
+        if (sessionSpeedsCsv.isBlank()) {
+            emptyList()
+        } else {
+            sessionSpeedsCsv.split(',').mapNotNull { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v > 0.0 } }
+        }
+    }
+    val setSessionSpeeds: (List<Double>) -> Unit = { updated ->
+        sessionSpeedsCsv = updated.joinToString(",") { String.format(Locale.US, "%.2f", it) }
     }
 
     var isHolding by remember { mutableStateOf(false) }
     var pressStartNanos by remember { mutableLongStateOf(0L) }
-    var lastSpeedKmh by rememberSaveable { mutableDoubleStateOf(0.0) }
-    var lastSeconds by rememberSaveable { mutableDoubleStateOf(0.0) }
-    var isNewPb by rememberSaveable { mutableStateOf(false) }
     var invalidHint by remember { mutableStateOf<String?>(null) }
 
-    val currentPb = remember(records, selectedPlayerId) {
-        val pid = selectedPlayerId ?: return@remember null
-        PracticeToolsLogic.findSpeedGunPersonalBest(records, pid)
+    val sessionAvg = remember(sessionSpeeds) { PracticeToolsLogic.calculateSessionAverage(sessionSpeeds) }
+    val sessionMax = remember(sessionSpeeds) { PracticeToolsLogic.calculateSessionMax(sessionSpeeds) }
+    val selectedPlayer = remember(players, selectedPlayerId) {
+        selectedPlayerId?.let { pid -> players.find { it.id == pid } }
     }
-    val recentRecords = remember(records, selectedPlayerId) {
-        val filtered = if (selectedPlayerId == null) {
-            records.filter { it.playerId == null }
-        } else {
-            records.filter { it.playerId == selectedPlayerId }
-        }
-        filtered.take(5)
+    val savedSummary = remember(summaries, selectedPlayerId, distanceMeters) {
+        val pid = selectedPlayerId ?: return@remember null
+        if (distanceMeters <= 0.0) return@remember null
+        PracticeToolsLogic.findSpeedGunSummary(summaries, pid, distanceMeters)
     }
 
     Column(
@@ -100,14 +119,10 @@ internal fun SpeedGunTab(
                 OptionalPlayerSelector(
                     players = players,
                     selectedPlayerId = selectedPlayerId,
-                    onSelectPlayer = { pid ->
-                        selectedPlayerId = pid
-                        isNewPb = false
-                    }
+                    onSelectPlayer = { selectedPlayerId = it }
                 )
-
                 Text(
-                    text = "距離プリセット",
+                    text = "投球距離",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -118,133 +133,174 @@ internal fun SpeedGunTab(
                     PitchDistancePreset.entries.forEach { preset ->
                         FilterChip(
                             selected = selectedPreset == preset,
-                            onClick = { presetName = preset.name },
-                            label = { Text(preset.label) }
+                            onClick = {
+                                presetName = preset.name
+                                invalidHint = null
+                            },
+                            label = { Text(preset.shortLabel) }
                         )
                     }
                 }
-
                 if (selectedPreset == PitchDistancePreset.CUSTOM) {
                     OutlinedTextField(
                         value = customDistanceText,
                         onValueChange = { customDistanceText = it },
                         label = { Text("任意距離 (m)") },
-                        placeholder = { Text("例: 15.0") },
+                        supportingText = {
+                            Text(
+                                if (isDistanceValid) "1.0〜50.0m で入力" else "1.0〜50.0 の数値を入力してください",
+                                color = if (isDistanceValid) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
+                            )
+                        },
+                        isError = !isDistanceValid,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
                         shape = AppInputFieldShape,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-
-                Text(
-                    text = "計測モード: 長押し計測（リリースで押し続け、捕球で離す）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
-        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.lg),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-            ) {
-                if (isNewPb) {
-                    NeutralTag(text = "自己ベスト更新！", accent = true)
-                }
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // 平均（安定値）＋ 最速（MAX） 2枚カード並列表示
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            FlatSectionCard(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = if (lastSpeedKmh > 0.0) {
-                            String.format(Locale.US, "%.1f", lastSpeedKmh)
-                        } else {
-                            "--.-"
-                        },
-                        style = MaterialTheme.typography.displayMedium,
+                        text = "平均（安定値）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = sessionAvg?.let { String.format(Locale.US, "%.1f", it) } ?: "--.-",
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "km/h",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
-                Text(
-                    text = if (lastSeconds > 0.0) {
-                        String.format(
-                            Locale.US,
-                            "到達時間: %.3f 秒（距離 %.2f m）",
-                            lastSeconds,
-                            distanceMeters
-                        )
-                    } else {
-                        String.format(Locale.US, "到達時間: -.--- 秒（距離 %.2f m）", distanceMeters)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                invalidHint?.let { hint ->
-                    Text(
-                        text = hint,
+                        text = "km/h ・ ${sessionSpeeds.size} / $SPEED_SESSION_TARGET 球",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    text = "※目安計測（押す・離すタイミングで誤差が出ます）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+            }
+            FlatSectionCard(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "最速（MAX）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = sessionMax?.let { String.format(Locale.US, "%.1f", it) } ?: "--.-",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = savedSummary?.let {
+                            String.format(Locale.US, "自己ベスト %.1f", it.pbMaxKmh)
+                        } ?: "km/h",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
+        // 各球チップ（個別 × 削除）
+        if (sessionSpeeds.isNotEmpty()) {
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text(
+                        text = "計測結果（タップで削除）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        sessionSpeeds.forEachIndexed { idx, kmh ->
+                            InputChip(
+                                selected = false,
+                                onClick = {
+                                    setSessionSpeeds(sessionSpeeds.filterIndexed { i, _ -> i != idx })
+                                },
+                                label = {
+                                    Text(
+                                        text = String.format(Locale.US, "%d球: %.1f", idx + 1, kmh),
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "この計測を削除",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 長押し計測パッド
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 112.dp)
-                .pointerInput(distanceMeters, selectedPlayerId, currentPb?.speedKmh) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        isHolding = true
-                        invalidHint = null
-                        isNewPb = false
-                        pressStartNanos = SystemClock.elapsedRealtimeNanos()
-                        val up = waitForUpOrCancellation()
-                        val endNanos = SystemClock.elapsedRealtimeNanos()
-                        isHolding = false
-                        if (up != null) {
-                            val elapsedNanos = endNanos - pressStartNanos
+                .height(148.dp)
+                .pointerInput(isDistanceValid, distanceMeters, sessionSpeeds) {
+                    detectTapGestures(
+                        onPress = {
+                            if (!isDistanceValid) {
+                                invalidHint = "正しい距離（1.0〜50.0m）を入力してください"
+                                return@detectTapGestures
+                            }
+                            invalidHint = null
+                            isHolding = true
+                            pressStartNanos = SystemClock.elapsedRealtimeNanos()
+                            val released = tryAwaitRelease()
+                            isHolding = false
+                            if (!released) return@detectTapGestures
+                            val elapsedNanos = (SystemClock.elapsedRealtimeNanos() - pressStartNanos).coerceAtLeast(0L)
                             val speed = PracticeToolsLogic.calculatePitchSpeedKmh(distanceMeters, elapsedNanos)
                             if (speed == null) {
-                                invalidHint = "長押し時間が短すぎるか長すぎます。もう一度お試しください"
+                                invalidHint = "長押しの長さが極端だったためスキップしました"
                             } else {
-                                lastSpeedKmh = speed
-                                lastSeconds = PracticeToolsLogic.elapsedNanosToSeconds(elapsedNanos)
-                                val prevPb = currentPb?.speedKmh ?: 0.0
-                                isNewPb = selectedPlayerId != null && speed > prevPb
-                                onSaveRecord(
-                                    SpeedGunRecord(
-                                        playerId = selectedPlayerId,
-                                        distanceMeters = distanceMeters,
-                                        elapsedNanos = elapsedNanos,
-                                        speedKmh = speed,
-                                        measuredAt = System.currentTimeMillis()
-                                    )
-                                )
+                                setSessionSpeeds(sessionSpeeds + speed)
                             }
                         }
-                    }
+                    )
                 },
             shape = RoundedCornerShape(16.dp),
             color = if (isHolding) {
@@ -252,19 +308,20 @@ internal fun SpeedGunTab(
             } else {
                 MaterialTheme.colorScheme.primaryContainer
             },
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.lg),
+                modifier = Modifier.padding(AppSpacing.md),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
                     Text(
-                        text = if (isHolding) "計測中… 捕球したら離してください" else "リリースで押し続けて、捕球で離す",
+                        text = if (isHolding) "計測中… 捕球で離す" else "リリースで押し、捕球で離す",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (isHolding) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
@@ -273,70 +330,101 @@ internal fun SpeedGunTab(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "権限不要（elapsedRealtimeNanos 使用）",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (selectedPlayer == null) {
+                            "お試しモード（保存するには選手を選択）"
+                        } else {
+                            "対象: ${selectedPlayer.name} ・ まとめ保存で上書き"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
                         color = if (isHolding) {
                             MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                         } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        }
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        },
+                        textAlign = TextAlign.Center
                     )
                 }
             }
         }
 
-        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        invalidHint?.let { hint ->
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // 操作行：リセット ／ {選手名}にまとめて保存
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    setSessionSpeeds(emptyList())
+                    invalidHint = null
+                },
+                enabled = sessionSpeeds.isNotEmpty(),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Text("リセット")
+            }
+            Button(
+                onClick = {
+                    val target = selectedPlayer ?: return@Button
+                    if (!isDistanceValid || sessionSpeeds.isEmpty()) return@Button
+                    onSaveSession(target.id, distanceMeters, sessionSpeeds)
+                    setSessionSpeeds(emptyList())
+                    AppToast.show("${target.name}の球速サマリーを保存しました")
+                },
+                enabled = selectedPlayer != null && sessionSpeeds.isNotEmpty() && isDistanceValid,
+                modifier = Modifier.weight(1.6f)
+            ) {
+                Text(
+                    text = if (selectedPlayer != null) {
+                        "${selectedPlayer.name}にまとめて保存"
+                    } else {
+                        "選手を選ぶと保存可"
+                    },
+                    maxLines = 1
+                )
+            }
+        }
+
+        savedSummary?.let { sum ->
+            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "直近の計測",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        text = String.format(Locale.US, "前回の保存記録（%.2fm）", sum.distanceMeters),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = currentPb?.let {
-                            String.format(Locale.US, "PB: %.1f km/h", it.speedKmh)
-                        } ?: "PB: --",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = String.format(
+                            Locale.US,
+                            "前回平均 %.1f km/h ・ 前回最速 %.1f km/h（%d球）",
+                            sum.latestAvgKmh,
+                            sum.latestMaxKmh,
+                            sum.sampleCount
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = String.format(Locale.US, "自己ベスト: %.1f km/h", sum.pbMaxKmh),
+                        style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.primary
                     )
-                }
-                if (recentRecords.isEmpty()) {
-                    Text(
-                        text = "まだ計測履歴がありません",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    recentRecords.forEach { rec ->
-                        val sec = PracticeToolsLogic.elapsedNanosToSeconds(rec.elapsedNanos)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = String.format(Locale.US, "%.1f km/h", rec.speedKmh),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.3f秒 / %.2fm", sec, rec.distanceMeters),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
         }

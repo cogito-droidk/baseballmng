@@ -54,4 +54,35 @@ class GameFlowAnalyzerTest {
         assertNotNull(summary.shadowMvpPlay)
         assertTrue((summary.shadowMvpPlay?.wpaDelta ?: 0.0) > 0.1)
     }
+
+    @Test
+    fun analyze_excludesPickoffSubInningAndSupplementRecords() {
+        val game = Game(
+            id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L,
+            location = "A球場", memo = "", isFinished = false, maxInnings = 5
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 1L, pitchNumberInAtBat = 0,
+                pitchResult = "牽制", runnerStatusBefore = "100", runnerStatusAfter = "100"
+            ),
+            PitchRecord(
+                id = 2L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 1L, pitchNumberInAtBat = 0,
+                pitchResult = "選手交代", eventType = PitchRecord.EVENT_SUBSTITUTION,
+                runnerStatusBefore = "100", runnerStatusAfter = "100"
+            ),
+            PitchRecord(
+                id = 3L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 1L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 0, outsRecorded = 0, runsScored = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "100"
+            )
+        )
+        val summary = GameFlowAnalyzer.analyze(game, records, myTeamId = 1L)
+        assertEquals(1, summary.points.size)
+        assertEquals(3L, summary.points.first().recordId)
+    }
 }

@@ -158,10 +158,13 @@ object PitcherRelaySimulator {
                 val newUsed = (usedToday[pitcher.playerId] ?: 0) + estPitches
                 usedToday[pitcher.playerId] = newUsed
                 val remaining = if (dailyLimit > 0) (dailyLimit - newUsed).coerceAtLeast(0) else 0
-                val segWarn = if (dailyLimit > 0 && newUsed > dailyLimit) {
-                    "日次上限超過の見込み"
-                } else {
-                    null
+                val exceedsDaily = dailyLimit > 0 && newUsed > dailyLimit
+                val exceedsWeekly = weeklyLimit > 0 && pitcher.weeklyPitchesUsed + newUsed > weeklyLimit
+                val segWarn = when {
+                    exceedsDaily && exceedsWeekly -> "日次・週次上限超過の見込み"
+                    exceedsDaily -> "日次上限超過の見込み"
+                    exceedsWeekly -> "週次上限超過の見込み"
+                    else -> null
                 }
                 segments.add(
                     PitcherRelaySegment(
