@@ -181,6 +181,9 @@ class JsonFileStore(
     }
 
     fun writeTextAtomically(target: File, content: String) {
+        if (target.isDirectory) {
+            throw java.io.IOException("Target path is a directory: ${target.name}")
+        }
         val parent = target.parentFile ?: baseDir
         if (!parent.exists()) {
             parent.mkdirs()
