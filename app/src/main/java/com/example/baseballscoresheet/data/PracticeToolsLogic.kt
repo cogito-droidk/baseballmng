@@ -230,7 +230,7 @@ object PracticeToolsLogic {
         if (speedSummaries.isEmpty() && data.speedGunRecords.isNotEmpty()) {
             data.speedGunRecords
                 .filter { it.playerId != null && it.playerId > 0L && it.speedKmh > 0.0 }
-                .groupBy { it.playerId!! to it.distanceMeters }
+                .groupBy { (it.playerId ?: 0L) to it.distanceMeters }
                 .forEach { (key, recs) ->
                     val (pid, dist) = key
                     val latest = recs.maxByOrNull { it.measuredAt }
@@ -254,7 +254,7 @@ object PracticeToolsLogic {
         if (runSummaries.isEmpty() && data.baseRunningRecords.isNotEmpty()) {
             data.baseRunningRecords
                 .filter { it.playerId != null && it.playerId > 0L && it.elapsedMillis > 0L }
-                .groupBy { Triple(it.playerId!!, it.baseLengthMeters, it.baseCount) }
+                .groupBy { Triple(it.playerId ?: 0L, it.baseLengthMeters, it.baseCount) }
                 .forEach { (key, recs) ->
                     val (pid, len, count) = key
                     val latest = recs.maxByOrNull { it.measuredAt }
