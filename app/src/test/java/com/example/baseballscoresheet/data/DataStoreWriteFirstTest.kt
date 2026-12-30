@@ -17,7 +17,7 @@ import org.junit.Test
  */
 class DataStoreWriteFirstTest {
 
-    private fun withTempDir(block: (File) -> Unit) {
+    private inline fun withTempDir(block: (File) -> Unit) {
         val dir = Files.createTempDirectory("datastore_write_first_").toFile()
         try {
             block(dir)
