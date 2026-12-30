@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.practicetools
 
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -19,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -329,8 +332,16 @@ internal fun BaseRunningStopwatchTab(
             }
         }
 
-        // ライブタイマー表示
-        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+        // ライブタイマー表示（待機時 surfaceContainerLow + outlineVariant / 計測中のみ primary 反転）
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = if (isRunning) 1.5.dp else 1.dp,
+                color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            )
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -343,20 +354,24 @@ internal fun BaseRunningStopwatchTab(
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    color = if (isRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = liveMetrics?.let {
                         String.format(Locale.US, "距離 %.1fm ・ 推定 %.2f m/s", it.distanceMeters, it.speedMps)
                     } ?: String.format(Locale.US, "距離 %.1fm", totalDistance),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isRunning) {
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
                 hintMessage?.let { msg ->
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = if (isRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.error
                     )
                 }
             }

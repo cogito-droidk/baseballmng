@@ -137,11 +137,12 @@ fun PracticeToolsHubScreen(
                         SpeedGunTab(
                             players = myPlayers,
                             summaries = toolsData.speedGunSummaries,
-                            onSaveSession = { playerId, distanceMeters, sessionSpeedsKmh ->
+                            onSaveSession = { playerId, distanceMeters, sessionSpeedsKmh, isRubberBall ->
                                 repository.saveSpeedGunSession(
                                     playerId = playerId,
                                     distanceMeters = distanceMeters,
-                                    sessionSpeedsKmh = sessionSpeedsKmh
+                                    sessionSpeedsKmh = sessionSpeedsKmh,
+                                    isRubberBall = isRubberBall
                                 )
                             },
                             onDeleteSummary = { playerId, distanceMeters ->
