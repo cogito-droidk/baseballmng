@@ -124,7 +124,9 @@ object GrowthGhostCalculator {
             norm != null && norm <= cutoff
         }
         if (pastGames.isEmpty()) return null
-        val resolvedStartDate = resolvePastStartDate(baseFilter, currentSeason, referenceDate)
+        val resolvedStartDate = baseFilter?.let {
+            StatsCalculator.resolveDateBounds(it, referenceDate, currentSeason).first.orEmpty()
+        }.orEmpty()
         val pastFilter = (baseFilter ?: StatsFilterConfig()).copy(
             period = StatsPeriodFilter.CUSTOM,
             customStartDate = resolvedStartDate,
@@ -153,33 +155,5 @@ object GrowthGhostCalculator {
             currentSeason = currentSeason
         )
         return pastProfiles[playerId]?.radar
-    }
-
-    private fun resolvePastStartDate(
-        baseFilter: StatsFilterConfig?,
-        currentSeason: TeamSeason?,
-        referenceDate: Calendar
-    ): String {
-        val filter = baseFilter ?: return ""
-        return when (filter.period) {
-            StatsPeriodFilter.CUSTOM -> filter.customStartDate
-            StatsPeriodFilter.CURRENT_SEASON -> {
-                val bounds = currentSeason?.let { SeasonLogic.seasonDateBounds(it) }
-                bounds?.first.orEmpty()
-            }
-            StatsPeriodFilter.THIS_YEAR -> {
-                String.format(java.util.Locale.US, "%04d-01-01", referenceDate.get(Calendar.YEAR))
-            }
-            StatsPeriodFilter.THIS_MONTH -> {
-                val y = referenceDate.get(Calendar.YEAR)
-                val m = referenceDate.get(Calendar.MONTH) + 1
-                String.format(java.util.Locale.US, "%04d-%02d-01", y, m)
-            }
-            StatsPeriodFilter.LAST_30_DAYS -> {
-                val cal = (referenceDate.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -30) }
-                SeasonLogic.formatDateYmd(cal)
-            }
-            StatsPeriodFilter.ALL -> ""
-        }
     }
 }

@@ -1248,7 +1248,7 @@ object StatsCalculator {
         StatsGameTypeFilter.TOSS_BALL -> game.isTossBall
     }
 
-    private fun resolveDateBounds(
+    internal fun resolveDateBounds(
         filter: StatsFilterConfig,
         ref: Calendar,
         currentSeason: TeamSeason? = null
