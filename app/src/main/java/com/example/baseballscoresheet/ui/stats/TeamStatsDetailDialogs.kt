@@ -123,7 +123,7 @@ internal fun BatterDetailDialog(
 ) {
     val badge = if (batter.uniformNumber >= 0) "#${batter.uniformNumber} " else ""
     var selectedTab by rememberSaveable(batter.playerId) { mutableIntStateOf(0) } // 0=基本, 1=打球方向, 2=スプリット
-    val showAnalysisTabs = myAttackRecords.isNotEmpty()
+    val showAnalysisTabs = myAttackRecords.any { it.batterId == batter.playerId }
     AppFormBottomSheet(
         title = "$badge${batter.playerName}（打撃詳細）",
         onDismiss = onDismiss,

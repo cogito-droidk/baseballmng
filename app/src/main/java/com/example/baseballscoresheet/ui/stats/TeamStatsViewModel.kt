@@ -1243,10 +1243,11 @@ class TeamStatsViewModel(
             } else {
                 val prevEr = prev.earnedRuns
                 val lineEr = line.earnedRuns
-                val mergedEr = if (prevEr != null && lineEr != null) {
-                    prevEr + lineEr
-                } else {
-                    null
+                val mergedEr = when {
+                    prevEr != null && lineEr != null -> prevEr + lineEr
+                    prevEr != null -> prevEr + line.runsAllowed
+                    lineEr != null -> prev.runsAllowed + lineEr
+                    else -> null
                 }
                 prev.copy(
                     gamesPitched = prev.gamesPitched + line.gamesPitched,

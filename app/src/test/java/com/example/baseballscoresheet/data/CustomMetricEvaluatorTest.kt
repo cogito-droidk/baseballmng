@@ -205,7 +205,9 @@ class CustomMetricEvaluatorTest {
         )
         assertNotNull(CustomMetricEvaluator.evaluateBatter("ISO", batter))
         assertNotNull(CustomMetricEvaluator.evaluateBatter("BABIP", batter))
-        assertEquals(20.0, requireNotNull(CustomMetricEvaluator.evaluateBatter("K%", batter)), 0.0001)
+        val kRate = requireNotNull(CustomMetricEvaluator.evaluateBatter("K%", batter))
+        assertEquals(0.20, kRate, 0.0001)
+        assertEquals("20.0%", CustomMetricEvaluator.formatValue(kRate, CustomMetricFormat.PERCENT1))
         assertEquals(0.5, requireNotNull(CustomMetricEvaluator.evaluateBatter("BB/K", batter)), 0.0001)
         assertEquals(1.0, requireNotNull(CustomMetricEvaluator.evaluateBatter("SF", batter)), 0.0001)
         assertEquals(0.0, requireNotNull(CustomMetricEvaluator.evaluateBatter("SH", batter)), 0.0001)
@@ -217,7 +219,9 @@ class CustomMetricEvaluatorTest {
             strikeouts = 7, walks = 2, hitsAllowed = 3, runsAllowed = 1, earnedRuns = 1
         )
         assertEquals(3.5, requireNotNull(CustomMetricEvaluator.evaluatePitcher("K/BB", pitcher)), 0.0001)
-        assertEquals(60.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("STRIKE_RATE", pitcher)), 0.0001)
+        val strikeRate = requireNotNull(CustomMetricEvaluator.evaluatePitcher("STRIKE_RATE", pitcher))
+        assertEquals(0.60, strikeRate, 0.0001)
+        assertEquals("60.0%", CustomMetricEvaluator.formatValue(strikeRate, CustomMetricFormat.PERCENT1))
         assertEquals(7.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("K/7", pitcher)), 0.0001)
         assertEquals(2.0, requireNotNull(CustomMetricEvaluator.evaluatePitcher("BB/7", pitcher)), 0.0001)
 

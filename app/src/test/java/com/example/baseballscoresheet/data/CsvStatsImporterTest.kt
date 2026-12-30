@@ -264,6 +264,24 @@ class CsvStatsImporterTest {
     }
 
     @Test
+    fun matchPlayer_stripsLeadingApostropheAndSupportsAnonymizedHashName() {
+        val csv = """
+            背番号,選手名,打席,安打
+            '4,#4,4,2
+        """.trimIndent()
+        val result = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, players)
+        assertEquals(1, result.batterRows.size)
+        assertEquals(players.first { it.defaultUniformNumber == 4 }.id, result.batterRows.first().matchedPlayer?.id)
+    }
+
+    @Test
+    fun parseInningsToOutsOrNull_handlesFullWidthDigitsAndDot() {
+        assertEquals(7, CsvStatsImporter.parseInningsToOutsOrNull("２．１"))
+        assertEquals(6, CsvStatsImporter.parseInningsToOutsOrNull("2.0"))
+        assertEquals(6, CsvStatsImporter.parseInningsToOutsOrNull("'2.0"))
+    }
+
+    @Test
     fun parse_supportsQuotedNewlinesAndRejectsNegativeScoresAndInvalidDates() {
         val csv = "日付,対戦相手,得点,失点,メモ\n" +
             "2026-04-12,東小ベアーズ,5,2,\"1行目\n2行目\"\n" +

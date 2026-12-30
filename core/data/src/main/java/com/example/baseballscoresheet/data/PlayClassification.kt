@@ -91,7 +91,8 @@ object PlayClassification {
      * 投球結果がストライク（見逃し/空振り/ファウル/インプレイ）に該当するか判定する。
      */
     fun isStrikePitchResult(record: PitchRecord): Boolean =
-        record.pitchResult in STRIKE_PITCH_RESULTS
+        record.pitchResult in STRIKE_PITCH_RESULTS ||
+            (record.eventType == PitchRecord.EVENT_RUNNER && record.playResultDetail == "ファウル落球エラー")
 
     /**
      * 初球ストライク率の分母となる「有効な1球目」かどうかを判定する。

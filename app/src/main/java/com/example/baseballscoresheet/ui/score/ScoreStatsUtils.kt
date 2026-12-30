@@ -317,6 +317,7 @@ object ScoreStatsUtils {
         var currentHalfKey: Pair<Int, Boolean>? = null
 
         for (rec in normalized) {
+            if (PlayClassification.isNeutralizedAfterThirdOut(rec)) continue
             if (rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ") {
                 currentHalfKey = null
                 tracker.reset()
@@ -333,18 +334,26 @@ object ScoreStatsUtils {
             if (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") {
                 val newId = rec.subNewPlayerId
                 val subBase = rec.subBase
-                if (subBase != null && newId != null && newId > 0L) {
-                    tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { it > 0L })
-                } else if (subBase == null && newId != null && newId > 0L &&
-                    (rec.playResultDetail == "代打" || rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
-                ) {
+                val hasValidNew = newId != null && GameStateReducer.isValidPlayerId(newId)
+                val isPinchHitter = rec.playResultDetail == "代打" ||
+                    rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更")
+                if (subBase != null && hasValidNew) {
+                    tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
+                } else if (subBase == null && hasValidNew && isPinchHitter) {
                     tracker.onPinchHitter(rec.batterId, newId)
                 }
                 continue
             }
 
             // 対象投手の登板前・降板後も含めてイニング先頭から責任走者・自責点を追跡
-            val responsibility = tracker.processPlay(rec)
+            val responsibility = tracker.processPlay(
+                record = rec,
+                legacyScoredIds = if (rec.runnerMovements.isEmpty() && rec.runsScored > 0) {
+                    listOfNotNull(rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
+                } else {
+                    emptyList()
+                }
+            )
             for (attr in responsibility.runAttributions) {
                 if (attr.pitcherId == pitcherId) {
                     runsAllowed += attr.runsAllowed

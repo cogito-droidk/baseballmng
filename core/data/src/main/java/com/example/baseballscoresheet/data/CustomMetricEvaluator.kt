@@ -96,7 +96,8 @@ object CustomMetricEvaluator {
         val iso = if (slgVal != null && avgVal != null) slgVal - avgVal else null
         val babipDenom = b.ab - b.strikeouts - b.homeRuns + b.sacFlies
         val babip = if (babipDenom > 0) (b.hits - b.homeRuns).toDouble() / babipDenom else null
-        val kRate = if (b.pa > 0) (b.strikeouts.toDouble() / b.pa) * 100.0 else null
+        // StatsFormatter.percent1 は 0..1 スケールを 100倍表示するため 0..1 に統一
+        val kRate = if (b.pa > 0) b.strikeouts.toDouble() / b.pa else null
         val bbPerK = if (b.strikeouts > 0) b.walks.toDouble() / b.strikeouts else null
         val env: Map<String, Double?> = mapOf(
             "PA" to b.pa.toDouble(),
@@ -131,7 +132,7 @@ object CustomMetricEvaluator {
     fun evaluatePitcher(formula: String, p: PitcherStats): Double? {
         val ip = p.outsRecorded / 3.0
         val kPerBb = if (p.walks > 0) p.strikeouts.toDouble() / p.walks else null
-        val strikeRate = p.strikeRate?.let { it * 100.0 }
+        val strikeRate = p.strikeRate
         val kPer7 = if (ip > 0.0) (p.strikeouts * 7.0) / ip else null
         val bbPer7 = if (ip > 0.0) (p.walks * 7.0) / ip else null
         val env: Map<String, Double?> = mapOf(

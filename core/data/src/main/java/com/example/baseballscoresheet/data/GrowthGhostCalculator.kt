@@ -113,13 +113,17 @@ object GrowthGhostCalculator {
         lineups: List<GameLineup>,
         substitutions: List<GameSubstitution>,
         attendanceRecords: List<AttendanceRecord>,
-        referenceDate: Calendar = Calendar.getInstance()
+        referenceDate: Calendar = Calendar.getInstance(),
+        baseFilter: StatsFilterConfig? = null
     ): PlayerRadarParams? {
         if (period == GrowthGhostPeriod.NONE) return null
         val cutoff = computeCutoffDate(period, referenceDate)
-        val pastGames = games.filter { it.date.isNotBlank() && it.date <= cutoff }
+        val pastGames = games.filter { g ->
+            val norm = SeasonLogic.normalizeDateOrNull(g.date)
+            norm != null && norm <= cutoff
+        }
         if (pastGames.isEmpty()) return null
-        val pastFilter = StatsFilterConfig(
+        val pastFilter = (baseFilter ?: StatsFilterConfig()).copy(
             period = StatsPeriodFilter.CUSTOM,
             customStartDate = "",
             customEndDate = cutoff
