@@ -121,13 +121,21 @@ object FastTranscribeEngine {
             }
 
             FastTranscribeAtBatKind.ERROR -> {
-                val errFielder = primary ?: 6
-                FastTranscribeFieldingResolution(
-                    selectedFielders = listOf(errFielder),
-                    playSequence = "${errFielder}E",
-                    errorFielder = errFielder,
-                    battedBallType = null
-                )
+                if (primary != null) {
+                    FastTranscribeFieldingResolution(
+                        selectedFielders = listOf(primary),
+                        playSequence = "${primary}E",
+                        errorFielder = primary,
+                        battedBallType = null
+                    )
+                } else {
+                    FastTranscribeFieldingResolution(
+                        selectedFielders = emptyList(),
+                        playSequence = null,
+                        errorFielder = null,
+                        battedBallType = null
+                    )
+                }
             }
 
             FastTranscribeAtBatKind.DOUBLE_PLAY -> {

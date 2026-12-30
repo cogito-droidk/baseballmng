@@ -678,13 +678,23 @@ object CsvStatsImporter {
     private val MIXED_FRACTION_INNINGS_REGEX = Regex("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$")
     private val FRACTION_ONLY_INNINGS_REGEX = Regex("^(\\d+)\\s*/\\s*(\\d+)$")
 
+    private fun normalizeFullWidthDigits(raw: String): String = buildString(raw.length) {
+        for (ch in raw) {
+            when (ch) {
+                in '０'..'９' -> append('0' + (ch - '０'))
+                '．' -> append('.')
+                '／' -> append('/')
+                '　' -> append(' ')
+                else -> append(ch)
+            }
+        }
+    }
+
     fun parseInningsToOutsOrNull(raw: String?): Int? {
-        val text = raw?.trim()
-            ?.removeSuffix("回")
-            ?.trim()
-            ?.replace('　', ' ')
-            ?.replace('／', '/')
-            .orEmpty()
+        val text = normalizeFullWidthDigits(raw?.trim().orEmpty())
+            .removePrefix("'")
+            .removeSuffix("回")
+            .trim()
         if (text.isEmpty()) return 0
         if (text.startsWith("-")) return null
 
@@ -727,20 +737,29 @@ object CsvStatsImporter {
         rowLabel: String,
         warnings: MutableList<String>
     ): Player? {
-        val num = numberStr.removePrefix("#").trim().toIntOrNull()
-        val normalizedName = nameStr.replace(" ", "").replace("　", "")
+        val cleanNumber = normalizeFullWidthDigits(numberStr).removePrefix("'").removePrefix("#").trim()
+        val cleanName = nameStr.trim().removePrefix("'").trim()
+        val anonymMatch = Regex("""^#(\d+)$""").matchEntire(cleanName)
+        val num = cleanNumber.toIntOrNull() ?: anonymMatch?.groupValues?.get(1)?.toIntOrNull()
+        val isAnonymizedName = anonymMatch != null
+        val normalizedName = if (isAnonymizedName) "" else cleanName.replace(" ", "").replace("　", "")
         if (num != null) {
             val byNumList = myPlayers.filter { it.defaultUniformNumber == num }
             if (byNumList.isNotEmpty()) {
                 if (normalizedName.isNotEmpty()) {
-                    val exactMatch = byNumList
+                    val exactMatches = byNumList
                         .filter { it.name.replace(" ", "").replace("　", "") == normalizedName }
                         .sortedByDescending { it.isActive }
-                        .firstOrNull()
-                    if (exactMatch != null) return exactMatch
+                    if (exactMatches.size > 1) {
+                        warnings.add("${rowLabel}: 背番号(#$num)・氏名「$cleanName」に一致する選手が複数います。先頭の選手を割り当てました。")
+                    }
+                    if (exactMatches.isNotEmpty()) return exactMatches.first()
                     val samplePlayer = byNumList.sortedByDescending { it.isActive }.first()
-                    warnings.add("${rowLabel}: 背番号(#$num)の登録選手「${samplePlayer.name}」とCSVの氏名「$nameStr」が一致しないため未紐付けにしました。")
+                    warnings.add("${rowLabel}: 背番号(#$num)の登録選手「${samplePlayer.name}」とCSVの氏名「$cleanName」が一致しないため未紐付けにしました。")
                     return null
+                }
+                if (byNumList.size > 1) {
+                    warnings.add("${rowLabel}: 背番号(#$num)の登録選手が複数いるため、現役優先で先頭選手を割り当てました。")
                 }
                 return byNumList.sortedByDescending { it.isActive }.first()
             }

@@ -170,7 +170,7 @@ fun TeamStatsScreen(
     val practiceToolsData by repository.practiceToolsData.collectAsState()
     val myTeamId = uiState.snapshot.myTeam?.id
     val currentSeason = remember(uiState.myTeamSeasons) {
-        uiState.myTeamSeasons.firstOrNull { it.isCurrent } ?: uiState.myTeamSeasons.firstOrNull()
+        com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(uiState.myTeamSeasons)
     }
     val filteredScoreGames = remember(allGames, myTeamId, uiState.filter, currentSeason) {
         filterScoreGamesForStats(
@@ -238,7 +238,8 @@ fun TeamStatsScreen(
                 pitchRecords = allPitchRecords,
                 lineups = repository.lineups.value,
                 substitutions = repository.substitutions.value,
-                attendanceRecords = repository.attendanceRecords.value
+                attendanceRecords = repository.attendanceRecords.value,
+                baseFilter = uiState.filter
             )
         },
         speedGunSummaries = practiceToolsData.speedGunSummaries,
