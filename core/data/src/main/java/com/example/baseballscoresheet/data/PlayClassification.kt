@@ -375,12 +375,6 @@ object PlayClassification {
             record.playResultDetail == null &&
             record.runnerMovements.isEmpty()
 
-    /**
-     * タイブレーク走者配置レコードかどうかを判定する。
-     */
-    fun isTieBreakerRecord(record: PitchRecord): Boolean =
-        record.playResultDetail == "タイブレーク配置"
-
     fun isWalkOrHbp(record: PitchRecord): Boolean = record.playResultDetail in WALK_AND_HBP_DETAILS
 
     fun isStrikeout(record: PitchRecord): Boolean = record.playResultDetail in STRIKEOUT_DETAILS
