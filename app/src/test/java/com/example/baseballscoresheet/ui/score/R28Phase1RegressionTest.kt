@@ -133,7 +133,7 @@ class R28Phase1RegressionTest {
             teamId = 1L,
             useTimeDecay = false
         )
-        assertEquals(3.0, map[10L]?.stolenBases ?: 0.0, 0.001)
+        assertEquals(3.0, map[10L]?.weightedStolenBases ?: 0.0, 0.001)
     }
 
     @Test
@@ -152,8 +152,7 @@ class R28Phase1RegressionTest {
         )
         val adjusted = FastTranscribeEngine.adjustPreviousAtBatRecord(
             record = baseRec,
-            adjustKind = FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE,
-            orderNum = 2
+            adjustKind = FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE
         )
         assertEquals(1, adjusted?.runsScored)
         assertEquals(0, adjusted?.rbi)
