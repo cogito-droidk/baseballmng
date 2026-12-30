@@ -188,6 +188,38 @@ class LineupSimulatorActionsTest {
     }
 
     @Test
+    fun resolveSimulatorTeamPlayers_synthesizesGuestPlayersEvenWithDivisionFilter() {
+        val players = listOf(
+            Player(1L, 1L, "現役A", "", 1, "右投右打", isActive = true, divisionIds = listOf(10L)),
+            Player(2L, 1L, "別部門B", "", 2, "右投右打", isActive = true, divisionIds = listOf(20L))
+        )
+        val guestLineup = GameLineup(
+            gameId = 100L,
+            playerId = -1100L,
+            teamId = 1L,
+            battingOrder = 0,
+            position = "ライト",
+            isStarter = true,
+            isDefenseOnly = true,
+            guestDisplayName = "助っ人A"
+        )
+        val resolved = resolveSimulatorTeamPlayers(
+            allPlayers = players,
+            selectedTeamId = 1L,
+            planSeasonId = null,
+            allSeasonPlayers = emptyList(),
+            simulatorLineups = listOf(guestLineup),
+            selectedDivisionFilterId = 10L
+        )
+        assertEquals(listOf(1L, -1100L), resolved.map { it.id })
+        val guest = resolved.first { it.id == -1100L }
+        assertEquals("助っ人A", guest.name)
+        assertEquals("ライト", guest.defaultPosition)
+        assertEquals(true, guest.isTemporary)
+        assertEquals(true, guest.isActive)
+    }
+
+    @Test
     fun syncSimulatorLineupsFromDb_detectsDhAndAppendsNewTeamPlayersAsBench() {
         val players = samplePlayers(4)
         val savedDb = listOf(
