@@ -79,8 +79,7 @@ class GameDataStore(
                 GamePreset(3L, "中学生", 90, 70, 80, 7, "3アウト", true),
                 GamePreset(4L, "一般", 90, 90, 100, 9, "3アウト", true)
             )
-            _presets.value = defaults
-            store.writeList(presetsFile, defaults)
+            store.commitList(presetsFile, _presets, defaults)
         }
     }
 
@@ -105,27 +104,45 @@ class GameDataStore(
 
     suspend fun deleteGame(gameId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val currentGames = _games.value.filter { it.id != gameId }
-            _games.value = currentGames
-            store.writeList(gamesFile, currentGames)
+            val prevGames = _games.value
+            val prevLineups = _gameLineups.value
+            val prevRecords = _pitchRecords.value
+            val prevSubs = _substitutions.value
 
-            val currentGameLineups = _gameLineups.value.filter { it.gameId != gameId }
-            if (currentGameLineups.size != _gameLineups.value.size) {
-                _gameLineups.value = currentGameLineups
-                store.writeList(lineupsFile, currentGameLineups)
-                refreshCombinedLineupsLocked()
+            val currentGames = prevGames.filter { it.id != gameId }
+            val currentLineups = prevLineups.filter { it.gameId != gameId }
+            val currentRecords = prevRecords.filter { it.gameId != gameId }
+            val currentSubs = prevSubs.filter { it.gameId != gameId }
+
+            val lineupsChanged = currentLineups.size != prevLineups.size
+            val recordsChanged = currentRecords.size != prevRecords.size
+            val subsChanged = currentSubs.size != prevSubs.size
+
+            val rollbacks = mutableListOf<() -> Unit>()
+            var ok = store.writeList(gamesFile, currentGames)
+            if (ok) rollbacks.add { store.writeList(gamesFile, prevGames) }
+            if (ok && lineupsChanged) {
+                ok = store.writeList(lineupsFile, currentLineups)
+                if (ok) rollbacks.add { store.writeList(lineupsFile, prevLineups) }
+            }
+            if (ok && recordsChanged) {
+                ok = store.writeList(pitchRecordsFile, currentRecords)
+                if (ok) rollbacks.add { store.writeList(pitchRecordsFile, prevRecords) }
+            }
+            if (ok && subsChanged) {
+                ok = store.writeList(substitutionsFile, currentSubs)
             }
 
-            val currentRecords = _pitchRecords.value.filter { it.gameId != gameId }
-            if (currentRecords.size != _pitchRecords.value.size) {
-                _pitchRecords.value = currentRecords
-                store.writeList(pitchRecordsFile, currentRecords)
-            }
-
-            val currentSubs = _substitutions.value.filter { it.gameId != gameId }
-            if (currentSubs.size != _substitutions.value.size) {
-                _substitutions.value = currentSubs
-                store.writeList(substitutionsFile, currentSubs)
+            if (ok) {
+                _games.value = currentGames
+                if (lineupsChanged) {
+                    _gameLineups.value = currentLineups
+                    refreshCombinedLineupsLocked()
+                }
+                if (recordsChanged) _pitchRecords.value = currentRecords
+                if (subsChanged) _substitutions.value = currentSubs
+            } else {
+                rollbacks.asReversed().forEach { it() }
             }
         }
     }
@@ -140,9 +157,9 @@ class GameDataStore(
             val gameId = lineups.first().gameId
             val snapshotted = attachUniformSnapshots(gameId, lineups, players(), seasonPlayers())
             val current = _gameLineups.value.filter { it.gameId != gameId } + snapshotted
-            _gameLineups.value = current
-            store.writeList(lineupsFile, current)
-            refreshCombinedLineupsLocked()
+            if (store.commitList(lineupsFile, _gameLineups, current)) {
+                refreshCombinedLineupsLocked()
+            }
         }
     }
 
@@ -156,9 +173,9 @@ class GameDataStore(
         mutex.withLock {
             val snapshotted = attachUniformSnapshots(gameId, teamLineups, players(), seasonPlayers())
             val current = _gameLineups.value.filterNot { it.gameId == gameId && it.teamId == teamId } + snapshotted
-            _gameLineups.value = current
-            store.writeList(lineupsFile, current)
-            refreshCombinedLineupsLocked()
+            if (store.commitList(lineupsFile, _gameLineups, current)) {
+                refreshCombinedLineupsLocked()
+            }
         }
     }
 
@@ -172,9 +189,9 @@ class GameDataStore(
             val normalized = lineups.map { if (it.gameId == planId) it else it.copy(gameId = planId) }
             val snapshotted = attachUniformSnapshots(planId, normalized, players(), seasonPlayers())
             val current = _planLineups.value.filter { it.gameId != planId } + snapshotted
-            _planLineups.value = current
-            store.writeList(planLineupsFile, current)
-            refreshCombinedLineupsLocked()
+            if (store.commitList(planLineupsFile, _planLineups, current)) {
+                refreshCombinedLineupsLocked()
+            }
         }
     }
 
@@ -189,25 +206,23 @@ class GameDataStore(
             val normalized = teamLineups.map { if (it.gameId == planId) it else it.copy(gameId = planId) }
             val snapshotted = attachUniformSnapshots(planId, normalized, players(), seasonPlayers())
             val current = _planLineups.value.filterNot { it.gameId == planId && it.teamId == teamId } + snapshotted
-            _planLineups.value = current
-            store.writeList(planLineupsFile, current)
-            refreshCombinedLineupsLocked()
+            if (store.commitList(planLineupsFile, _planLineups, current)) {
+                refreshCombinedLineupsLocked()
+            }
         }
     }
 
     suspend fun insertPitchRecord(record: PitchRecord) = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _pitchRecords.value.filter { it.id != record.id } + record
-            _pitchRecords.value = current
-            store.writeList(pitchRecordsFile, current)
+            store.commitList(pitchRecordsFile, _pitchRecords, current)
         }
     }
 
     suspend fun insertSubstitution(substitution: GameSubstitution) = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _substitutions.value.filter { it.id != substitution.id } + substitution
-            _substitutions.value = current
-            store.writeList(substitutionsFile, current)
+            store.commitList(substitutionsFile, _substitutions, current)
         }
     }
 
@@ -216,8 +231,7 @@ class GameDataStore(
         mutex.withLock {
             val ids = substitutions.map { it.id }.toSet()
             val current = _substitutions.value.filter { it.id !in ids } + substitutions
-            _substitutions.value = current
-            store.writeList(substitutionsFile, current)
+            store.commitList(substitutionsFile, _substitutions, current)
         }
     }
 
@@ -227,8 +241,7 @@ class GameDataStore(
             val ids = substitutionIds.toSet()
             val current = _substitutions.value.filter { it.id !in ids }
             if (current.size == _substitutions.value.size) return@withLock
-            _substitutions.value = current
-            store.writeList(substitutionsFile, current)
+            store.commitList(substitutionsFile, _substitutions, current)
         }
     }
 
@@ -237,8 +250,7 @@ class GameDataStore(
             val gameRecords = _pitchRecords.value.filter { it.gameId == gameId }
             val lastRecord = gameRecords.maxByOrNull { it.id } ?: return@withLock
             val current = _pitchRecords.value.filter { it.id != lastRecord.id }
-            _pitchRecords.value = current
-            store.writeList(pitchRecordsFile, current)
+            store.commitList(pitchRecordsFile, _pitchRecords, current)
         }
     }
 
@@ -246,8 +258,7 @@ class GameDataStore(
         mutex.withLock {
             val current = _pitchRecords.value.filter { it.id != recordId }
             if (current.size == _pitchRecords.value.size) return@withLock
-            _pitchRecords.value = current
-            store.writeList(pitchRecordsFile, current)
+            store.commitList(pitchRecordsFile, _pitchRecords, current)
         }
     }
 
@@ -255,8 +266,7 @@ class GameDataStore(
         mutex.withLock {
             val current = _pitchRecords.value.filter { it.gameId != gameId }
             if (current.size == _pitchRecords.value.size) return@withLock
-            _pitchRecords.value = current
-            store.writeList(pitchRecordsFile, current)
+            store.commitList(pitchRecordsFile, _pitchRecords, current)
         }
     }
 
@@ -273,21 +283,27 @@ class GameDataStore(
             }
             val current = _lineupPlans.value.filter { it.id != resolvedPlan.id } + resolvedPlan
             val sorted = current.sortedByDescending { it.createdAt }
-            _lineupPlans.value = sorted
-            store.writeList(lineupPlansFile, sorted)
+            store.commitList(lineupPlansFile, _lineupPlans, sorted)
         }
     }
 
     suspend fun deleteLineupPlan(planId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val current = _lineupPlans.value.filter { it.id != planId }
-            _lineupPlans.value = current
-            store.writeList(lineupPlansFile, current)
+            val prevPlans = _lineupPlans.value
+            val prevPlanLineups = _planLineups.value
+            val current = prevPlans.filter { it.id != planId }
+            val updatedPlanLineups = prevPlanLineups.filter { it.gameId != planId }
+            val lineupsChanged = updatedPlanLineups.size != prevPlanLineups.size
 
-            val updatedPlans = _planLineups.value.filter { it.gameId != planId }
-            if (updatedPlans.size != _planLineups.value.size) {
-                _planLineups.value = updatedPlans
-                store.writeList(planLineupsFile, updatedPlans)
+            val okPlans = store.writeList(lineupPlansFile, current)
+            if (!okPlans) return@withLock
+            if (lineupsChanged && !store.writeList(planLineupsFile, updatedPlanLineups)) {
+                store.writeList(lineupPlansFile, prevPlans)
+                return@withLock
+            }
+            _lineupPlans.value = current
+            if (lineupsChanged) {
+                _planLineups.value = updatedPlanLineups
                 refreshCombinedLineupsLocked()
             }
         }
@@ -296,8 +312,7 @@ class GameDataStore(
     suspend fun insertPreset(preset: GamePreset) = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _presets.value.filter { it.id != preset.id } + preset
-            _presets.value = current
-            store.writeList(presetsFile, current)
+            store.commitList(presetsFile, _presets, current)
         }
     }
 
@@ -305,8 +320,7 @@ class GameDataStore(
         mutex.withLock {
             val current = _presets.value.filter { it.id != presetId }
             if (current.size == _presets.value.size) return@withLock
-            _presets.value = current
-            store.writeList(presetsFile, current)
+            store.commitList(presetsFile, _presets, current)
         }
     }
 
@@ -316,67 +330,52 @@ class GameDataStore(
         substitutions: List<GameSubstitution>
     ) = withContext(ioDispatcher) {
         mutex.withLock {
-            val currentRecords = _pitchRecords.value.filter { it.gameId != gameId } + pitchRecords
-            _pitchRecords.value = currentRecords
-            store.writeList(pitchRecordsFile, currentRecords)
-
+            val prevRecords = _pitchRecords.value
+            val currentRecords = prevRecords.filter { it.gameId != gameId } + pitchRecords
             val currentSubs = _substitutions.value.filter { it.gameId != gameId } + substitutions
+            if (!store.writeList(pitchRecordsFile, currentRecords)) return@withLock
+            if (!store.writeList(substitutionsFile, currentSubs)) {
+                store.writeList(pitchRecordsFile, prevRecords)
+                return@withLock
+            }
+            _pitchRecords.value = currentRecords
             _substitutions.value = currentSubs
-            store.writeList(substitutionsFile, currentSubs)
         }
     }
 
     suspend fun removeDivisionReference(divisionId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            var gamesChanged = false
-            val updatedGames = _games.value.map { g ->
-                if (g.divisionId == divisionId) {
-                    gamesChanged = true
-                    g.copy(divisionId = null)
-                } else g
+            val prevGames = _games.value
+            val prevPlans = _lineupPlans.value
+            val updatedGames = prevGames.map { g -> if (g.divisionId == divisionId) g.copy(divisionId = null) else g }
+            val updatedPlans = prevPlans.map { lp -> if (lp.divisionId == divisionId) lp.copy(divisionId = null) else lp }
+            val gamesChanged = updatedGames != prevGames
+            val plansChanged = updatedPlans != prevPlans
+            if (gamesChanged && !store.writeList(gamesFile, updatedGames)) return@withLock
+            if (plansChanged && !store.writeList(lineupPlansFile, updatedPlans)) {
+                if (gamesChanged) store.writeList(gamesFile, prevGames)
+                return@withLock
             }
-            if (gamesChanged) {
-                _games.value = updatedGames
-                store.writeList(gamesFile, updatedGames)
-            }
-
-            var lineupPlansChanged = false
-            val updatedLineupPlans = _lineupPlans.value.map { lp ->
-                if (lp.divisionId == divisionId) {
-                    lineupPlansChanged = true
-                    lp.copy(divisionId = null)
-                } else lp
-            }
-            if (lineupPlansChanged) {
-                _lineupPlans.value = updatedLineupPlans
-                store.writeList(lineupPlansFile, updatedLineupPlans)
-            }
+            if (gamesChanged) _games.value = updatedGames
+            if (plansChanged) _lineupPlans.value = updatedPlans
         }
     }
 
     suspend fun removeSeasonReference(seasonId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            var gamesChanged = false
-            val updatedGames = _games.value.map { g ->
-                if (g.seasonId == seasonId) {
-                    gamesChanged = true
-                    g.copy(seasonId = null)
-                } else g
+            val prevGames = _games.value
+            val prevPlans = _lineupPlans.value
+            val updatedGames = prevGames.map { g -> if (g.seasonId == seasonId) g.copy(seasonId = null) else g }
+            val updatedPlans = prevPlans.map { lp -> if (lp.seasonId == seasonId) lp.copy(seasonId = null) else lp }
+            val gamesChanged = updatedGames != prevGames
+            val plansChanged = updatedPlans != prevPlans
+            if (gamesChanged && !store.writeList(gamesFile, updatedGames)) return@withLock
+            if (plansChanged && !store.writeList(lineupPlansFile, updatedPlans)) {
+                if (gamesChanged) store.writeList(gamesFile, prevGames)
+                return@withLock
             }
-            if (gamesChanged && store.writeList(gamesFile, updatedGames)) {
-                _games.value = updatedGames
-            }
-
-            var lineupPlansChanged = false
-            val updatedLineupPlans = _lineupPlans.value.map { lp ->
-                if (lp.seasonId == seasonId) {
-                    lineupPlansChanged = true
-                    lp.copy(seasonId = null)
-                } else lp
-            }
-            if (lineupPlansChanged && store.writeList(lineupPlansFile, updatedLineupPlans)) {
-                _lineupPlans.value = updatedLineupPlans
-            }
+            if (gamesChanged) _games.value = updatedGames
+            if (plansChanged) _lineupPlans.value = updatedPlans
         }
     }
 

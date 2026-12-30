@@ -66,8 +66,7 @@ internal class PracticeDataStore(
             }
             val current = _practicePlans.value.filter { it.id != resolvedPlan.id } + resolvedPlan
             val sorted = current.sortedByDescending { it.date }
-            _practicePlans.value = sorted
-            store.writeList(practicePlansFile, sorted)
+            store.commitList(practicePlansFile, _practicePlans, sorted)
         }
     }
 
@@ -75,8 +74,7 @@ internal class PracticeDataStore(
         mutex.withLock {
             val current = _practicePlans.value.filter { it.id != planId }
             if (current.size == _practicePlans.value.size) return@withLock
-            _practicePlans.value = current
-            store.writeList(practicePlansFile, current)
+            store.commitList(practicePlansFile, _practicePlans, current)
         }
     }
 
@@ -88,8 +86,7 @@ internal class PracticeDataStore(
             } else {
                 _practicePresets.value + preset
             }
-            _practicePresets.value = updated
-            store.writeList(practicePresetsFile, updated)
+            store.commitList(practicePresetsFile, _practicePresets, updated)
         }
     }
 
@@ -97,8 +94,7 @@ internal class PracticeDataStore(
         mutex.withLock {
             val current = _practicePresets.value.filter { it.id != presetId }
             if (current.size == _practicePresets.value.size) return@withLock
-            _practicePresets.value = current
-            store.writeList(practicePresetsFile, current)
+            store.commitList(practicePresetsFile, _practicePresets, current)
         }
     }
 
@@ -116,8 +112,7 @@ internal class PracticeDataStore(
             } else {
                 _rotationStationTemplates.value + template
             }
-            _rotationStationTemplates.value = updated
-            store.writeList(rotationStationTemplatesFile, updated)
+            store.commitList(rotationStationTemplatesFile, _rotationStationTemplates, updated)
         }
     }
 
@@ -125,8 +120,7 @@ internal class PracticeDataStore(
         mutex.withLock {
             val current = _rotationStationTemplates.value.filter { it.id != templateId }
             if (current.size == _rotationStationTemplates.value.size) return@withLock
-            _rotationStationTemplates.value = current
-            store.writeList(rotationStationTemplatesFile, current)
+            store.commitList(rotationStationTemplatesFile, _rotationStationTemplates, current)
         }
     }
 
@@ -188,8 +182,7 @@ internal class PracticeDataStore(
                 if (it.id == noteId) it.copy(isFavorite = !it.isFavorite) else it
             }
             val sorted = sortDrillNotes(current)
-            _drillNotes.value = sorted
-            store.writeList(drillNotesFile, sorted)
+            store.commitList(drillNotesFile, _drillNotes, sorted)
         }
     }
 
@@ -203,8 +196,7 @@ internal class PracticeDataStore(
                 } else pp
             }
             if (changed) {
-                _practicePlans.value = updated
-                store.writeList(practicePlansFile, updated)
+                store.commitList(practicePlansFile, _practicePlans, updated)
             }
         }
     }
@@ -267,14 +259,12 @@ internal class PracticeDataStore(
 
     private fun insertDefaultRotationStationTemplates() {
         val defaults = buildDefaultRotationStationTemplates()
-        _rotationStationTemplates.value = defaults
-        store.writeList(rotationStationTemplatesFile, defaults)
+        store.commitList(rotationStationTemplatesFile, _rotationStationTemplates, defaults)
     }
 
     private fun insertDefaultPracticePresets() {
         val defaults = buildDefaultPracticePresets()
-        _practicePresets.value = defaults
-        store.writeList(practicePresetsFile, defaults)
+        store.commitList(practicePresetsFile, _practicePresets, defaults)
     }
 
     private fun migrateDefaultDrillNotesIfNeeded() {
@@ -288,11 +278,11 @@ internal class PracticeDataStore(
         val currentNotes = _drillNotes.value
         if (currentNotes.isEmpty()) {
             val seeded = sortDrillNotes(DefaultDrillNotes.all())
-            _drillNotes.value = seeded
-            store.writeList(drillNotesFile, seeded)
-            try {
-                store.writeTextAtomically(drillNotesSeedVersionFile, DefaultDrillNotes.SEED_VERSION.toString())
-            } catch (_: Exception) {
+            if (store.commitList(drillNotesFile, _drillNotes, seeded)) {
+                try {
+                    store.writeTextAtomically(drillNotesSeedVersionFile, DefaultDrillNotes.SEED_VERSION.toString())
+                } catch (_: Exception) {
+                }
             }
             return
         }
@@ -304,8 +294,7 @@ internal class PracticeDataStore(
             }
             if (toAdd.isNotEmpty()) {
                 val merged = sortDrillNotes(currentNotes + toAdd)
-                _drillNotes.value = merged
-                store.writeList(drillNotesFile, merged)
+                if (!store.commitList(drillNotesFile, _drillNotes, merged)) return
             }
             try {
                 store.writeTextAtomically(drillNotesSeedVersionFile, DefaultDrillNotes.SEED_VERSION.toString())

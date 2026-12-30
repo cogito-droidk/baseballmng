@@ -51,26 +51,31 @@ class DispatchDataStore(
                 familyPlayerIds = vehicle.familyPlayerIds.distinct(),
                 divisionIds = vehicle.divisionIds.distinct().sorted()
             )
-            val updated = (_vehicles.value.filterNot { it.id == newId } + normalized)
+            val prevVehicles = _vehicles.value
+            val prevSv = _seasonVehicles.value
+            val updated = (prevVehicles.filterNot { it.id == newId } + normalized)
                 .sortedWith(compareBy<TeamVehicle> { it.name }.thenBy { it.id })
-            _vehicles.value = updated
-            store.writeList(vehiclesFile, updated)
+            if (!store.writeList(vehiclesFile, updated)) return@withLock newId
 
-            if (syncCurrentSeason) {
-                val currentSeasonId = currentSeasonIdForTeam(normalized.teamId)
-                if (currentSeasonId != null) {
-                    val sv = SeasonVehicle(
-                        seasonId = currentSeasonId,
-                        vehicleId = newId,
-                        isActive = normalized.isActive,
-                        divisionIds = normalized.divisionIds
-                    )
-                    val updatedSv = _seasonVehicles.value.filterNot {
-                        it.seasonId == currentSeasonId && it.vehicleId == newId
-                    } + sv
-                    _seasonVehicles.value = updatedSv
-                    store.writeList(seasonVehiclesFile, updatedSv)
+            val currentSeasonId = if (syncCurrentSeason) currentSeasonIdForTeam(normalized.teamId) else null
+            if (currentSeasonId != null) {
+                val sv = SeasonVehicle(
+                    seasonId = currentSeasonId,
+                    vehicleId = newId,
+                    isActive = normalized.isActive,
+                    divisionIds = normalized.divisionIds
+                )
+                val updatedSv = prevSv.filterNot {
+                    it.seasonId == currentSeasonId && it.vehicleId == newId
+                } + sv
+                if (!store.writeList(seasonVehiclesFile, updatedSv)) {
+                    store.writeList(vehiclesFile, prevVehicles)
+                    return@withLock newId
                 }
+                _vehicles.value = updated
+                _seasonVehicles.value = updatedSv
+            } else {
+                _vehicles.value = updated
             }
             newId
         }
@@ -78,63 +83,55 @@ class DispatchDataStore(
 
     suspend fun deleteVehicle(vehicleId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val remaining = _vehicles.value.filterNot { it.id == vehicleId }
-            if (remaining.size != _vehicles.value.size) {
-                _vehicles.value = remaining
-                store.writeList(vehiclesFile, remaining)
-            }
+            val prevVehicles = _vehicles.value
+            val prevSv = _seasonVehicles.value
+            val prevPlans = _dispatchPlans.value
 
-            val remainingSv = _seasonVehicles.value.filterNot { it.vehicleId == vehicleId }
-            if (remainingSv.size != _seasonVehicles.value.size) {
-                _seasonVehicles.value = remainingSv
-                store.writeList(seasonVehiclesFile, remainingSv)
-            }
-
-            // 既存配車計画の vehicleId 参照もクリアして孤立を防ぐ
-            val updatedPlans = _dispatchPlans.value.map { plan ->
+            val remaining = prevVehicles.filterNot { it.id == vehicleId }
+            val remainingSv = prevSv.filterNot { it.vehicleId == vehicleId }
+            val updatedPlans = prevPlans.map { plan ->
                 val newAssignments = plan.assignments.map { a ->
                     if (a.vehicleId == vehicleId) a.copy(vehicleId = null) else a
                 }
                 if (newAssignments != plan.assignments) plan.copy(assignments = newAssignments) else plan
             }
-            if (updatedPlans != _dispatchPlans.value) {
-                _dispatchPlans.value = updatedPlans
-                store.writeList(dispatchPlansFile, updatedPlans)
-            }
+
+            commitThreeLists(
+                vehicles = remaining.takeIf { it.size != prevVehicles.size },
+                seasonVehicles = remainingSv.takeIf { it.size != prevSv.size },
+                dispatchPlans = updatedPlans.takeIf { it != prevPlans }
+            )
         }
     }
 
     suspend fun deleteByTeam(teamId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val removedVehicleIds = _vehicles.value.filter { it.teamId == teamId }.map { it.id }.toSet()
-            val remainingVehicles = _vehicles.value.filterNot { it.teamId == teamId }
-            if (remainingVehicles.size != _vehicles.value.size) {
-                _vehicles.value = remainingVehicles
-                store.writeList(vehiclesFile, remainingVehicles)
-            }
-            val remainingSv = _seasonVehicles.value.filterNot { it.vehicleId in removedVehicleIds }
-            if (remainingSv.size != _seasonVehicles.value.size) {
-                _seasonVehicles.value = remainingSv
-                store.writeList(seasonVehiclesFile, remainingSv)
-            }
-            val remainingPlans = _dispatchPlans.value.filterNot { it.teamId == teamId }
-            if (remainingPlans.size != _dispatchPlans.value.size) {
-                _dispatchPlans.value = remainingPlans
-                store.writeList(dispatchPlansFile, remainingPlans)
-            }
+            val prevVehicles = _vehicles.value
+            val prevSv = _seasonVehicles.value
+            val prevPlans = _dispatchPlans.value
+
+            val removedVehicleIds = prevVehicles.filter { it.teamId == teamId }.map { it.id }.toSet()
+            val remainingVehicles = prevVehicles.filterNot { it.teamId == teamId }
+            val remainingSv = prevSv.filterNot { it.vehicleId in removedVehicleIds }
+            val remainingPlans = prevPlans.filterNot { it.teamId == teamId }
+
+            commitThreeLists(
+                vehicles = remainingVehicles.takeIf { it.size != prevVehicles.size },
+                seasonVehicles = remainingSv.takeIf { it.size != prevSv.size },
+                dispatchPlans = remainingPlans.takeIf { it.size != prevPlans.size }
+            )
         }
     }
 
     suspend fun removePlayerReference(playerId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val updatedVehicles = _vehicles.value.map { v ->
+            val prevVehicles = _vehicles.value
+            val prevPlans = _dispatchPlans.value
+
+            val updatedVehicles = prevVehicles.map { v ->
                 if (playerId in v.familyPlayerIds) v.copy(familyPlayerIds = v.familyPlayerIds.filterNot { it == playerId }) else v
             }
-            if (updatedVehicles != _vehicles.value) {
-                _vehicles.value = updatedVehicles
-                store.writeList(vehiclesFile, updatedVehicles)
-            }
-            val updatedPlans = _dispatchPlans.value.map { plan ->
+            val updatedPlans = prevPlans.map { plan ->
                 val nextSelf = plan.selfArrivalPlayerIds.filterNot { it == playerId }
                 val nextAssignments = plan.assignments.map { a ->
                     if (playerId in a.playerIds) a.copy(playerIds = a.playerIds.filterNot { it == playerId }) else a
@@ -145,10 +142,12 @@ class DispatchDataStore(
                     plan
                 }
             }
-            if (updatedPlans != _dispatchPlans.value) {
-                _dispatchPlans.value = updatedPlans
-                store.writeList(dispatchPlansFile, updatedPlans)
-            }
+
+            commitThreeLists(
+                vehicles = updatedVehicles.takeIf { it != prevVehicles },
+                seasonVehicles = null,
+                dispatchPlans = updatedPlans.takeIf { it != prevPlans }
+            )
         }
     }
 
@@ -160,19 +159,18 @@ class DispatchDataStore(
             val normalized = seasonVehicle.copy(
                 divisionIds = seasonVehicle.divisionIds.distinct().sorted()
             )
-            val updated = _seasonVehicles.value.filterNot {
+            val updatedSv = _seasonVehicles.value.filterNot {
                 it.seasonId == normalized.seasonId && it.vehicleId == normalized.vehicleId
             } + normalized
-            _seasonVehicles.value = updated
-            store.writeList(seasonVehiclesFile, updated)
+            val updatedVehicles = if (isCurrentSeason(normalized.seasonId)) {
+                _vehicles.value.map { v -> if (v.id == normalized.vehicleId) v.withSeason(normalized) else v }
+            } else null
 
-            if (isCurrentSeason(normalized.seasonId)) {
-                val updatedVehicles = _vehicles.value.map { v ->
-                    if (v.id == normalized.vehicleId) v.withSeason(normalized) else v
-                }
-                _vehicles.value = updatedVehicles
-                store.writeList(vehiclesFile, updatedVehicles)
-            }
+            commitThreeLists(
+                vehicles = updatedVehicles,
+                seasonVehicles = updatedSv,
+                dispatchPlans = null
+            )
         }
     }
 
@@ -200,8 +198,7 @@ class DispatchDataStore(
             )
             val current = _dispatchPlans.value.filterNot { it.id == resolvedPlan.id } + resolvedPlan
             val sorted = sortPlans(current)
-            _dispatchPlans.value = sorted
-            store.writeList(dispatchPlansFile, sorted)
+            store.commitList(dispatchPlansFile, _dispatchPlans, sorted)
         }
     }
 
@@ -209,8 +206,7 @@ class DispatchDataStore(
         mutex.withLock {
             val remaining = _dispatchPlans.value.filterNot { it.id == planId }
             if (remaining.size == _dispatchPlans.value.size) return@withLock
-            _dispatchPlans.value = remaining
-            store.writeList(dispatchPlansFile, remaining)
+            store.commitList(dispatchPlansFile, _dispatchPlans, remaining)
         }
     }
 
@@ -228,8 +224,7 @@ class DispatchDataStore(
                 }
             val seededKeys = seeded.map { it.seasonId to it.vehicleId }.toSet()
             val updated = _seasonVehicles.value.filterNot { (it.seasonId to it.vehicleId) in seededKeys } + seeded
-            _seasonVehicles.value = updated
-            store.writeList(seasonVehiclesFile, updated)
+            store.commitList(seasonVehiclesFile, _seasonVehicles, updated)
         }
     }
 
@@ -254,8 +249,7 @@ class DispatchDataStore(
                 }
             }
             if (changed) {
-                _vehicles.value = updatedVehicles
-                store.writeList(vehiclesFile, updatedVehicles)
+                store.commitList(vehiclesFile, _vehicles, updatedVehicles)
             }
         }
     }
@@ -278,77 +272,84 @@ class DispatchDataStore(
             )
             val copiedKeys = copiedVehicles.map { it.seasonId to it.vehicleId }.toSet()
             val allSv = _seasonVehicles.value.filterNot { (it.seasonId to it.vehicleId) in copiedKeys } + copiedVehicles
-            _seasonVehicles.value = allSv
-            store.writeList(seasonVehiclesFile, allSv)
+            store.commitList(seasonVehiclesFile, _seasonVehicles, allSv)
         }
     }
 
     suspend fun deleteSeasonVehicles(seasonId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
             val remainingSv = _seasonVehicles.value.filter { it.seasonId != seasonId }
-            _seasonVehicles.value = remainingSv
-            store.writeList(seasonVehiclesFile, remainingSv)
+            store.commitList(seasonVehiclesFile, _seasonVehicles, remainingSv)
         }
     }
 
     suspend fun removeDivisionReference(divisionId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            var vehiclesChanged = false
-            val updatedVehicles = _vehicles.value.map { v ->
-                if (divisionId in v.divisionIds) {
-                    vehiclesChanged = true
-                    v.copy(divisionIds = v.divisionIds.filterNot { it == divisionId })
-                } else v
+            val prevVehicles = _vehicles.value
+            val prevSv = _seasonVehicles.value
+            val prevPlans = _dispatchPlans.value
+            val updatedVehicles = prevVehicles.map { v ->
+                if (divisionId in v.divisionIds) v.copy(divisionIds = v.divisionIds.filterNot { it == divisionId }) else v
             }
-            if (vehiclesChanged) {
-                _vehicles.value = updatedVehicles
-                store.writeList(vehiclesFile, updatedVehicles)
+            val updatedSv = prevSv.map { sv ->
+                if (divisionId in sv.divisionIds) sv.copy(divisionIds = sv.divisionIds.filterNot { it == divisionId }) else sv
             }
-
-            var svChanged = false
-            val updatedSv = _seasonVehicles.value.map { sv ->
-                if (divisionId in sv.divisionIds) {
-                    svChanged = true
-                    sv.copy(divisionIds = sv.divisionIds.filterNot { it == divisionId })
-                } else sv
+            val updatedPlans = prevPlans.map { dp ->
+                if (dp.divisionId == divisionId) dp.copy(divisionId = null) else dp
             }
-            if (svChanged) {
-                _seasonVehicles.value = updatedSv
-                store.writeList(seasonVehiclesFile, updatedSv)
-            }
-
-            var dispatchChanged = false
-            val updatedDispatchPlans = _dispatchPlans.value.map { dp ->
-                if (dp.divisionId == divisionId) {
-                    dispatchChanged = true
-                    dp.copy(divisionId = null)
-                } else dp
-            }
-            if (dispatchChanged) {
-                _dispatchPlans.value = updatedDispatchPlans
-                store.writeList(dispatchPlansFile, updatedDispatchPlans)
-            }
+            commitThreeLists(
+                vehicles = updatedVehicles.takeIf { it != prevVehicles },
+                seasonVehicles = updatedSv.takeIf { it != prevSv },
+                dispatchPlans = updatedPlans.takeIf { it != prevPlans }
+            )
         }
     }
 
     suspend fun removeSeasonReference(seasonId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val remainingSv = _seasonVehicles.value.filter { it.seasonId != seasonId }
-            if (remainingSv.size != _seasonVehicles.value.size && store.writeList(seasonVehiclesFile, remainingSv)) {
-                _seasonVehicles.value = remainingSv
+            val prevSv = _seasonVehicles.value
+            val prevPlans = _dispatchPlans.value
+            val remainingSv = prevSv.filter { it.seasonId != seasonId }
+            val updatedPlans = prevPlans.map { dp ->
+                if (dp.seasonId == seasonId) dp.copy(seasonId = null) else dp
             }
-
-            var dispatchChanged = false
-            val updatedDispatchPlans = _dispatchPlans.value.map { dp ->
-                if (dp.seasonId == seasonId) {
-                    dispatchChanged = true
-                    dp.copy(seasonId = null)
-                } else dp
-            }
-            if (dispatchChanged && store.writeList(dispatchPlansFile, updatedDispatchPlans)) {
-                _dispatchPlans.value = updatedDispatchPlans
-            }
+            commitThreeLists(
+                vehicles = null,
+                seasonVehicles = remainingSv.takeIf { it.size != prevSv.size },
+                dispatchPlans = updatedPlans.takeIf { it != prevPlans }
+            )
         }
+    }
+
+    private fun commitThreeLists(
+        vehicles: List<TeamVehicle>?,
+        seasonVehicles: List<SeasonVehicle>?,
+        dispatchPlans: List<DispatchPlan>?
+    ): Boolean {
+        val prevVehicles = _vehicles.value
+        val prevSv = _seasonVehicles.value
+        val prevPlans = _dispatchPlans.value
+        val rollbacks = mutableListOf<() -> Unit>()
+        var ok = true
+        if (vehicles != null) {
+            ok = store.writeList(vehiclesFile, vehicles)
+            if (ok) rollbacks.add { store.writeList(vehiclesFile, prevVehicles) }
+        }
+        if (ok && seasonVehicles != null) {
+            ok = store.writeList(seasonVehiclesFile, seasonVehicles)
+            if (ok) rollbacks.add { store.writeList(seasonVehiclesFile, prevSv) }
+        }
+        if (ok && dispatchPlans != null) {
+            ok = store.writeList(dispatchPlansFile, dispatchPlans)
+        }
+        if (ok) {
+            if (vehicles != null) _vehicles.value = vehicles
+            if (seasonVehicles != null) _seasonVehicles.value = seasonVehicles
+            if (dispatchPlans != null) _dispatchPlans.value = dispatchPlans
+        } else {
+            rollbacks.asReversed().forEach { it() }
+        }
+        return ok
     }
 
     suspend fun replaceFromBackup(

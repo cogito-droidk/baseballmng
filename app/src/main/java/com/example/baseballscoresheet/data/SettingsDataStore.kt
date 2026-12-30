@@ -214,9 +214,8 @@ internal class SettingsDataStore(
     ) = withContext(ioDispatcher) {
         mutex.withLock {
             val updated = transform(_appSettings.value)
-            _appSettings.value = updated
-            store.writeObject(appSettingsFile, updated)
-            if (applyScorebookConfig) {
+            val saved = store.commitObject(appSettingsFile, _appSettings, updated)
+            if (saved && applyScorebookConfig) {
                 ScorebookConfig.apply(updated)
             }
         }

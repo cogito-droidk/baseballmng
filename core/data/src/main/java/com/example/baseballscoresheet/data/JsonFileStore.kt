@@ -156,6 +156,30 @@ class JsonFileStore(
         }
     }
 
+    inline fun <reified T> commitList(
+        file: File,
+        state: MutableStateFlow<List<T>>,
+        updated: List<T>
+    ): Boolean {
+        val ok = writeList(file, updated)
+        if (ok) {
+            state.value = updated
+        }
+        return ok
+    }
+
+    inline fun <reified T> commitObject(
+        file: File,
+        state: MutableStateFlow<T>,
+        updated: T
+    ): Boolean {
+        val ok = writeObject(file, updated)
+        if (ok) {
+            state.value = updated
+        }
+        return ok
+    }
+
     fun writeTextAtomically(target: File, content: String) {
         val parent = target.parentFile ?: baseDir
         if (!parent.exists()) {
