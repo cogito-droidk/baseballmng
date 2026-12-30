@@ -256,7 +256,7 @@ internal fun PracticeAddMenuBottomSheet(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            if (idx < minOf(filteredPresets.size, 8) - 1) {
+                            if (idx < filteredPresets.lastIndex) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }

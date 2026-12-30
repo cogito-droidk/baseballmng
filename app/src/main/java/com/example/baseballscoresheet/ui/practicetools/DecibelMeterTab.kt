@@ -93,12 +93,13 @@ internal fun DecibelMeterTab(
     var captureJob by remember { mutableStateOf<Job?>(null) }
     var releaseJob by remember { mutableStateOf<Job?>(null) }
 
-    fun stopMeasuring() {
+    fun stopMeasuring(resetSustained: Boolean = true) {
         isMeasuring = false
-        isStarting = false
         isClipping = false
         isInGrace = false
-        sustainedSeconds = 0.0
+        if (resetSustained) {
+            sustainedSeconds = 0.0
+        }
         val jobToStop = captureJob
         captureJob = null
         val rec = audioRecordRef
@@ -121,14 +122,25 @@ internal fun DecibelMeterTab(
         }
     }
 
+    fun finishSession() {
+        stopMeasuring(resetSustained = false)
+        shortNoiseHint = if (peakDb > 0) {
+            String.format(java.util.Locale.US, "終了！記録 %ddB（持続 %.1fs）", peakDb, sustainedSeconds)
+        } else {
+            "有効な持続声が検知されませんでした（0.5秒以上キープしよう）"
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun startMeasuring() {
         if (isStarting || isMeasuring) return
         isStarting = true
         stopMeasuring()
         errorMessage = null
+        shortNoiseHint = null
         val pendingRelease = releaseJob
-        captureJob = scope.launch(Dispatchers.Default) {
+        var myJob: Job? = null
+        myJob = scope.launch(Dispatchers.Default) {
             try {
             runCatching { pendingRelease?.join() }
             if (!isActive) return@launch
@@ -221,7 +233,7 @@ internal fun DecibelMeterTab(
                 while (isActive && isMeasuring && !shouldStop) {
                     val nowMs = android.os.SystemClock.elapsedRealtime()
                     if (maxDurationMs != null && nowMs - sessionStartMs >= maxDurationMs) {
-                        withContext(Dispatchers.Main) { stopMeasuring() }
+                        withContext(Dispatchers.Main) { finishSession() }
                         shouldStop = true
                     } else {
                         val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
@@ -283,9 +295,14 @@ internal fun DecibelMeterTab(
                 buffer.fill(0)
             }
             } finally {
-                isStarting = false
+                withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                    if (captureJob === myJob || captureJob == null) {
+                        isStarting = false
+                    }
+                }
             }
         }
+        captureJob = myJob
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(

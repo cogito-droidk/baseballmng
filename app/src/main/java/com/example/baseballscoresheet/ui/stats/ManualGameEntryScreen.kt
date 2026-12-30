@@ -193,8 +193,8 @@ private fun ManualGameEntryContent(
     var initializedGameId by remember(editingGameId) { mutableStateOf<Long?>(null) }
     var linesInitializedGameId by remember(editingGameId) { mutableStateOf<Long?>(null) }
     val editingManualStats = editingGame?.manualStats
-    val initialEditBatterIds = editingManualStats?.batterLines?.map { it.playerId }
-    val initialEditPitcherIds = editingManualStats?.pitcherLines?.map { it.playerId }
+    val initialEditBatterIds = editingManualStats?.batterLines?.distinctBy { it.playerId }?.map { it.playerId }
+    val initialEditPitcherIds = editingManualStats?.pitcherLines?.distinctBy { it.playerId }?.map { it.playerId }
 
     LaunchedEffect(editingGameId, allTeams, myTeamId) {
         val game = editingGame ?: return@LaunchedEffect
@@ -696,8 +696,8 @@ private fun hasEditingGameUnsavedChanges(
     if (!linesInitialized) return false
     if (batterDrafts.map { it.player.id } != (initialEditBatterIds ?: emptyList<Long>())) return true
     if (pitcherDrafts.map { it.player.id } != (initialEditPitcherIds ?: emptyList<Long>())) return true
-    if (batterDrafts.zip(ms?.batterLines.orEmpty()).any { (d, l) -> hasManualBatterDraftChanged(d, l) }) return true
-    return pitcherDrafts.zip(ms?.pitcherLines.orEmpty()).any { (d, l) -> hasManualPitcherDraftChanged(d, l) }
+    if (batterDrafts.zip(ms?.batterLines?.distinctBy { it.playerId }.orEmpty()).any { (d, l) -> hasManualBatterDraftChanged(d, l) }) return true
+    return pitcherDrafts.zip(ms?.pitcherLines?.distinctBy { it.playerId }.orEmpty()).any { (d, l) -> hasManualPitcherDraftChanged(d, l) }
 }
 
 private fun hasManualBatterDraftChanged(d: BatterDraft, l: ManualBatterLine): Boolean {

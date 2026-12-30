@@ -102,9 +102,6 @@ fun DrillNoteEditScreen(
     ) { mutableStateOf(existingNote?.imageUris?.distinct() ?: emptyList()) }
     var isFavorite by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.isFavorite ?: false) }
 
-    var showAddUrlImageDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var directImageUrlInput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-
     var initialSnapshot by remember(noteId) {
         mutableStateOf(
             DrillNoteEditSnapshot(
@@ -244,6 +241,10 @@ fun DrillNoteEditScreen(
                             repository.insertDrillNote(newNote)
                             AppToast.show(if (isNew) "メモを保存しました" else "変更を保存しました")
                             onBack()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            AppToast.show("メモの保存に失敗しました")
                         } finally {
                             isSaving = false
                         }

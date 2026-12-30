@@ -295,11 +295,18 @@ fun PlayerManagerScreen(
                                 repository.insertPlayer(playerToSave)
                                 val currentSeason = com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(teamSeasons, teamId)
                                 if (currentSeason != null) {
+                                    val existingSp = repository.seasonPlayers.value.find {
+                                        it.seasonId == currentSeason.id && it.playerId == playerToSave.id
+                                    }
                                     repository.upsertSeasonPlayer(
-                                        com.example.baseballscoresheet.data.SeasonPlayer(
+                                        existingSp?.copy(
+                                            uniformNumber = playerToSave.defaultUniformNumber,
+                                            defaultPosition = playerToSave.defaultPosition
+                                        ) ?: com.example.baseballscoresheet.data.SeasonPlayer(
                                             seasonId = currentSeason.id,
                                             playerId = playerToSave.id,
                                             uniformNumber = playerToSave.defaultUniformNumber,
+                                            defaultPosition = playerToSave.defaultPosition,
                                             grade = playerToSave.grade,
                                             divisionIds = playerToSave.divisionIds,
                                             isActive = playerToSave.isActive,
@@ -433,22 +440,35 @@ fun PlayerManagerScreen(
                 onConfirmImport = { rows ->
                     scope.launch {
                         val existingNames = players.map { it.name }.toMutableSet()
+                        val currentSeason = com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(teamSeasons, teamId)
                         val baseId = System.currentTimeMillis()
                         var addedCount = 0
                         rows.forEachIndexed { idx, row ->
                             val trimmed = row.name.trim()
                             if (trimmed.isBlank() || trimmed in existingNames) return@forEachIndexed
+                            val newId = baseId + idx + 1
+                            val uniform = row.uniformNumber ?: Player.UNIFORM_NUMBER_NONE
                             repository.insertPlayer(
                                 Player(
-                                    id = baseId + idx + 1,
+                                    id = newId,
                                     teamId = teamId,
                                     name = trimmed,
-                                    kana = trimmed,
-                                    defaultUniformNumber = row.uniformNumber ?: -1,
+                                    kana = "",
+                                    defaultUniformNumber = uniform,
                                     defaultPosition = row.position,
                                     throwBat = "右投右打"
                                 )
                             )
+                            if (currentSeason != null) {
+                                repository.upsertSeasonPlayer(
+                                    com.example.baseballscoresheet.data.SeasonPlayer(
+                                        seasonId = currentSeason.id,
+                                        playerId = newId,
+                                        uniformNumber = uniform,
+                                        defaultPosition = row.position
+                                    )
+                                )
+                            }
                             existingNames.add(trimmed)
                             addedCount++
                         }

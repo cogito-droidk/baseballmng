@@ -386,8 +386,8 @@ fun GameSetupScreen(
                 return@launch
             }
             // スタメン先発者を優先しつつ現在の打順を復元
-            val starters = sourceLineups.filter { it.isStarter && it.battingOrder > 0 }.sortedBy { it.battingOrder }
-            val activeList = if (starters.isNotEmpty()) starters else sourceLineups.filter { it.battingOrder > 0 }.sortedBy { it.battingOrder }
+            val starters = sourceLineups.filter { it.isStarter && !it.isDefenseOnly && it.battingOrder > 0 }.sortedBy { it.battingOrder }
+            val activeList = if (starters.isNotEmpty()) starters else sourceLineups.filter { !it.isDefenseOnly && it.battingOrder > 0 }.sortedBy { it.battingOrder }
             val activeIds = activeList.map { it.playerId }.toSet()
             val defenseOnlyList = sourceLineups.filter { it.isDefenseOnly && it.playerId !in activeIds }
             val defenseOnlyIds = defenseOnlyList.map { it.playerId }.toSet()

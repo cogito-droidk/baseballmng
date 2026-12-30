@@ -224,7 +224,7 @@ fun LineupSimulatorScreen(
     fun computeCurrentSnapshot(): String {
         val lineupsKey = simulatorLineups
             .sortedWith(compareBy<GameLineup> { it.battingOrder }.thenBy { it.playerId })
-            .joinToString("|") { "${it.playerId}:${it.battingOrder}:${it.position}:${it.isStarter}" }
+            .joinToString("|") { "${it.playerId}:${it.battingOrder}:${it.position}:${it.isStarter}:${it.isDefenseOnly}:${it.guestDisplayName}" }
         val subsKey = subSteps.joinToString("|") { it.toString() }
         return "$selectedTeamId;$isTeeBall;$isTossBall;$useDH;$plannedInnings;$selectedDivisionFilterId;$lineupsKey;$subsKey"
     }

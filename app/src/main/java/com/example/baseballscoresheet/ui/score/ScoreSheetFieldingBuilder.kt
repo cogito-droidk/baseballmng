@@ -279,7 +279,7 @@ internal object ScoreSheetFieldingBuilder {
                     val runnerSeqStr = record.runnerOutSequence?.takeIf { it.isNotBlank() }
                         ?: record.playSequence?.takeIf { !batterIsOut && it.isNotBlank() }
                     applySequence(
-                        seq = parseFielderSequence(runnerSeqStr),
+                        seq = parseFielderSequence(runnerSeqStr, maxFielders = maxFielders),
                         doublePlayLike = runnerOutsCount >= 2,
                         outsInPlay = runnerOutsCount
                     )

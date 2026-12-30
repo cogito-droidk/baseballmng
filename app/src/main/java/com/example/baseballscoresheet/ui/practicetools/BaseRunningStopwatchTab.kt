@@ -392,6 +392,19 @@ internal fun BaseRunningStopwatchTab(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 )
+                Text(
+                    text = if (isRunning) {
+                        "タップでストップ"
+                    } else {
+                        "タップでスタート / ストップ"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isRunning) {
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
                 hintMessage?.let { msg ->
                     Text(
                         text = msg,

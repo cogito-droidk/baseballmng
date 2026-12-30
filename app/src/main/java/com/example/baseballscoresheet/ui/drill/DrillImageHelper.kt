@@ -46,9 +46,10 @@ object DrillImageLoader {
     suspend fun loadBitmap(context: Context, pathOrUri: String, reqWidth: Int = 800, reqHeight: Int = 800): Bitmap? = withContext(Dispatchers.IO) {
         if (pathOrUri.isBlank()) return@withContext null
 
-        memoryCache.get(pathOrUri)?.let { cached ->
+        val cacheKey = "$pathOrUri:${reqWidth}x$reqHeight"
+        memoryCache.get(cacheKey)?.let { cached ->
             if (!cached.isRecycled) return@withContext cached
-            memoryCache.remove(pathOrUri)
+            memoryCache.remove(cacheKey)
         }
 
         try {
@@ -74,7 +75,7 @@ object DrillImageLoader {
             }
 
             if (bitmap != null) {
-                memoryCache.put(pathOrUri, bitmap)
+                memoryCache.put(cacheKey, bitmap)
             }
             bitmap
         } catch (_: OutOfMemoryError) {
@@ -221,8 +222,8 @@ fun DrillImageZoomDialog(
     pathOrUri: String,
     onDismiss: () -> Unit
 ) {
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var scale by remember(pathOrUri) { mutableStateOf(1f) }
+    var offset by remember(pathOrUri) { mutableStateOf(Offset.Zero) }
 
     Dialog(
         onDismissRequest = onDismiss,
