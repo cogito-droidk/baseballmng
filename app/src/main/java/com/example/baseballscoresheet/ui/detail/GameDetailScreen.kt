@@ -201,6 +201,7 @@ fun GameDetailScreen(
 
     var previewIsTop by rememberSaveable { mutableStateOf(true) }
     var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var zoomPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var showZoomDialog by rememberSaveable { mutableStateOf(false) }
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
     var showHighlightShareSheet by rememberSaveable { mutableStateOf(false) }
@@ -216,6 +217,23 @@ fun GameDetailScreen(
         val model = if (previewIsTop) topSheetModel else bottomSheetModel
         previewBitmap = withContext(Dispatchers.Default) {
             ScoreSheetRenderer.renderToBitmap(model, scale = 1.6f, substitutions = substitutions, allPlayers = allPlayers).asImageBitmap()
+        }
+    }
+
+    LaunchedEffect(showZoomDialog, previewIsTop, topSheetModel, bottomSheetModel, substitutions, allPlayers) {
+        if (!showZoomDialog) {
+            zoomPreviewBitmap = null
+            return@LaunchedEffect
+        }
+        val model = if (previewIsTop) topSheetModel else bottomSheetModel
+        zoomPreviewBitmap = withContext(Dispatchers.Default) {
+            ScoreSheetRenderer.renderToBitmap(
+                model,
+                scale = 2.2f,
+                maxDimensionPx = 8192,
+                substitutions = substitutions,
+                allPlayers = allPlayers
+            ).asImageBitmap()
         }
     }
 
@@ -455,26 +473,27 @@ fun GameDetailScreen(
                 val pdfDocument = PdfDocument()
                 try {
                     val topPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(topSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
-                    val pageInfo1 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(topPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
+                    val bottomPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(bottomSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
+                    val sharedPageWidthPt = maxOf(topPageWidthPt, bottomPageWidthPt)
+                    val pageInfo1 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(sharedPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
                     val page1 = pdfDocument.startPage(pageInfo1)
                     ScoreSheetRenderer.drawScoreSheet(
                         canvas = page1.canvas,
                         model = topSheetModel,
                         substitutions = substitutions,
                         allPlayers = allPlayers,
-                        pageWidthOverride = topPageWidthPt
+                        pageWidthOverride = sharedPageWidthPt
                     )
                     pdfDocument.finishPage(page1)
 
-                    val bottomPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(bottomSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
-                    val pageInfo2 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(bottomPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
+                    val pageInfo2 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(sharedPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
                     val page2 = pdfDocument.startPage(pageInfo2)
                     ScoreSheetRenderer.drawScoreSheet(
                         canvas = page2.canvas,
                         model = bottomSheetModel,
                         substitutions = substitutions,
                         allPlayers = allPlayers,
-                        pageWidthOverride = bottomPageWidthPt
+                        pageWidthOverride = sharedPageWidthPt
                     )
                     pdfDocument.finishPage(page2)
 
@@ -1192,12 +1211,13 @@ fun GameDetailScreen(
                                         .padding(8.dp)
                                 ) {
                                     Text("投手名", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
-                                    Text("回", modifier = Modifier.width(34.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                    Text("球数", modifier = Modifier.width(42.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                    Text("被安", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                    Text("四死", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                    Text("三振", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                    Text("失点", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End, maxLines = 1)
+                                    Text("回", modifier = Modifier.width(30.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("球数", modifier = Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("被安", modifier = Modifier.width(32.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("三振", modifier = Modifier.width(32.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("四死", modifier = Modifier.width(32.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("失", modifier = Modifier.width(26.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                    Text("自", modifier = Modifier.width(26.dp), fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End, maxLines = 1)
                                 }
                                 if (pitchers.isEmpty()) {
                                     Text(
@@ -1215,12 +1235,13 @@ fun GameDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(pitcher.name, modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(stat.inningsPitchedDisplay, modifier = Modifier.width(34.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                            Text("${stat.pitchCount}", modifier = Modifier.width(42.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                            Text("${stat.hitsAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                            Text("${stat.walksAllowed + stat.hbpAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                            Text("${stat.strikeouts}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
-                                            Text("${stat.runsAllowed}", modifier = Modifier.width(36.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                                            Text(stat.inningsPitchedDisplay, modifier = Modifier.width(30.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.pitchCount}", modifier = Modifier.width(36.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.hitsAllowed}", modifier = Modifier.width(32.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.strikeouts}", modifier = Modifier.width(32.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.walksAllowed + stat.hbpAllowed}", modifier = Modifier.width(32.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.runsAllowed}", modifier = Modifier.width(26.dp), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text("${stat.earnedRuns}", modifier = Modifier.width(26.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                     }
@@ -1643,7 +1664,7 @@ fun GameDetailScreen(
         )
     }
 
-    val zoomBitmap = previewBitmap
+    val zoomBitmap = zoomPreviewBitmap ?: previewBitmap
     if (showZoomDialog && zoomBitmap != null) {
         Dialog(
             onDismissRequest = { showZoomDialog = false },

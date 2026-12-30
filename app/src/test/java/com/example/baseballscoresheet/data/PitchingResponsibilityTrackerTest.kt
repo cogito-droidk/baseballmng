@@ -97,4 +97,24 @@ class PitchingResponsibilityTrackerTest {
         )
         assertEquals(1, outRes.outsAdded)
     }
+
+    @Test
+    fun passedBallDirectScore_isUnearned() {
+        val tracker = PitchingResponsibilityTracker()
+        val res = tracker.processPlay(
+            record = PitchRecord(
+                id = 20L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 12L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "ボール", playResultDetail = "その他進塁",
+                outsBefore = 0, outsRecorded = 0, runsScored = 1,
+                runnerStatusBefore = "001", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_RUNNER,
+                memo = "捕逸で生還",
+                runnerMovements = listOf(RunnerMovement(9L, 3, 4, isOut = false, cause = "PB"))
+            ),
+            runnersAfter = Triple(null, null, null)
+        )
+        assertEquals(1, res.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(0, res.runAttributions.sumOf { it.earnedRuns })
+    }
 }

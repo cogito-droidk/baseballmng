@@ -215,7 +215,13 @@ internal object ScoreSheetFieldingBuilder {
             }
 
             if (evType == PitchRecord.EVENT_RUNNER) {
-                val runnerOuts = record.runnerMovements.count { it.isOut }
+                val runnerOuts = record.runnerMovements.count { it.isOut }.let { count ->
+                    if (count == 0 && record.runnerMovements.isEmpty() && detail in GameStateReducer.RUNNER_OUT_DETAILS) {
+                        PlayClassification.computeOutsRecorded(record)
+                    } else {
+                        count
+                    }
+                }
                 if (runnerOuts > 0) {
                     val seqStr = record.playSequence?.takeIf { it.isNotBlank() }
                         ?: record.runnerOutSequence?.takeIf { it.isNotBlank() }
@@ -251,7 +257,7 @@ internal object ScoreSheetFieldingBuilder {
                 when {
                     seq.isNotEmpty() -> applySequence(seq, isDp, dpOuts)
                     detail == "振り逃げ(アウト)" -> {
-                        if (record.runnerOutSequence == "T.O") {
+                        if (isDroppedThirdStrikeTagOut(record.playSequence, record.runnerOutSequence)) {
                             tally(2)?.let { it.putOuts++ }
                         } else {
                             // 経路未設定の振り逃げアウトは標準的な 2-3（捕手補殺・一塁手刺殺）として計上
@@ -332,3 +338,6 @@ internal object ScoreSheetFieldingBuilder {
         }
     }
 }
+
+internal fun isDroppedThirdStrikeTagOut(playSequence: String?, runnerOutSequence: String?): Boolean =
+    playSequence == "2" || runnerOutSequence == "T.O"

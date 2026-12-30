@@ -94,7 +94,8 @@ fun YouthQuickPlaySheet(
                     text = "特殊・少年野球クイック記録",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
             Text(
@@ -224,8 +225,16 @@ fun YouthQuickPlaySheet(
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
                                 }
+                            }
+                            repeat((5 - rowItems.size).coerceAtLeast(0)) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -243,9 +252,9 @@ fun YouthQuickPlaySheet(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     runner1?.let { p ->
                         OutlinedButton(
@@ -254,10 +263,14 @@ fun YouthQuickPlaySheet(
                                 onDismiss()
                             },
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("1塁 ${p.name}", maxLines = 1)
+                            Text(
+                                "1塁 ${p.name}",
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                     runner2?.let { p ->
@@ -267,10 +280,14 @@ fun YouthQuickPlaySheet(
                                 onDismiss()
                             },
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("2塁 ${p.name}", maxLines = 1)
+                            Text(
+                                "2塁 ${p.name}",
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                     runner3?.let { p ->
@@ -280,10 +297,14 @@ fun YouthQuickPlaySheet(
                                 onDismiss()
                             },
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("3塁 ${p.name}", maxLines = 1)
+                            Text(
+                                "3塁 ${p.name}",
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

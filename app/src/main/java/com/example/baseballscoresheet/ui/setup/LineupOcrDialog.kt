@@ -496,7 +496,7 @@ private fun OcrEditableRowCard(
                         onClick = { expandedPos = true },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.heightIn(min = 40.dp)
                     ) {
                         Text(
                             text = if (row.position.isBlank()) "守備未設定" else row.position.toPositionJapanese(),
@@ -525,7 +525,7 @@ private fun OcrEditableRowCard(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.Outlined.Delete,
                         contentDescription = "行を削除",

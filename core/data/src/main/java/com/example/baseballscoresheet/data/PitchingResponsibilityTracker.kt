@@ -270,6 +270,7 @@ class PitchingResponsibilityTracker {
             effType == "エラー" ||
             detail == "エラー" ||
             isDtsPassedBall ||
+            PlayClassification.isPassedBallRecord(record) ||
             detail in UNEARNED_RUNNER_ADVANCE_DETAILS
 
         val runsByPitcher = linkedMapOf<Long, Pair<Int, Int>>() // pitcherId -> (runs, earnedRuns)

@@ -256,7 +256,15 @@ class FastTranscribeViewModel(
                 if (state.game?.isFinished == true) return@withLock
                 val prev = state.lastAtBatRecord ?: return@withLock
                 val updated = FastTranscribeEngine.adjustPreviousAtBatRecord(prev, adjustKind) ?: return@withLock
+                val replaced = state.pitchRecords.map { if (it.id == updated.id) updated else it }
+                val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+                    allRecords = replaced,
+                    inning = updated.inning,
+                    isTop = updated.isTop,
+                    editedRecordId = updated.id
+                )
                 repository.insertPitchRecord(updated)
+                normalized.filter { it.id != updated.id }.forEach { repository.insertPitchRecord(it) }
                 _undoStack.update {
                     (it + FastTranscribeUndoEntry(previousRecord = prev, updatedRecord = updated)).takeLast(30)
                 }
@@ -520,32 +528,32 @@ class FastTranscribeViewModel(
                 if (state.game?.isFinished == true) return@withLock
                 val entry = _undoStack.value.lastOrNull()
                 if (entry == null) {
-                    val lastRecord = state.pitchRecords.lastOrNull() ?: return@withLock
-                    when {
-                        GameStateReducer.resolveEventType(lastRecord) == PitchRecord.EVENT_SUBSTITUTION -> {
-                            message = "再入場後の交代記録は取り消せません（交代メニューから再修正してください）"
-                            _lastLog.value = message
-                            return@withLock
-                        }
-                        lastRecord.playResultDetail == FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL -> {
-                            val toDelete = state.pitchRecords.takeLastWhile { rec ->
-                                rec.playResultDetail == FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL &&
-                                    rec.pitcherId == lastRecord.pitcherId &&
-                                    rec.inning == lastRecord.inning &&
-                                    rec.isTop == lastRecord.isTop
+                    val lastRecord = state.pitchRecords.lastOrNull()
+                    if (lastRecord != null) {
+                        when {
+                            GameStateReducer.resolveEventType(lastRecord) == PitchRecord.EVENT_SUBSTITUTION -> {
+                                message = "再入場後の交代記録は取り消せません（交代メニューから再修正してください）"
+                                _lastLog.value = message
                             }
-                            toDelete.forEach { repository.deletePitchRecord(it.id) }
-                            message = "投球数補完（${toDelete.size}球）を取り消しました"
-                            _lastLog.value = message
-                            return@withLock
-                        }
-                        else -> {
-                            repository.deletePitchRecord(lastRecord.id)
-                            message = "直前の操作を取り消しました"
-                            _lastLog.value = message
-                            return@withLock
+                            lastRecord.playResultDetail == FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL -> {
+                                val toDelete = state.pitchRecords.takeLastWhile { rec ->
+                                    rec.playResultDetail == FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL &&
+                                        rec.pitcherId == lastRecord.pitcherId &&
+                                        rec.inning == lastRecord.inning &&
+                                        rec.isTop == lastRecord.isTop
+                                }
+                                toDelete.forEach { repository.deletePitchRecord(it.id) }
+                                message = "投球数補完（${toDelete.size}球）を取り消しました"
+                                _lastLog.value = message
+                            }
+                            else -> {
+                                repository.deletePitchRecord(lastRecord.id)
+                                message = "直前の操作を取り消しました"
+                                _lastLog.value = message
+                            }
                         }
                     }
+                    return@withLock
                 }
                 _undoStack.update { it.dropLast(1) }
 

@@ -107,12 +107,14 @@ internal fun ScoreSheetShareDialog(
                 FilterChip(
                     selected = previewIsTop,
                     onClick = { onPreviewSideChange(true) },
-                    label = { Text("先攻 ($visitorLabel)") }
+                    modifier = Modifier.weight(1f),
+                    label = { Text("先攻 ($visitorLabel)", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 FilterChip(
                     selected = !previewIsTop,
                     onClick = { onPreviewSideChange(false) },
-                    label = { Text("後攻 ($homeLabel)") }
+                    modifier = Modifier.weight(1f),
+                    label = { Text("後攻 ($homeLabel)", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
 
@@ -233,8 +235,17 @@ internal fun createTeamComparisonBitmap(
     val hY = y + 32f
     canvas.drawText("項目", 64f, hY, headerPaint)
     headerPaint.textAlign = android.graphics.Paint.Align.CENTER
-    canvas.drawText(visitorName.take(10), 610f, hY, headerPaint)
-    canvas.drawText(homeName.take(10), 870f, hY, headerPaint)
+    val colMaxW = 236f
+    val vHeaderPaint = android.graphics.Paint(headerPaint).apply {
+        val minSize = textSize * 0.6f
+        while (textSize > minSize && measureText(visitorName.take(10)) > colMaxW) textSize -= 1f
+    }
+    val hHeaderPaint = android.graphics.Paint(headerPaint).apply {
+        val minSize = textSize * 0.6f
+        while (textSize > minSize && measureText(homeName.take(10)) > colMaxW) textSize -= 1f
+    }
+    canvas.drawText(visitorName.take(10), 610f, hY, vHeaderPaint)
+    canvas.drawText(homeName.take(10), 870f, hY, hHeaderPaint)
     headerPaint.textAlign = android.graphics.Paint.Align.LEFT
     y += 48f
 

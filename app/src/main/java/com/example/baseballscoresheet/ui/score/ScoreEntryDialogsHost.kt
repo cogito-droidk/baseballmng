@@ -873,9 +873,9 @@ private fun GameControlDialogsHost(
             text = {
                 Text(
                     if (isActualWalkoff) {
-                        "${live.inning}回裏、後攻チームが勝ち越しました（$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr）。試合を終了しますか？"
+                        "${live.inning}回裏、後攻チームが勝ち越しました（$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr）。試合を終了しますか？（続行した場合は右上メニューの「試合終了」からいつでもサヨナラ終了できます）"
                     } else {
-                        "${live.inning}回表終了時点で後攻チームがリードしています（$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr）。裏の攻撃を行わず試合を終了しますか？"
+                        "${live.inning}回表終了時点で後攻チームがリードしています（$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr）。裏の攻撃を行わず試合を終了しますか？（続行した場合は右上メニューの「試合終了」からいつでも終了できます）"
                     }
                 )
             },

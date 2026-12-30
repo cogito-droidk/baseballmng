@@ -169,4 +169,31 @@ class PitcherConditionAnalyzerTest {
         assertEquals(stats.firstPitchStrikes, snap.firstPitchStrikeCount)
         assertEquals(statsFirstPitchRate, snap.firstPitchStrikeRatePercent)
     }
+
+    @Test
+    fun walkAndHbpCounts_ignoreRunnerAndSubstitutionEvents() {
+        val records = listOf(
+            pitch(1, pitchNumber = 1, result = "走塁イベント", playType = "走塁", detail = "四球").copy(
+                eventType = PitchRecord.EVENT_RUNNER
+            ),
+            pitch(2, pitchNumber = 0, result = "選手交代", playType = "その他", detail = "死球").copy(
+                eventType = PitchRecord.EVENT_SUBSTITUTION
+            ),
+            pitch(3, pitchNumber = 1, result = "ボール", playType = "四死球", detail = "四球").copy(
+                eventType = PitchRecord.EVENT_AT_BAT
+            )
+        )
+        val snap = analyzePitcherCondition(records, pitcherId = 100L, pitcherName = "鈴木")
+        assertEquals(1, snap.walks)
+        assertEquals(0, snap.hbp)
+        assertEquals(1, snap.byInning.sumOf { it.walksOrHbp })
+
+        val banner = buildInningChangeBanner(records, inning = 1, isTop = true, playerNameMap = mapOf(100L to "鈴木"))
+        assertEquals(1, banner?.walksOrHbp)
+        assertEquals(1, banner?.pitcherLines?.first()?.walks)
+        assertEquals(0, banner?.pitcherLines?.first()?.hbp)
+
+        val summary = formatInningChangeSummary(records, inning = 1, isTop = true, pitcherId = 100L, pitcherName = "鈴木")
+        assertTrue(summary?.contains("四球 1") == true)
+    }
 }

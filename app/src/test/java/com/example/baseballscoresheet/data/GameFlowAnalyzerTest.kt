@@ -115,4 +115,31 @@ class GameFlowAnalyzerTest {
         assertEquals(1, summary.points[1].myScore)
         assertTrue(summary.points[1].winProbability > 0.5)
     }
+
+    @Test
+    fun analyze_includesScoringAndOutPickoffEvents() {
+        val game = Game(
+            id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L,
+            location = "A球場", memo = "", isFinished = false, maxInnings = 5
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 2, isTop = false,
+                batterId = 2L, pitcherId = 20L, pitchNumberInAtBat = 0,
+                pitchResult = "牽制", eventType = PitchRecord.EVENT_RUNNER,
+                playResultDetail = "けん制悪送球", outsBefore = 1, outsRecorded = 0, runsScored = 1,
+                runnerStatusBefore = "001", runnerStatusAfter = "000"
+            ),
+            PitchRecord(
+                id = 2L, gameId = 1L, inning = 2, isTop = false,
+                batterId = 3L, pitcherId = 20L, pitchNumberInAtBat = 0,
+                pitchResult = "牽制", eventType = PitchRecord.EVENT_RUNNER,
+                playResultDetail = "牽制死", outsBefore = 1, outsRecorded = 1, runsScored = 0,
+                runnerStatusBefore = "100", runnerStatusAfter = "000"
+            )
+        )
+        val summary = GameFlowAnalyzer.analyze(game, records, myTeamId = 1L)
+        assertEquals(2, summary.points.size)
+        assertEquals(1, summary.points[0].myScore)
+    }
 }

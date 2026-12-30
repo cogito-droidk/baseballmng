@@ -710,7 +710,7 @@ object ScoreSheetRenderer {
         canvas.drawRect(left, top, left + width, top + height, borderPaint)
         canvas.drawLine(left, top + headerH, left + width, top + headerH, borderPaint)
 
-        val headers = listOf("投手", "回", "球", "安", "振", "四死", "暴", "ボ", "自")
+        val headers = listOf("投手", "回", "球", "安", "振", "四死", "暴", "ボ", "失", "自")
         val nameW = minOf(104f, width * 0.35f)
         val statW = ((width - nameW) / (headers.size - 1)).coerceAtLeast(4f)
         val colWidths = listOf(nameW) + List(headers.size - 1) { statW }
@@ -751,6 +751,7 @@ object ScoreSheetRenderer {
                 "${stat.walksAllowed + stat.hbpAllowed}",
                 "${stat.wildPitches}",
                 "${stat.balks}",
+                "${stat.runsAllowed}",
                 "${stat.earnedRuns}"
             )
             var x = left
@@ -1186,7 +1187,11 @@ object ScoreSheetRenderer {
                 cornerPaint.textScaleX = originalScaleX * fitted.scaleX
             }
             val safeDrawText = if (cornerPaint.measureText(displayBaseText) > availFirstW) {
-                truncateText(displayBaseText, cornerPaint, availFirstW)
+                val trajectoryPrefix = text.firstOrNull()?.takeIf { it == '⌒' || it == '¯' || it == 'ˇ' }?.toString().orEmpty()
+                val body = if (trajectoryPrefix.isNotEmpty()) displayBaseText.removePrefix(trajectoryPrefix) else displayBaseText
+                val prefixW = if (trajectoryPrefix.isNotEmpty()) cornerPaint.measureText(trajectoryPrefix) else 0f
+                val truncatedBody = truncateText(body, cornerPaint, (availFirstW - prefixW).coerceAtLeast(4f))
+                trajectoryPrefix + truncatedBody
             } else {
                 text
             }
@@ -1215,9 +1220,11 @@ object ScoreSheetRenderer {
                         canvas.drawCircle(dotX, ty - cornerPaint.textSize * 0.35f, 1.0f, dotP)
                     }
                     "GAP" -> {
-                        val dotY = ty - cornerPaint.textSize * 0.35f
-                        canvas.drawCircle(cx - tw / 2f - 1.2f, dotY, 0.9f, dotP)
-                        canvas.drawCircle(cx + tw / 2f + 1.2f, dotY, 0.9f, dotP)
+                        if (!displayText.contains("・")) {
+                            val dotY = ty - cornerPaint.textSize * 0.35f
+                            canvas.drawCircle(cx - tw / 2f - 1.2f, dotY, 0.9f, dotP)
+                            canvas.drawCircle(cx + tw / 2f + 1.2f, dotY, 0.9f, dotP)
+                        }
                     }
                 }
             }

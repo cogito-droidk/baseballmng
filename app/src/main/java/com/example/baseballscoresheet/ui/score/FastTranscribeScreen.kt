@@ -636,7 +636,7 @@ private fun FastTranscribeMiniGridSection(
                     val shortName = orderPlayer?.name?.take(3).orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            modifier = Modifier.width(64.dp).height(26.dp).padding(horizontal = 4.dp),
+                            modifier = Modifier.width(64.dp).heightIn(min = 40.dp).padding(horizontal = 4.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Text(
@@ -669,7 +669,7 @@ private fun FastTranscribeMiniGridSection(
                             Box(
                                 modifier = Modifier
                                     .width(50.dp)
-                                    .height(26.dp)
+                                    .heightIn(min = 40.dp)
                                     .background(bg)
                                     .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                     .then(

@@ -52,7 +52,17 @@ internal object ScoreSheetModelBuilder {
             orderCount = orderCount
         )
 
+        val respTracker = com.example.baseballscoresheet.data.PitchingResponsibilityTracker()
         for (record in sortedRecords) {
+            if (record.isTop == isTop &&
+                record.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+                record.eventType != PitchRecord.EVENT_INNING_CHANGE
+            ) {
+                val resp = respTracker.processPlay(record)
+                ctx.currentRecordAllUnearned = record.runsScored > 0 && resp.runAttributions.all { it.earnedRuns == 0 }
+            } else {
+                ctx.currentRecordAllUnearned = false
+            }
             processRecord(ctx, record)
         }
 
@@ -118,6 +128,7 @@ internal object ScoreSheetModelBuilder {
         var base1Key: Pair<Int, Int>? = null
         var base2Key: Pair<Int, Int>? = null
         var base3Key: Pair<Int, Int>? = null
+        var currentRecordAllUnearned = false
         var outsInHalf = 0
         var inningPitchCount = 0
         var lastPitcherId: Long? = null
@@ -447,7 +458,9 @@ internal object ScoreSheetModelBuilder {
         if (evType != PitchRecord.EVENT_PITCH && evType != PitchRecord.EVENT_AT_BAT) return
 
         val isHit = PlayClassification.isHit(effectiveRec)
-        val isWalkOrHbp = PlayClassification.isWalkOrHbp(effectiveRec)
+        val isWalk = PlayClassification.isWalk(effectiveRec)
+        val isHbp = PlayClassification.isHbp(effectiveRec)
+        val isWalkOrHbp = isWalk || isHbp || PlayClassification.isWalkOrHbp(effectiveRec)
         val isInterference = PlayClassification.isInterference(effectiveRec)
         val isSacrifice = PlayClassification.isSacrifice(effectiveRec)
         val isSacFly = PlayClassification.isSacFly(effectiveRec)
@@ -464,7 +477,9 @@ internal object ScoreSheetModelBuilder {
                     "本塁打", "ランニング本塁打" -> os.homeRuns++
                 }
             }
-            isWalkOrHbp -> os.walks++
+            isWalkOrHbp -> {
+                if (isHbp) os.hbp++ else os.walks++
+            }
             isInterference -> { /* 打撃妨害・走塁妨害は打数に含めない */ }
             isSacrifice -> {
                 os.sacrifices++
@@ -540,6 +555,7 @@ internal object ScoreSheetModelBuilder {
                 rbi = os?.rbi ?: 0,
                 runs = runsForOrder,
                 walks = os?.walks ?: 0,
+                hbp = os?.hbp ?: 0,
                 strikeouts = os?.strikeouts ?: 0,
                 sacrifices = os?.sacrifices ?: 0,
                 stolenBases = os?.stolenBases ?: 0,
@@ -711,6 +727,7 @@ internal object ScoreSheetModelBuilder {
         var homeRuns: Int = 0,
         var rbi: Int = 0,
         var walks: Int = 0,
+        var hbp: Int = 0,
         var strikeouts: Int = 0,
         var sacrifices: Int = 0,
         var stolenBases: Int = 0,

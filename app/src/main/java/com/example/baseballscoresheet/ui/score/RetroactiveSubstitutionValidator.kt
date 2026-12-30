@@ -156,20 +156,48 @@ object RetroactiveSubstitutionValidator {
             var assists = 0
             var errors = 0
             matchingRecords.forEach { rec ->
-                if (posNum != null && rec.errorFielder == posNum) errors += 1
-                if (posNum != null && rec.secondaryErrorFielder == posNum) errors += 1
-                val seq = extractFielderNumbers(rec.playSequence)
-                val outsRecorded = PlayClassification.computeOutsRecorded(rec)
-                if (posNum != null && seq.isNotEmpty()) {
-                    if (outsRecorded >= 2 && seq.size >= outsRecorded) {
-                        putouts += seq.takeLast(outsRecorded).count { it == posNum }
-                        assists += seq.dropLast(outsRecorded).count { it == posNum }
+                if (posNum != null) {
+                    val effType = PlayClassification.effectivePlayResultType(rec)
+                    val errPos = rec.errorFielder ?: rec.fielderInvolved.takeIf { effType == "エラー" }
+                    if (errPos == posNum) errors += 1
+                    if (rec.secondaryErrorFielder == posNum) errors += 1
+                    val outsRecorded = PlayClassification.computeOutsRecorded(rec)
+                    val isDp = rec.playResultDetail == "併殺打" || rec.playResultDetail == "三重殺"
+                    val primarySeq = extractFielderNumbers(rec.playSequence)
+                    val runnerOutSeq = extractFielderNumbers(rec.runnerOutSequence)
+                    val effectiveSeq = if (outsRecorded > 0) {
+                        when {
+                            primarySeq.isNotEmpty() -> primarySeq
+                            runnerOutSeq.isNotEmpty() -> runnerOutSeq
+                            else -> emptyList()
+                        }
                     } else {
-                        if (seq.last() == posNum && outsRecorded > 0) putouts += 1
-                        assists += seq.dropLast(1).count { it == posNum }
+                        emptyList()
                     }
-                } else if (posNum != null && rec.fielderInvolved == posNum && outsRecorded > 0) {
-                    putouts += 1
+                    when {
+                        effectiveSeq.isNotEmpty() -> {
+                            val (po, a) = computeDefensePutoutsAssists(
+                                seq = effectiveSeq,
+                                posNum = posNum,
+                                doublePlayLike = isDp || outsRecorded >= 2,
+                                outsInPlay = outsRecorded
+                            )
+                            putouts += po
+                            assists += a
+                        }
+                        outsRecorded > 0 && rec.playResultDetail in PlayClassification.STRIKEOUT_DETAILS -> {
+                            if (posNum == 2) putouts += 1
+                        }
+                        outsRecorded > 0 && rec.playResultDetail == "ゴロ" && rec.fielderInvolved != null -> {
+                            if (rec.fielderInvolved == posNum && posNum == 3) {
+                                putouts += 1
+                            } else {
+                                if (rec.fielderInvolved == posNum) assists += 1
+                                if (posNum == 3) putouts += 1
+                            }
+                        }
+                        outsRecorded > 0 && rec.fielderInvolved == posNum -> putouts += 1
+                    }
                 }
             }
             DefenseDiffPreview(putoutsDelta = putouts, assistsDelta = assists, errorsDelta = errors)
@@ -202,6 +230,38 @@ object RetroactiveSubstitutionValidator {
             defenseDiff = defenseDiff,
             affectedPlays = previews
         )
+    }
+
+    private fun computeDefensePutoutsAssists(
+        seq: List<Int>,
+        posNum: Int,
+        doublePlayLike: Boolean,
+        outsInPlay: Int
+    ): Pair<Int, Int> {
+        if (seq.isEmpty()) return 0 to 0
+        var putouts = 0
+        var assists = 0
+        if (doublePlayLike && seq.size >= 2) {
+            if (seq.size == 2) {
+                if (seq[0] == posNum) assists += 1
+                if (seq[1] == posNum) putouts += 1
+                if (outsInPlay >= 2 && seq[0] == posNum) putouts += 1
+            } else {
+                val pivotIdx = (seq.size - 2).coerceAtLeast(1)
+                val outsTarget = outsInPlay.coerceIn(2, seq.size)
+                val putoutIndices = seq.indices.toList().takeLast(outsTarget).toSet()
+                seq.forEachIndexed { i, f ->
+                    if (f == posNum) {
+                        if (i in putoutIndices) putouts += 1
+                        if (i < seq.lastIndex && (i <= pivotIdx || i < putoutIndices.first())) assists += 1
+                    }
+                }
+            }
+        } else if (outsInPlay > 0) {
+            if (seq.last() == posNum) putouts += 1
+            assists += seq.dropLast(1).count { it == posNum }
+        }
+        return putouts to assists
     }
 
     private fun positionNameToNumber(position: String): Int? = when (position) {

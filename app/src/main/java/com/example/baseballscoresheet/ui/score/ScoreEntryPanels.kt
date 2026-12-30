@@ -419,40 +419,52 @@ internal fun MatchupStatusCard(
                             .padding(horizontal = if (refined) 4.dp else 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
                         verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                     ) {
-                        // ヘッダー行タップ＝ルール・球数制限設定
-                        Row(
+                        // ヘッダー行タップ＝ルール・球数制限設定（2行構成・48.dp タップ領域）
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable(onClick = onPitchLimitClick)
-                                .padding(horizontal = 2.dp, vertical = 1.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (refined) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.SportsBaseball,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (refined) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.SportsBaseball,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数・ルール",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                                 Text(
-                                    text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数・ルール",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = "設定",
+                                    fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    maxLines = 1
                                 )
                             }
                             Text(
                                 text = "${pStats?.inningsPitchedDisplay ?: "0.0"}回  四死:${(pStats?.walksAllowed ?: 0) + (pStats?.hbpAllowed ?: 0)}  三振:${pStats?.strikeouts ?: 0}",
-                                fontSize = 9.5.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

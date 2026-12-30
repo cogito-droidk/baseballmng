@@ -142,7 +142,8 @@ fun analyzePitcherCondition(
     val byInning = pitcherRecords
         .filter {
             PlayClassification.isCountedPitch(it) ||
-                it.playResultDetail in PlayClassification.WALK_AND_HBP_DETAILS
+                isWalkRecord(it) ||
+                isHbpRecord(it)
         }
         .groupBy { it.inning to it.isTop }
         .entries
@@ -150,7 +151,7 @@ fun analyzePitcherCondition(
         .map { (key, list) ->
             val counted = list.filter { PlayClassification.isCountedPitch(it) }
             val strikes = counted.count { isStrikePitchResult(it) }
-            val walksOrHbp = list.count { it.playResultDetail in PlayClassification.WALK_AND_HBP_DETAILS }
+            val walksOrHbp = list.count { isWalkRecord(it) || isHbpRecord(it) }
             InningPitchCount(
                 inning = key.first,
                 isTop = key.second,
@@ -239,8 +240,8 @@ fun buildInningChangeBanner(
         } else {
             null
         }
-        val pWalks = pRecords.count { it.playResultDetail in PlayClassification.WALK_DETAILS }
-        val pHbp = pRecords.count { it.playResultDetail in PlayClassification.HBP_DETAILS }
+        val pWalks = pRecords.count { isWalkRecord(it) }
+        val pHbp = pRecords.count { isHbpRecord(it) }
         InningPitcherSummaryLine(
             pitcherId = pid,
             pitcherName = nameMap[pid] ?: "投手",
@@ -275,8 +276,8 @@ fun formatInningChangeSummary(
 ): String? {
     val inningRecords = records.filter { it.inning == inning && it.isTop == isTop && it.pitcherId == pitcherId }
     val counted = inningRecords.filter { PlayClassification.isCountedPitch(it) }
-    val walks = inningRecords.count { it.playResultDetail in PlayClassification.WALK_DETAILS }
-    val hbp = inningRecords.count { it.playResultDetail in PlayClassification.HBP_DETAILS }
+    val walks = inningRecords.count { isWalkRecord(it) }
+    val hbp = inningRecords.count { isHbpRecord(it) }
     if (counted.isEmpty() && walks == 0 && hbp == 0) return null
 
     val strikes = counted.count { isStrikePitchResult(it) }
@@ -301,6 +302,18 @@ private fun detectConsecutiveWalks(sortedPitcherRecords: List<PitchRecord>): Boo
                 next.playResultDetail in PlayClassification.WALK_AND_HBP_DETAILS
         }
 }
+
+private fun isWalkRecord(rec: PitchRecord): Boolean =
+    rec.eventType != PitchRecord.EVENT_RUNNER &&
+        rec.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+        rec.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+        rec.playResultDetail in PlayClassification.WALK_DETAILS
+
+private fun isHbpRecord(rec: PitchRecord): Boolean =
+    rec.eventType != PitchRecord.EVENT_RUNNER &&
+        rec.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+        rec.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+        rec.playResultDetail in PlayClassification.HBP_DETAILS
 
 /**
  * 既存 JSON データモデル（AppSettings）を変更せずにチェンジ時サマリー表示設定を永続化する軽量ヘルパー。
