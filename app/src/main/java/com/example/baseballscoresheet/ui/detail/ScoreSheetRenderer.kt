@@ -348,7 +348,15 @@ object ScoreSheetRenderer {
                     textSize = 7.2f
                     color = if (isHitCol) COLOR_HIT_RED else if (value == 0) COLOR_TEXT_SUB else COLOR_TEXT_MAIN
                 }
-                drawCenteredText(canvas, if (st.plateAppearances > 0 || value > 0) "$value" else "", statsLeft + idx * statColW, statColW, statBaseline, p)
+                drawFittedCenteredText(
+                    canvas = canvas,
+                    text = if (st.plateAppearances > 0 || value > 0) "$value" else "",
+                    left = statsLeft + idx * statColW,
+                    width = statColW,
+                    baselineY = statBaseline,
+                    maxWidth = maxOf(4f, statColW - 1.5f),
+                    paint = p
+                )
             }
 
             // 行の横線
@@ -436,7 +444,8 @@ object ScoreSheetRenderer {
                         color = color,
                         isSingleRow = isSingleRow,
                         cellTopY = cellTopY,
-                        rowH = rowH
+                        rowH = rowH,
+                        braceSlot = braceSlot - 1
                     )
                 }
             }
@@ -702,8 +711,8 @@ object ScoreSheetRenderer {
         canvas.drawLine(left, top + headerH, left + width, top + headerH, borderPaint)
 
         val headers = listOf("投手", "回", "球", "安", "振", "四死", "暴", "ボ", "自")
-        val nameW = 104f
-        val statW = (width - nameW) / (headers.size - 1)
+        val nameW = minOf(104f, width * 0.35f)
+        val statW = ((width - nameW) / (headers.size - 1)).coerceAtLeast(4f)
         val colWidths = listOf(nameW) + List(headers.size - 1) { statW }
 
         var curX = left
@@ -1633,7 +1642,8 @@ object ScoreSheetRenderer {
         color: Int,
         isSingleRow: Boolean = false,
         cellTopY: Float = topY,
-        rowH: Float = bottomY - topY
+        rowH: Float = bottomY - topY,
+        braceSlot: Int = 0
     ) {
         if (isSingleRow) {
             val compactPaint = Paint().apply {
@@ -1643,8 +1653,15 @@ object ScoreSheetRenderer {
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            val labelY = cellTopY + rowH * 0.52f
-            canvas.drawText(label, braceX - 1.2f, labelY, compactPaint)
+            val labelX = braceX - 1.2f - braceSlot * 9.0f
+            val labelY = cellTopY + 5.2f
+            val tw = compactPaint.measureText(label)
+            val bgPaint = Paint().apply {
+                this.color = android.graphics.Color.WHITE
+                style = Paint.Style.FILL
+            }
+            canvas.drawRect(labelX - tw - 0.8f, labelY - 4.0f, labelX + 0.8f, labelY + 0.8f, bgPaint)
+            canvas.drawText(label, labelX, labelY, compactPaint)
             return
         }
         val midY = (topY + bottomY) / 2f

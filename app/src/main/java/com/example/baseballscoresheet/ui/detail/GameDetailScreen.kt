@@ -1264,25 +1264,7 @@ fun GameDetailScreen(
                                         try {
                                             repository.insertPitchRecord(updated)
                                             // batterId/pitcherId 変更時は同一半イニングで直前に連続する同一打者の未完了 EVENT_PITCH も追従更新
-                                            if (previous != null && (previous.batterId != updated.batterId || previous.pitcherId != updated.pitcherId)) {
-                                                val sameHalf = latestGameRecords
-                                                    .filter { it.inning == updated.inning && it.isTop == updated.isTop }
-                                                    .sortedBy { it.id }
-                                                val targetIdx = sameHalf.indexOfFirst { it.id == updated.id }
-                                                var idx = targetIdx - 1
-                                                while (idx >= 0) {
-                                                    val prevRec = sameHalf[idx]
-                                                    val isUnfinishedPitch = prevRec.eventType == PitchRecord.EVENT_PITCH &&
-                                                        prevRec.playResultType.isNullOrBlank() &&
-                                                        prevRec.playResultDetail.isNullOrBlank() &&
-                                                        prevRec.batterId == previous.batterId
-                                                    if (!isUnfinishedPitch) break
-                                                    repository.insertPitchRecord(
-                                                        prevRec.copy(batterId = updated.batterId, pitcherId = updated.pitcherId)
-                                                    )
-                                                    idx--
-                                                }
-                                            }
+                                            propagateUnfinishedPitchIds(repository, latestGameRecords, previous, updated)
                                             impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
                                             AppToast.show("記録を更新し、成績を再計算しました")
                                         } finally {
@@ -1369,11 +1351,22 @@ fun GameDetailScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        if (isMutatingHistory) return@TextButton
                         pendingPlayEditImpact = null
+                        isMutatingHistory = true
                         coroutineScope.launch {
-                            repository.insertPitchRecord(updated)
-                            normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
-                            AppToast.show("記録を更新し、成績を再計算しました")
+                            try {
+                                val latestGameRecords = repository.pitchRecords.value
+                                    .filter { it.gameId == gameId }
+                                    .sortedBy { it.id }
+                                val previous = latestGameRecords.find { it.id == updated.id }
+                                repository.insertPitchRecord(updated)
+                                propagateUnfinishedPitchIds(repository, latestGameRecords, previous, updated)
+                                normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
+                                AppToast.show("記録を更新し、成績を再計算しました")
+                            } finally {
+                                isMutatingHistory = false
+                            }
                         }
                     }
                 ) {
@@ -1752,12 +1745,41 @@ fun GameDetailScreen(
         PendingPlayEditDialog(
             record = target,
             allPlayers = allPlayers,
+            maxFielders = PlayClassification.maxFieldersFor(
+                isTeeBall = game.isTeeBall,
+                isTossBall = game.isTossBall
+            ),
             onDismiss = { editingPendingRecord = null },
             onSaveUpdatedRecord = { updated, stillPending ->
-                coroutineScope.launch {
-                    repository.insertPitchRecord(updated)
-                    editingPendingRecord = null
-                    AppToast.show(if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました")
+                if (isMutatingHistory) return@PendingPlayEditDialog
+                val latestGameRecords = repository.pitchRecords.value
+                    .filter { it.gameId == gameId }
+                    .sortedBy { it.id }
+                val previous = latestGameRecords.find { it.id == updated.id }
+                val replacedList = latestGameRecords.map { if (it.id == updated.id) updated else it }
+                val impact = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
+                    allRecords = replacedList,
+                    inning = updated.inning,
+                    isTop = updated.isTop,
+                    oldBatterId = previous?.batterId,
+                    newBatterId = updated.batterId,
+                    editedRecordId = updated.id
+                )
+                editingPendingRecord = null
+                if (impact.neutralizedCount > 0) {
+                    pendingPlayEditImpact = Triple(updated, impact.changedRecords, impact.neutralizedCount)
+                } else {
+                    isMutatingHistory = true
+                    coroutineScope.launch {
+                        try {
+                            repository.insertPitchRecord(updated)
+                            propagateUnfinishedPitchIds(repository, latestGameRecords, previous, updated)
+                            impact.changedRecords.forEach { rec -> repository.insertPitchRecord(rec) }
+                            AppToast.show(if (stillPending) "プレイ内容を更新しました（要確認のまま）" else "プレイ内容を更新しました")
+                        } finally {
+                            isMutatingHistory = false
+                        }
+                    }
                 }
             }
         )
@@ -1845,5 +1867,33 @@ fun GameDetailScreen(
                 showHighlightShareSheet = true
             }
         )
+    }
+}
+
+private suspend fun propagateUnfinishedPitchIds(
+    repository: DataRepository,
+    latestGameRecords: List<PitchRecord>,
+    previous: PitchRecord?,
+    updated: PitchRecord
+) {
+    if (previous == null || (previous.batterId == updated.batterId && previous.pitcherId == updated.pitcherId)) {
+        return
+    }
+    val sameHalf = latestGameRecords
+        .filter { it.inning == updated.inning && it.isTop == updated.isTop }
+        .sortedBy { it.id }
+    val targetIdx = sameHalf.indexOfFirst { it.id == updated.id }
+    var idx = targetIdx - 1
+    while (idx >= 0) {
+        val prevRec = sameHalf[idx]
+        val isUnfinishedPitch = prevRec.eventType == PitchRecord.EVENT_PITCH &&
+            prevRec.playResultType.isNullOrBlank() &&
+            prevRec.playResultDetail.isNullOrBlank() &&
+            prevRec.batterId == previous.batterId
+        if (!isUnfinishedPitch) break
+        repository.insertPitchRecord(
+            prevRec.copy(batterId = updated.batterId, pitcherId = updated.pitcherId)
+        )
+        idx--
     }
 }

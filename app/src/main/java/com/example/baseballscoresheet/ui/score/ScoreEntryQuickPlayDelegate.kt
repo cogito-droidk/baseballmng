@@ -101,6 +101,7 @@ internal fun ScoreEntryViewModel.recordQuickInfieldFlyImpl() {
     viewModelScope.launch {
         recordMutex.withLock {
             val live = currentSnapshot().liveState
+            if (live.outs >= 2 || live.runner1 == null || live.runner2 == null) return@withLock
             recordPlayResultUnlocked(
                 PlayResultInput(
                     category = PlayCategory.OUT,

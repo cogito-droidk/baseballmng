@@ -639,7 +639,7 @@ object FastTranscribeEngine {
                     toBase = 0,
                     isOut = true,
                     outCount = outNum,
-                    cause = "T.O",
+                    cause = "T.O(本)",
                     scoredByError = false
                 )
             }
@@ -658,7 +658,7 @@ object FastTranscribeEngine {
                     toBase = 0,
                     isOut = true,
                     outCount = outNum,
-                    cause = "T.O",
+                    cause = "T.O($baseTarget)",
                     scoredByError = false
                 )
             }
@@ -670,15 +670,27 @@ object FastTranscribeEngine {
         val runsScored = movements.count { !it.isOut && it.toBase == 4 }
         val outsRecorded = movements.count { it.isOut }
         val isErrorAdjust = adjustKind == FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE
-        val isErrorPlay = isErrorAdjust || record.playResultType == "エラー" || record.playResultDetail == "エラー"
+        val isNonRbiDetail = record.playResultDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
         val rbi = when {
-            isErrorPlay || record.playResultDetail == "併殺打" || record.playResultDetail == "三重殺" -> 0
+            isNonRbiDetail || record.playResultDetail == "併殺打" || record.playResultDetail == "三重殺" -> 0
+            record.playResultType == "エラー" || record.playResultDetail == "エラー" -> 0
+            isErrorAdjust -> record.rbi.coerceAtMost(runsScored)
             adjustKind in setOf(
                 FastTranscribeAdvanceAdjustKind.HOME_TAG_OUT,
                 FastTranscribeAdvanceAdjustKind.SECOND_TAG_OUT,
                 FastTranscribeAdvanceAdjustKind.THIRD_TAG_OUT
             ) -> record.rbi.coerceAtMost(runsScored)
             else -> runsScored
+        }
+        val nextErrorFielder = if (isErrorAdjust && record.errorFielder == null) {
+            record.fielderInvolved ?: 0
+        } else {
+            record.errorFielder
+        }
+        val nextSecondaryErrorFielder = if (isErrorAdjust && record.errorFielder != null && record.secondaryErrorFielder == null) {
+            record.fielderInvolved ?: 0
+        } else {
+            record.secondaryErrorFielder
         }
 
         return record.copy(
@@ -687,6 +699,8 @@ object FastTranscribeEngine {
             runsScored = runsScored,
             outsRecorded = outsRecorded,
             rbi = rbi,
+            errorFielder = nextErrorFielder,
+            secondaryErrorFielder = nextSecondaryErrorFielder,
             isEarnedRun = if (isErrorAdjust) false else record.isEarnedRun
         )
     }
@@ -1030,7 +1044,7 @@ object FastTranscribeEngine {
                 batterDest = 0,
                 r1Dest = if (r1) 0 else null,
                 r2Dest = if (r2 && (!r1 || !r3)) 0 else if (r2) 2 else null,
-                r3Dest = if (r3 && r2) 0 else if (r3) 3 else null
+                r3Dest = if (r3 && (r2 || r1)) 0 else if (r3) 3 else null
             )
 
             FastTranscribeAtBatKind.SAC_HIT -> StandardDestinations(

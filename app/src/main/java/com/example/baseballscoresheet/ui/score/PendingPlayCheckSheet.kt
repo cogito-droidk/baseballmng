@@ -200,10 +200,12 @@ fun PendingPlayEditDialog(
     record: PitchRecord,
     allPlayers: List<Player>,
     onDismiss: () -> Unit,
-    onSaveUpdatedRecord: (PitchRecord, Boolean) -> Unit
+    onSaveUpdatedRecord: (PitchRecord, Boolean) -> Unit,
+    maxFielders: Int = 9
 ) {
     EditPlayRecordDialog(
         record = record,
+        maxFielders = maxFielders,
         summaryText = formatRecordSummary(record, allPlayers, includeInning = true),
         onDismiss = onDismiss,
         onSave = { fielders, newMemo, stillPending, newRunnerDetail, newPlayDetail ->
@@ -213,7 +215,8 @@ fun PendingPlayEditDialog(
                 memo = newMemo,
                 isPending = stillPending,
                 newRunnerEventDetail = newRunnerDetail,
-                newPlayResultDetail = newPlayDetail
+                newPlayResultDetail = newPlayDetail,
+                maxFielders = maxFielders
             )
             onSaveUpdatedRecord(updated, stillPending)
         }

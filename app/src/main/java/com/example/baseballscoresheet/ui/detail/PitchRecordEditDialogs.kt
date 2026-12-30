@@ -215,20 +215,21 @@ fun PitchRecordEditDialog(
     onDelete: (Long) -> Unit,
     maxFielders: Int = 9
 ) {
-    var selectedDetail by remember { mutableStateOf(record.playResultDetail ?: record.pitchResult) }
-    var selectedFielder by remember { mutableStateOf(record.fielderInvolved) }
-    var selectedBattedBallType by remember { mutableStateOf(record.battedBallType) }
-    var selectedHitLocation by remember { mutableStateOf(record.hitLocation) }
-    var rbi by remember { mutableIntStateOf(record.rbi) }
-    var runsScored by remember { mutableIntStateOf(record.runsScored) }
-    var isEarnedRun by remember { mutableStateOf(record.isEarnedRun) }
-    var batterId by remember { mutableLongStateOf(record.batterId) }
-    var pitcherId by remember { mutableLongStateOf(record.pitcherId) }
+    var selectedDetail by remember(record.id) { mutableStateOf(record.playResultDetail ?: record.pitchResult) }
+    var selectedFielder by remember(record.id) { mutableStateOf(record.fielderInvolved) }
+    var selectedBattedBallType by remember(record.id) { mutableStateOf(record.battedBallType) }
+    var selectedHitLocation by remember(record.id) { mutableStateOf(record.hitLocation) }
+    var rbi by remember(record.id) { mutableIntStateOf(record.rbi) }
+    var runsScored by remember(record.id) { mutableIntStateOf(record.runsScored) }
+    var isEarnedRun by remember(record.id) { mutableStateOf(record.isEarnedRun) }
+    var batterId by remember(record.id) { mutableLongStateOf(record.batterId) }
+    var pitcherId by remember(record.id) { mutableLongStateOf(record.pitcherId) }
     var editScopeMode by remember(record.id) { mutableIntStateOf(0) } // 0=アウト数不変, 1=アウト数変化
     var outDeltaConfirmed by remember(record.id) { mutableStateOf(false) }
 
     val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
     val hasRunnerOut = record.runnerMovements.any { it.isOut } || record.playResultType == "アウト"
+    var runnerIsOutMode by remember(record.id) { mutableStateOf(hasRunnerOut) }
     val initialOutCount = remember(record.id, record.playResultDetail) {
         PitchRecordEditHelper.estimateOutCountForDetail(record.playResultDetail ?: record.pitchResult)
     }
@@ -240,9 +241,9 @@ fun PitchRecordEditDialog(
         if (outDelta == 0) outDeltaConfirmed = false
     }
 
-    val allDetailChoices = remember(record.id, isRunnerEvent, hasRunnerOut) {
+    val allDetailChoices = remember(record.id, isRunnerEvent, runnerIsOutMode) {
         val base = if (isRunnerEvent) {
-            if (hasRunnerOut) PitchRecordEditHelper.editableRunnerOutDetails else PitchRecordEditHelper.editableRunnerAdvanceDetails
+            if (runnerIsOutMode) PitchRecordEditHelper.editableRunnerOutDetails else PitchRecordEditHelper.editableRunnerAdvanceDetails
         } else {
             PitchRecordEditHelper.editableResultDetails.map { it.first }
         }
@@ -316,13 +317,61 @@ fun PitchRecordEditDialog(
                     FilterChip(
                         selected = editScopeMode == 0,
                         onClick = { editScopeMode = 0 },
-                        label = { Text("アウト数が変わらない修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        label = {
+                            Text(
+                                "アウト数不変",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = editScopeMode == 1,
                         onClick = { editScopeMode = 1 },
-                        label = { Text("アウト数が変わる修正", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        label = {
+                            Text(
+                                "アウト数変更",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    FilterChip(
+                        selected = !runnerIsOutMode,
+                        onClick = {
+                            if (runnerIsOutMode) {
+                                runnerIsOutMode = false
+                                val advanceChoices = PitchRecordEditHelper.editableRunnerAdvanceDetails
+                                if (selectedDetail !in advanceChoices) {
+                                    selectedDetail = if (selectedDetail == "盗塁死") "盗塁" else advanceChoices.first()
+                                }
+                            }
+                        },
+                        label = { Text("進塁系", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = runnerIsOutMode,
+                        onClick = {
+                            if (!runnerIsOutMode) {
+                                runnerIsOutMode = true
+                                val outChoices = PitchRecordEditHelper.editableRunnerOutDetails
+                                if (selectedDetail !in outChoices) {
+                                    selectedDetail = if (selectedDetail == "盗塁") "盗塁死" else outChoices.first()
+                                }
+                            }
+                        },
+                        label = { Text("アウト系", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -417,15 +466,12 @@ fun PitchRecordEditDialog(
                 )
             }
 
-            // 打点・得点ステッパー
-            Row(
+            // 打点・得点ステッパー（360dp・1.15x でも 48.dp タップ領域を確保するため縦積み）
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     Text("打点 (RBI)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NumberStepperRow(
                         value = rbi,
@@ -436,10 +482,7 @@ fun PitchRecordEditDialog(
                         incrementDescription = "打点を増やす"
                     )
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     Text("得点", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NumberStepperRow(
                         value = runsScored,
@@ -570,8 +613,8 @@ fun OutDeltaGuardCard(
     val deltaText = if (outDelta > 0) "+${outDelta} 増えます" else "${outDelta} 減ります"
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(

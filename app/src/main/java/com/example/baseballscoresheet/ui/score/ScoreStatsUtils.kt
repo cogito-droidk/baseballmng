@@ -360,7 +360,7 @@ object ScoreStatsUtils {
                     (rec.eventType == PitchRecord.EVENT_RUNNER && rec.playResultDetail == "ファウル落球エラー")
                 if (isStrikePitch) {
                     strikes++
-                } else {
+                } else if (!PlayClassification.isPitchSupplementRecord(rec)) {
                     balls++
                 }
             }
