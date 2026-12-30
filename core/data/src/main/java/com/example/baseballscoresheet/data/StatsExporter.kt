@@ -235,7 +235,7 @@ object StatsExporter {
         }.trimEnd()
     }
 
-    internal fun csvEscape(value: String): String {
+    fun csvEscape(value: String): String {
         val firstMeaningful = value.firstOrNull { ch ->
             !(ch.isWhitespace() || Character.isSpaceChar(ch) || ch.isISOControl() ||
                 Character.getType(ch) == Character.FORMAT.toInt())

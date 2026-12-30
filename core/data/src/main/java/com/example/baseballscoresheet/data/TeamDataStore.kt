@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal class TeamDataStore(
+class TeamDataStore(
     private val store: JsonFileStore,
     private val dispatchStore: DispatchDataStore,
     private val ioDispatcher: CoroutineDispatcher

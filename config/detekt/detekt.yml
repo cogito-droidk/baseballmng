@@ -8,11 +8,13 @@ config:
 complexity:
   active: true
   CyclomaticComplexMethod:
-    active: false
+    active: true
+    allowedComplexity: 40
   LargeClass:
     active: false
   LongMethod:
-    active: false
+    active: true
+    allowedLines: 250
   LongParameterList:
     active: false
   NestedBlockDepth:

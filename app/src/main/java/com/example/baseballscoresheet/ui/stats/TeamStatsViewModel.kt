@@ -1227,8 +1227,10 @@ class TeamStatsViewModel(
             grouped[line.playerId] = if (prev == null) {
                 line
             } else {
-                val mergedEr = if (prev.earnedRuns != null && line.earnedRuns != null) {
-                    prev.earnedRuns + line.earnedRuns
+                val prevEr = prev.earnedRuns
+                val lineEr = line.earnedRuns
+                val mergedEr = if (prevEr != null && lineEr != null) {
+                    prevEr + lineEr
                 } else {
                     null
                 }

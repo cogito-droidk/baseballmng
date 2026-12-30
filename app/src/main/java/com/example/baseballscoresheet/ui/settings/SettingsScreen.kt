@@ -1015,8 +1015,8 @@ private fun SettingsScreenContent(
 internal data class AppVersionInfo(
     val versionName: String,
     val versionCode: Int,
-    val buildDate: String,
-    val gitRevision: String,
+    val buildDate: String = "",
+    val gitRevision: String = "",
     val buildType: String = "release"
 ) {
     val primaryLine: String
@@ -1042,8 +1042,6 @@ private fun resolveAppVersionInfo(): AppVersionInfo {
     return AppVersionInfo(
         versionName = BuildConfig.VERSION_NAME,
         versionCode = BuildConfig.VERSION_CODE,
-        buildDate = BuildConfig.BUILD_DATE,
-        gitRevision = BuildConfig.GIT_REVISION,
         buildType = BuildConfig.BUILD_TYPE
     )
 }

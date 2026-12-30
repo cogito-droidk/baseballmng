@@ -93,8 +93,8 @@ class TeamStatsViewModelBatchCTest {
 
             val dhGames = repo.games.first().filter { it.date == "2026-07-10" }
             assertEquals(2, dhGames.size)
-            assertTrue(dhGames.any { it.manualStats?.myTeamScore == 5 && it.manualStats.opponentScore == 2 })
-            assertTrue(dhGames.any { it.manualStats?.myTeamScore == 3 && it.manualStats.opponentScore == 4 })
+            assertTrue(dhGames.any { it.manualStats?.myTeamScore == 5 && it.manualStats?.opponentScore == 2 })
+            assertTrue(dhGames.any { it.manualStats?.myTeamScore == 3 && it.manualStats?.opponentScore == 4 })
         } finally {
             scope.cancel()
         }

@@ -2,15 +2,8 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$bytes.size &gt;= 3 &amp;&amp; bytes[0] == 0xEF.toByte() &amp;&amp; bytes[1] == 0xBB.toByte() &amp;&amp; bytes[2] == 0xBF.toByte()</ID>
-    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$head == '×' || head == '✕' || head == '✖' || t.equals("x", ignoreCase = true) || t.startsWith("欠席") || t.startsWith("不可")</ID>
-    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$head == '○' || head == '◯' || head == '〇' || isTriangleSymbol(t) || t.equals("o", ignoreCase = true)</ID>
-    <ID>ComplexCondition:ChouseisanCsvImporter.kt:ChouseisanCsvImporter$nonEmptyCells == 1 &amp;&amp; firstCell !in HEADER_DATE_TOKENS &amp;&amp; firstCell !in HEADER_MEMBER_TOKENS &amp;&amp; !hasExplicitDateToken(firstCell)</ID>
-    <ID>ComplexCondition:CustomMetricEvaluator.kt:CustomMetricEvaluator$i &lt; normalized.length &amp;&amp; (normalized[i].isDigit() || (normalized[i] == '.' &amp;&amp; !hasDot))</ID>
     <ID>ComplexCondition:DrillImageHelper.kt:DrillImageLoader$rawWidth &lt;= 0 || rawHeight &lt;= 0 || reqWidth &lt;= 0 || reqHeight &lt;= 0</ID>
     <ID>ComplexCondition:FlickActionButton.kt:!dx.isFinite() || !dy.isFinite() || !thresholdPx.isFinite() || thresholdPx &lt;= 0f</ID>
-    <ID>ComplexCondition:GameDetailScreen.kt:target != null &amp;&amp; target.eventType != PitchRecord.EVENT_PITCH &amp;&amp; target.eventType != PitchRecord.EVENT_RUNNER &amp;&amp; target.eventType != PitchRecord.EVENT_INNING_CHANGE &amp;&amp; target.eventType != PitchRecord.EVENT_SUBSTITUTION &amp;&amp; target.batterId &gt; 0L</ID>
-    <ID>ComplexCondition:GameStateReducer.kt:GameStateReducer$effectiveRecForTracker.outsRecorded != null || effectiveRecForTracker.runnerMovements.isNotEmpty() || effectiveRecForTracker.playResultType != null || effectiveRecForTracker.playResultDetail != null</ID>
     <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$order == null &amp;&amp; position.isBlank() &amp;&amp; nameRaw.isBlank() &amp;&amp; uniformNum == null</ID>
     <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "守備" || t == "位置" || t == "守備位置" || t == "ポジション" || t == "ポ" || t == "守" || t == "POS"</ID>
     <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "打順" || t == "打" || t == "順" || t.contains("オーダー") || t == "ORDER"</ID>
@@ -21,11 +14,6 @@
     <ID>ComplexCondition:LineupSimulatorActions.kt:!isTeeBall &amp;&amp; !isTossBall &amp;&amp; useDH &amp;&amp; posName == "ピッチャー"</ID>
     <ID>ComplexCondition:LineupSimulatorActions.kt:newOrder == 0 &amp;&amp; !(!isTeeBall &amp;&amp; !isTossBall &amp;&amp; useDH &amp;&amp; posName == "ピッチャー")</ID>
     <ID>ComplexCondition:LineupSimulatorScreen.kt:item.isStarter &amp;&amp; (item.battingOrder &gt; 9 || (item.position !in validPositions &amp;&amp; item.position != "未設定"))</ID>
-    <ID>ComplexCondition:PitchingResponsibilityTracker.kt:PitchingResponsibilityTracker$batterMv != null &amp;&amp; !batterMv.isOut &amp;&amp; batterMv.toBase in 1..3 &amp;&amp; batterMv.playerId &gt; 0L</ID>
-    <ID>ComplexCondition:PitchingResponsibilityTracker.kt:PitchingResponsibilityTracker$mv.fromBase in 1..3 &amp;&amp; !mv.isOut &amp;&amp; mv.toBase &gt; mv.fromBase &amp;&amp; mv.toBase in 1..3 &amp;&amp; mv.playerId &gt; 0L</ID>
-    <ID>ComplexCondition:PlayClassification.kt:PlayClassification$detail in WALK_AND_HBP_DETAILS || detail == "エラー" || detail == "野選" || detail in INTERFERENCE_DETAILS || detail in SACRIFICE_DETAILS || detail in STRIKEOUT_DETAILS</ID>
-    <ID>ComplexCondition:PlayClassification.kt:PlayClassification$record.eventType == PitchRecord.EVENT_INNING_CHANGE || record.eventType == PitchRecord.EVENT_SUBSTITUTION || record.pitchResult in NON_COUNTED_PITCH_RESULTS || record.playResultDetail == "申告敬遠"</ID>
-    <ID>ComplexCondition:PlayClassification.kt:PlayClassification$record.eventType == PitchRecord.EVENT_RUNNER || record.eventType == PitchRecord.EVENT_SUBSTITUTION || record.eventType == PitchRecord.EVENT_INNING_CHANGE || record.pitchResult in NON_AT_BAT_PITCH_RESULTS</ID>
     <ID>ComplexCondition:PositionEditScreen.kt:orig != null &amp;&amp; upd != null &amp;&amp; orig.playerId == upd.playerId &amp;&amp; orig.position != upd.position</ID>
     <ID>ComplexCondition:PracticeShareDialog.kt:plan.participatingCoachNames.isNotEmpty() || plan.participatingPlayerIds.isNotEmpty() || plan.guestPlayerNames.isNotEmpty() || plan.notes.isNotBlank()</ID>
     <ID>ComplexCondition:RunnerEventBottomSheet.kt:(isOutEvent || hasAnyOutSelected || isRundownEvent) &amp;&amp; !isInterferenceEvent</ID>
@@ -35,10 +23,6 @@
     <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$isDroppedThirdStrike &amp;&amp; (live.strikes &lt; 2 || (live.outs &lt; 2 &amp;&amp; live.runner1 != null))</ID>
     <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$live.outs != 0 || live.runner1 != null || live.runner2 != null || live.runner3 != null</ID>
     <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$pitchResult == "ストライク" &amp;&amp; ( live.strikes &gt;= 2 || (strikeoutDetail != null &amp;&amp; !isDroppedThirdStrike) )</ID>
-    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$a2 &amp;&amp; next2 == null &amp;&amp; detail != "二塁打" &amp;&amp; detail != "エンタイトル二塁打"</ID>
-    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$b1 &amp;&amp; !a1 &amp;&amp; a2 &amp;&amp; base1Key != null</ID>
-    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$b2 &amp;&amp; !a2 &amp;&amp; a3 &amp;&amp; base2Key != null</ID>
-    <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$b3 &amp;&amp; !a3 &amp;&amp; record.runsScored &gt; 0 &amp;&amp; base3Key != null</ID>
     <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$isFlyTagUpContext &amp;&amp; !mv.isOut &amp;&amp; mv.toBase &gt; mv.fromBase &amp;&amp; !mv.scoredByError &amp;&amp; (mv.cause.isBlank() || mv.cause == "$order")</ID>
     <ID>ComplexCondition:ScoreSheetRenderer.kt:ScoreSheetRenderer$i &lt; rawText.length &amp;&amp; rawText[i] != '⌒' &amp;&amp; rawText[i] != '¯' &amp;&amp; rawText[i] != 'ˇ'</ID>
     <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$rec.subBase == null &amp;&amp; newBatterId != null &amp;&amp; newBatterId &gt; 0L &amp;&amp; active != null &amp;&amp; (rec.playResultDetail == "代打" || (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") &amp;&amp; active.third == rec.batterId))</ID>
@@ -46,21 +30,165 @@
     <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$subBase == null &amp;&amp; newId != null &amp;&amp; newId &gt; 0L &amp;&amp; (rec.playResultDetail == "代打" || rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))</ID>
     <ID>ComplexCondition:ShareFormatUtils.kt:ShareFormatUtils$baseWidth &lt;= 0 || baseHeight &lt;= 0 || !scale.isFinite() || scale &lt;= 0f || maxDimension &lt;= 0</ID>
     <ID>ComplexCondition:ShareFormatUtils.kt:ShareFormatUtils$srcWidth &lt;= 0 || srcHeight &lt;= 0 || maxWidth &lt;= 0 || maxHeight &lt;= 0</ID>
-    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$!isMyAttack &amp;&amp; (isWalk || isHbp) &amp;&amp; rec.inning in 1..maxInning</ID>
-    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$!isMyAttack &amp;&amp; rec.pitcherId &gt; 0 &amp;&amp; myPlayerMap.containsKey(rec.pitcherId) &amp;&amp; PlayClassification.isCountedPitch(rec)</ID>
-    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$!isWalk &amp;&amp; !isHbp &amp;&amp; !isStrikeout &amp;&amp; !isInterference</ID>
-    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$(resultDetail == "本塁打" || resultDetail == "ランニング本塁打") &amp;&amp; rec.runnerMovements.none { it.playerId == rec.batterId &amp;&amp; it.toBase == 4 } &amp;&amp; rec.batterId !in legacyScoredIds &amp;&amp; !(rec.runnerMovements.isEmpty() &amp;&amp; runsInEvent &gt; 0)</ID>
-    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$gamesToAdd == 1 &amp;&amp; (line.pa &gt; 0 || line.ab &gt; 0) &amp;&amp; myPlayerMap.containsKey(line.playerId)</ID>
-    <ID>ComplexCondition:StatsCalculator.kt:StatsCalculator$isRegisteredBatter &amp;&amp; !isWalk &amp;&amp; !isHbp &amp;&amp; !isInterference &amp;&amp; !isSacHit &amp;&amp; !isSacFly</ID>
-    <ID>ComplexCondition:StatsExporter.kt:StatsExporter$neutralized.contains(",") || neutralized.contains("\"") || neutralized.contains("\n") || neutralized.contains("\r")</ID>
-    <ID>ComplexCondition:StatsImportScreen.kt:mode != CsvImportMode.GAME_RESULTS &amp;&amp; (parseResult == null || !parseResult.hasDateColumn || !parseResult.hasOpponentColumn)</ID>
     <ID>ComplexCondition:TeamStatsScreen.kt:period == StatsPeriodFilter.CUSTOM &amp;&amp; selected &amp;&amp; (uiState.filter.customStartDate.isNotBlank() || uiState.filter.customEndDate.isNotBlank())</ID>
     <ID>ComplexCondition:UmpireModeScreen.kt:(forcePlay || !viewModel.isMuted) &amp;&amp; engine != null &amp;&amp; ttsReady</ID>
-    <ID>ForEachOnRange:LineupSimulatorDialogs.kt:1..9</ID>
-    <ID>ForEachOnRange:RotationBasicTimeTab.kt:2..6</ID>
+    <ID>CyclomaticComplexMethod:AttendanceEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun AttendanceEditScreen</ID>
+    <ID>CyclomaticComplexMethod:AttendanceEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun AttendanceEditContent</ID>
+    <ID>CyclomaticComplexMethod:DataRepository.kt:DefaultDataRepository$override suspend fun importGameData: Boolean</ID>
+    <ID>CyclomaticComplexMethod:DecibelMeterTab.kt:@Composable internal fun DecibelMeterTab</ID>
+    <ID>CyclomaticComplexMethod:DispatchPlanEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun DispatchPlanEditScreen</ID>
+    <ID>CyclomaticComplexMethod:DrillNoteEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DrillNoteEditScreen</ID>
+    <ID>CyclomaticComplexMethod:FastTranscribeEngine.kt:FastTranscribeEngine$fun buildRunnerEventRecord: PitchRecord?</ID>
+    <ID>CyclomaticComplexMethod:FastTranscribeEngine.kt:FastTranscribeEngine$fun resolveFieldingAutoComplete: FastTranscribeFieldingResolution</ID>
+    <ID>CyclomaticComplexMethod:FastTranscribeEngine.kt:FastTranscribeEngine$private fun computeStandardDestinations: StandardDestinations</ID>
+    <ID>CyclomaticComplexMethod:FieldDirectionPicker.kt:@Composable fun FieldDirectionPicker</ID>
+    <ID>CyclomaticComplexMethod:GameDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GameDetailScreen</ID>
+    <ID>CyclomaticComplexMethod:GameHighlightGenerator.kt:GameHighlightGenerator$private fun extractKeyMoments: List&lt;HighlightKeyMoment&gt;</ID>
+    <ID>CyclomaticComplexMethod:GameSetupScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GameSetupScreen</ID>
+    <ID>CyclomaticComplexMethod:GameStateReducer.kt:GameStateReducer$fun reduceGameState: LiveGameState</ID>
+    <ID>CyclomaticComplexMethod:HomeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun HomeScreenContent</ID>
+    <ID>CyclomaticComplexMethod:LeagueStandingCalculator.kt:LeagueStandingCalculator$fun calculateStandings: List&lt;LeagueStandingRow&gt;</ID>
+    <ID>CyclomaticComplexMethod:LineupComponents.kt:@Composable fun BattingOrderList</ID>
+    <ID>CyclomaticComplexMethod:LineupOcrDialog.kt:@Composable fun LineupOcrImportDialog</ID>
+    <ID>CyclomaticComplexMethod:LineupOcrParser.kt:LineupOcrParser$fun parse: LineupOcrParseResult</ID>
+    <ID>CyclomaticComplexMethod:LineupOcrParser.kt:LineupOcrParser$internal fun normalizePosition: String</ID>
+    <ID>CyclomaticComplexMethod:LineupPlanListScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LineupPlanListScreen</ID>
+    <ID>CyclomaticComplexMethod:LineupSimulatorActions.kt:internal fun handleSimulatorPositionTap</ID>
+    <ID>CyclomaticComplexMethod:LineupSimulatorScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LineupSimulatorScreen</ID>
+    <ID>CyclomaticComplexMethod:LineupSubstitutionLogic.kt:LineupSubstitutionLogic$fun computeEffectiveLineups: List&lt;GameLineup&gt;</ID>
+    <ID>CyclomaticComplexMethod:ManualGameEntryLoader.kt:internal suspend fun saveManualGameToRepository: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ManualGameEntryScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun ManualGameEntryContent</ID>
+    <ID>CyclomaticComplexMethod:PitchRecordEditHelper.kt:@Composable fun PitchRecordEditDialog</ID>
+    <ID>CyclomaticComplexMethod:PitchRecordEditHelper.kt:PitchRecordEditHelper$fun applyPlayResultEditWithValidation: PlayResultEditOutcome</ID>
+    <ID>CyclomaticComplexMethod:PitchRecordEditHelper.kt:PitchRecordEditHelper$fun normalizeHalfInningAfterEditWithImpact: HalfInningNormalizationResult</ID>
+    <ID>CyclomaticComplexMethod:PitchRecordEditHelper.kt:PitchRecordEditHelper$fun syncAtBatRunnerState: Pair&lt;List&lt;RunnerMovement&gt;, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:PlayResultBottomSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PlayResultBottomSheet</ID>
+    <ID>CyclomaticComplexMethod:PlayResultBottomSheetSections.kt:@Composable internal fun PlayResultFieldPickerSection</ID>
+    <ID>CyclomaticComplexMethod:PlayResultBottomSheetSections.kt:@Composable internal fun PlayResultRunnerAdvanceSection</ID>
+    <ID>CyclomaticComplexMethod:PositionEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PositionEditScreen</ID>
+    <ID>CyclomaticComplexMethod:PracticePdfExporter.kt:PracticePdfExporter$fun generateHtml: String</ID>
+    <ID>CyclomaticComplexMethod:PracticePdfExporter.kt:PracticePdfExporter$fun generatePlainText: String</ID>
+    <ID>CyclomaticComplexMethod:PracticePdfExporter.kt:PracticePdfExporter$private fun buildPracticePdfFile: File</ID>
+    <ID>CyclomaticComplexMethod:PracticePlanEditDialogs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun TwoTeamEditDialog</ID>
+    <ID>CyclomaticComplexMethod:PracticePlanEditScreen.kt:@Composable fun PracticePlanEditScreen</ID>
+    <ID>CyclomaticComplexMethod:PracticePlanEditTimetableSection.kt:@Composable internal fun PracticeMenuItemCard</ID>
+    <ID>CyclomaticComplexMethod:RetroactiveSubstitutionEngine.kt:RetroactiveSubstitutionEngine$fun resolveTargetScope: RetroactiveTargetScope</ID>
+    <ID>CyclomaticComplexMethod:RetroactiveSubstitutionSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun RetroactiveSubstitutionSheet</ID>
+    <ID>CyclomaticComplexMethod:RotationEditDialog.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun RotationEditDialog</ID>
+    <ID>CyclomaticComplexMethod:RotationGroupsTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun RotationGroupsTab</ID>
+    <ID>CyclomaticComplexMethod:RunnerEventBottomSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun RunnerEventBottomSheet</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryHelpers.kt:internal fun applyPlayRecordEdit: PitchRecord</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryHelpers.kt:internal fun resolveRunnerEventCauseCode: String</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryPanels.kt:@Composable internal fun LiveFieldDiamondPanel</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryPanels.kt:@Composable internal fun MatchupStatusCard</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ScoreEntryScreen</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryViewModel.kt:ScoreEntryViewModel$private suspend fun recordPitchUnlocked</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryViewModel.kt:ScoreEntryViewModel$private suspend fun recordPlayResultUnlocked</ID>
+    <ID>CyclomaticComplexMethod:ScoreEntryViewModel.kt:ScoreEntryViewModel$private suspend fun recordRunnerEventUnlocked</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$internal fun computeFieldingByOrder: Map&lt;Int, FieldingSummary&gt;</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun applyBatterHitResult</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun applyBatterOutResult</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun applyExistingRunnerMovements</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun applyLegacyExistingRunnerMovements</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun applyLegacyRunnerEvent</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun applyRunnerEventMovements</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$private fun buildFinalScoreSheetModel: ScoreSheetModel</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetRenderer.kt:ScoreSheetRenderer$fun drawScoreSheet</ID>
+    <ID>CyclomaticComplexMethod:ScoreSheetRenderer.kt:ScoreSheetRenderer$private fun drawAtBatCell</ID>
+    <ID>CyclomaticComplexMethod:ScoreStatsUtils.kt:ScoreStatsUtils$fun formatAtBatBadge: AtBatBadge?</ID>
+    <ID>CyclomaticComplexMethod:SpeedGunTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SpeedGunTab</ID>
+    <ID>CyclomaticComplexMethod:SplitStatsCalculator.kt:fun calculateTeamTacticalSplits: TeamTacticalSplit</ID>
+    <ID>CyclomaticComplexMethod:StatsChartsTab.kt:@Composable fun StatsChartsTab</ID>
+    <ID>CyclomaticComplexMethod:StatsImportScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun StatsImportContent</ID>
+    <ID>CyclomaticComplexMethod:TeamGrowthQuestCalculator.kt:TeamGrowthQuestCalculator$private fun accumulateGameIntoPeriod</ID>
+    <ID>CyclomaticComplexMethod:TeamGrowthQuestCalculator.kt:TeamGrowthQuestCalculator$private fun extractMilestones: List&lt;TeamTimelineMilestone&gt;</ID>
+    <ID>CyclomaticComplexMethod:TeamManagerScreen.kt:@Composable fun TeamManagerScreen</ID>
+    <ID>CyclomaticComplexMethod:TeamStatsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun TeamStatsScreenContent</ID>
+    <ID>CyclomaticComplexMethod:TeamStatsTabs.kt:@Composable internal fun BatterListTab</ID>
+    <ID>CyclomaticComplexMethod:TeamStatsTabs.kt:@Composable internal fun PitcherListTab</ID>
+    <ID>CyclomaticComplexMethod:TeamStatsViewModel.kt:TeamStatsViewModel$suspend fun saveImportedCsvGames: Int</ID>
+    <ID>CyclomaticComplexMethod:TournamentBoardSheets.kt:@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class) @Composable fun TournamentBoardCreateSheet</ID>
+    <ID>CyclomaticComplexMethod:TournamentBoardTab.kt:@Composable fun TournamentBoardTab</ID>
+    <ID>CyclomaticComplexMethod:UmpireModeScreen.kt:@Composable fun UmpireModeScreen</ID>
     <ID>ForEachOnRange:RotationEditDialog.kt:0 until groupCount</ID>
-    <ID>ForEachOnRange:StatsChartsTab.kt:1..9</ID>
-    <ID>LoopWithTooManyJumpStatements:CsvStatsImporter.kt:CsvStatsImporter$for</ID>
+    <ID>LongMethod:AttendanceEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun AttendanceEditContent</ID>
+    <ID>LongMethod:AttendanceListScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun AttendanceListScreen</ID>
+    <ID>LongMethod:BaseRunningStopwatchTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun BaseRunningStopwatchTab</ID>
+    <ID>LongMethod:ChouseisanImportDialog.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun ChouseisanImportDialog</ID>
+    <ID>LongMethod:DecibelMeterTab.kt:@Composable internal fun DecibelMeterTab</ID>
+    <ID>LongMethod:DispatchPlanEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun DispatchPlanEditScreen</ID>
+    <ID>LongMethod:DrillNoteDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DrillNoteDetailScreen</ID>
+    <ID>LongMethod:DrillNoteEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DrillNoteEditScreen</ID>
+    <ID>LongMethod:FastTranscribeScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun FastTranscribeScreen</ID>
+    <ID>LongMethod:FieldDirectionPicker.kt:@Composable fun FieldDirectionPicker</ID>
+    <ID>LongMethod:GameDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GameDetailScreen</ID>
+    <ID>LongMethod:GameHighlightShareSheet.kt:@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class) @Composable internal fun GameHighlightShareSheet</ID>
+    <ID>LongMethod:GameSetupRulesSection.kt:@Composable internal fun GameSetupRulesSection</ID>
+    <ID>LongMethod:GameSetupScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GameSetupScreen</ID>
+    <ID>LongMethod:GameStateReducer.kt:GameStateReducer$fun reduceGameState: LiveGameState</ID>
+    <ID>LongMethod:HomeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun HomeScreenContent</ID>
+    <ID>LongMethod:LeagueStandingView.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LeagueStandingView</ID>
+    <ID>LongMethod:LineupComponents.kt:@Composable fun BattingOrderList</ID>
+    <ID>LongMethod:LineupPlanListScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LineupPlanListScreen</ID>
+    <ID>LongMethod:LineupShareDialog.kt:@Composable fun LineupShareCardContent</ID>
+    <ID>LongMethod:LineupSimulationSheet.kt:@Composable private fun LineupOrderAdjustTab</ID>
+    <ID>LongMethod:LineupSimulationSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun LineupSimulationSheet</ID>
+    <ID>LongMethod:LineupSimulatorScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LineupSimulatorScreen</ID>
+    <ID>LongMethod:LineupSubstitutionMatrix.kt:@Composable fun InningSubstitutionMatrixCard</ID>
+    <ID>LongMethod:ManualGameEntryScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun ManualGameEntryContent</ID>
+    <ID>LongMethod:Navigation.kt:@Composable fun MainNavigation</ID>
+    <ID>LongMethod:PitchRecordEditHelper.kt:@Composable fun PitchRecordEditDialog</ID>
+    <ID>LongMethod:PitchRecordEditHelper.kt:PitchRecordEditHelper$fun applyPlayResultEditWithValidation: PlayResultEditOutcome</ID>
+    <ID>LongMethod:PlayResultBottomSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PlayResultBottomSheet</ID>
+    <ID>LongMethod:PlayerManagerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PlayerManagerScreen</ID>
+    <ID>LongMethod:PositionEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PositionEditScreen</ID>
+    <ID>LongMethod:PracticeAnalyticsScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CoachRotationTabContent</ID>
+    <ID>LongMethod:PracticeAnalyticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun PracticeAnalyticsContent</ID>
+    <ID>LongMethod:PracticePdfExporter.kt:PracticePdfExporter$fun generateHtml: String</ID>
+    <ID>LongMethod:PracticePlanEditDialogs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun PresetManagerDialog</ID>
+    <ID>LongMethod:PracticePlanEditDialogs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun TwoTeamEditDialog</ID>
+    <ID>LongMethod:PracticePlanEditOverlays.kt:@Composable internal fun PracticePlanEditOverlays</ID>
+    <ID>LongMethod:PracticePlanEditScreen.kt:@Composable fun PracticePlanEditScreen</ID>
+    <ID>LongMethod:PracticePlanListScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PracticePlanListScreen</ID>
+    <ID>LongMethod:PracticeShareDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PracticeShareDialog</ID>
+    <ID>LongMethod:RetroactiveSubstitutionSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun RetroactiveSubstitutionSheet</ID>
+    <ID>LongMethod:RotationEditDialog.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun RotationEditDialog</ID>
+    <ID>LongMethod:RotationGroupsTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun RotationGroupsTab</ID>
+    <ID>LongMethod:RotationStationsTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun RotationStationsTab</ID>
+    <ID>LongMethod:RunnerEventBottomSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun RunnerEventBottomSheet</ID>
+    <ID>LongMethod:ScoreEntryDialogsHost.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun GameControlDialogsHost</ID>
+    <ID>LongMethod:ScoreEntryPanels.kt:@Composable internal fun MatchupStatusCard</ID>
+    <ID>LongMethod:ScoreEntryScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ScoreEntryScreen</ID>
+    <ID>LongMethod:ScoreEntrySubstitutionDialogs.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SubstitutionMenuBottomSheet</ID>
+    <ID>LongMethod:ScoreModeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ScoreModeScreen</ID>
+    <ID>LongMethod:ScoreSheetRenderer.kt:ScoreSheetRenderer$fun drawScoreSheet</ID>
+    <ID>LongMethod:ScoreSheetRenderer.kt:ScoreSheetRenderer$private fun drawAtBatCell</ID>
+    <ID>LongMethod:ScoreTrainingScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun ScoreTrainingScreen</ID>
+    <ID>LongMethod:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>LongMethod:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun SettingsScreenContent</ID>
+    <ID>LongMethod:SpeedGunTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SpeedGunTab</ID>
+    <ID>LongMethod:StationTemplateDialogs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun StationTemplatePickerDialog</ID>
+    <ID>LongMethod:StatsChartsTab.kt:@Composable fun StatsChartsTab</ID>
+    <ID>LongMethod:StatsChartsTab.kt:@Composable private fun DefenseErrorMapCard</ID>
+    <ID>LongMethod:StatsImportScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun StatsImportContent</ID>
+    <ID>LongMethod:TeamManagerPlayerDialogs.kt:@Composable internal fun PlayerEditDialog</ID>
+    <ID>LongMethod:TeamManagerScreen.kt:@Composable fun TeamManagerScreen</ID>
+    <ID>LongMethod:TeamStatsExportDialogs.kt:@Composable internal fun ManualGamesManageDialog</ID>
+    <ID>LongMethod:TeamStatsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun TeamStatsScreenContent</ID>
+    <ID>LongMethod:TeamStatsTabs.kt:@Composable internal fun BatterListTab</ID>
+    <ID>LongMethod:TeamStatsTabs.kt:@Composable internal fun PitcherListTab</ID>
+    <ID>LongMethod:TeamStatsTabs.kt:@Composable internal fun TeamSummaryTab</ID>
+    <ID>LongMethod:TeamStatsViewModel.kt:TeamStatsViewModel$suspend fun saveImportedCsvGames: Int</ID>
+    <ID>LongMethod:TieBreakerStartSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun TieBreakerStartSheet</ID>
+    <ID>LongMethod:TournamentBoardSheets.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun BoardMatchResultSheet</ID>
+    <ID>LongMethod:TournamentBoardSheets.kt:@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class) @Composable fun TournamentBoardCreateSheet</ID>
+    <ID>LongMethod:TournamentBoardTab.kt:@Composable fun TournamentBoardTab</ID>
+    <ID>LongMethod:TournamentMasterSheets.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun TournamentRuleEditSheet</ID>
+    <ID>LongMethod:UmpireModeDialogs.kt:@Composable internal fun UmpireModeDialogsHost</ID>
+    <ID>LongMethod:UmpireModeScreen.kt:@Composable fun UmpireModeScreen</ID>
+    <ID>LongMethod:UmpireQuickMemoSheet.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun UmpireQuickMemoSheet</ID>
+    <ID>LongMethod:UmpireShareDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun UmpireShareDialog</ID>
+    <ID>LongMethod:YouthQuickPlaySheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun YouthQuickPlaySheet</ID>
     <ID>LoopWithTooManyJumpStatements:FieldDirectionPicker.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:FlickActionButton.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:GameDetailScreen.kt:for</ID>
@@ -70,7 +198,6 @@
     <ID>LoopWithTooManyJumpStatements:PracticeAnalyticsCalculator.kt:PracticeAnalyticsCalculator$for</ID>
     <ID>LoopWithTooManyJumpStatements:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$for</ID>
     <ID>LoopWithTooManyJumpStatements:ScoreStatsUtils.kt:ScoreStatsUtils$for</ID>
-    <ID>LoopWithTooManyJumpStatements:StatsCalculator.kt:StatsCalculator$for</ID>
     <ID>MatchingDeclarationName:DrillImageHelper.kt:DrillImageLoader</ID>
     <ID>MatchingDeclarationName:FlickActionButton.kt:FlickDirection</ID>
     <ID>MatchingDeclarationName:GameDetailStatsSections.kt:GameReviewSummary</ID>
@@ -85,19 +212,11 @@
     <ID>MatchingDeclarationName:UmpireModeDialogs.kt:UmpireDialogStates</ID>
     <ID>MatchingDeclarationName:YearMonthGroup.kt:YearMonthSection&lt;T&gt;</ID>
     <ID>NestedBlockDepth:GameStateReducer.kt:GameStateReducer$fun reduceGameState: LiveGameState</ID>
-    <ID>NestedBlockDepth:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$fun buildScoreSheetModel: ScoreSheetModel</ID>
-    <ID>NestedBlockDepth:StatsCalculator.kt:StatsCalculator$fun calculate: TeamStatsSnapshot</ID>
     <ID>NewLineAtEndOfFile:DrillImageHelper.kt:com.example.baseballscoresheet.ui.drill.DrillImageHelper.kt</ID>
     <ID>NewLineAtEndOfFile:DrillNoteDetailScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteDetailScreen.kt</ID>
     <ID>NewLineAtEndOfFile:DrillNoteEditScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteEditScreen.kt</ID>
     <ID>NewLineAtEndOfFile:DrillNoteListScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteListScreen.kt</ID>
     <ID>NewLineAtEndOfFile:ScoreEntryScreen.kt:com.example.baseballscoresheet.ui.score.ScoreEntryScreen.kt</ID>
-    <ID>StringShouldBeRawString:BackupRestoreSheet.kt:"チーム: ${backup.teams.size}件 / 選手: ${backup.players.size}名 / コーチ: ${backup.coaches.size}名\n" + "出欠: ${backup.attendanceRecords.size}件 / 車両: ${backup.teamVehicles.size}台 / 配車: ${backup.dispatchPlans.size}件\n" + "練習計画: ${backup.practicePlans.size}件 / ドリルノート: ${backup.drillNotes.size}件\n" + "試合記録: ${backup.games.size}件 / スタメン案: ${backup.lineupPlans.size}件"</ID>
-    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"(?&lt;![A-Za-z0-9])[\\s_\\-#]*\\d{1,2}$"</ID>
-    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"^(\\d+)\\s*/\\s*(\\d+)$"</ID>
-    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$"</ID>
-    <ID>StringShouldBeRawString:CsvStatsImporter.kt:CsvStatsImporter$"^\\d{8}[\\s_\\-・]*"</ID>
-    <ID>StringShouldBeRawString:StatsExporter.kt:StatsExporter$"\"${neutralized.replace("\"", "\"\"")}\""</ID>
     <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ベンチ内のコーチや監督が、スマホをポケットに入れたり片手で強く握りしめたりしている際に、不意の画面接触により試合スケジュールや現在のイニング、累積球数などが勝手にリセット・変更されてしまうミスを防ぎます。\n\n" + "【動作仕様】\n" + "ロック中であっても、試合中に頻繁に行う「得点変更（＋/ー）」や「各種カウント入力（画面、音量キー）」は操作可能です。スケジュール変更、イニング手動変更、全リセット、投手交代、球数リセットなどのシステム設定項目のみがロックされ、誤操作をブロックします。"</ID>
     <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ポケットの中などで画面を見ずにブラインド操作している際、入力が正しく受け付けられたか、何に入力されたかを指先の振動パターンだけで確実に把握し、入力ミスを防ぎます。\n\n" + "【動作仕様】\n" + "・ストライク：ピッ・ピィー（短い＋少し長い2回振動）\n" + "・ボール：ピピッ（等間隔の短い2回振動）\n" + "・ファウル：ピィー・ピッ（少し長い＋短い2回振動）\n" + "・アウト：長めに2回（ブーブー）\n" + "・出塁 / 次打者：短い＋長い（ピッ、ブー）\n" + "・1球戻す (Undo)：細かく3回（ピピピッ）"</ID>
     <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ランナーコーチの指示やバッター・守備陣の動きから目を離せない緊迫した試合中、スマホの画面を見ずに、手元やポケットの中で片手で正確にカウントを入力するために使用します。戦況から一切目を離さずに済みます。\n\n" + "【動作仕様】\n" + "消音（試合カウントモード）ONの時のみ動作。音量UP短（ストライク）、ダブル（ファウル）、長（アウト） / 音量DOWN短（ボール）、長（次打者）で操作します。"</ID>

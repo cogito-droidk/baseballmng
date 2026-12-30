@@ -37,3 +37,4 @@ plugins {
 
 rootProject.name = "BaseballScoreSheet"
 include(":app")
+include(":core:data")
