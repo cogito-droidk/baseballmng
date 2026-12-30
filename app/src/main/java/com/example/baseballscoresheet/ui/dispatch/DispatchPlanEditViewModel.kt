@@ -381,6 +381,7 @@ class DispatchPlanEditViewModel(
     suspend fun savePlan(activeTeamId: Long): DispatchPlan {
         val plan = buildCurrentPlan(activeTeamId = activeTeamId)
         repository.insertDispatchPlan(plan)
+        baselineState = _uiState.value
         return plan
     }
 

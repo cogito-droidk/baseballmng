@@ -121,20 +121,17 @@ fun UmpireModeScreen(
         }
     }
 
-    var selectedTournamentRuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val dialogStates = remember { UmpireDialogStates() }
-    var hasCheckedRestoreSaved by rememberSaveable { mutableStateOf(false) }
-    var defaultMutedApplied by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(hasCheckedRestoreSaved) {
-        if (!hasCheckedRestoreSaved) {
+    LaunchedEffect(viewModel.hasCheckedRestoreSaved) {
+        if (!viewModel.hasCheckedRestoreSaved) {
             val saved = repository.getUmpireState()
             if (saved != null && !saved.isInitialState()) {
                 dialogStates.loadedState = saved
                 dialogStates.showRestoreDialog = true
             } else {
                 dialogStates.hasCheckedRestore = true
-                hasCheckedRestoreSaved = true
+                viewModel.hasCheckedRestoreSaved = true
             }
         } else {
             dialogStates.hasCheckedRestore = true
@@ -142,15 +139,15 @@ fun UmpireModeScreen(
     }
 
     // 状態の自動保存
-    if (dialogStates.hasCheckedRestore || hasCheckedRestoreSaved) {
+    if (dialogStates.hasCheckedRestore || viewModel.hasCheckedRestoreSaved) {
         UmpireStateAutoSaver(repository = repository, viewModel = viewModel)
     }
 
     // 消音モードの初期値反映（初回のみ）
     LaunchedEffect(defaultMuted) {
-        if (!defaultMutedApplied) {
+        if (!viewModel.defaultMutedApplied) {
             viewModel.isMuted = defaultMuted
-            defaultMutedApplied = true
+            viewModel.defaultMutedApplied = true
         }
     }
 
@@ -309,7 +306,7 @@ fun UmpireModeScreen(
 
     fun applyTournamentRule(rule: TournamentRuleConfig) {
         val safe = TournamentRuleLogic.sanitize(rule)
-        selectedTournamentRuleName = safe.tournamentName
+        viewModel.selectedTournamentRuleName = safe.tournamentName
         viewModel.durationMinutes = safe.durationMinutes
         viewModel.pitchLimit1 = safe.pitchLimitWarning
         viewModel.pitchLimit2 = safe.pitchLimitMax
@@ -417,7 +414,7 @@ fun UmpireModeScreen(
             val rulePresetCard: @Composable () -> Unit = {
                 UmpireRulePresetCard(
                     tournamentRules = appSettings.tournamentRules,
-                    selectedTournamentRuleName = selectedTournamentRuleName,
+                    selectedTournamentRuleName = viewModel.selectedTournamentRuleName,
                     changeRuleText = viewModel.changeRuleText,
                     isLocked = viewModel.isLocked,
                     onSelectTournamentRule = ::applyTournamentRule
@@ -598,7 +595,7 @@ fun UmpireModeScreen(
         repository = repository,
         viewModel = viewModel,
         tournamentRules = appSettings.tournamentRules,
-        selectedTournamentRuleName = selectedTournamentRuleName,
+        selectedTournamentRuleName = viewModel.selectedTournamentRuleName,
         onApplyTournamentRule = ::applyTournamentRule,
         teams = teams,
         myTeam = myTeam,
@@ -607,7 +604,7 @@ fun UmpireModeScreen(
         availableJaVoices = availableJaVoices,
         onTestVoice = { speakWithTuner("ストライク！ バッターアウト！", forcePlay = true) },
         onVibrateUndo = { haptics.vibrateUndo() },
-        onRestoreChecked = { hasCheckedRestoreSaved = true }
+        onRestoreChecked = { viewModel.hasCheckedRestoreSaved = true }
     )
 }
 
@@ -732,12 +729,11 @@ private fun UmpireTimerAndInningMonitor(
     }
 
     // イニング制限監視（最終イニング通知）
-    var lastAnnouncedInning by remember { mutableIntStateOf(0) }
     LaunchedEffect(viewModel.inning, viewModel.maxInnings) {
-        if (viewModel.inning == viewModel.maxInnings && lastAnnouncedInning != viewModel.inning) {
+        if (viewModel.inning == viewModel.maxInnings && viewModel.lastAnnouncedInning != viewModel.inning) {
             currentOnSpeak("最終回に入りました")
             haptics.vibratePattern(longArrayOf(0, 300, 100, 300), intArrayOf(0, 255, 0, 255))
-            lastAnnouncedInning = viewModel.inning
+            viewModel.lastAnnouncedInning = viewModel.inning
         }
     }
 }

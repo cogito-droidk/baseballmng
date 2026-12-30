@@ -334,7 +334,7 @@ internal fun UmpireModeDialogsHost(
     }
 
     // 試合カウント履歴詳細（振り返り）ダイアログ
-    var registeredHistoryIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val registeredHistoryIds = viewModel.registeredHistoryIds
     dialogStates.selectedHistoryItem?.let { historyItem ->
         var isRegistering by remember(historyItem.id) { mutableStateOf(false) }
         val isRegistered = historyItem.id in registeredHistoryIds
@@ -395,7 +395,7 @@ internal fun UmpireModeDialogsHost(
                             seasonId = currentSeasonId
                         )
                         repository.insertGame(manualGame)
-                        registeredHistoryIds = registeredHistoryIds + historyItem.id
+                        viewModel.registeredHistoryIds = viewModel.registeredHistoryIds + historyItem.id
                         dialogStates.selectedHistoryItem = null
                         AppToast.show("試合履歴（チーム成績）へ登録しました")
                     } finally {

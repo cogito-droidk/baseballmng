@@ -409,7 +409,10 @@ fun FastTranscribeScreen(
 
     if (showFinishConfirmDialog) {
         AlertDialog(
-            onDismissRequest = { showFinishConfirmDialog = false },
+            onDismissRequest = {
+                showFinishConfirmDialog = false
+                isFinishing = false
+            },
             title = { Text("試合を終了しますか？") },
             text = { Text("転記を完了して試合結果画面へ移動します。") },
             confirmButton = {
@@ -420,6 +423,7 @@ fun FastTranscribeScreen(
                         showFinishConfirmDialog = false
                         vm.finishGame(
                             onFinished = { id ->
+                                isFinishing = false
                                 AppToast.show("試合を終了しました")
                                 onGameFinished(id)
                             },

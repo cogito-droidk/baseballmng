@@ -68,6 +68,7 @@ internal fun DecibelMeterTab(
     var targetDb by rememberSaveable(modeName) { mutableIntStateOf(mode.defaultTargetDb) }
 
     var isMeasuring by remember { mutableStateOf(false) }
+    var isStarting by remember { mutableStateOf(false) }
     var currentDb by remember { mutableIntStateOf(40) }
     var peakDb by remember { mutableIntStateOf(0) }
     var isClipping by remember { mutableStateOf(false) }
@@ -104,10 +105,13 @@ internal fun DecibelMeterTab(
 
     @SuppressLint("MissingPermission")
     fun startMeasuring() {
+        if (isStarting || isMeasuring) return
+        isStarting = true
         stopMeasuring()
         errorMessage = null
         val pendingRelease = releaseJob
         captureJob = scope.launch(Dispatchers.Default) {
+            try {
             runCatching { pendingRelease?.join() }
             if (!isActive) return@launch
             val sampleRate = 16000
@@ -166,6 +170,7 @@ internal fun DecibelMeterTab(
                     } else {
                         audioRecordRef = recorder
                         isMeasuring = true
+                        isStarting = false
                         true
                     }
                 }
@@ -216,6 +221,9 @@ internal fun DecibelMeterTab(
             } finally {
                 // Buffer is discarded immediately; no audio data is saved or transmitted.
                 buffer.fill(0)
+            }
+            } finally {
+                isStarting = false
             }
         }
     }
@@ -386,6 +394,7 @@ internal fun DecibelMeterTab(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             Button(
+                enabled = !isStarting || isMeasuring,
                 onClick = {
                     if (isMeasuring) {
                         stopMeasuring()

@@ -62,12 +62,16 @@ internal fun TeamManagerMemberDialogsHost(
     val scope = rememberCoroutineScope()
 
     if (dialogState.showPlayerDialog) {
+        var isSubmittingPlayer by remember(dialogState.editingPlayer?.id) { mutableStateOf(false) }
         PlayerEditDialog(
             editingPlayer = dialogState.editingPlayer,
             teamDivisions = teamDivisions,
             initialDivisionFilterId = selectedDivisionFilterId,
             onConfirm = { input ->
+                if (isSubmittingPlayer) return@PlayerEditDialog
+                isSubmittingPlayer = true
                 scope.launch {
+                    try {
                     val finalPos = if (input.positions.isEmpty()) "" else input.positions.joinToString(",")
                     val finalId = dialogState.editingPlayer?.id ?: System.currentTimeMillis()
                     val parsedUniform = if (input.uniformNumberText.isBlank()) {
@@ -117,6 +121,9 @@ internal fun TeamManagerMemberDialogsHost(
                     }
                     dialogState.showPlayerDialog = false
                     dialogState.editingPlayer = null
+                    } finally {
+                        isSubmittingPlayer = false
+                    }
                 }
             },
             onDismiss = {
@@ -154,10 +161,14 @@ internal fun TeamManagerMemberDialogsHost(
     }
 
     if (dialogState.showCoachDialog) {
+        var isSubmittingCoach by remember(dialogState.editingCoach?.id) { mutableStateOf(false) }
         CoachEditDialog(
             editingCoach = dialogState.editingCoach,
             onConfirm = { input ->
+                if (isSubmittingCoach) return@CoachEditDialog
+                isSubmittingCoach = true
                 scope.launch {
+                    try {
                     val finalId = dialogState.editingCoach?.id ?: System.currentTimeMillis()
                     val normalizedLabel = SeasonLogic.normalizeCoachLabel(input.label.trim())
                     val finalRole = input.role.trim().ifBlank { "コーチ" }
@@ -192,6 +203,9 @@ internal fun TeamManagerMemberDialogsHost(
                     }
                     dialogState.showCoachDialog = false
                     dialogState.editingCoach = null
+                    } finally {
+                        isSubmittingCoach = false
+                    }
                 }
             },
             onDismiss = {

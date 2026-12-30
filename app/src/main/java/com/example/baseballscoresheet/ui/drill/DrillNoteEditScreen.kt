@@ -80,43 +80,71 @@ fun DrillNoteEditScreen(
         drillNotes.find { it.id == noteId }
     }
 
-    var title by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.title ?: "") }
-    var category by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.category ?: PracticeCategories.DRILL_CATEGORIES.first()) }
-    var targetLevel by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.targetLevel ?: "全体") }
-    var estimatedMinutesText by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf((existingNote?.estimatedMinutes ?: 15).toString()) }
-    var description by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.description ?: "") }
-    var videoUrl by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.videoUrl ?: "") }
+    var title by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.title ?: "") }
+    var category by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.category ?: PracticeCategories.DRILL_CATEGORIES.first()) }
+    var targetLevel by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.targetLevel ?: "全体") }
+    var estimatedMinutesText by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf((existingNote?.estimatedMinutes ?: 15).toString()) }
+    var description by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.description ?: "") }
+    var videoUrl by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.videoUrl ?: "") }
     var keyPoints by androidx.compose.runtime.saveable.rememberSaveable(
-        existingNote,
+        noteId,
         stateSaver = androidx.compose.runtime.saveable.listSaver(
             save = { it },
             restore = { it.toList() }
         )
     ) { mutableStateOf(existingNote?.keyPoints ?: listOf("")) }
     var imageUris by androidx.compose.runtime.saveable.rememberSaveable(
-        existingNote,
+        noteId,
         stateSaver = androidx.compose.runtime.saveable.listSaver(
             save = { it },
             restore = { it.toList() }
         )
     ) { mutableStateOf(existingNote?.imageUris?.distinct() ?: emptyList()) }
-    var isFavorite by androidx.compose.runtime.saveable.rememberSaveable(existingNote) { mutableStateOf(existingNote?.isFavorite ?: false) }
+    var isFavorite by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(existingNote?.isFavorite ?: false) }
 
     var showAddUrlImageDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var directImageUrlInput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
 
-    val initialSnapshot = remember(existingNote) {
-        DrillNoteEditSnapshot(
-            title = existingNote?.title ?: "",
-            category = existingNote?.category ?: PracticeCategories.DRILL_CATEGORIES.first(),
-            targetLevel = existingNote?.targetLevel ?: "全体",
-            estimatedMinutesText = (existingNote?.estimatedMinutes ?: 15).toString(),
-            description = existingNote?.description ?: "",
-            videoUrl = existingNote?.videoUrl ?: "",
-            keyPoints = existingNote?.keyPoints ?: listOf(""),
-            imageUris = existingNote?.imageUris?.distinct() ?: emptyList(),
-            isFavorite = existingNote?.isFavorite ?: false
+    var initialSnapshot by remember(noteId) {
+        mutableStateOf(
+            DrillNoteEditSnapshot(
+                title = existingNote?.title ?: "",
+                category = existingNote?.category ?: PracticeCategories.DRILL_CATEGORIES.first(),
+                targetLevel = existingNote?.targetLevel ?: "全体",
+                estimatedMinutesText = (existingNote?.estimatedMinutes ?: 15).toString(),
+                description = existingNote?.description ?: "",
+                videoUrl = existingNote?.videoUrl ?: "",
+                keyPoints = existingNote?.keyPoints ?: listOf(""),
+                imageUris = existingNote?.imageUris?.distinct() ?: emptyList(),
+                isFavorite = existingNote?.isFavorite ?: false
+            )
         )
+    }
+    var isInitialized by remember(noteId) { mutableStateOf(isNew || existingNote != null) }
+    LaunchedEffect(existingNote, noteId) {
+        if (!isInitialized && existingNote != null) {
+            title = existingNote.title
+            category = existingNote.category
+            targetLevel = existingNote.targetLevel
+            estimatedMinutesText = existingNote.estimatedMinutes.toString()
+            description = existingNote.description
+            videoUrl = existingNote.videoUrl
+            keyPoints = existingNote.keyPoints.ifEmpty { listOf("") }
+            imageUris = existingNote.imageUris.distinct()
+            isFavorite = existingNote.isFavorite
+            initialSnapshot = DrillNoteEditSnapshot(
+                title = title,
+                category = category,
+                targetLevel = targetLevel,
+                estimatedMinutesText = estimatedMinutesText,
+                description = description,
+                videoUrl = videoUrl,
+                keyPoints = keyPoints,
+                imageUris = imageUris,
+                isFavorite = isFavorite
+            )
+            isInitialized = true
+        }
     }
     val hasUnsavedChanges = DrillNoteEditSnapshot(
         title = title,
