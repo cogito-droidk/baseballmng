@@ -871,7 +871,6 @@ private fun PlayerCardShareDialog(
         isRendering = true
         zoomScale = 1f
         panOffset = Offset.Zero
-        val old = previewBitmap
         val rendered = withContext(Dispatchers.Default) {
             PlayerCardImageExporter.renderPlayerCardBitmap(
                 profile = profile,
@@ -884,13 +883,11 @@ private fun PlayerCardShareDialog(
             AppToast.show("画像生成に失敗しました（メモリ不足）")
         }
         previewBitmap = rendered
-        old?.recycle()
         isRendering = false
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            previewBitmap?.recycle()
             previewBitmap = null
         }
     }

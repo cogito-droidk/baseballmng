@@ -206,8 +206,12 @@ fun MainNavigation(repository: DataRepository) {
             gameId = key.gameId,
             fromGameFinished = key.fromGameFinished,
             onBackToHome = {
-              while (backStack.size > 1 && backStack.lastOrNull() != ScoreMode) {
-                backStack.removeLastOrNull()
+              if (key.fromGameFinished) {
+                while (backStack.size > 1 && backStack.lastOrNull() != ScoreMode) {
+                  backStack.removeLastOrNull()
+                }
+              } else {
+                handleBack()
               }
             },
             onNavigateToHome = {

@@ -41,7 +41,7 @@ object ScoreSheetRenderer {
         substitutions: List<GameSubstitution> = emptyList(),
         allPlayers: List<Player> = emptyList(),
         maxDimensionPx: Int = 4096
-    ): Bitmap {
+    ): Bitmap? {
         val pageWidthPt = ScoreSheetLayoutHelper.computePageWidth(model.maxColumn, PAGE_WIDTH)
         val effectiveScale = ScoreSheetLayoutHelper.computeEffectiveBitmapScale(
             pageWidthPt = pageWidthPt,
@@ -52,7 +52,7 @@ object ScoreSheetRenderer {
         val w = (pageWidthPt * effectiveScale).toInt().coerceIn(1, maxDimensionPx.coerceAtLeast(1))
         val h = (PAGE_HEIGHT * effectiveScale).toInt().coerceIn(1, maxDimensionPx.coerceAtLeast(1))
         val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(w, h, maxDimensionPx = maxDimensionPx)
-            ?: return Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565)
+            ?: return null
         val canvas = Canvas(bitmap)
         canvas.scale(effectiveScale, effectiveScale)
         drawScoreSheet(canvas, model, substitutions, allPlayers, pageWidthPt)

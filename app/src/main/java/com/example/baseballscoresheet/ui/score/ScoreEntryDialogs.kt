@@ -313,7 +313,7 @@ internal fun LiveScoreSheetPreviewDialog(
                     scale = 1.6f,
                     substitutions = state.substitutions,
                     allPlayers = state.allPlayers
-                ).asImageBitmap()
+                )?.asImageBitmap()
             }
         }
     }
