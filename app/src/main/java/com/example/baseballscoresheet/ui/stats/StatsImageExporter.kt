@@ -185,7 +185,7 @@ object StatsImageExporter {
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>,
         batters: List<BatterStats> = snapshot.batters
-    ): Bitmap {
+    ): Bitmap? {
         val customCols = customMetrics.filter { it.target == CustomMetricTarget.BATTER }
         val headers = mutableListOf("選手", "打席", "打数", "安打", "打率", "出塁", "OPS", "四死", "三振", "得点", "打点", "盗塁")
         customCols.forEach { headers.add(it.name.take(6)) }
@@ -286,7 +286,7 @@ object StatsImageExporter {
         anonymizeNames: Boolean,
         customMetrics: List<CustomStatsMetric>,
         pitchers: List<PitcherStats> = snapshot.pitchers
-    ): Bitmap {
+    ): Bitmap? {
         val (headers, rows) = buildPitchingTableData(snapshot, anonymizeNames, customMetrics, pitchers)
 
         val teamLabel = if (anonymizeNames) "自チーム" else (snapshot.myTeam?.name ?: "自チーム")
