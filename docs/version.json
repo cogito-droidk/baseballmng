@@ -1,5 +1,5 @@
 {
   "latestVersion": "1.5.0",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "練習ツールハブ・戦力均等チーム分けガチャ・新デザインUI切替/ホーム1画面刷新・10番守備対応・バックアップ互換性/ダークモード/耐性強化"
+  "summary": "スコア記録・早稲田式スコアブック精度向上（自責点●/○完全一致・投球上限バナー・コールド判定）、練習ツール1画面固定＆音量キー/捕球音自動停止、戦力均等チーム分け・ホーム刷新"
 }
