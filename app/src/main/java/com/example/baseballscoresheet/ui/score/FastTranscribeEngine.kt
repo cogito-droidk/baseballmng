@@ -749,8 +749,10 @@ object FastTranscribeEngine {
                             battingOrder = if (outLineup.isDefenseOnly) 0 else outLineup.battingOrder,
                             position = resolvedNewPos,
                             isDefenseOnly = outLineup.isDefenseOnly,
-                            guestDisplayName = if (outLineup.isDefenseOnly) {
-                                item.guestDisplayName.ifBlank { outLineup.guestDisplayName }
+                            guestDisplayName = if (outLineup.isDefenseOnly && item.guestDisplayName.isNotBlank()) {
+                                item.guestDisplayName
+                            } else if (outLineup.isDefenseOnly && item.playerId < 0L) {
+                                outLineup.guestDisplayName
                             } else {
                                 ""
                             }
@@ -764,9 +766,11 @@ object FastTranscribeEngine {
                     gameId = game.id,
                     playerId = inPlayerId,
                     teamId = teamId,
-                    battingOrder = outLineup.battingOrder,
+                    battingOrder = if (outLineup.isDefenseOnly) 0 else outLineup.battingOrder,
                     position = resolvedNewPos,
-                    isStarter = false
+                    isStarter = false,
+                    isDefenseOnly = outLineup.isDefenseOnly,
+                    guestDisplayName = if (outLineup.isDefenseOnly && inPlayerId < 0L) outLineup.guestDisplayName else ""
                 )
             } else {
                 mapped

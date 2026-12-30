@@ -249,6 +249,10 @@ fun AttendanceEditScreen(
                 repository.insertAttendanceRecord(record)
                 AppToast.show("出欠を保存しました")
                 onBack()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                AppToast.show("出欠の保存に失敗しました")
             } finally {
                 isSaving = false
             }
@@ -1023,7 +1027,7 @@ private fun AttendanceMemberRow(
 
         IconButton(
             onClick = onEditNote,
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Outlined.EditNote,

@@ -464,7 +464,7 @@ fun TournamentBoardTab(
             seasons = seasons,
             defaultSeasonId = selectedSeasonId,
             initialBoard = editingBoard,
-            onCreate = { saved ->
+            onCreate = { saved, onDone ->
                 coroutineScope.launch {
                     try {
                         boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -473,8 +473,10 @@ fun TournamentBoardTab(
                         selectedBoardId = saved.id
                         showCreateSheet = false
                         editingBoard = null
+                        onDone(true)
                     } catch (_: Exception) {
                         AppToast.show("大会表の保存に失敗しました")
+                        onDone(false)
                     }
                 }
             },

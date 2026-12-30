@@ -267,7 +267,7 @@ internal fun RotationBasicTimeTab(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
                             Text(
-                                text = "$restSummary × ${rounds}回",
+                                text = "$restSummary × ${safeRounds}回",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )

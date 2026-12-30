@@ -1450,7 +1450,7 @@ private fun MasterListManageDialog(
                                             editingItem = item
                                             editText = item
                                         },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Edit,
@@ -1459,15 +1459,29 @@ private fun MasterListManageDialog(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
+                                    var pendingDeleteItem by remember(item) { mutableStateOf(false) }
                                     IconButton(
-                                        onClick = { onRemove(item) },
-                                        modifier = Modifier.size(36.dp)
+                                        onClick = { pendingDeleteItem = true },
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Delete,
                                             contentDescription = "${item}を削除",
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    if (pendingDeleteItem) {
+                                        DeleteConfirmDialog(
+                                            content = com.example.baseballscoresheet.ui.components.DeleteConfirmContent(
+                                                title = "項目を削除しますか？",
+                                                message = "「$item」を一覧から削除します。"
+                                            ),
+                                            onConfirm = {
+                                                pendingDeleteItem = false
+                                                onRemove(item)
+                                            },
+                                            onDismiss = { pendingDeleteItem = false }
                                         )
                                     }
                                 }

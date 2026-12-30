@@ -374,7 +374,7 @@ private fun TournamentMasterRow(
                     }
                     IconButton(
                         onClick = onStartRename,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
@@ -385,7 +385,7 @@ private fun TournamentMasterRow(
                     }
                     IconButton(
                         onClick = onRemove,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Delete,

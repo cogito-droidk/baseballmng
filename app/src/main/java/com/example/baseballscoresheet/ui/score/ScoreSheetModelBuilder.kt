@@ -1331,7 +1331,7 @@ internal object ScoreSheetModelBuilder {
                 val lineup = ctx.currentLineups.find { it.playerId == pid }
                 ScoreSheetRowPlayer(
                     playerId = pid,
-                    name = player?.name ?: "-",
+                    name = player?.name ?: lineup?.guestDisplayName?.takeIf { it.isNotBlank() } ?: "-",
                     uniformNumberDisplay = player?.uniformNumberDisplay ?: "-",
                     positionShort = lineup?.position?.let {
                         com.example.baseballscoresheet.ui.PositionUtils.toShort[it] ?: it.take(2)

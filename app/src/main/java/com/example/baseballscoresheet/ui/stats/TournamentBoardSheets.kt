@@ -96,7 +96,7 @@ fun TournamentBoardCreateSheet(
     myTeam: Team,
     opponentTeams: List<Team>,
     savedTournaments: List<String>,
-    onCreate: (TournamentBoard) -> Unit,
+    onCreate: (TournamentBoard, (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     initialBoard: TournamentBoard? = null,
     seasons: List<TeamSeason> = emptyList(),
@@ -217,7 +217,9 @@ fun TournamentBoardCreateSheet(
                 initialBoard, tournamentName, title, boardType, pointRule, bracketSize,
                 assembledTeams, shortNameOverrides.value, seedTeamIds.toList(), selectedSeasonId
             )
-        )
+        ) { ok ->
+            if (!ok) isSubmitting = false
+        }
     }
     val tryAddManualTeam: (String, () -> Unit) -> Unit = { rawName, onSuccess ->
         val trimmed = rawName.trim()

@@ -296,16 +296,22 @@ fun AttendanceListScreen(
                 forceTransposed = null
                 if (recordsToSave.isNotEmpty()) {
                     scope.launch {
+                        var savedCount = 0
                         try {
                             recordsToSave.forEach { rec ->
                                 repository.insertAttendanceRecord(rec)
+                                savedCount++
                             }
                             if (aliasesToSave.isNotEmpty()) {
                                 repository.upsertAttendanceImportAliases(aliasesToSave)
                             }
-                            AppToast.show("${recordsToSave.size}件の出欠を取り込みました")
+                            AppToast.show("${savedCount}件の出欠を取り込みました")
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (_: Exception) {
-                            AppToast.show("出欠の保存に失敗しました")
+                            AppToast.show(
+                                if (savedCount > 0) "${savedCount}件保存後にエラーが発生しました" else "出欠の保存に失敗しました"
+                            )
                         }
                     }
                 }

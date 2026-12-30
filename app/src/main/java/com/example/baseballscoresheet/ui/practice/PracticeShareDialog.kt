@@ -241,10 +241,10 @@ fun PracticeShareDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "🖼️ 画像の画質",
+                                    text = "画像の画質",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF334155)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf(
@@ -273,10 +273,10 @@ fun PracticeShareDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "🔤 文字サイズ",
+                                    text = "文字サイズ",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF334155)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf(
@@ -305,10 +305,10 @@ fun PracticeShareDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "📐 1枚レイアウト",
+                                    text = "1枚レイアウト",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF334155)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf(
