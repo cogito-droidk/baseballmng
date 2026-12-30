@@ -2100,4 +2100,54 @@ class StatsCalculatorTest {
         assertEquals(1, b.centerDirection)
         assertEquals(".000", StatsFormatter.rate3(-0.0001))
     }
+
+    @Test
+    fun calculate_ignoresNeutralizedRecordsAfterThirdOut() {
+        val g = Game(
+            id = 902L, date = "2026-09-17",
+            homeTeamId = myTeam.id, visitorTeamId = oppTeam.id,
+            location = "G", memo = "", isFinished = true
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = g.id, inning = 1, isTop = false,
+                batterId = batter1.id, pitcherId = 99L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 0, outsRecorded = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT, isPitchCounted = true
+            ),
+            // 3アウト後無効化レコード（isPitchCounted=true の過去互換データでも集計から除外）
+            PitchRecord(
+                id = 2L, gameId = g.id, inning = 1, isTop = false,
+                batterId = batter1.id, pitcherId = 99L, pitchNumberInAtBat = 1,
+                pitchResult = "ストライク", playResultType = null, playResultDetail = null,
+                outsBefore = 3, outsRecorded = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, isPitchCounted = true,
+                runnerMovements = emptyList()
+            ),
+            PitchRecord(
+                id = 3L, gameId = g.id, inning = 1, isTop = false,
+                batterId = batter1.id, pitcherId = 99L, pitchNumberInAtBat = 2,
+                pitchResult = "ボール", playResultType = null, playResultDetail = null,
+                outsBefore = 3, outsRecorded = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, isPitchCounted = true,
+                runnerMovements = emptyList()
+            )
+        )
+        val snap = StatsCalculator.calculate(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(batter1),
+            games = listOf(g),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val b = snap.batters.first { it.playerId == batter1.id }
+        assertEquals(1, b.pa)
+        assertEquals(1, b.ab)
+        assertEquals(1, b.totalPitchesSeen)
+        assertEquals(1, b.hits)
+    }
 }

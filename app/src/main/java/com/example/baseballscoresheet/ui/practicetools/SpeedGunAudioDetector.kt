@@ -73,45 +73,20 @@ internal class SpeedGunAudioDetector {
                     return@launch
                 }
                 val buffer = ShortArray(512)
-                var baselineRms = 0.0
-                var baselineSamples = 0
-                val maskNanos = 250_000_000L
-
-                var shouldContinue = true
-                while (isActive && shouldContinue) {
-                    val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
-                    if (read <= 0) {
-                        withContext(Dispatchers.Main) {
-                            onFallbackError()
-                        }
-                        shouldContinue = false
-                    } else {
-                        val now = SystemClock.elapsedRealtimeNanos()
-                        val elapsed = now - startNanos
-                        var sumSq = 0.0
-                        for (i in 0 until read) {
-                            val s = buffer[i].toDouble()
-                            sumSq += s * s
-                        }
-                        val rms = sqrt(sumSq / read)
-                        if (elapsed < maskNanos) {
-                            // 開始直後 0.25秒 はマスクしつつ初期環境音を推定
-                            baselineRms = if (baselineSamples == 0) rms else (baselineRms * 0.8 + rms * 0.2)
-                            baselineSamples++
-                        } else {
-                            val threshold = maxOf(baselineRms * sensitivity.spikeRatio, sensitivity.minRms)
-                            if (baselineSamples >= 1 && rms >= threshold) {
-                                withContext(Dispatchers.Main) {
-                                    onImpactDetected(now)
-                                }
-                                shouldContinue = false
-                            } else {
-                                baselineRms = baselineRms * 0.92 + rms * 0.08
-                                baselineSamples++
-                            }
-                        }
+                runImpactMonitorLoop(
+                    buffer = buffer,
+                    startNanos = startNanos,
+                    sensitivity = sensitivity,
+                    isStillActive = { isActive },
+                    readSamples = { buf -> runCatching { recorder.read(buf, 0, buf.size) }.getOrElse { -1 } },
+                    nowNanos = { SystemClock.elapsedRealtimeNanos() },
+                    onImpactDetected = { now ->
+                        withContext(Dispatchers.Main) { onImpactDetected(now) }
+                    },
+                    onFallbackError = {
+                        withContext(Dispatchers.Main) { onFallbackError() }
                     }
-                }
+                )
             } finally {
                 withContext(NonCancellable) {
                     if (started) {
@@ -130,5 +105,51 @@ internal class SpeedGunAudioDetector {
     fun stop() {
         monitorJob?.cancel()
         monitorJob = null
+    }
+}
+
+internal suspend fun runImpactMonitorLoop(
+    buffer: ShortArray,
+    startNanos: Long,
+    sensitivity: SpeedGunSoundSensitivity,
+    isStillActive: () -> Boolean,
+    readSamples: (ShortArray) -> Int,
+    nowNanos: () -> Long,
+    onImpactDetected: suspend (Long) -> Unit,
+    onFallbackError: suspend () -> Unit
+) {
+    var baselineRms = 0.0
+    var baselineSamples = 0
+    val maskNanos = 250_000_000L
+
+    var shouldContinue = true
+    while (isStillActive() && shouldContinue) {
+        val read = readSamples(buffer)
+        if (read <= 0) {
+            onFallbackError()
+            shouldContinue = false
+        } else {
+            val now = nowNanos()
+            val elapsed = now - startNanos
+            var sumSq = 0.0
+            for (i in 0 until read) {
+                val s = buffer[i].toDouble()
+                sumSq += s * s
+            }
+            val rms = sqrt(sumSq / read)
+            if (elapsed < maskNanos) {
+                baselineRms = if (baselineSamples == 0) rms else (baselineRms * 0.8 + rms * 0.2)
+                baselineSamples++
+            } else {
+                val threshold = maxOf(baselineRms * sensitivity.spikeRatio, sensitivity.minRms)
+                if (baselineSamples >= 1 && rms >= threshold) {
+                    onImpactDetected(now)
+                    shouldContinue = false
+                } else {
+                    baselineRms = baselineRms * 0.92 + rms * 0.08
+                    baselineSamples++
+                }
+            }
+        }
     }
 }
