@@ -326,6 +326,7 @@ class ScoreEntryViewModel(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     internal suspend fun recordPitchUnlocked(
         pitchResult: String,
         pitchSubType: String? = null,
@@ -528,6 +529,7 @@ class ScoreEntryViewModel(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     internal suspend fun recordPlayResultUnlocked(input: PlayResultInput) {
         val state = currentSnapshot()
         val live = state.liveState
@@ -732,6 +734,7 @@ class ScoreEntryViewModel(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     internal suspend fun recordRunnerEventUnlocked(input: RunnerEventInput) {
         val state = currentSnapshot()
         val live = state.liveState

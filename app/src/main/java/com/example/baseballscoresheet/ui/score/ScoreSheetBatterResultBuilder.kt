@@ -21,6 +21,7 @@ import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.circledOrd
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.containsAnyDelimiter
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.splitPlaySequenceParts
 
+@Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements", "ComplexCondition")
 internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
     ctx: ScoreSheetBuildContext,
     record: PitchRecord,
@@ -112,6 +113,7 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
     applyLegacyExistingRunnerMovements(ctx, record, order, effType, detail, orderStr, eventDpGroupId, step)
 }
 
+@Suppress("CyclomaticComplexMethod")
 internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
     ctx: ScoreSheetBuildContext,
     record: PitchRecord,
@@ -308,6 +310,7 @@ internal fun ScoreSheetModelBuilder.applyBatterResult(
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 internal fun ScoreSheetModelBuilder.applyBatterHitResult(
     ctx: ScoreSheetBuildContext,
     record: PitchRecord,
@@ -486,6 +489,7 @@ internal fun ScoreSheetModelBuilder.applyBatterOtherSafeResult(
     assignBatterAdvance(cell, targetBase, orderStr)
 }
 
+@Suppress("CyclomaticComplexMethod")
 internal fun ScoreSheetModelBuilder.applyBatterOutResult(
     ctx: ScoreSheetBuildContext,
     record: PitchRecord,

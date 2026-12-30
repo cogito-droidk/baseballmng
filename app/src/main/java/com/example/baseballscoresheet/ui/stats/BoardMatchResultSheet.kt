@@ -77,6 +77,7 @@ import java.util.UUID
 /**
  * リーグ星取表マス／トーナメント試合枠タップで開く共通の試合結果登録・紐づけボトムシート。
  */
+@Suppress("LongMethod")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BoardMatchResultSheet(

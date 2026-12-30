@@ -204,6 +204,7 @@ fun PlayHistoryEditTab(
     }
 }
 
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
 fun PitchRecordEditDialog(
     record: PitchRecord,

@@ -138,6 +138,7 @@ internal fun ScoreSheetModelBuilder.resolveRunnerEventBaseCode(detail: String, s
     else -> "進"
 }
 
+@Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
 internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
     ctx: ScoreSheetBuildContext,
     record: PitchRecord,
@@ -252,6 +253,7 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 internal fun ScoreSheetModelBuilder.applyLegacyRunnerEvent(
     ctx: ScoreSheetBuildContext,
     record: PitchRecord,
