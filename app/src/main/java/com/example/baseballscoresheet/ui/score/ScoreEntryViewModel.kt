@@ -30,8 +30,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class ScoreEntryViewModel(
-    private val repository: DataRepository,
-    private val gameId: Long
+    internal val repository: DataRepository,
+    internal val gameId: Long
 ) : ViewModel() {
 
     companion object {
@@ -61,7 +61,7 @@ class ScoreEntryViewModel(
         }
     }
 
-    private val recordMutex = Mutex()
+    internal val recordMutex = Mutex()
 
     private suspend fun insertPitchRecordAndClearRedo(
         record: PitchRecord,
@@ -79,7 +79,7 @@ class ScoreEntryViewModel(
         )
     }
 
-    private suspend fun insertPitchRecordAndClearRedoUnlocked(
+    internal suspend fun insertPitchRecordAndClearRedoUnlocked(
         record: PitchRecord,
         companionRecord: PitchRecord? = null,
         lineupsBefore: List<GameLineup>? = null,
@@ -152,7 +152,7 @@ class ScoreEntryViewModel(
     }
 
     @Synchronized
-    private fun nextUniqueId(): Long {
+    internal fun nextUniqueId(): Long {
         val now = System.currentTimeMillis()
         val maxExisting = maxOf(
             repository.pitchRecords.value.maxOfOrNull { it.id } ?: 0L,
@@ -248,7 +248,7 @@ class ScoreEntryViewModel(
      * recordMutex.withLock 内で常に最新の repository 状態から同期的に計算するスナップショット。
      * ボタン連打時に uiState.value の反映遅れによるレースコンディションを防止する。
      */
-    private fun currentSnapshot(): ScoreEntryUiState = buildUiStateSnapshot(
+    internal fun currentSnapshot(): ScoreEntryUiState = buildUiStateSnapshot(
         games = repository.games.value,
         teams = repository.teams.value,
         allPlayers = repository.players.value,
@@ -326,7 +326,8 @@ class ScoreEntryViewModel(
         }
     }
 
-    private suspend fun recordPitchUnlocked(
+    @Suppress("CyclomaticComplexMethod")
+    internal suspend fun recordPitchUnlocked(
         pitchResult: String,
         pitchSubType: String? = null,
         strikeoutDetail: String? = null
@@ -508,175 +509,14 @@ class ScoreEntryViewModel(
         }
     }
 
-    /**
-     * フリック即確定用：四球または死球をフォース押し出し自動計算で即記録する
-     */
-    fun recordQuickWalkOrHbp(detail: String) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val live = currentSnapshot().liveState
-                val hasR1 = live.runner1 != null
-                val hasR2 = live.runner2 != null
-                val hasR3 = live.runner3 != null
-                val forcedRun = hasR1 && hasR2 && hasR3
+    fun recordQuickWalkOrHbp(detail: String) = recordQuickWalkOrHbpImpl(detail)
+    fun recordQuickIntentionalWalk() = recordQuickWalkOrHbpImpl("申告敬遠")
+    fun recordQuickGroundRuleDouble() = recordQuickGroundRuleDoubleImpl()
+    fun recordQuickInfieldFly() = recordQuickInfieldFlyImpl()
+    fun recordQuickCatcherInterference() = recordQuickCatcherInterferenceImpl()
+    fun recordQuickDroppedThirdStrike(isSafe: Boolean) = recordQuickDroppedThirdStrikeImpl(isSafe)
+    fun recordQuickAppealOut(base: Int) = recordQuickAppealOutImpl(base)
 
-                recordPlayResultUnlocked(
-                    PlayResultInput(
-                        category = PlayCategory.WALK_OTHER,
-                        detail = detail,
-                        selectedFielders = emptyList(),
-                        batterDest = 1,
-                        runner1Dest = if (hasR1) 2 else null,
-                        runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
-                        runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
-                        rbi = if (forcedRun) 1 else 0,
-                        countAsPitch = detail != "申告敬遠"
-                    )
-                )
-            }
-        }
-    }
-
-    /**
-     * 少年野球クイック記録：申告敬遠（投球数0・フォース押し出し自動計算）
-     */
-    fun recordQuickIntentionalWalk() = recordQuickWalkOrHbp("申告敬遠")
-
-    /**
-     * 少年野球クイック記録：エンタイトル二塁打（打者2塁＋全走者2ベース自動進塁）
-     */
-    fun recordQuickGroundRuleDouble() {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val live = currentSnapshot().liveState
-                val hasR1 = live.runner1 != null
-                val hasR2 = live.runner2 != null
-                val hasR3 = live.runner3 != null
-                val rbiCount = (if (hasR2) 1 else 0) + (if (hasR3) 1 else 0)
-
-                recordPlayResultUnlocked(
-                    PlayResultInput(
-                        category = PlayCategory.HIT,
-                        detail = "エンタイトル二塁打",
-                        selectedFielders = emptyList(),
-                        batterDest = 2,
-                        runner1Dest = if (hasR1) 3 else null,
-                        runner2Dest = if (hasR2) 4 else null,
-                        runner3Dest = if (hasR3) 4 else null,
-                        rbi = rbiCount,
-                        countAsPitch = true
-                    )
-                )
-            }
-        }
-    }
-
-    /**
-     * 少年野球クイック記録：インフィールドフライ（打者アウト・走者保持）
-     */
-    fun recordQuickInfieldFly() {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val live = currentSnapshot().liveState
-                recordPlayResultUnlocked(
-                    PlayResultInput(
-                        category = PlayCategory.OUT,
-                        detail = "インフィールドフライ",
-                        selectedFielders = emptyList(),
-                        batterDest = 0,
-                        runner1Dest = if (live.runner1 != null) 1 else null,
-                        runner2Dest = if (live.runner2 != null) 2 else null,
-                        runner3Dest = if (live.runner3 != null) 3 else null,
-                        rbi = 0,
-                        countAsPitch = true
-                    )
-                )
-            }
-        }
-    }
-
-    /**
-     * 少年野球クイック記録：打撃妨害（捕手ミット接触等・打者1塁・フォース進塁）
-     */
-    fun recordQuickCatcherInterference() {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val live = currentSnapshot().liveState
-                val hasR1 = live.runner1 != null
-                val hasR2 = live.runner2 != null
-                val hasR3 = live.runner3 != null
-                val forcedRun = hasR1 && hasR2 && hasR3
-
-                recordPlayResultUnlocked(
-                    PlayResultInput(
-                        category = PlayCategory.WALK_OTHER,
-                        detail = "打撃妨害",
-                        selectedFielders = listOf(2),
-                        batterDest = 1,
-                        runner1Dest = if (hasR1) 2 else null,
-                        runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
-                        runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
-                        rbi = if (forcedRun) 1 else 0,
-                        countAsPitch = true
-                    )
-                )
-            }
-        }
-    }
-
-    /**
-     * 少年野球クイック記録：振り逃げ（セーフ / アウト）
-     */
-    fun recordQuickDroppedThirdStrike(isSafe: Boolean) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val live = currentSnapshot().liveState
-                if (live.strikes < 2 || (live.outs < 2 && live.runner1 != null)) return@withLock
-                val detail = if (isSafe) "振り逃げ(セーフ)" else "振り逃げ(アウト)"
-                recordPitchUnlocked("ストライク", pitchSubType = PitchRecord.PITCH_SUB_SWING, strikeoutDetail = detail)
-            }
-        }
-    }
-
-    /**
-     * 少年野球クイック記録：離塁・アピールアウト（指定塁の走者をアウト記録）
-     */
-    fun recordQuickAppealOut(base: Int) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val live = currentSnapshot().liveState
-                val targetPlayerId = when (base) {
-                    1 -> live.runner1
-                    2 -> live.runner2
-                    3 -> live.runner3
-                    else -> null
-                } ?: return@withLock
-
-                recordRunnerEventUnlocked(
-                    RunnerEventInput(
-                        eventName = "離塁アウト",
-                        targetPlayerId = targetPlayerId,
-                        runner1Dest = when {
-                            live.runner1 == null -> null
-                            base == 1 -> 0
-                            else -> 1
-                        },
-                        runner2Dest = when {
-                            live.runner2 == null -> null
-                            base == 2 -> 0
-                            else -> 2
-                        },
-                        runner3Dest = when {
-                            live.runner3 == null -> null
-                            base == 3 -> 0
-                            else -> 3
-                        },
-                        addPitchCount = false
-                    )
-                )
-            }
-        }
-    }
 
     /**
      * 打撃結果の確定記録（ボトムシートからの構造化入力）
@@ -689,7 +529,8 @@ class ScoreEntryViewModel(
         }
     }
 
-    private suspend fun recordPlayResultUnlocked(input: PlayResultInput) {
+    @Suppress("CyclomaticComplexMethod")
+    internal suspend fun recordPlayResultUnlocked(input: PlayResultInput) {
         val state = currentSnapshot()
         val live = state.liveState
         val batterId = state.currentBatter?.id ?: -1L
@@ -893,7 +734,8 @@ class ScoreEntryViewModel(
         }
     }
 
-    private suspend fun recordRunnerEventUnlocked(input: RunnerEventInput) {
+    @Suppress("CyclomaticComplexMethod")
+    internal suspend fun recordRunnerEventUnlocked(input: RunnerEventInput) {
         val state = currentSnapshot()
         val live = state.liveState
         val pitcherId = state.currentPitcher?.id ?: -1L
@@ -1365,557 +1207,23 @@ class ScoreEntryViewModel(
         }
     }
 
-    /**
-     * 投手交代（スタメン内入れ替え／ベンチからのリリーフ両対応）
-     */
-    fun substitutePitcher(candidatePlayerId: Long) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val state = currentSnapshot()
-                val game = state.game ?: return@withLock
-                val defenseTeamId = if (state.liveState.isTop) game.homeTeamId else game.visitorTeamId
-                val lineups = state.lineups
-                val currentPitcherLineup = lineups.find { it.teamId == defenseTeamId && it.position == "ピッチャー" }
-                val candidateLineup = lineups.find { it.teamId == defenseTeamId && it.playerId == candidatePlayerId }
-
-                val updated = if (candidateLineup != null && candidateLineup.battingOrder > 0) {
-                    val oldPos = candidateLineup.position
-                    lineups.map { l ->
-                        when {
-                            l.playerId == currentPitcherLineup?.playerId && l.teamId == defenseTeamId ->
-                                l.copy(position = oldPos)
-                            l.playerId == candidatePlayerId && l.teamId == defenseTeamId ->
-                                l.copy(position = "ピッチャー")
-                            else -> l
-                        }
-                    }
-                } else {
-                    val newOrder = currentPitcherLineup?.battingOrder ?: 0
-                    val mapped = lineups.map { l ->
-                        when {
-                            l.playerId == currentPitcherLineup?.playerId && l.teamId == defenseTeamId ->
-                                l.copy(battingOrder = 0, position = "控え")
-                            l.playerId == candidatePlayerId && l.teamId == defenseTeamId ->
-                                l.copy(battingOrder = newOrder, position = "ピッチャー")
-                            else -> l
-                        }
-                    }
-                    if (candidateLineup == null) {
-                        mapped + GameLineup(gameId, candidatePlayerId, defenseTeamId, newOrder, "ピッチャー", false)
-                    } else mapped
-                }
-                repository.insertLineups(updated)
-                val isFieldSwap = candidateLineup != null && candidateLineup.battingOrder > 0
-                val addedSubs = buildPitcherSubstitutions(
-                    gameId = gameId,
-                    inning = state.liveState.inning,
-                    isTop = state.liveState.isTop,
-                    defenseTeamId = defenseTeamId,
-                    currentPitcherLineup = currentPitcherLineup,
-                    candidatePlayerId = candidatePlayerId,
-                    candidateLineup = candidateLineup,
-                    nextId = ::nextUniqueId
-                )
-                repository.insertSubstitutions(addedSubs)
-                val live = state.liveState
-                val bits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                insertPitchRecordAndClearRedoUnlocked(
-                    record = PitchRecord(
-                        id = nextUniqueId(),
-                        gameId = gameId,
-                        inning = live.inning,
-                        isTop = live.isTop,
-                        batterId = currentPitcherLineup?.playerId ?: -1L,
-                        pitcherId = candidatePlayerId,
-                        pitchNumberInAtBat = 0,
-                        pitchResult = "選手交代",
-                        playResultType = "その他",
-                        playResultDetail = "投手交代",
-                        outsBefore = live.outs,
-                        runnerStatusBefore = bits,
-                        runnerStatusAfter = bits,
-                        eventType = PitchRecord.EVENT_SUBSTITUTION,
-                        battingOrder = currentPitcherLineup?.battingOrder,
-                        isPitchCounted = false,
-                        subNewPlayerId = candidatePlayerId,
-                        memo = if (isFieldSwap) "${candidateLineup.position.toPositionShort()}→投" else ""
-                    ),
-                    lineupsBefore = lineups,
-                    lineupsAfter = updated,
-                    addedSubstitutions = addedSubs
-                )
-            }
-        }
-    }
-
-    /**
-     * 代打起用
-     */
-    fun substituteBatter(benchPlayerId: Long) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val state = currentSnapshot()
-                val game = state.game ?: return@withLock
-                val attackTeamId = if (state.liveState.isTop) game.visitorTeamId else game.homeTeamId
-                val currentBatterLineup = state.currentBatterLineup ?: return@withLock
-                val lineups = state.lineups
-                val existingBench = lineups.find { it.teamId == attackTeamId && it.playerId == benchPlayerId }
-                if (existingBench != null && existingBench.battingOrder > 0) return@withLock
-
-                val mapped = lineups.map { l ->
-                    when {
-                        l.playerId == currentBatterLineup.playerId && l.teamId == attackTeamId ->
-                            l.copy(battingOrder = 0, position = "控え")
-                        l.playerId == benchPlayerId && l.teamId == attackTeamId ->
-                            l.copy(battingOrder = currentBatterLineup.battingOrder, position = currentBatterLineup.position)
-                        else -> l
-                    }
-                }
-                val finalLineups = if (existingBench == null) {
-                    mapped + GameLineup(gameId, benchPlayerId, attackTeamId, currentBatterLineup.battingOrder, currentBatterLineup.position, false)
-                } else mapped
-                repository.insertLineups(finalLineups)
-                val sub = GameSubstitution(
-                    id = nextUniqueId(),
-                    gameId = gameId,
-                    inning = state.liveState.inning,
-                    isTop = state.liveState.isTop,
-                    teamId = attackTeamId,
-                    battingOrder = currentBatterLineup.battingOrder,
-                    outPlayerId = currentBatterLineup.playerId,
-                    inPlayerId = benchPlayerId,
-                    type = "代打",
-                    oldPosition = currentBatterLineup.position,
-                    newPosition = currentBatterLineup.position
-                )
-                repository.insertSubstitution(sub)
-                val live = state.liveState
-                val bits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                insertPitchRecordAndClearRedoUnlocked(
-                    record = PitchRecord(
-                        id = nextUniqueId(),
-                        gameId = gameId,
-                        inning = live.inning,
-                        isTop = live.isTop,
-                        batterId = currentBatterLineup.playerId,
-                        pitcherId = state.currentPitcher?.id ?: -1L,
-                        pitchNumberInAtBat = 0,
-                        pitchResult = "選手交代",
-                        playResultType = "その他",
-                        playResultDetail = "代打",
-                        outsBefore = live.outs,
-                        runnerStatusBefore = bits,
-                        runnerStatusAfter = bits,
-                        eventType = PitchRecord.EVENT_SUBSTITUTION,
-                        battingOrder = currentBatterLineup.battingOrder,
-                        isPitchCounted = false,
-                        subNewPlayerId = benchPlayerId
-                    ),
-                    lineupsBefore = lineups,
-                    lineupsAfter = finalLineups,
-                    addedSubstitutions = listOf(sub)
-                )
-            }
-        }
-    }
-
-    /**
-     * 代走起用（ラインナップ更新＋代走イベントを永続化しリプレイでも維持！）
-     */
-    fun substituteRunner(baseNumber: Int, benchPlayerId: Long) {
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val state = currentSnapshot()
-                val game = state.game ?: return@withLock
-                val live = state.liveState
-                val attackTeamId = if (live.isTop) game.visitorTeamId else game.homeTeamId
-                val currentRunnerId = when (baseNumber) {
-                    1 -> live.runner1
-                    2 -> live.runner2
-                    3 -> live.runner3
-                    else -> null
-                } ?: return@withLock
-
-                val lineups = state.lineups
-                val originalLineup = lineups.find { it.teamId == attackTeamId && it.playerId == currentRunnerId }
-                val existingBench = lineups.find { it.teamId == attackTeamId && it.playerId == benchPlayerId }
-                if (existingBench != null && existingBench.battingOrder > 0) return@withLock
-
-                val mapped = lineups.map { l ->
-                    when {
-                        l.playerId == currentRunnerId && l.teamId == attackTeamId ->
-                            l.copy(battingOrder = 0, position = "控え")
-                        l.playerId == benchPlayerId && l.teamId == attackTeamId ->
-                            l.copy(
-                                battingOrder = originalLineup?.battingOrder ?: 0,
-                                position = originalLineup?.position ?: "控え"
-                            )
-                        else -> l
-                    }
-                }
-                val finalLineups = if (existingBench == null) {
-                    mapped + GameLineup(
-                        gameId = gameId,
-                        playerId = benchPlayerId,
-                        teamId = attackTeamId,
-                        battingOrder = originalLineup?.battingOrder ?: 0,
-                        position = originalLineup?.position ?: "控え",
-                        isStarter = false
-                    )
-                } else mapped
-                repository.insertLineups(finalLineups)
-                val sub = GameSubstitution(
-                    id = nextUniqueId(),
-                    gameId = gameId,
-                    inning = live.inning,
-                    isTop = live.isTop,
-                    teamId = attackTeamId,
-                    battingOrder = originalLineup?.battingOrder ?: 0,
-                    outPlayerId = currentRunnerId,
-                    inPlayerId = benchPlayerId,
-                    type = "代走",
-                    oldPosition = originalLineup?.position ?: "",
-                    newPosition = originalLineup?.position ?: ""
-                )
-                repository.insertSubstitution(sub)
-
-                val bits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                val subRecord = PitchRecord(
-                    id = nextUniqueId(),
-                    gameId = gameId,
-                    inning = live.inning,
-                    isTop = live.isTop,
-                    batterId = currentRunnerId,
-                    pitcherId = state.currentPitcher?.id ?: -1L,
-                    pitchNumberInAtBat = 0,
-                    pitchResult = "選手交代",
-                    playResultType = "その他",
-                    playResultDetail = "代走",
-                    outsBefore = live.outs,
-                    runnerStatusBefore = bits,
-                    runnerStatusAfter = bits,
-                    eventType = PitchRecord.EVENT_SUBSTITUTION,
-                    battingOrder = originalLineup?.battingOrder,
-                    isPitchCounted = false,
-                    subBase = baseNumber,
-                    subNewPlayerId = benchPlayerId
-                )
-                insertPitchRecordAndClearRedoUnlocked(
-                    record = subRecord,
-                    lineupsBefore = lineups,
-                    lineupsAfter = finalLineups,
-                    addedSubstitutions = listOf(sub)
-                )
-            }
-        }
-    }
-
-    /**
-     * 試合中のオンザフライ選手情報編集（仮メンバーに名前・背番号・守備位置をその場で追記）
-     */
-    fun quickEditPlayer(
-        player: Player,
-        newName: String,
-        newUniformNumber: Int,
-        newPosition: String? = null
-    ) {
-        val trimmedName = newName.trim().ifBlank { player.name }
-        val updatedPlayer = player.copy(
-            name = trimmedName,
-            defaultUniformNumber = newUniformNumber
-        )
-        viewModelScope.launch {
-            recordMutex.withLock {
-                repository.insertPlayer(updatedPlayer)
-                val currentLineups = repository.lineups.value.filter { it.gameId == gameId }
-                val targetLineup = currentLineups.find { it.playerId == player.id }
-                if (targetLineup != null) {
-                    val oldPosition = targetLineup.position
-                    val positionChanged = newPosition != null && oldPosition != newPosition
-                    val uniformChanged = targetLineup.uniformNumber != newUniformNumber
-                    if (positionChanged || uniformChanged) {
-                        val existingHolder = if (positionChanged) {
-                            currentLineups.find {
-                                it.teamId == targetLineup.teamId &&
-                                    it.playerId != player.id &&
-                                    it.battingOrder > 0 &&
-                                    it.position == newPosition
-                            }
-                        } else null
-                        val updatedLineups = currentLineups.map { l ->
-                            when {
-                                l.playerId == player.id && l.teamId == targetLineup.teamId ->
-                                    l.copy(
-                                        position = if (positionChanged) newPosition ?: l.position else l.position,
-                                        uniformNumber = newUniformNumber
-                                    )
-                                existingHolder != null && l.playerId == existingHolder.playerId && l.teamId == targetLineup.teamId ->
-                                    l.copy(position = oldPosition)
-                                else -> l
-                            }
-                        }
-                        repository.insertLineups(updatedLineups)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 試合中・一覧からチームの登録選手（名前・背番号）を直接修正する
-     */
-    fun updateTeamPlayer(player: Player, newName: String, newUniformNumber: Int) {
-        val trimmed = newName.trim().ifBlank { player.name }
-        viewModelScope.launch {
-            recordMutex.withLock {
-                repository.insertPlayer(
-                    player.copy(
-                        name = trimmed,
-                        defaultUniformNumber = newUniformNumber
-                    )
-                )
-                val currentLineups = repository.lineups.value.filter { it.gameId == gameId }
-                if (currentLineups.any { it.playerId == player.id && it.uniformNumber != newUniformNumber }) {
-                    val updatedLineups = currentLineups.map { l ->
-                        if (l.playerId == player.id) l.copy(uniformNumber = newUniformNumber) else l
-                    }
-                    repository.insertLineups(updatedLineups)
-                }
-            }
-        }
-    }
-
-    /**
-     * 試合中に指定チームへ控え選手を追加する（相手チーム・自チーム両対応）
-     */
-    fun addBenchPlayerForTeam(teamId: Long, name: String, uniformNumber: Int, isTemporaryTeam: Boolean) {
-        addPlayerAndSubstitute(
-            teamId = teamId,
-            name = name,
-            uniformNumber = uniformNumber,
-            substituteRole = "BENCH_ONLY",
-            isTemporaryTeam = isTemporaryTeam
-        )
-    }
-
-    /**
-     * 試合中に新しい控え選手を追加し、必要に応じて即座に投手交代・代打・代走として起用する
-     * （相手チームの控え選手登録・交代にも対応）
-     */
+    fun substitutePitcher(candidatePlayerId: Long) = substitutePitcherImpl(candidatePlayerId)
+    fun substituteBatter(benchPlayerId: Long) = substituteBatterImpl(benchPlayerId)
+    fun substituteRunner(baseNumber: Int, benchPlayerId: Long) = substituteRunnerImpl(baseNumber, benchPlayerId)
+    fun quickEditPlayer(player: Player, newName: String, newUniformNumber: Int, newPosition: String? = null) =
+        quickEditPlayerImpl(player, newName, newUniformNumber, newPosition)
+    fun updateTeamPlayer(player: Player, newName: String, newUniformNumber: Int) =
+        updateTeamPlayerImpl(player, newName, newUniformNumber)
+    fun addBenchPlayerForTeam(teamId: Long, name: String, uniformNumber: Int, isTemporaryTeam: Boolean) =
+        addBenchPlayerForTeamImpl(teamId, name, uniformNumber, isTemporaryTeam)
     fun addPlayerAndSubstitute(
         teamId: Long,
         name: String,
         uniformNumber: Int,
-        substituteRole: String, // "PITCHER", "BATTER", "RUNNER_1", "RUNNER_2", "RUNNER_3", "BENCH_ONLY"
+        substituteRole: String,
         isTemporaryTeam: Boolean = true
-    ) {
-        val state = uiState.value
-        val existingCount = state.allPlayers.count { it.teamId == teamId }
-        val resolvedName = name.trim().ifBlank { "控え#${existingCount + 1}" }
-        val newPlayerId = nextUniqueId()
-        val newPlayer = Player(
-            id = newPlayerId,
-            teamId = teamId,
-            name = resolvedName,
-            kana = "",
-            defaultUniformNumber = uniformNumber,
-            throwBat = "右投右打",
-            defaultPosition = "控え",
-            isTemporary = isTemporaryTeam
-        )
+    ) = addPlayerAndSubstituteImpl(teamId, name, uniformNumber, substituteRole, isTemporaryTeam)
 
-        viewModelScope.launch {
-            recordMutex.withLock {
-                val state = currentSnapshot()
-                repository.insertPlayer(newPlayer)
-                val baseLineups = state.lineups + GameLineup(
-                    gameId = gameId,
-                    playerId = newPlayerId,
-                    teamId = teamId,
-                    battingOrder = 0,
-                    position = "控え",
-                    isStarter = false,
-                    uniformNumber = uniformNumber
-                )
-                repository.insertLineups(baseLineups)
-
-                val lineupsBefore = state.lineups
-                val live = state.liveState
-                val bits = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
-                when {
-                    substituteRole == "PITCHER" -> {
-                        val curPitcher = baseLineups.find { it.teamId == teamId && it.position == "ピッチャー" }
-                        val newOrder = curPitcher?.battingOrder ?: 0
-                        val updated = baseLineups.map { l ->
-                            when {
-                                l.playerId == curPitcher?.playerId && l.teamId == teamId ->
-                                    l.copy(battingOrder = 0, position = "控え")
-                                l.playerId == newPlayerId && l.teamId == teamId ->
-                                    l.copy(battingOrder = newOrder, position = "ピッチャー")
-                                else -> l
-                            }
-                        }
-                        repository.insertLineups(updated)
-                        val sub = GameSubstitution(
-                            id = nextUniqueId(),
-                            gameId = gameId,
-                            inning = live.inning,
-                            isTop = live.isTop,
-                            teamId = teamId,
-                            battingOrder = newOrder,
-                            outPlayerId = curPitcher?.playerId ?: -1L,
-                            inPlayerId = newPlayerId,
-                            type = "投手交代",
-                            oldPosition = "ピッチャー",
-                            newPosition = "ピッチャー"
-                        )
-                        repository.insertSubstitution(sub)
-                        insertPitchRecordAndClearRedoUnlocked(
-                            record = PitchRecord(
-                                id = nextUniqueId(),
-                                gameId = gameId,
-                                inning = live.inning,
-                                isTop = live.isTop,
-                                batterId = curPitcher?.playerId ?: -1L,
-                                pitcherId = newPlayerId,
-                                pitchNumberInAtBat = 0,
-                                pitchResult = "選手交代",
-                                playResultType = "その他",
-                                playResultDetail = "投手交代",
-                                outsBefore = live.outs,
-                                runnerStatusBefore = bits,
-                                runnerStatusAfter = bits,
-                                eventType = PitchRecord.EVENT_SUBSTITUTION,
-                                battingOrder = newOrder.takeIf { it > 0 },
-                                isPitchCounted = false,
-                                subNewPlayerId = newPlayerId
-                            ),
-                            lineupsBefore = lineupsBefore,
-                            lineupsAfter = updated,
-                            addedSubstitutions = listOf(sub)
-                        )
-                    }
-                    substituteRole == "BATTER" -> {
-                        val curBatter = state.currentBatterLineup
-                        if (curBatter != null && curBatter.teamId == teamId) {
-                            val updated = baseLineups.map { l ->
-                                when {
-                                    l.playerId == curBatter.playerId && l.teamId == teamId ->
-                                        l.copy(battingOrder = 0, position = "控え")
-                                    l.playerId == newPlayerId && l.teamId == teamId ->
-                                        l.copy(battingOrder = curBatter.battingOrder, position = curBatter.position)
-                                    else -> l
-                                }
-                            }
-                            repository.insertLineups(updated)
-                            val sub = GameSubstitution(
-                                id = nextUniqueId(),
-                                gameId = gameId,
-                                inning = live.inning,
-                                isTop = live.isTop,
-                                teamId = teamId,
-                                battingOrder = curBatter.battingOrder,
-                                outPlayerId = curBatter.playerId,
-                                inPlayerId = newPlayerId,
-                                type = "代打",
-                                oldPosition = curBatter.position,
-                                newPosition = curBatter.position
-                            )
-                            repository.insertSubstitution(sub)
-                            insertPitchRecordAndClearRedoUnlocked(
-                                record = PitchRecord(
-                                    id = nextUniqueId(),
-                                    gameId = gameId,
-                                    inning = live.inning,
-                                    isTop = live.isTop,
-                                    batterId = curBatter.playerId,
-                                    pitcherId = state.currentPitcher?.id ?: -1L,
-                                    pitchNumberInAtBat = 0,
-                                    pitchResult = "選手交代",
-                                    playResultType = "その他",
-                                    playResultDetail = "代打",
-                                    outsBefore = live.outs,
-                                    runnerStatusBefore = bits,
-                                    runnerStatusAfter = bits,
-                                    eventType = PitchRecord.EVENT_SUBSTITUTION,
-                                    battingOrder = curBatter.battingOrder,
-                                    isPitchCounted = false,
-                                    subNewPlayerId = newPlayerId
-                                ),
-                                lineupsBefore = lineupsBefore,
-                                lineupsAfter = updated,
-                                addedSubstitutions = listOf(sub)
-                            )
-                        }
-                    }
-                    substituteRole.startsWith("RUNNER_") -> {
-                        val baseNum = substituteRole.removePrefix("RUNNER_").toIntOrNull()
-                        val curRunnerId = when (baseNum) {
-                            1 -> live.runner1
-                            2 -> live.runner2
-                            3 -> live.runner3
-                            else -> null
-                        }
-                        if (baseNum != null && curRunnerId != null) {
-                            val origLineup = baseLineups.find { it.teamId == teamId && it.playerId == curRunnerId }
-                            val updated = baseLineups.map { l ->
-                                when {
-                                    l.playerId == curRunnerId && l.teamId == teamId ->
-                                        l.copy(battingOrder = 0, position = "控え")
-                                    l.playerId == newPlayerId && l.teamId == teamId ->
-                                        l.copy(
-                                            battingOrder = origLineup?.battingOrder ?: 0,
-                                            position = origLineup?.position ?: "控え"
-                                        )
-                                    else -> l
-                                }
-                            }
-                            repository.insertLineups(updated)
-                            val sub = GameSubstitution(
-                                id = nextUniqueId(),
-                                gameId = gameId,
-                                inning = live.inning,
-                                isTop = live.isTop,
-                                teamId = teamId,
-                                battingOrder = origLineup?.battingOrder ?: 0,
-                                outPlayerId = curRunnerId,
-                                inPlayerId = newPlayerId,
-                                type = "代走",
-                                oldPosition = origLineup?.position ?: "",
-                                newPosition = origLineup?.position ?: ""
-                            )
-                            repository.insertSubstitution(sub)
-                            insertPitchRecordAndClearRedoUnlocked(
-                                record = PitchRecord(
-                                    id = nextUniqueId(),
-                                    gameId = gameId,
-                                    inning = live.inning,
-                                    isTop = live.isTop,
-                                    batterId = curRunnerId,
-                                    pitcherId = state.currentPitcher?.id ?: -1L,
-                                    pitchNumberInAtBat = 0,
-                                    pitchResult = "選手交代",
-                                    playResultType = "その他",
-                                    playResultDetail = "代走",
-                                    outsBefore = live.outs,
-                                    runnerStatusBefore = bits,
-                                    runnerStatusAfter = bits,
-                                    eventType = PitchRecord.EVENT_SUBSTITUTION,
-                                    battingOrder = origLineup?.battingOrder,
-                                    isPitchCounted = false,
-                                    subBase = baseNum,
-                                    subNewPlayerId = newPlayerId
-                                ),
-                                lineupsBefore = lineupsBefore,
-                                lineupsAfter = updated,
-                                addedSubstitutions = listOf(sub)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     /**
      * 試合開始・終了予定時刻を更新する
@@ -1989,6 +1297,6 @@ class ScoreEntryViewModel(
         }
     }
 
-    private fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String =
+    internal fun runnerBits(r1: Boolean, r2: Boolean, r3: Boolean): String =
         "${if (r1) '1' else '0'}${if (r2) '1' else '0'}${if (r3) '1' else '0'}"
 }

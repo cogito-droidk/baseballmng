@@ -90,3 +90,28 @@ UIデザインの詳細原則は `DESIGN.md` に従うほか、実装時は以�
   2. **メインモデル側**: 変更差分を確認し、仕様漏れ・意図しない挙動変更・規約違反（`!!` 混入、`Locale.US` 漏れ、`PlayClassification` 重複定義、日付・年月・時刻の独自ピッカー混入、`OutlinedTextField` の `AppInputFieldShape` 未指定、独自の未保存／削除 `AlertDialog`・`-`/`+` ステッパー直書きなど）がないか必ず最終チェックする（`ReleaseQualityGuardTest` で機械検出される）。
 - **エスカレーション基準**:
   - 下位モデルでコンパイル／テスト失敗が **2回以上連続** した場合、または想定外の設計変更・副作用が判明した場合は粘らずメインモデルへ引き上げる。
+
+---
+
+## 8. 横断ロジック共通化・単一ソース・機能間パリティのルール
+
+1. **ドメインロジックの単一ソース原則（`:core:data` 集約）**
+   - 2画面または2機能以上（例: 試合入力・高速入力・審判モード・打順シミュレータ・試合詳細・集計・大会ボード）で参照する業務ロジック・判定・正規化・フォーマットは、UI層（`:app`）に個別実装せず `:core:data` の pure Kotlin ロジックに集約すること。
+   - 対象例:
+     - 大会ルール判定（コールド判定 `TournamentRuleLogic.evaluateMercyRule`、球数制限の正規化・判定 `normalizePitchLimits` / `evaluatePitchLimitState`、残り時間計算・アラートしきい値判定）
+     - タイブレーク種別・適用ペイロード生成
+     - 助っ人・守備専用選手（`GuestFielderHelper`）の判定・表示名解決
+     - 選手名・背番号フォーマット（`PlayerDisplayFormatter`、`hasUniformNumber` ガード必須）
+     - 勝敗・抽選勝敗の判定（`GameOutcomeLogic`）
+     - シーズン別選手マップ生成（`SeasonLogic.mapByPlayerId`）
+   - 新規ロジック実装前に対象ドメインの既存ヘルパーを `:core:data` で検索し、重複実装を禁止する。
+
+2. **機能間パリティチェック（実装前チェックリスト）**
+   - 以下の横断機能に仕様追加・修正を入れる場合、関連画面すべてのパリティを確認・同時反映すること:
+     - 試合進行系: `ScoreEntry` / `FastTranscribe` / `UmpireMode` / `ManualGameEntry`（終了時メタデータ `endReason`・`endTime`、球数制限、残り時間、コールド、タイブレーク、Undo/Redo）
+     - ラインナップ／選手表示系: `GameSetup` / `LineupSimulator` / `ScoreEntry` / `FastTranscribe` / `ScoreSheet`（助っ人・守備専用・背番号未設定）
+     - CRUD 編集画面系: DB 書込時の `try/catch` + `AppToast` エラー通知、`isSubmitting` の `finally` リセット、削除・破棄・一括上書き前の確認ダイアログ、未保存変更チェック（`rememberSaveable` 含む）。
+
+3. **ファイルサイズ予防と分割先行ルール**
+   - 1ファイル 1,500行を超える前に責務分割を計画し、CI 上限（2,000行: `ReleaseQualityGuardTest`）に近づいたファイル（1,600行超）へ機能追加する場合は、**先に純粋ファイル分割（ロジック変更なし）を別ステップで完了**してから機能追加・修正を行うこと。
+   - 純粋ロジック（計算・モデル生成・ルール判定）と Compose UI（画面・シート・ダイアログ）は同一ファイルに混在させないこと。
