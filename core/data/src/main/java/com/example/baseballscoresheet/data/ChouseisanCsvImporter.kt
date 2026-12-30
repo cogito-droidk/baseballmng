@@ -525,7 +525,7 @@ object ChouseisanCsvImporter {
         val invalidDateToken: String? = null
     )
 
-    internal fun hasExplicitDateToken(raw: String): Boolean {
+    fun hasExplicitDateToken(raw: String): Boolean {
         val norm = normalizeDigitsAndWidth(raw)
         return FULL_DATE_SLASH_REGEX.containsMatchIn(norm) ||
             FULL_DATE_KANJI_REGEX.containsMatchIn(norm) ||
@@ -617,7 +617,7 @@ object ChouseisanCsvImporter {
     /**
      * 日付があり、かつ付随当番キーワード（お手伝い・駐車場・スコアラー・配車 等）を含まない行のみ既定 ON にする。
      */
-    internal fun isSelectedByDefault(rawLabel: String, hasExplicitDate: Boolean): Boolean {
+    fun isSelectedByDefault(rawLabel: String, hasExplicitDate: Boolean): Boolean {
         if (!hasExplicitDate) return false
         val normalized = normalizeDigitsAndWidth(rawLabel)
         val hasDutyKeyword = DUTY_KEYWORDS.any { normalized.contains(it) }
@@ -748,7 +748,7 @@ object ChouseisanCsvImporter {
     /**
      * "6年_山田太郎" / "6_山田 太郎" / "コーチ_佐藤" 等を学年ヒントと氏名部分に分解する。
      */
-    internal fun splitGradeAndName(raw: String): Triple<String?, String, Boolean> {
+    fun splitGradeAndName(raw: String): Triple<String?, String, Boolean> {
         val normalized = raw.trim()
         val sepIndex = normalized.indexOfAny(charArrayOf('_', '＿'))
         if (sepIndex > 0 && sepIndex < normalized.length - 1) {
@@ -776,7 +776,7 @@ object ChouseisanCsvImporter {
         }
     }
 
-    internal fun matchMember(
+    fun matchMember(
         rawName: String,
         gradeHint: String?,
         namePart: String,

@@ -602,7 +602,7 @@ object CsvStatsImporter {
         )
     }
 
-    internal fun normalizeDate(raw: String): String? {
+    fun normalizeDate(raw: String): String? {
         val text = raw.trim().replace('/', '-').replace('.', '-')
         if (text.isEmpty()) return null
         val parts = text.split("-")
@@ -678,7 +678,7 @@ object CsvStatsImporter {
     private val MIXED_FRACTION_INNINGS_REGEX = Regex("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$")
     private val FRACTION_ONLY_INNINGS_REGEX = Regex("^(\\d+)\\s*/\\s*(\\d+)$")
 
-    internal fun parseInningsToOutsOrNull(raw: String?): Int? {
+    fun parseInningsToOutsOrNull(raw: String?): Int? {
         val text = raw?.trim()
             ?.removeSuffix("回")
             ?.trim()
@@ -718,7 +718,7 @@ object CsvStatsImporter {
         return if (outs <= Int.MAX_VALUE.toLong()) outs.toInt() else null
     }
 
-    internal fun parseInningsToOuts(raw: String?): Int = parseInningsToOutsOrNull(raw) ?: 0
+    fun parseInningsToOuts(raw: String?): Int = parseInningsToOutsOrNull(raw) ?: 0
 
     private fun matchPlayer(
         numberStr: String,

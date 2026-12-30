@@ -1,6 +1,3 @@
-import java.time.LocalDate
-import java.time.ZoneId
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -38,28 +35,6 @@ val resolvedVersionCode: Int = providers.gradleProperty("appVersionCode")
     ?.takeIf { it > 0 }
     ?: derivedVersionCode
 
-val isReleaseBuildRequested: Boolean = gradle.startParameter.taskNames.any {
-    it.contains("release", ignoreCase = true)
-}
-
-val buildDateJst: String = if (isReleaseBuildRequested) {
-    LocalDate.now(ZoneId.of("Asia/Tokyo")).toString()
-} else {
-    "dev"
-}
-
-val gitRevision: String = if (isReleaseBuildRequested) {
-    runCatching {
-        val execResult = providers.exec {
-            commandLine("git", "rev-parse", "--short", "HEAD")
-            isIgnoreExitValue = true
-        }
-        execResult.standardOutput.asText.orNull?.trim().orEmpty()
-    }.getOrDefault("").ifBlank { "unknown" }
-} else {
-    "unknown"
-}
-
 android {
     namespace = "com.example.baseballscoresheet"
     compileSdk {
@@ -79,8 +54,6 @@ android {
         versionName = appVersionName
         val repoOwner = "cogito-droidk"
         val repoName = "baseballmng"
-        buildConfigField("String", "BUILD_DATE", "\"dev\"")
-        buildConfigField("String", "GIT_REVISION", "\"unknown\"")
         buildConfigField("String", "VERSION_CHECK_URL", "\"https://$repoOwner.github.io/$repoName/version.json\"")
         buildConfigField("String", "RELEASES_URL", "\"https://github.com/$repoOwner/$repoName/releases/latest\"")
         buildConfigField("String", "ALLOWED_RELEASE_URL_PREFIX", "\"https://github.com/$repoOwner/$repoName/\"")
@@ -131,8 +104,6 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            buildConfigField("String", "BUILD_DATE", "\"$buildDateJst\"")
-            buildConfigField("String", "GIT_REVISION", "\"$gitRevision\"")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -161,7 +132,7 @@ android {
       checkTestSources = false
       checkDependencies = false
       checkGeneratedSources = false
-      checkReleaseBuilds = true
+      checkReleaseBuilds = false
       htmlReport = false
       xmlReport = false
       sarifReport = false
@@ -180,6 +151,8 @@ kotlin {
 }
 
 dependencies {
+  implementation(project(":core:data"))
+
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)

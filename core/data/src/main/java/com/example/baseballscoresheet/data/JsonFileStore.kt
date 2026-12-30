@@ -9,7 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
-internal data class StorageError(
+data class StorageError(
     val fileName: String,
     val operation: String,
     val quarantinedFileName: String? = null,
@@ -23,7 +23,7 @@ internal data class StorageError(
  * - 読み込み破損時の .corrupted.<epochMs> 自動退避とエラー通知
  * - 内部保存はコンパクト JSON で高速化（読み込みは ignoreUnknownKeys = true で既存整形 JSON と完全互換）
  */
-internal class JsonFileStore(
+class JsonFileStore(
     val baseDir: File
 ) {
     val storageJson = Json {
@@ -43,13 +43,16 @@ internal class JsonFileStore(
     private val _lastError = MutableStateFlow<StorageError?>(null)
     val lastError: StateFlow<StorageError?> = _lastError.asStateFlow()
 
-    private val corruptedFiles = ConcurrentHashMap.newKeySet<String>()
+    @PublishedApi
+    internal val corruptedFiles: MutableSet<String> = ConcurrentHashMap.newKeySet<String>()
 
     fun file(name: String): File = File(baseDir, name)
 
-    private fun lockFor(file: File): Any = fileLocks.computeIfAbsent(file.absolutePath) { Any() }
+    @PublishedApi
+    internal fun lockFor(file: File): Any = fileLocks.computeIfAbsent(file.absolutePath) { Any() }
 
-    private fun recordError(file: File, operation: String, quarantined: File? = null) {
+    @PublishedApi
+    internal fun recordError(file: File, operation: String, quarantined: File? = null) {
         _lastError.value = StorageError(
             fileName = file.name,
             operation = operation,

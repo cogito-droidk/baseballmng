@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal class DispatchDataStore(
+class DispatchDataStore(
     private val store: JsonFileStore,
     private val ioDispatcher: CoroutineDispatcher
 ) {

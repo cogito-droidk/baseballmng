@@ -1,13 +1,7 @@
 name: Release Build Verify (R8)
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.gitignore'
+  # main push 時は latest-apk.yml が assembleRelease を実行するため二重実行を避け、手動検証のみ残す
   workflow_dispatch:
 
 concurrency:

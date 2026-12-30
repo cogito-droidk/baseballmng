@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal class PracticeToolsDataStore(
+class PracticeToolsDataStore(
     private val store: JsonFileStore,
     private val ioDispatcher: CoroutineDispatcher
 ) {

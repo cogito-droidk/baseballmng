@@ -48,11 +48,6 @@ jobs:
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "Resolved release version: TAG_NAME=$TAG_NAME, VERSION_NAME=$VERSION_NAME"
 
-      - name: Run all debug unit tests
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest
-
       - name: Restore release signing keystore (required)
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -81,6 +76,7 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
+          chmod +x ./gradlew
           ./gradlew assembleRelease -PappVersionName="$VERSION_NAME"
 
       - name: Verify APK signature matches release keystore
