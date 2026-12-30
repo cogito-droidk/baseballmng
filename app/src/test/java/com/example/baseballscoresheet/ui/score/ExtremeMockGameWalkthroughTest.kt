@@ -350,15 +350,15 @@ class ExtremeMockGameWalkthroughTest {
             batterId = rec1.batterId,
             pitcherId = rec1.pitcherId
         )
-        assertTrue(editedRes.errorMessage == null && editedRes.updatedRecord != null)
-        val edited1 = checkNotNull(editedRes.updatedRecord)
+        assertTrue(editedRes.errorMessage == null)
+        val edited1 = editedRes.record
         val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEditWithImpact(
             allRecords = listOf(edited1, rec2),
             inning = 3,
             isTop = true,
             editedRecordId = edited1.id
         )
-        val finalRecords = listOf(edited1) + normalized.updatedRecords.filter { it.id != edited1.id }
+        val finalRecords = listOf(edited1) + normalized.changedRecords.filter { it.id != edited1.id }
         val live = GameStateReducer.reduceGameState(game, lineups, finalRecords)
         val snapshot = StatsCalculator.calculate(
             teams = listOf(home, visitor),

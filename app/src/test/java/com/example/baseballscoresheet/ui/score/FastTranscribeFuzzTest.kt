@@ -9,6 +9,7 @@ import com.example.baseballscoresheet.data.StatsCalculator
 import com.example.baseballscoresheet.data.StatsFilterConfig
 import com.example.baseballscoresheet.data.StatsPeriodFilter
 import com.example.baseballscoresheet.data.Team
+import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -143,7 +144,7 @@ class FastTranscribeFuzzTest {
                         targetBase = null
                     )
                     if (rRec != null) {
-                        assertTrue("seed=$seed runnerEvent outs<=3", rRec.outsBefore + rRec.outsRecorded <= 3)
+                        assertTrue("seed=$seed runnerEvent outs<=3", (rRec.outsBefore ?: 0) + rRec.outsRecorded <= 3)
                         records.add(rRec)
                     }
                 }
@@ -154,7 +155,7 @@ class FastTranscribeFuzzTest {
                     val adjKind = allAdjustKinds[rng.nextInt(allAdjustKinds.size)]
                     val updated = FastTranscribeEngine.adjustPreviousAtBatRecord(prev, adjKind)
                     if (updated != null) {
-                        val nextOuts = updated.outsBefore + updated.outsRecorded
+                        val nextOuts = (updated.outsBefore ?: 0) + updated.outsRecorded
                         assertTrue("seed=$seed adjust outs<=3: $nextOuts ($adjKind)", nextOuts <= 3)
                         val idx = records.indexOfFirst { it.id == prev.id }
                         if (idx >= 0) {
@@ -215,8 +216,8 @@ class FastTranscribeFuzzTest {
                         direction = dir,
                         countAsPitch = rng.nextBoolean()
                     )
-                    assertTrue("seed=$seed atBat outsBefore in 0..2", rec.outsBefore in 0..2)
-                    assertTrue("seed=$seed atBat outsAfter<=3: ${rec.outsBefore + rec.outsRecorded} ($kind)", rec.outsBefore + rec.outsRecorded <= 3)
+                    assertTrue("seed=$seed atBat outsBefore in 0..2", (rec.outsBefore ?: 0) in 0..2)
+                    assertTrue("seed=$seed atBat outsAfter<=3: ${(rec.outsBefore ?: 0) + rec.outsRecorded} ($kind)", (rec.outsBefore ?: 0) + rec.outsRecorded <= 3)
                     records.add(rec)
                     lastAtBat = rec
                 }
