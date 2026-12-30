@@ -31,13 +31,32 @@ internal fun resolveSimulatorTeamPlayers(
         }
     val activeOrUsed = resolved.filter { it.isActive || it.id in lineupPlayerIds }
     val baseList = activeOrUsed.ifEmpty { resolved }
-    return if (selectedDivisionFilterId != null) {
+    val filteredBase = if (selectedDivisionFilterId != null) {
         baseList.filter { p ->
             p.id in lineupPlayerIds || SeasonLogic.playerBelongsToDivision(p, selectedDivisionFilterId)
         }
     } else {
         baseList
     }
+    // allPlayers に存在しない助っ人（負ID または guestDisplayName 指定）を仮想 Player として合成し常に残す
+    val knownIds = resolved.map { it.id }.toSet()
+    val syntheticGuests = simulatorLineups
+        .filter { it.playerId !in knownIds && (it.playerId < 0L || it.guestDisplayName.isNotBlank()) }
+        .distinctBy { it.playerId }
+        .map { lineup ->
+            Player(
+                id = lineup.playerId,
+                teamId = selectedTeamId ?: lineup.teamId,
+                name = lineup.guestDisplayName.takeIf { it.isNotBlank() } ?: "助っ人",
+                kana = "",
+                defaultUniformNumber = lineup.uniformNumber ?: Player.UNIFORM_NUMBER_NONE,
+                throwBat = "右投右打",
+                defaultPosition = lineup.position,
+                isActive = true,
+                isTemporary = true
+            )
+        }
+    return filteredBase + syntheticGuests
 }
 
 internal fun syncSimulatorLineupsFromDb(

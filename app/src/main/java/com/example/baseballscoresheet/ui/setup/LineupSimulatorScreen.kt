@@ -23,6 +23,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -508,39 +511,67 @@ fun LineupSimulatorScreen(
                 onAddGuestFielder = { showAddGuestDialog = true }
             )
             if (showAddGuestDialog) {
+                var guestDefenseOnly by rememberSaveable { mutableStateOf(true) }
                 AlertDialog(
                     onDismissRequest = { showAddGuestDialog = false },
-                    title = { Text("助っ人守備を追加（打席なし）") },
+                    title = { Text("助っ人を追加") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                SegmentedButton(
+                                    selected = guestDefenseOnly,
+                                    onClick = { guestDefenseOnly = true },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                                ) {
+                                    Text("打席なし", maxLines = 1)
+                                }
+                                SegmentedButton(
+                                    selected = !guestDefenseOnly,
+                                    onClick = { guestDefenseOnly = false },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                                ) {
+                                    Text("打席あり", maxLines = 1)
+                                }
+                            }
                             com.example.baseballscoresheet.data.GuestFielderHelper.PRESET_LABELS.forEach { presetLabel ->
                                 OutlinedButton(
                                     onClick = {
                                         val existingIds = simulatorLineups.map { it.playerId }.toSet()
                                         var candidateIdx = (simulatorLineups
-                                            .filter { it.isDefenseOnly && it.playerId < 0L }
+                                            .filter { it.playerId < 0L }
                                             .maxOfOrNull { (-it.playerId - planId) / 1000L } ?: 0L) + 1L
                                         var nextGuestId = -(candidateIdx * 1000L + planId)
                                         while (nextGuestId in existingIds) {
                                             candidateIdx++
                                             nextGuestId = -(candidateIdx * 1000L + planId)
                                         }
-                                        val occupied = simulatorLineups.map { it.position }.toSet()
-                                        val freePos = PositionUtils.standardPositions.firstOrNull { it !in occupied } ?: "ライト"
+                                        val occupied = simulatorLineups.filter { it.isStarter }.map { it.position }.toSet()
+                                        val freePos = positions.firstOrNull { it !in occupied } ?: positions.last()
+                                        val usedOrders = simulatorLineups.filter { it.battingOrder > 0 }.map { it.battingOrder }.toSet()
+                                        val assignedOrder = if (guestDefenseOnly) {
+                                            0
+                                        } else {
+                                            (1..maxBattingOrder).firstOrNull { it !in usedOrders } ?: 0
+                                        }
                                         simulatorLineups.add(
                                             GameLineup(
                                                 gameId = planId,
                                                 playerId = nextGuestId,
                                                 teamId = selectedTeamId ?: teamId,
-                                                battingOrder = 0,
+                                                battingOrder = assignedOrder,
                                                 position = freePos,
                                                 isStarter = true,
-                                                isDefenseOnly = true,
+                                                isDefenseOnly = guestDefenseOnly,
                                                 guestDisplayName = presetLabel
                                             )
                                         )
                                         showAddGuestDialog = false
-                                        AppToast.show("$presetLabel（$freePos・打席なし）を追加しました")
+                                        val modeLabel = when {
+                                            guestDefenseOnly -> "打席なし"
+                                            assignedOrder > 0 -> "打席あり（${assignedOrder}番）"
+                                            else -> "打席あり（打順未割当）"
+                                        }
+                                        AppToast.show("$presetLabel（$freePos・$modeLabel）を追加しました")
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
