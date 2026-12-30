@@ -42,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -593,31 +595,39 @@ internal fun SpeedGunMeasurePad(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val currentIsMeasuring by rememberUpdatedState(isMeasuring)
+    val currentIsDistanceValid by rememberUpdatedState(isDistanceValid)
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnStop by rememberUpdatedState(onStop)
+    val currentOnCancel by rememberUpdatedState(onCancel)
     val elapsedSec = PracticeToolsLogic.elapsedNanosToSeconds(liveElapsedNanos)
     val timeoutProgress = (liveElapsedNanos.toFloat() / SPEED_TIMEOUT_NANOS.toFloat()).coerceIn(0f, 1f)
     val padModifier = if (measureMode == SpeedMeasureMode.TWO_TAP) {
-        Modifier.pointerInput(isDistanceValid, distanceMeters, isMeasuring) {
+        Modifier.pointerInput(measureMode) {
             detectTapGestures(
                 onTap = {
-                    if (isMeasuring) onStop(SystemClock.elapsedRealtimeNanos()) else onStart()
+                    if (currentIsMeasuring) currentOnStop(SystemClock.elapsedRealtimeNanos()) else currentOnStart()
                 }
             )
         }
     } else {
-        Modifier.pointerInput(isDistanceValid, distanceMeters, isMeasuring) {
+        Modifier.pointerInput(measureMode) {
             detectTapGestures(
                 onPress = {
-                    if (isMeasuring) return@detectTapGestures
-                    if (!isDistanceValid) {
-                        onStart()
+                    if (currentIsMeasuring) return@detectTapGestures
+                    if (!currentIsDistanceValid) {
+                        currentOnStart()
                         return@detectTapGestures
                     }
-                    onStart()
-                    try {
-                        val released = tryAwaitRelease()
-                        if (released) onStop(SystemClock.elapsedRealtimeNanos()) else onCancel()
-                    } catch (_: Throwable) {
-                        onCancel()
+                    currentOnStart()
+                    val released = try {
+                        tryAwaitRelease()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        if (currentIsMeasuring) currentOnCancel()
+                        throw e
+                    }
+                    if (currentIsMeasuring) {
+                        if (released) currentOnStop(SystemClock.elapsedRealtimeNanos()) else currentOnCancel()
                     }
                 }
             )
