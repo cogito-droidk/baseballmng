@@ -34,7 +34,7 @@ class PitchingResponsibilityTracker {
     private val baseRunners = arrayOfNulls<Long>(4) // index 1..3 = 1..3塁走者ID
     private val runnerPitcherId = mutableMapOf<Long, Long>()
     private val unearnedRunnerIds = mutableSetOf<Long>()
-    private val unearnedAdvanceRunnerIds = mutableSetOf<Long>()
+    private val unearnedAdvanceRunnerBase = mutableMapOf<Long, Int>() // playerId -> 非自責進塁で到達した基準塁(1..3)
     private var foulDropErrorBatterId: Long? = null
 
     /** 現在の実アウト数（0..3） */
@@ -52,7 +52,7 @@ class PitchingResponsibilityTracker {
         baseRunners[3] = null
         runnerPitcherId.clear()
         unearnedRunnerIds.clear()
-        unearnedAdvanceRunnerIds.clear()
+        unearnedAdvanceRunnerBase.clear()
         foulDropErrorBatterId = null
         actualOuts = 0
         virtualOuts = 0
@@ -79,10 +79,11 @@ class PitchingResponsibilityTracker {
             } else {
                 unearnedRunnerIds.remove(newRunnerId)
             }
-            if (replacedId in unearnedAdvanceRunnerIds) {
-                unearnedAdvanceRunnerIds.add(newRunnerId)
+            val prevAdvBase = unearnedAdvanceRunnerBase[replacedId]
+            if (prevAdvBase != null) {
+                unearnedAdvanceRunnerBase[newRunnerId] = prevAdvBase
             } else {
-                unearnedAdvanceRunnerIds.remove(newRunnerId)
+                unearnedAdvanceRunnerBase.remove(newRunnerId)
             }
         }
     }
@@ -159,7 +160,8 @@ class PitchingResponsibilityTracker {
         // 3. 振り逃げ(セーフ)の暴投/捕逸区別（捕逸由来のみ非自責、暴投/通常振り逃げは自責対象）
         val isDtsSafe = detail == "振り逃げ(セーフ)" || detail == "振り逃げ"
         val isDtsPassedBall = isDtsSafe && isPassedBallOrigin(record)
-        val isErrorReach = effType == "エラー" || detail == "打撃妨害" || isDtsPassedBall
+        val isErrorReach = isPa && detail != "ファウル落球エラー" &&
+            (effType == "エラー" || detail == "打撃妨害" || isDtsPassedBall)
 
         // 4. 得点（生還走者）の責任投手・自責点帰属計算
         val (attributions, runnerEarnedMap) = if (record.runsScored > 0) {
@@ -209,14 +211,18 @@ class PitchingResponsibilityTracker {
             unearnedRunnerIds.add(record.batterId)
         }
 
-        // 捕逸・送球エラー進塁等で進塁した走者を非自責進塁としてマーク
+        // 捕逸・送球エラー進塁等で進塁した走者を非自責進塁としてマーク（複合プレー内の mv.cause / scoredByError も検知）
         val isUnearnedAdvanceEvent = detail in UNEARNED_RUNNER_ADVANCE_DETAILS ||
             PlayClassification.isPassedBallRecord(record)
-        if (isUnearnedAdvanceEvent && record.runnerMovements.isNotEmpty()) {
+        if (record.runnerMovements.isNotEmpty()) {
             for (mv in record.runnerMovements) {
                 val advancedBase = mv.fromBase in 1..3 && !mv.isOut && mv.toBase > mv.fromBase
-                if (advancedBase && mv.toBase in 1..3 && isValidId(mv.playerId)) {
-                    unearnedAdvanceRunnerIds.add(mv.playerId)
+                val isMvUnearnedAdv = isUnearnedAdvanceEvent ||
+                    mv.scoredByError ||
+                    isErrorOrPbCause(mv.cause)
+                if (advancedBase && mv.toBase in 1..3 && isMvUnearnedAdv && isValidId(mv.playerId)) {
+                    val prev = unearnedAdvanceRunnerBase[mv.playerId] ?: 0
+                    unearnedAdvanceRunnerBase[mv.playerId] = maxOf(prev, mv.toBase)
                 }
             }
         }
@@ -247,6 +253,11 @@ class PitchingResponsibilityTracker {
         )
     }
 
+    private fun isErrorOrPbCause(cause: String): Boolean =
+        cause.contains("PB", ignoreCase = true) ||
+            cause.contains("捕逸") ||
+            cause.contains("E")
+
     private fun assignBatterRunnerResponsibility(
         batterId: Long,
         currentPitcherId: Long,
@@ -256,7 +267,7 @@ class PitchingResponsibilityTracker {
         if (!preserveUnearned) {
             unearnedRunnerIds.remove(batterId)
         }
-        unearnedAdvanceRunnerIds.remove(batterId)
+        unearnedAdvanceRunnerBase.remove(batterId)
         if (fcInheritedOutRunnerId != null && isValidId(fcInheritedOutRunnerId)) {
             val inheritedPitcher = runnerPitcherId[fcInheritedOutRunnerId] ?: currentPitcherId
             runnerPitcherId[batterId] = inheritedPitcher
@@ -305,9 +316,7 @@ class PitchingResponsibilityTracker {
                 } else {
                     runnerPitcherId[mv.playerId] ?: record.pitcherId
                 }
-                val isMvPbOrErr = mv.scoredByError ||
-                    mv.cause.contains("PB") || mv.cause.contains("捕逸") ||
-                    mv.cause.contains("E")
+                val isMvPbOrErr = mv.scoredByError || isErrorOrPbCause(mv.cause)
                 // 2アウト時の打者エラー出塁は「エラーがなければ3アウトでイニング終了」のため既存走者生還も非自責
                 val isBlockedByBatterError = isBatterErrorPlay && (mv.fromBase == 0 || virtualOuts >= 2)
                 val isEarned = !isRecordBaseUnearned &&
@@ -316,7 +325,7 @@ class PitchingResponsibilityTracker {
                     virtualOuts < 3 &&
                     !isMvPbOrErr &&
                     mv.playerId !in unearnedRunnerIds &&
-                    (isHomeRun || mv.playerId !in unearnedAdvanceRunnerIds)
+                    (isHomeRun || mv.playerId !in unearnedAdvanceRunnerBase)
                 addAttribution(respPitcherId, isEarned)
                 if (mv.playerId != 0L && mv.playerId != -1L) {
                     runnerEarnedMap[mv.playerId] = isEarned
@@ -337,7 +346,7 @@ class PitchingResponsibilityTracker {
                 val isEarned = !isPlayUnearned &&
                     virtualOuts < 3 &&
                     scoredId !in unearnedRunnerIds &&
-                    (isHomeRun || scoredId !in unearnedAdvanceRunnerIds)
+                    (isHomeRun || scoredId !in unearnedAdvanceRunnerBase)
                 addAttribution(respPitcherId, isEarned)
                 if (isValidId(scoredId)) {
                     runnerEarnedMap[scoredId] = isEarned

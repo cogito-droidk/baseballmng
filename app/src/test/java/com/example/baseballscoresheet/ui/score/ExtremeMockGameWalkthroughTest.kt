@@ -164,9 +164,22 @@ class ExtremeMockGameWalkthroughTest {
         )
         assertEquals(3, live.pitcherStatsMap[hPlayers[0].id]?.outsRecorded)
         assertEquals(1, live.visitorTeamStats.leftOnBase)
-        assertTrue(sheet.rows.sumOf { it.stats.leftOnBase } >= 0)
+        assertEquals(1, sheet.rows.sumOf { it.stats.leftOnBase })
         assertEquals(0, live.balls)
         assertEquals(0, live.strikes)
+        val snap1 = StatsCalculator.calculate(
+            teams = listOf(home, visitor),
+            players = allPlayers,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val p1Live = live.pitcherStatsMap[hPlayers[0].id]
+        val p1Snap = snap1.pitchers.firstOrNull { it.playerId == hPlayers[0].id }
+        assertEquals(p1Live?.runsAllowed ?: 0, p1Snap?.runsAllowed ?: 0)
+        assertEquals(p1Live?.earnedRuns ?: 0, p1Snap?.earnedRuns ?: 0)
+        assertEquals(p1Live?.outsRecorded ?: 0, p1Snap?.outsRecorded ?: 0)
+        assertEquals(live.visitorTeamStats.hits, sheet.rows.sumOf { it.stats.hits })
     }
 
     // 模擬試合2: 1イニング12打席の打者一巡（2打席目途中に走者イベント含む）＋守備のみ投手交代＋負IDゲスト
@@ -254,6 +267,18 @@ class ExtremeMockGameWalkthroughTest {
         assertEquals(2, sheet.rows.sumOf { it.stats.leftOnBase })
         assertEquals(3, live.pitcherStatsMap[guestPitcherId]?.outsRecorded)
         assertEquals(2, sheet.inningColumnStats.size) // 1巡目列と2巡目列に正しく分かれること
+        assertEquals(live.visitorTeamStats.hits, sheet.rows.sumOf { it.stats.hits })
+        val snap2 = StatsCalculator.calculate(
+            teams = listOf(home, visitor),
+            players = allPlayers,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val starterSnap2 = snap2.pitchers.firstOrNull { it.playerId == hPlayers[0].id }
+        assertEquals(live.pitcherStatsMap[hPlayers[0].id]?.runsAllowed ?: 0, starterSnap2?.runsAllowed ?: 0)
+        assertEquals(live.pitcherStatsMap[hPlayers[0].id]?.earnedRuns ?: 0, starterSnap2?.earnedRuns ?: 0)
+        assertEquals(live.pitcherStatsMap[hPlayers[0].id]?.outsRecorded ?: 0, starterSnap2?.outsRecorded ?: 0)
     }
 
     // 模擬試合3: 延長タイブレーク（無死1・2塁）→ 送りバントエラー → 満塁サヨナラ（非自責点確認）
@@ -387,5 +412,109 @@ class ExtremeMockGameWalkthroughTest {
         assertEquals(0, live.visitorTotalRuns)
         assertEquals(3, live.pitcherStatsMap[hPlayers[0].id]?.outsRecorded)
         assertEquals(live.visitorTotalRuns, snapshot.pitchers.firstOrNull { it.playerId == hPlayers[0].id }?.runsAllowed ?: 0)
+        assertEquals(live.pitcherStatsMap[hPlayers[0].id]?.earnedRuns ?: 0, snapshot.pitchers.firstOrNull { it.playerId == hPlayers[0].id }?.earnedRuns ?: 0)
+        assertEquals(live.pitcherStatsMap[hPlayers[0].id]?.outsRecorded ?: 0, snapshot.pitchers.firstOrNull { it.playerId == hPlayers[0].id }?.outsRecorded ?: 0)
+    }
+
+    // 模擬試合5: 2イニング連続タイブレーク（8回・9回）＋非自責点の厳密維持
+    @Test
+    fun scenario5_consecutiveTieBreakerInnings_keepsAllTieBreakerRunsUnearned() {
+        val vPlayers = standardPlayers(visitor.id, 100L, "先")
+        val hPlayers = standardPlayers(home.id, 200L, "後")
+        val allPlayers = vPlayers + hPlayers
+        val game = Game(id = 5L, date = "2026-08-05", homeTeamId = home.id, visitorTeamId = visitor.id, location = "G", memo = "", isFinished = true)
+        val lineups = standardLineups(game.id, visitor.id, vPlayers) + standardLineups(game.id, home.id, hPlayers)
+        val records = mutableListOf<PitchRecord>()
+        var nextId = 1L
+
+        // 8回表: タイブレーク無死1・2塁 → 単打で1点（非自責） → 3者連続アウト
+        val live8T = GameStateReducer.reduceGameState(game, lineups, records).copy(inning = 8, isTop = true)
+        records.add(
+            FastTranscribeEngine.buildTieBreakerRecord(
+                id = nextId++, gameId = game.id, liveState = live8T, pitcherId = hPlayers[0].id,
+                currentBattingOrder = 1, mode = FastTranscribeTieBreakerMode.NO_OUT_12,
+                runnerPlayerIds = mapOf(1 to vPlayers[8].id, 2 to vPlayers[7].id)
+            )
+        )
+        records.add(
+            PitchRecord(
+                id = nextId++, gameId = game.id, inning = 8, isTop = true,
+                batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, battingOrder = 1,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                fielderInvolved = 7, outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 1,
+                runnerStatusBefore = "110", runnerStatusAfter = "110", eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(vPlayers[7].id, 2, 4, isOut = false),
+                    RunnerMovement(vPlayers[8].id, 1, 2, isOut = false),
+                    RunnerMovement(vPlayers[0].id, 0, 1, isOut = false)
+                )
+            )
+        )
+        repeat(3) { k ->
+            records.add(
+                PitchRecord(
+                    id = nextId++, gameId = game.id, inning = 8, isTop = true,
+                    batterId = vPlayers[k + 1].id, pitcherId = hPlayers[0].id, battingOrder = k + 2,
+                    pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                    fielderInvolved = 8, outsBefore = k, outsRecorded = 1,
+                    runnerStatusBefore = "110", runnerStatusAfter = "110", eventType = PitchRecord.EVENT_AT_BAT,
+                    runnerMovements = listOf(RunnerMovement(vPlayers[k + 1].id, 0, 1, isOut = true))
+                )
+            )
+        }
+
+        // 9回表: 再びタイブレーク無死1・2塁 → 単打で1点（非自責） → 3アウト
+        val live9T = GameStateReducer.reduceGameState(game, lineups, records).copy(inning = 9, isTop = true)
+        records.add(
+            FastTranscribeEngine.buildTieBreakerRecord(
+                id = nextId++, gameId = game.id, liveState = live9T, pitcherId = hPlayers[0].id,
+                currentBattingOrder = 5, mode = FastTranscribeTieBreakerMode.NO_OUT_12,
+                runnerPlayerIds = mapOf(1 to vPlayers[3].id, 2 to vPlayers[2].id)
+            )
+        )
+        records.add(
+            PitchRecord(
+                id = nextId++, gameId = game.id, inning = 9, isTop = true,
+                batterId = vPlayers[4].id, pitcherId = hPlayers[0].id, battingOrder = 5,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                fielderInvolved = 9, outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 1,
+                runnerStatusBefore = "110", runnerStatusAfter = "110", eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(vPlayers[2].id, 2, 4, isOut = false),
+                    RunnerMovement(vPlayers[3].id, 1, 2, isOut = false),
+                    RunnerMovement(vPlayers[4].id, 0, 1, isOut = false)
+                )
+            )
+        )
+        repeat(3) { k ->
+            records.add(
+                PitchRecord(
+                    id = nextId++, gameId = game.id, inning = 9, isTop = true,
+                    batterId = vPlayers[k + 5].id, pitcherId = hPlayers[0].id, battingOrder = k + 6,
+                    pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                    fielderInvolved = 7, outsBefore = k, outsRecorded = 1,
+                    runnerStatusBefore = "110", runnerStatusAfter = "110", eventType = PitchRecord.EVENT_AT_BAT,
+                    runnerMovements = listOf(RunnerMovement(vPlayers[k + 5].id, 0, 1, isOut = true))
+                )
+            )
+        }
+
+        val live = GameStateReducer.reduceGameState(game, lineups, records)
+        val snap = StatsCalculator.calculate(
+            teams = listOf(home, visitor),
+            players = allPlayers,
+            games = listOf(game),
+            pitchRecords = records,
+            filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        )
+        val pLive = live.pitcherStatsMap[hPlayers[0].id]
+        val pSnap = snap.pitchers.firstOrNull { it.playerId == hPlayers[0].id }
+        assertEquals(2, live.visitorTotalRuns)
+        assertEquals(0, pLive?.earnedRuns ?: -1)
+        assertEquals(2, pLive?.runsAllowed ?: 0)
+        assertEquals(6, pLive?.outsRecorded ?: 0)
+        assertEquals(pLive?.runsAllowed ?: 0, pSnap?.runsAllowed ?: 0)
+        assertEquals(pLive?.earnedRuns ?: 0, pSnap?.earnedRuns ?: 0)
+        assertEquals(pLive?.outsRecorded ?: 0, pSnap?.outsRecorded ?: 0)
     }
 }

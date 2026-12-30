@@ -681,19 +681,27 @@ object FastTranscribeEngine {
         val a2 = movements.any { !it.isOut && it.toBase == 2 }
         val a3 = movements.any { !it.isOut && it.toBase == 3 }
         val runsScored = movements.count { !it.isOut && it.toBase == 4 }
+        val nonErrorRunsScored = movements.count { mv ->
+            !mv.isOut &&
+                mv.toBase == 4 &&
+                !mv.scoredByError &&
+                !mv.cause.contains("E") &&
+                !mv.cause.contains("PB", ignoreCase = true) &&
+                !mv.cause.contains("捕逸")
+        }
         val outsRecorded = movements.count { it.isOut }
         val isErrorAdjust = adjustKind == FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE
         val isNonRbiDetail = record.playResultDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
         val rbi = when {
             isNonRbiDetail || record.playResultDetail == "併殺打" || record.playResultDetail == "三重殺" -> 0
             record.playResultType == "エラー" || record.playResultDetail == "エラー" -> 0
-            isErrorAdjust -> record.rbi.coerceAtMost(runsScored)
+            isErrorAdjust -> record.rbi.coerceAtMost(nonErrorRunsScored)
             adjustKind in setOf(
                 FastTranscribeAdvanceAdjustKind.HOME_TAG_OUT,
                 FastTranscribeAdvanceAdjustKind.SECOND_TAG_OUT,
                 FastTranscribeAdvanceAdjustKind.THIRD_TAG_OUT
-            ) -> record.rbi.coerceAtMost(runsScored)
-            else -> runsScored
+            ) -> record.rbi.coerceAtMost(nonErrorRunsScored)
+            else -> nonErrorRunsScored
         }
         val nextErrorFielder = if (isErrorAdjust && record.errorFielder == null) {
             record.fielderInvolved?.takeIf { it > 0 }

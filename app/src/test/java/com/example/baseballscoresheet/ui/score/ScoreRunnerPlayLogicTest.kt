@@ -170,7 +170,7 @@ class ScoreRunnerPlayLogicTest {
     fun delayedSteal_isAvailableForSingleRunnerAndResolvesToDs() {
         val generalSingle = availableRunnerEvents(RunnerEventContext.GENERAL, runnerCount = 1)
         assertTrue("ディレードスチール" in generalSingle)
-        assertEquals("S", resolveRunnerEventCauseCode("ディレードスチール", null, null, false))
+        assertEquals("DS", resolveRunnerEventCauseCode("ディレードスチール", null, null, false))
     }
 
     @Test

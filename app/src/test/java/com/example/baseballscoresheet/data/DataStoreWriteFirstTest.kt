@@ -226,4 +226,24 @@ class DataStoreWriteFirstTest {
             assertTrue(practiceStore.practicePresets.value.isEmpty())
         }
     }
+
+    @Test
+    fun practiceDataStore_v3ToV4MigrationDoesNotAdvanceVersionOnTemplateWriteFailure() = runBlocking {
+        withTempDir { dir ->
+            val store = JsonFileStore(dir)
+            val migrationStore = InMemoryPracticeMigrationStore(version = 3)
+            blockFileWriteWithDirectory(dir, "rotation_station_templates.json")
+
+            val practiceStore = PracticeDataStore(
+                store = store,
+                ioDispatcher = Dispatchers.Unconfined,
+                migrationStore = migrationStore
+            )
+            practiceStore.loadAll()
+            practiceStore.ensureDefaultsAndMigrations()
+
+            assertEquals(3, migrationStore.getVersion())
+            assertTrue(practiceStore.rotationStationTemplates.value.isEmpty())
+        }
+    }
 }

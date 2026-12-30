@@ -443,6 +443,26 @@ class FastTranscribeViewModel(
                     blockedMessage = "終了済みの試合には配置できません"
                     return@withLock
                 }
+                if (state.liveState.outs != 0) {
+                    blockedMessage = "タイブレーク配置は無死のときのみ適用できます"
+                    return@withLock
+                }
+                val hasExistingRunner = state.liveState.runner1 != null ||
+                    state.liveState.runner2 != null ||
+                    state.liveState.runner3 != null
+                if (hasExistingRunner) {
+                    blockedMessage = "走者がいるためタイブレーク配置できません"
+                    return@withLock
+                }
+                val alreadyAppliedInHalf = state.pitchRecords.any { rec ->
+                    rec.inning == state.liveState.inning &&
+                        rec.isTop == state.liveState.isTop &&
+                        PlayClassification.isTieBreakerRecord(rec)
+                }
+                if (alreadyAppliedInHalf) {
+                    blockedMessage = "この回はすでにタイブレーク配置済みです"
+                    return@withLock
+                }
                 val order = state.activeOrder
                 if (order.size < mode.runnerBases.size) {
                     blockedMessage = "タイブレーク配置に必要な打順人数が不足しています"
