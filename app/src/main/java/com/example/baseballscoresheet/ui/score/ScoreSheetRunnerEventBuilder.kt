@@ -17,7 +17,7 @@ import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.PASS_THROU
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.PASS_THROUGH_3RD
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.ScoreSheetBuildContext
 
-private val ORDER_PREFIX_REGEX = Regex("^\\(\\d+\\)")
+private val ORDER_PREFIX_REGEX = Regex("""^\(\d+\)""")
 
 internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildContext, record: PitchRecord) {
     if (PlayClassification.isTieBreakerRecord(record)) {

@@ -33,7 +33,8 @@ internal object ScoreSheetFieldingBuilder {
         var nextKey = DEFENSE_ONLY_ORDER_BASE
         val map = linkedMapOf<Long, Int>()
         lineups.forEach { l ->
-            if (l.battingOrder <= 0 && l.isDefenseOnly && l.playerId > 0L && l.playerId !in map) {
+            val isDefenseOnlyTarget = l.battingOrder <= 0 && l.isDefenseOnly
+            if (isDefenseOnlyTarget && l.playerId > 0L && l.playerId !in map) {
                 map[l.playerId] = nextKey++
             }
         }
