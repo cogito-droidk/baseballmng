@@ -463,9 +463,10 @@ class SeasonLogicTest {
                     seasonId = onlySeason.id
                 )
                 repo.insertGame(game)
-                val vehicle = TeamVehicle(id = 1L, teamId = myTeam.id, name = "テスト号", seatCapacity = 5)
-                repo.insertTeamVehicle(vehicle)
+                val vehicle = TeamVehicle(id = 1L, teamId = myTeam.id, name = "テスト号", normalCapacity = 5)
+                repo.insertVehicle(vehicle)
                 val beforeVehicles = repo.seasonVehicles.value.filter { it.seasonId == onlySeason.id }
+                assertTrue(beforeVehicles.isNotEmpty())
 
                 // 最後の1年度を削除しようとしてもスキップされ、関連参照が壊れないこと
                 repo.deleteSeason(onlySeason.id)
