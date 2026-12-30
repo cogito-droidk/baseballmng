@@ -96,8 +96,7 @@ class TeamDataStore(
                 Coach(3L, 1L, "高橋 コーチ", "守備走塁コーチ"),
                 Coach(4L, 1L, "田中 コーチ", "打撃コーチ")
             )
-            _coaches.value = defaults
-            store.writeList(coachesFile, defaults)
+            store.commitList(coachesFile, _coaches, defaults)
         }
     }
 
@@ -115,10 +114,9 @@ class TeamDataStore(
         }
     }
 
-    private fun insertTeamLocked(team: Team) {
+    private fun insertTeamLocked(team: Team): Boolean {
         val current = _teams.value.filter { it.id != team.id } + team
-        _teams.value = current
-        store.writeList(teamsFile, current)
+        return store.commitList(teamsFile, _teams, current)
     }
 
     suspend fun insertTeam(team: Team) = withContext(ioDispatcher) {
@@ -127,12 +125,11 @@ class TeamDataStore(
         }
     }
 
-    private fun insertTeamsBatchLocked(teams: List<Team>) {
-        if (teams.isEmpty()) return
+    private fun insertTeamsBatchLocked(teams: List<Team>): Boolean {
+        if (teams.isEmpty()) return true
         val ids = teams.map { it.id }.toSet()
         val current = _teams.value.filter { it.id !in ids } + teams
-        _teams.value = current
-        store.writeList(teamsFile, current)
+        return store.commitList(teamsFile, _teams, current)
     }
 
     suspend fun insertTeamsBatch(teams: List<Team>) = withContext(ioDispatcher) {
@@ -144,72 +141,53 @@ class TeamDataStore(
 
     suspend fun deleteTeam(teamId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val deletedWasMyTeam = _teams.value.any { it.id == teamId && it.isMyTeam }
-            val current = _teams.value.filter { it.id != teamId }
-            _teams.value = current
-            store.writeList(teamsFile, current)
+            val prevTeams = _teams.value
+            val prevPlayers = _players.value
+            val prevCoaches = _coaches.value
+            val prevSeasons = _teamSeasons.value
+            val prevSp = _seasonPlayers.value
+            val prevSc = _seasonCoaches.value
+            val prevDivisions = _teamDivisions.value
 
-            // 紐づく選手を削除
-            val removedPlayerIds = _players.value.filter { it.teamId == teamId }.map { it.id }.toSet()
-            val currentPlayers = _players.value.filter { it.teamId != teamId }
-            if (currentPlayers.size != _players.value.size) {
-                _players.value = currentPlayers
-                store.writeList(playersFile, currentPlayers)
+            val deletedWasMyTeam = prevTeams.any { it.id == teamId && it.isMyTeam }
+            val baseTeams = prevTeams.filter { it.id != teamId }
+            val finalTeams = if (deletedWasMyTeam || baseTeams.none { it.isMyTeam }) {
+                if (baseTeams.isNotEmpty()) {
+                    val nextMyId = baseTeams.first().id
+                    baseTeams.map { it.copy(isMyTeam = it.id == nextMyId) }
+                } else {
+                    val nextTeamId = ((baseTeams.maxOfOrNull { it.id } ?: 0L).coerceAtLeast(teamId)) + 1L
+                    listOf(Team(nextTeamId, "マイチーム", "マイチーム", isMyTeam = true))
+                }
+            } else {
+                baseTeams
             }
 
-            // 紐づく指導者を削除
-            val removedCoachIds = _coaches.value.filter { it.teamId == teamId }.map { it.id }.toSet()
-            val currentCoaches = _coaches.value.filter { it.teamId != teamId }
-            if (currentCoaches.size != _coaches.value.size) {
-                _coaches.value = currentCoaches
-                store.writeList(coachesFile, currentCoaches)
-            }
-
-            // 紐づく年度を削除
-            val removedSeasonIds = _teamSeasons.value.filter { it.teamId == teamId }.map { it.id }.toSet()
-            val currentSeasons = _teamSeasons.value.filter { it.teamId != teamId }
-            if (currentSeasons.size != _teamSeasons.value.size) {
-                _teamSeasons.value = currentSeasons
-                store.writeList(teamSeasonsFile, currentSeasons)
-            }
-
-            // 紐づく年度別選手を削除
-            val currentSeasonPlayers = _seasonPlayers.value.filter {
+            val removedPlayerIds = prevPlayers.filter { it.teamId == teamId }.map { it.id }.toSet()
+            val currentPlayers = prevPlayers.filter { it.teamId != teamId }
+            val removedCoachIds = prevCoaches.filter { it.teamId == teamId }.map { it.id }.toSet()
+            val currentCoaches = prevCoaches.filter { it.teamId != teamId }
+            val removedSeasonIds = prevSeasons.filter { it.teamId == teamId }.map { it.id }.toSet()
+            val currentSeasons = prevSeasons.filter { it.teamId != teamId }
+            val currentSeasonPlayers = prevSp.filter {
                 it.seasonId !in removedSeasonIds && it.playerId !in removedPlayerIds
             }
-            if (currentSeasonPlayers.size != _seasonPlayers.value.size) {
-                _seasonPlayers.value = currentSeasonPlayers
-                store.writeList(seasonPlayersFile, currentSeasonPlayers)
-            }
-
-            // 紐づく年度別指導者を削除
-            val currentSeasonCoaches = _seasonCoaches.value.filter {
+            val currentSeasonCoaches = prevSc.filter {
                 it.seasonId !in removedSeasonIds && it.coachId !in removedCoachIds
             }
-            if (currentSeasonCoaches.size != _seasonCoaches.value.size) {
-                _seasonCoaches.value = currentSeasonCoaches
-                store.writeList(seasonCoachesFile, currentSeasonCoaches)
-            }
+            val currentDivisions = prevDivisions.filter { it.teamId != teamId }
 
-            // 紐づく部門を削除
-            val currentDivisions = _teamDivisions.value.filter { it.teamId != teamId }
-            if (currentDivisions.size != _teamDivisions.value.size) {
-                _teamDivisions.value = currentDivisions
-                store.writeList(teamDivisionsFile, currentDivisions)
-            }
-
-            // 紐づく配車データ（車両・年度別車両・配車計画）をカスケード削除
-            dispatchStore.deleteByTeam(teamId)
-
-            // 自チーム削除時は不在状態を防ぐ
-            if (deletedWasMyTeam || _teams.value.none { it.isMyTeam }) {
-                if (_teams.value.isNotEmpty()) {
-                    setMyTeamLocked(_teams.value.first().id)
-                } else {
-                    val nextTeamId = ((_teams.value.maxOfOrNull { it.id } ?: 0L).coerceAtLeast(teamId)) + 1L
-                    val defaultTeam = Team(nextTeamId, "マイチーム", "マイチーム", isMyTeam = true)
-                    insertTeamLocked(defaultTeam)
-                }
+            val committed = commitRosterTransaction(
+                teams = finalTeams,
+                players = currentPlayers.takeIf { it.size != prevPlayers.size },
+                coaches = currentCoaches.takeIf { it.size != prevCoaches.size },
+                seasons = currentSeasons.takeIf { it.size != prevSeasons.size },
+                seasonPlayers = currentSeasonPlayers.takeIf { it.size != prevSp.size },
+                seasonCoaches = currentSeasonCoaches.takeIf { it.size != prevSc.size },
+                divisions = currentDivisions.takeIf { it.size != prevDivisions.size }
+            )
+            if (committed) {
+                dispatchStore.deleteByTeam(teamId)
             }
         }
     }
@@ -217,17 +195,15 @@ class TeamDataStore(
     suspend fun insertPlayer(player: Player) = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _players.value.filter { it.id != player.id } + player
-            _players.value = current
-            store.writeList(playersFile, current)
+            store.commitList(playersFile, _players, current)
         }
     }
 
-    private fun insertPlayersBatchLocked(players: List<Player>) {
-        if (players.isEmpty()) return
+    private fun insertPlayersBatchLocked(players: List<Player>): Boolean {
+        if (players.isEmpty()) return true
         val ids = players.map { it.id }.toSet()
         val current = _players.value.filter { it.id !in ids } + players
-        _players.value = current
-        store.writeList(playersFile, current)
+        return store.commitList(playersFile, _players, current)
     }
 
     suspend fun insertPlayersBatch(players: List<Player>) = withContext(ioDispatcher) {
@@ -239,23 +215,23 @@ class TeamDataStore(
 
     suspend fun deletePlayer(playerId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val current = _players.value.filter { it.id != playerId }
-            _players.value = current
-            store.writeList(playersFile, current)
-
-            val currentSeasonPlayers = _seasonPlayers.value.filter { it.playerId != playerId }
-            if (currentSeasonPlayers.size != _seasonPlayers.value.size) {
-                _seasonPlayers.value = currentSeasonPlayers
-                store.writeList(seasonPlayersFile, currentSeasonPlayers)
+            val prevPlayers = _players.value
+            val prevSp = _seasonPlayers.value
+            val current = prevPlayers.filter { it.id != playerId }
+            val currentSeasonPlayers = prevSp.filter { it.playerId != playerId }
+            val committed = commitRosterTransaction(
+                players = current,
+                seasonPlayers = currentSeasonPlayers.takeIf { it.size != prevSp.size }
+            )
+            if (committed) {
+                dispatchStore.removePlayerReference(playerId)
             }
-            dispatchStore.removePlayerReference(playerId)
         }
     }
 
-    private fun setMyTeamLocked(teamId: Long) {
+    private fun setMyTeamLocked(teamId: Long): Boolean {
         val current = _teams.value.map { it.copy(isMyTeam = it.id == teamId) }
-        _teams.value = current
-        store.writeList(teamsFile, current)
+        return store.commitList(teamsFile, _teams, current)
     }
 
     suspend fun setMyTeam(teamId: Long) = withContext(ioDispatcher) {
@@ -267,22 +243,20 @@ class TeamDataStore(
     suspend fun insertCoach(coach: Coach) = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _coaches.value.filter { it.id != coach.id } + coach
-            _coaches.value = current
-            store.writeList(coachesFile, current)
+            store.commitList(coachesFile, _coaches, current)
         }
     }
 
     suspend fun deleteCoach(coachId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val current = _coaches.value.filter { it.id != coachId }
-            _coaches.value = current
-            store.writeList(coachesFile, current)
-
-            val currentSeasonCoaches = _seasonCoaches.value.filter { it.coachId != coachId }
-            if (currentSeasonCoaches.size != _seasonCoaches.value.size) {
-                _seasonCoaches.value = currentSeasonCoaches
-                store.writeList(seasonCoachesFile, currentSeasonCoaches)
-            }
+            val prevCoaches = _coaches.value
+            val prevSc = _seasonCoaches.value
+            val current = prevCoaches.filter { it.id != coachId }
+            val currentSeasonCoaches = prevSc.filter { it.coachId != coachId }
+            commitRosterTransaction(
+                coaches = current,
+                seasonCoaches = currentSeasonCoaches.takeIf { it.size != prevSc.size }
+            )
         }
     }
 
@@ -301,9 +275,6 @@ class TeamDataStore(
                     isCurrent = true
                 )
                 val updatedSeasons = _teamSeasons.value + defaultSeason
-                _teamSeasons.value = updatedSeasons
-                store.writeList(teamSeasonsFile, updatedSeasons)
-
                 val seededPlayers = _players.value
                     .filter { it.teamId == teamId && !it.isTemporary }
                     .map { p ->
@@ -319,9 +290,6 @@ class TeamDataStore(
                         )
                     }
                 val updatedSeasonPlayers = _seasonPlayers.value + seededPlayers
-                _seasonPlayers.value = updatedSeasonPlayers
-                store.writeList(seasonPlayersFile, updatedSeasonPlayers)
-
                 val seededCoaches = _coaches.value
                     .filter { it.teamId == teamId }
                     .map { c ->
@@ -335,10 +303,15 @@ class TeamDataStore(
                         )
                     }
                 val updatedSeasonCoaches = _seasonCoaches.value + seededCoaches
-                _seasonCoaches.value = updatedSeasonCoaches
-                store.writeList(seasonCoachesFile, updatedSeasonCoaches)
 
-                dispatchStore.seedVehiclesForSeason(teamId, defaultSeason.id)
+                if (commitRosterTransaction(
+                        seasons = updatedSeasons,
+                        seasonPlayers = updatedSeasonPlayers,
+                        seasonCoaches = updatedSeasonCoaches
+                    )
+                ) {
+                    dispatchStore.seedVehiclesForSeason(teamId, defaultSeason.id)
+                }
             } else if (existingSeasons.none { it.isCurrent }) {
                 val latest = existingSeasons.maxByOrNull { it.fiscalYear ?: Int.MIN_VALUE } ?: existingSeasons.first()
                 setCurrentSeasonLocked(teamId, latest.id)
@@ -366,8 +339,7 @@ class TeamDataStore(
             }
         }
         if (playersChanged) {
-            _players.value = updatedPlayers
-            store.writeList(playersFile, updatedPlayers)
+            store.commitList(playersFile, _players, updatedPlayers)
         }
 
         val scMap = _seasonCoaches.value
@@ -389,8 +361,7 @@ class TeamDataStore(
             }
         }
         if (coachesChanged) {
-            _coaches.value = updatedCoaches
-            store.writeList(coachesFile, updatedCoaches)
+            store.commitList(coachesFile, _coaches, updatedCoaches)
         }
 
         dispatchStore.syncVehiclesForSeason(teamId, seasonId)
@@ -422,9 +393,6 @@ class TeamDataStore(
             val updatedSeasons = _teamSeasons.value.map { s ->
                 if (setAsCurrent && s.teamId == teamId) s.copy(isCurrent = false) else s
             } + newSeason
-            _teamSeasons.value = updatedSeasons
-            store.writeList(teamSeasonsFile, updatedSeasons)
-
             if (copyFromSeasonId != null) {
                 val sourcePlayers = _seasonPlayers.value.filter { it.seasonId == copyFromSeasonId }
                 val copiedPlayers = SeasonLogic.buildCopiedSeasonPlayers(
@@ -435,9 +403,6 @@ class TeamDataStore(
                     resetUniformNumbers = resetUniformNumbers
                 )
                 val allSp = _seasonPlayers.value + copiedPlayers
-                _seasonPlayers.value = allSp
-                store.writeList(seasonPlayersFile, allSp)
-
                 val sourceCoaches = _seasonCoaches.value.filter { it.seasonId == copyFromSeasonId }
                 val copiedCoaches = SeasonLogic.buildCopiedSeasonCoaches(
                     newSeasonId = newId,
@@ -446,15 +411,16 @@ class TeamDataStore(
                     deactivateGraduated = deactivateGraduated
                 )
                 val allSc = _seasonCoaches.value + copiedCoaches
-                _seasonCoaches.value = allSc
-                store.writeList(seasonCoachesFile, allSc)
-
-                dispatchStore.copyVehiclesForSeason(
-                    sourceSeasonId = copyFromSeasonId,
-                    newSeasonId = newId,
-                    newSeasonPlayers = copiedPlayers,
-                    deactivateGraduated = deactivateGraduated
-                )
+                if (commitRosterTransaction(seasons = updatedSeasons, seasonPlayers = allSp, seasonCoaches = allSc)) {
+                    dispatchStore.copyVehiclesForSeason(
+                        sourceSeasonId = copyFromSeasonId,
+                        newSeasonId = newId,
+                        newSeasonPlayers = copiedPlayers,
+                        deactivateGraduated = deactivateGraduated
+                    )
+                }
+            } else {
+                store.commitList(teamSeasonsFile, _teamSeasons, updatedSeasons)
             }
 
             if (setAsCurrent) {
@@ -473,9 +439,7 @@ class TeamDataStore(
                     else -> s
                 }
             }
-            _teamSeasons.value = updated
-            store.writeList(teamSeasonsFile, updated)
-            if (season.isCurrent) {
+            if (store.commitList(teamSeasonsFile, _teamSeasons, updated) && season.isCurrent) {
                 syncSeasonToMasterFiles(season.teamId, season.id)
             }
         }
@@ -485,9 +449,9 @@ class TeamDataStore(
         val updated = _teamSeasons.value.map { s ->
             if (s.teamId == teamId) s.copy(isCurrent = s.id == seasonId) else s
         }
-        _teamSeasons.value = updated
-        store.writeList(teamSeasonsFile, updated)
-        syncSeasonToMasterFiles(teamId, seasonId)
+        if (store.commitList(teamSeasonsFile, _teamSeasons, updated)) {
+            syncSeasonToMasterFiles(teamId, seasonId)
+        }
     }
 
     suspend fun setCurrentSeason(teamId: Long, seasonId: Long) = withContext(ioDispatcher) {
@@ -509,16 +473,14 @@ class TeamDataStore(
             val updatedSeasons = remaining.map { s ->
                 if (nextCurrentId != null && s.id == nextCurrentId) s.copy(isCurrent = true) else s
             }
-            _teamSeasons.value = updatedSeasons
-            store.writeList(teamSeasonsFile, updatedSeasons)
-
             val remainingSp = _seasonPlayers.value.filter { it.seasonId != seasonId }
-            _seasonPlayers.value = remainingSp
-            store.writeList(seasonPlayersFile, remainingSp)
-
             val remainingSc = _seasonCoaches.value.filter { it.seasonId != seasonId }
-            _seasonCoaches.value = remainingSc
-            store.writeList(seasonCoachesFile, remainingSc)
+            val committed = commitRosterTransaction(
+                seasons = updatedSeasons,
+                seasonPlayers = remainingSp,
+                seasonCoaches = remainingSc
+            )
+            if (!committed) return@withLock false
 
             dispatchStore.deleteSeasonVehicles(seasonId)
 
@@ -549,8 +511,7 @@ class TeamDataStore(
             )
             val updated = (_teamDivisions.value.filterNot { it.id == newId } + normalized)
                 .sortedWith(compareBy<TeamDivision> { it.sortOrder }.thenBy { it.id })
-            _teamDivisions.value = updated
-            store.writeList(teamDivisionsFile, updated)
+            store.commitList(teamDivisionsFile, _teamDivisions, updated)
             newId
         }
     }
@@ -564,40 +525,27 @@ class TeamDataStore(
             val updated = _teamDivisions.value
                 .map { if (it.id == normalized.id) normalized else it }
                 .sortedWith(compareBy<TeamDivision> { it.sortOrder }.thenBy { it.id })
-            _teamDivisions.value = updated
-            store.writeList(teamDivisionsFile, updated)
+            store.commitList(teamDivisionsFile, _teamDivisions, updated)
         }
     }
 
     suspend fun removeDivisionFromRoster(divisionId: Long) = withContext(ioDispatcher) {
         mutex.withLock {
-            val remaining = _teamDivisions.value.filterNot { it.id == divisionId }
-            _teamDivisions.value = remaining
-            store.writeList(teamDivisionsFile, remaining)
-
-            var playersChanged = false
-            val updatedPlayers = _players.value.map { p ->
-                if (divisionId in p.divisionIds) {
-                    playersChanged = true
-                    p.copy(divisionIds = p.divisionIds.filterNot { it == divisionId })
-                } else p
+            val prevDivisions = _teamDivisions.value
+            val prevPlayers = _players.value
+            val prevSp = _seasonPlayers.value
+            val remaining = prevDivisions.filterNot { it.id == divisionId }
+            val updatedPlayers = prevPlayers.map { p ->
+                if (divisionId in p.divisionIds) p.copy(divisionIds = p.divisionIds.filterNot { it == divisionId }) else p
             }
-            if (playersChanged) {
-                _players.value = updatedPlayers
-                store.writeList(playersFile, updatedPlayers)
+            val updatedSp = prevSp.map { sp ->
+                if (divisionId in sp.divisionIds) sp.copy(divisionIds = sp.divisionIds.filterNot { it == divisionId }) else sp
             }
-
-            var spChanged = false
-            val updatedSp = _seasonPlayers.value.map { sp ->
-                if (divisionId in sp.divisionIds) {
-                    spChanged = true
-                    sp.copy(divisionIds = sp.divisionIds.filterNot { it == divisionId })
-                } else sp
-            }
-            if (spChanged) {
-                _seasonPlayers.value = updatedSp
-                store.writeList(seasonPlayersFile, updatedSp)
-            }
+            commitRosterTransaction(
+                divisions = remaining,
+                players = updatedPlayers.takeIf { it != prevPlayers },
+                seasonPlayers = updatedSp.takeIf { it != prevSp }
+            )
         }
     }
 
@@ -610,17 +558,11 @@ class TeamDataStore(
         val current = _seasonPlayers.value.filterNot {
             it.seasonId == normalized.seasonId && it.playerId == normalized.playerId
         } + normalized
-        _seasonPlayers.value = current
-        store.writeList(seasonPlayersFile, current)
-
         val season = _teamSeasons.value.find { it.id == normalized.seasonId }
-        if (season?.isCurrent == true) {
-            val updatedPlayers = _players.value.map { p ->
-                if (p.id == normalized.playerId) p.withSeason(normalized) else p
-            }
-            _players.value = updatedPlayers
-            store.writeList(playersFile, updatedPlayers)
-        }
+        val updatedPlayers = if (season?.isCurrent == true) {
+            _players.value.map { p -> if (p.id == normalized.playerId) p.withSeason(normalized) else p }
+        } else null
+        commitRosterTransaction(players = updatedPlayers, seasonPlayers = current)
     }
 
     suspend fun upsertSeasonPlayer(seasonPlayer: SeasonPlayer) = withContext(ioDispatcher) {
@@ -638,17 +580,11 @@ class TeamDataStore(
         val current = _seasonCoaches.value.filterNot {
             it.seasonId == normalized.seasonId && it.coachId == normalized.coachId
         } + normalized
-        _seasonCoaches.value = current
-        store.writeList(seasonCoachesFile, current)
-
         val season = _teamSeasons.value.find { it.id == normalized.seasonId }
-        if (season?.isCurrent == true) {
-            val updatedCoaches = _coaches.value.map { c ->
-                if (c.id == normalized.coachId) c.withSeason(normalized) else c
-            }
-            _coaches.value = updatedCoaches
-            store.writeList(coachesFile, updatedCoaches)
-        }
+        val updatedCoaches = if (season?.isCurrent == true) {
+            _coaches.value.map { c -> if (c.id == normalized.coachId) c.withSeason(normalized) else c }
+        } else null
+        commitRosterTransaction(coaches = updatedCoaches, seasonCoaches = current)
     }
 
     suspend fun upsertSeasonCoach(seasonCoach: SeasonCoach) = withContext(ioDispatcher) {
@@ -726,8 +662,7 @@ class TeamDataStore(
                         sp
                     }
                 }
-                _seasonPlayers.value = updatedSp
-                store.writeList(seasonPlayersFile, updatedSp)
+                if (!store.commitList(seasonPlayersFile, _seasonPlayers, updatedSp)) return@withLock
             }
 
             if (includeCoaches) {
@@ -744,8 +679,7 @@ class TeamDataStore(
                         sc
                     }
                 }
-                _seasonCoaches.value = updatedSc
-                store.writeList(seasonCoachesFile, updatedSc)
+                if (!store.commitList(seasonCoachesFile, _seasonCoaches, updatedSc)) return@withLock
             }
 
             if (season.isCurrent) {
@@ -778,8 +712,7 @@ class TeamDataStore(
                         player
                     }
                 }
-                _players.value = updatedPlayers
-                store.writeList(playersFile, updatedPlayers)
+                store.commitList(playersFile, _players, updatedPlayers)
                 return@withLock
             }
 
@@ -817,10 +750,7 @@ class TeamDataStore(
                 )
             }
             val mergedSp = updatedExisting + missingEntries
-            _seasonPlayers.value = mergedSp
-            store.writeList(seasonPlayersFile, mergedSp)
-
-            if (season.isCurrent) {
+            if (store.commitList(seasonPlayersFile, _seasonPlayers, mergedSp) && season.isCurrent) {
                 syncSeasonToMasterFiles(season.teamId, season.id)
             }
         }
@@ -869,5 +799,65 @@ class TeamDataStore(
             }
             ok
         }
+    }
+
+    private fun commitRosterTransaction(
+        teams: List<Team>? = null,
+        players: List<Player>? = null,
+        coaches: List<Coach>? = null,
+        seasons: List<TeamSeason>? = null,
+        seasonPlayers: List<SeasonPlayer>? = null,
+        seasonCoaches: List<SeasonCoach>? = null,
+        divisions: List<TeamDivision>? = null
+    ): Boolean {
+        val prevTeams = _teams.value
+        val prevPlayers = _players.value
+        val prevCoaches = _coaches.value
+        val prevSeasons = _teamSeasons.value
+        val prevSp = _seasonPlayers.value
+        val prevSc = _seasonCoaches.value
+        val prevDivisions = _teamDivisions.value
+
+        val rollbacks = mutableListOf<() -> Unit>()
+        var ok = true
+        if (teams != null) {
+            ok = store.writeList(teamsFile, teams)
+            if (ok) rollbacks.add { store.writeList(teamsFile, prevTeams) }
+        }
+        if (ok && players != null) {
+            ok = store.writeList(playersFile, players)
+            if (ok) rollbacks.add { store.writeList(playersFile, prevPlayers) }
+        }
+        if (ok && coaches != null) {
+            ok = store.writeList(coachesFile, coaches)
+            if (ok) rollbacks.add { store.writeList(coachesFile, prevCoaches) }
+        }
+        if (ok && seasons != null) {
+            ok = store.writeList(teamSeasonsFile, seasons)
+            if (ok) rollbacks.add { store.writeList(teamSeasonsFile, prevSeasons) }
+        }
+        if (ok && seasonPlayers != null) {
+            ok = store.writeList(seasonPlayersFile, seasonPlayers)
+            if (ok) rollbacks.add { store.writeList(seasonPlayersFile, prevSp) }
+        }
+        if (ok && seasonCoaches != null) {
+            ok = store.writeList(seasonCoachesFile, seasonCoaches)
+            if (ok) rollbacks.add { store.writeList(seasonCoachesFile, prevSc) }
+        }
+        if (ok && divisions != null) {
+            ok = store.writeList(teamDivisionsFile, divisions)
+        }
+        if (ok) {
+            if (teams != null) _teams.value = teams
+            if (players != null) _players.value = players
+            if (coaches != null) _coaches.value = coaches
+            if (seasons != null) _teamSeasons.value = seasons
+            if (seasonPlayers != null) _seasonPlayers.value = seasonPlayers
+            if (seasonCoaches != null) _seasonCoaches.value = seasonCoaches
+            if (divisions != null) _teamDivisions.value = divisions
+        } else {
+            rollbacks.asReversed().forEach { it() }
+        }
+        return ok
     }
 }

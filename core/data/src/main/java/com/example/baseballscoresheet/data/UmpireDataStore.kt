@@ -27,17 +27,15 @@ class UmpireDataStore(
         _umpireHistories.value = store.readList(umpireHistoriesFile)
     }
 
-    suspend fun saveUmpireState(state: UmpireSavedState) = withContext(ioDispatcher) {
+    suspend fun saveUmpireState(state: UmpireSavedState): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _umpireState.value = state
-            store.writeObject(umpireStateFile, state)
+            store.commitObject(umpireStateFile, _umpireState, state)
         }
     }
 
-    suspend fun clearUmpireState() = withContext(ioDispatcher) {
+    suspend fun clearUmpireState(): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            _umpireState.value = null
-            store.writeObject<UmpireSavedState>(umpireStateFile, null)
+            store.commitObject(umpireStateFile, _umpireState, null)
         }
     }
 
@@ -47,21 +45,19 @@ class UmpireDataStore(
         }
     }
 
-    suspend fun insertUmpireHistory(history: UmpireGameHistory) = withContext(ioDispatcher) {
+    suspend fun insertUmpireHistory(history: UmpireGameHistory): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _umpireHistories.value.filter { it.id != history.id } + history
             val sorted = current.sortedByDescending { it.recordedAt }
-            _umpireHistories.value = sorted
-            store.writeList(umpireHistoriesFile, sorted)
+            store.commitList(umpireHistoriesFile, _umpireHistories, sorted)
         }
     }
 
-    suspend fun deleteUmpireHistory(historyId: Long) = withContext(ioDispatcher) {
+    suspend fun deleteUmpireHistory(historyId: Long): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val current = _umpireHistories.value.filter { it.id != historyId }
-            if (current.size == _umpireHistories.value.size) return@withLock
-            _umpireHistories.value = current
-            store.writeList(umpireHistoriesFile, current)
+            if (current.size == _umpireHistories.value.size) return@withLock false
+            store.commitList(umpireHistoriesFile, _umpireHistories, current)
         }
     }
 

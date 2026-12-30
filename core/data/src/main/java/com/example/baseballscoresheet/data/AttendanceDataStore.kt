@@ -48,8 +48,7 @@ class AttendanceDataStore(
             )
             val current = _attendanceRecords.value.filter { it.id != resolvedRecord.id } + resolvedRecord
             val sorted = sortRecords(current)
-            _attendanceRecords.value = sorted
-            store.writeList(attendanceRecordsFile, sorted)
+            store.commitList(attendanceRecordsFile, _attendanceRecords, sorted)
         }
     }
 
@@ -57,8 +56,7 @@ class AttendanceDataStore(
         mutex.withLock {
             val current = _attendanceRecords.value.filter { it.id != recordId }
             if (current.size == _attendanceRecords.value.size) return@withLock
-            _attendanceRecords.value = current
-            store.writeList(attendanceRecordsFile, current)
+            store.commitList(attendanceRecordsFile, _attendanceRecords, current)
         }
     }
 
@@ -76,9 +74,7 @@ class AttendanceDataStore(
                     updatedAt = System.currentTimeMillis()
                 )
                 val updated = sortRecords(_attendanceRecords.value + duplicated)
-                _attendanceRecords.value = updated
-                store.writeList(attendanceRecordsFile, updated)
-                duplicated
+                if (store.commitList(attendanceRecordsFile, _attendanceRecords, updated)) duplicated else null
             }
         }
 
@@ -92,8 +88,7 @@ class AttendanceDataStore(
                 } else ar
             }
             if (changed) {
-                _attendanceRecords.value = updated
-                store.writeList(attendanceRecordsFile, updated)
+                store.commitList(attendanceRecordsFile, _attendanceRecords, updated)
             }
         }
     }
@@ -152,8 +147,7 @@ class AttendanceDataStore(
             }
             val updated = mergedMap.values
                 .sortedWith(compareBy<AttendanceImportAlias> { it.teamId }.thenBy { it.normalizedSourceName })
-            _attendanceImportAliases.value = updated
-            store.writeList(importAliasesFile, updated)
+            store.commitList(importAliasesFile, _attendanceImportAliases, updated)
         }
     }
 
