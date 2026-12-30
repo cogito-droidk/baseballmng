@@ -128,11 +128,8 @@ object GameStateReducer {
     /**
      * チームのアクティブな打順リスト（1..N、全員打ち・Tボール対応）
      */
-    fun getTeamOrder(lineups: List<GameLineup>, teamId: Long): List<GameLineup> {
-        return lineups
-            .filter { it.teamId == teamId && it.battingOrder > 0 }
-            .sortedBy { it.battingOrder }
-    }
+    fun getTeamOrder(lineups: List<GameLineup>, teamId: Long): List<GameLineup> =
+        com.example.baseballscoresheet.data.GuestFielderHelper.activeBattingLineup(lineups, teamId)
 
     /**
      * 試合レコード全件から現在の試合状態・全成績を正確にリプレイ集計する
@@ -248,14 +245,7 @@ object GameStateReducer {
             }
             // normalizeHalfInningAfterEditWithImpact で3アウト後に無効化されたレコードはスキップし、
             // 終了済みイニングの再オープンや打順・打席数の誤加算を防ぐ
-            val isNeutralizedAfterThirdOut = evType != PitchRecord.EVENT_INNING_CHANGE &&
-                evType != PitchRecord.EVENT_SUBSTITUTION &&
-                record.outsBefore >= 3 &&
-                record.outsRecorded == 0 &&
-                record.playResultType == null &&
-                record.playResultDetail == null &&
-                record.runnerMovements.isEmpty()
-            if (isNeutralizedAfterThirdOut) {
+            if (PlayClassification.isNeutralizedAfterThirdOut(record)) {
                 continue
             }
             inning = record.inning
@@ -571,7 +561,7 @@ object GameStateReducer {
                     applyCompletedAtBat(record)
                 }
                 PitchRecord.EVENT_RUNNER -> {
-                    if (detail == "タイブレーク配置") {
+                    if (PlayClassification.isTieBreakerRecord(record)) {
                         val applied = applyRunnerMovements(record.runnerMovements, null, null, null)
                         runner1 = applied.r1
                         runner2 = applied.r2

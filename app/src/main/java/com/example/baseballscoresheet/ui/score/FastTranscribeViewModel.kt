@@ -263,10 +263,18 @@ class FastTranscribeViewModel(
                     isTop = updated.isTop,
                     editedRecordId = updated.id
                 )
+                val normalizedAfter = normalized.filter { it.id != updated.id }
+                val normalizedBefore = normalizedAfter.mapNotNull { changed ->
+                    state.pitchRecords.find { it.id == changed.id }
+                }
                 repository.insertPitchRecord(updated)
-                normalized.filter { it.id != updated.id }.forEach { repository.insertPitchRecord(it) }
+                normalizedAfter.forEach { repository.insertPitchRecord(it) }
                 _undoStack.update {
-                    (it + FastTranscribeUndoEntry(previousRecord = prev, updatedRecord = updated)).takeLast(30)
+                    (it + FastTranscribeUndoEntry(
+                        previousRecord = prev,
+                        updatedRecord = updated,
+                        normalizedBefore = normalizedBefore
+                    )).takeLast(30)
                 }
                 _lastLog.value = "${adjustKind.label}: ${formatRecordSummary(updated, state.allPlayers, includeInning = true)}"
             }
@@ -548,6 +556,13 @@ class FastTranscribeViewModel(
                             }
                             else -> {
                                 repository.deletePitchRecord(lastRecord.id)
+                                val remaining = state.pitchRecords.filter { it.id != lastRecord.id }
+                                val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+                                    allRecords = remaining,
+                                    inning = lastRecord.inning,
+                                    isTop = lastRecord.isTop
+                                )
+                                normalized.forEach { repository.insertPitchRecord(it) }
                                 message = "直前の操作を取り消しました"
                                 _lastLog.value = message
                             }
@@ -558,6 +573,9 @@ class FastTranscribeViewModel(
                 _undoStack.update { it.dropLast(1) }
 
                 entry.previousRecord?.let { prev ->
+                    repository.insertPitchRecord(prev)
+                }
+                entry.normalizedBefore.forEach { prev ->
                     repository.insertPitchRecord(prev)
                 }
                 entry.insertedRecords.forEach { rec ->
@@ -588,6 +606,7 @@ class FastTranscribeViewModel(
         }
     }
 
+    @Volatile
     private var isFinishingGame = false
 
     fun finishGame(onFinished: (Long) -> Unit, onBlocked: () -> Unit = {}) {

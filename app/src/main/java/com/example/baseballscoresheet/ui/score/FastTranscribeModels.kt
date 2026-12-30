@@ -170,7 +170,8 @@ data class FastTranscribeUndoEntry(
     val updatedRecord: PitchRecord? = null,
     val lineupsBefore: List<GameLineup>? = null,
     val lineupsAfter: List<GameLineup>? = null,
-    val addedSubstitution: GameSubstitution? = null
+    val addedSubstitution: GameSubstitution? = null,
+    val normalizedBefore: List<PitchRecord> = emptyList()
 )
 
 /**

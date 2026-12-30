@@ -18,7 +18,7 @@ import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.PASS_THROU
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.ScoreSheetBuildContext
 
 internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildContext, record: PitchRecord) {
-    if (record.playResultDetail == "タイブレーク配置") {
+    if (PlayClassification.isTieBreakerRecord(record)) {
         applyTieBreakerPlacement(ctx, record)
         return
     }
@@ -75,7 +75,9 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
 
 internal fun ScoreSheetModelBuilder.applyTieBreakerPlacement(ctx: ScoreSheetBuildContext, record: PitchRecord) {
     ctx.colToInning.putIfAbsent(ctx.currentCol, ctx.currentInning)
-    if (record.outsBefore >= 1 || record.memo.contains("一死")) {
+    if (record.outsBefore >= 1) {
+        ctx.outsInHalf = maxOf(ctx.outsInHalf, record.outsBefore.coerceIn(1, 2))
+    } else if (record.memo.contains("一死")) {
         ctx.outsInHalf = maxOf(ctx.outsInHalf, 1)
     }
     for (mv in record.runnerMovements) {

@@ -53,13 +53,64 @@ internal object ScoreSheetModelBuilder {
         )
 
         val respTracker = com.example.baseballscoresheet.data.PitchingResponsibilityTracker()
+        var trackerInning = -1
+        var trackerIsTop = isTop
+        var trackerBalls = 0
+        var trackerStrikes = 0
         for (record in sortedRecords) {
-            if (record.isTop == isTop &&
-                record.eventType != PitchRecord.EVENT_SUBSTITUTION &&
-                record.eventType != PitchRecord.EVENT_INNING_CHANGE
-            ) {
-                val resp = respTracker.processPlay(record)
-                ctx.currentRecordAllUnearned = record.runsScored > 0 && resp.runAttributions.all { it.earnedRuns == 0 }
+            val evType = GameStateReducer.resolveEventType(record)
+            if (evType == PitchRecord.EVENT_INNING_CHANGE) {
+                respTracker.reset()
+                trackerInning = record.inning
+                trackerIsTop = record.isTop
+                trackerBalls = 0
+                trackerStrikes = 0
+                ctx.currentRecordAllUnearned = false
+                processRecord(ctx, record)
+                continue
+            }
+            if (PlayClassification.isNeutralizedAfterThirdOut(record)) {
+                continue
+            }
+            if (record.isTop == isTop) {
+                if (record.inning != trackerInning || record.isTop != trackerIsTop) {
+                    respTracker.reset()
+                    trackerInning = record.inning
+                    trackerIsTop = record.isTop
+                    trackerBalls = 0
+                    trackerStrikes = 0
+                }
+                if (evType == PitchRecord.EVENT_SUBSTITUTION) {
+                    val newId = record.subNewPlayerId
+                    if (newId != null && newId > 0L) {
+                        val subBase = record.subBase
+                        if (subBase != null && record.batterId > 0L) {
+                            respTracker.onPinchRunner(subBase, newId, record.batterId)
+                        } else if (record.playResultDetail == "代打" && record.batterId > 0L) {
+                            respTracker.onPinchHitter(newId, record.batterId)
+                        }
+                    }
+                    ctx.currentRecordAllUnearned = false
+                } else {
+                    val inferred = if (evType == PitchRecord.EVENT_PITCH) {
+                        PlayClassification.inferCountFinishDetail(record, trackerBalls, trackerStrikes)
+                    } else null
+                    val trackerRec = if (inferred != null && record.playResultDetail.isNullOrBlank()) {
+                        record.copy(playResultDetail = inferred)
+                    } else record
+                    val resp = respTracker.processPlay(trackerRec)
+                    ctx.currentRecordAllUnearned = record.runsScored > 0 && resp.runAttributions.all { it.earnedRuns == 0 }
+                    if (evType == PitchRecord.EVENT_PITCH && !GameStateReducer.isAtBatFinishedRecord(record, trackerBalls, trackerStrikes)) {
+                        when (record.pitchResult) {
+                            "ボール" -> trackerBalls = (trackerBalls + 1).coerceAtMost(3)
+                            "ストライク" -> trackerStrikes = (trackerStrikes + 1).coerceAtMost(2)
+                            "ファウル" -> if (trackerStrikes < 2) trackerStrikes++
+                        }
+                    } else if (evType != PitchRecord.EVENT_RUNNER) {
+                        trackerBalls = 0
+                        trackerStrikes = 0
+                    }
+                }
             } else {
                 ctx.currentRecordAllUnearned = false
             }

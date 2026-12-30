@@ -99,9 +99,15 @@ internal fun UmpireScoreboardCard(
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth().height(38.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                 ) {
-                    Text("${currentHalfScore}点到達・攻守交代（チェンジ）", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "${currentHalfScore}点到達・攻守交代（チェンジ）",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

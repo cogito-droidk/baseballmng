@@ -220,10 +220,12 @@ internal fun mergeBracketMatches(
     for (round in rounds) {
         val prevByPair = initialBoard.matches
             .filter { it.round == round && it.isPlayed && it.teamAId != null && it.teamBId != null }
-            .associateBy { setOf(it.teamAId, it.teamBId) }
+            .groupBy { setOf(it.teamAId, it.teamBId) }
+            .mapValues { it.value.toMutableList() }
         val updatedRoundMatches = currentBoard.matches.map { fm ->
             if (fm.round != round || fm.teamAId == null || fm.teamBId == null) return@map fm
-            val prev = prevByPair[setOf(fm.teamAId, fm.teamBId)] ?: return@map fm
+            val queue = prevByPair[setOf(fm.teamAId, fm.teamBId)] ?: return@map fm
+            val prev = if (queue.isNotEmpty()) queue.removeAt(0) else return@map fm
             copyMatchResultFromPrevious(fm, prev)
         }
         currentBoard = TournamentBracketLogic.propagateBracketResults(
@@ -240,10 +242,12 @@ internal fun mergeLeagueMatches(
 ): TournamentBoard {
     val existingByPair = initialBoard.matches
         .filter { it.isPlayed && it.teamAId != null && it.teamBId != null }
-        .associateBy { setOf(it.teamAId, it.teamBId) }
+        .groupBy { setOf(it.teamAId, it.teamBId) }
+        .mapValues { it.value.toMutableList() }
     val mergedLeagueMatches = freshMatches.map { fm ->
         val pairKey = if (fm.teamAId != null && fm.teamBId != null) setOf(fm.teamAId, fm.teamBId) else null
-        val prev = pairKey?.let { existingByPair[it] } ?: return@map fm
+        val queue = pairKey?.let { existingByPair[it] } ?: return@map fm
+        val prev = if (queue.isNotEmpty()) queue.removeAt(0) else return@map fm
         copyMatchResultFromPrevious(fm, prev)
     }
     return baseBoard.copy(matches = mergedLeagueMatches)

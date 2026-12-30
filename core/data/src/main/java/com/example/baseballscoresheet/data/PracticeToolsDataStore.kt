@@ -177,13 +177,10 @@ class PracticeToolsDataStore(
 
     suspend fun replaceFromBackup(newData: PracticeToolsData): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            val prev = _data.value
             val migrated = PracticeToolsLogic.migrateLegacyRecordsIfNeeded(newData)
             val ok = store.writeObject(dataFile, migrated)
             if (ok) {
                 _data.value = migrated
-            } else {
-                store.writeObject(dataFile, prev)
             }
             ok
         }

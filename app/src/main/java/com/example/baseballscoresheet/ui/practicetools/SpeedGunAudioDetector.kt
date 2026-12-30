@@ -79,7 +79,13 @@ internal class SpeedGunAudioDetector {
 
                 while (isActive) {
                     val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
-                    if (read > 0) {
+                    if (read <= 0) {
+                        withContext(Dispatchers.Main) {
+                            onFallbackError()
+                        }
+                        break
+                    }
+                    run {
                         val now = SystemClock.elapsedRealtimeNanos()
                         val elapsed = now - startNanos
                         var sumSq = 0.0

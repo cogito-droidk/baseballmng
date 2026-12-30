@@ -251,6 +251,7 @@ internal suspend fun saveManualGameToRepository(
 }
 
 internal fun isValidManualPitcherLine(line: ManualPitcherLine): Boolean {
+    if (line.gamesPitched < 0) return false
     val nonNegative = listOf(line.outsRecorded, line.pitchCount, line.hitsAllowed, line.runsAllowed, line.walks, line.hbp, line.strikeouts)
     if (nonNegative.any { it < 0 }) return false
     val er = line.earnedRuns ?: return true
@@ -258,6 +259,7 @@ internal fun isValidManualPitcherLine(line: ManualPitcherLine): Boolean {
 }
 
 internal fun isValidManualBatterLine(line: ManualBatterLine): Boolean {
+    if (line.gamesPlayed < 0) return false
     val nonNegative = listOf(
         line.pa, line.walks, line.hbp, line.singles, line.doubles, line.triples,
         line.homeRuns, line.strikeouts, line.rbi, line.runs, line.stolenBases,

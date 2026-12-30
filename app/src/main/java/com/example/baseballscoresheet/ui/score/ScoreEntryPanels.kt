@@ -155,7 +155,7 @@ internal fun CompactScoreboardCard(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "チーム",
-                    modifier = Modifier.width(56.dp),
+                    modifier = Modifier.width(68.dp),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = com.example.baseballscoresheet.theme.ScoreboardMuted
@@ -226,7 +226,7 @@ internal fun ScoreboardTeamRow(
     errors: Int
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(modifier = Modifier.width(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.width(68.dp), verticalAlignment = Alignment.CenterVertically) {
             if (isActive) {
                 Text("▶", color = com.example.baseballscoresheet.theme.ScoreboardHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }

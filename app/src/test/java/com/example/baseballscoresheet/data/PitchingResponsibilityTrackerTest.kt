@@ -117,4 +117,54 @@ class PitchingResponsibilityTrackerTest {
         assertEquals(1, res.runAttributions.sumOf { it.runsAllowed })
         assertEquals(0, res.runAttributions.sumOf { it.earnedRuns })
     }
+
+    @Test
+    fun mixedPlay_pbRunnerIsUnearned_whileCleanRunnerRemainsEarned() {
+        val tracker = PitchingResponsibilityTracker()
+        // 走者10と11を通常出塁させる
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 30L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "二塁打",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "010",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(10L, 0, 2, isOut = false))
+            ),
+            runnersAfter = Triple(null, 10L, null)
+        )
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 31L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "010", runnerStatusAfter = "101",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 2, 3, isOut = false),
+                    RunnerMovement(11L, 0, 1, isOut = false)
+                )
+            ),
+            runnersAfter = Triple(11L, null, 10L)
+        )
+        // 走者10はPBで非自責生還、走者11は正規生還 → runs=2, earned=1
+        val mixed = tracker.processPlay(
+            record = PitchRecord(
+                id = 32L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 12L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "二塁打",
+                outsBefore = 0, outsRecorded = 0, runsScored = 2, rbi = 1,
+                runnerStatusBefore = "101", runnerStatusAfter = "010",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 3, 4, isOut = false, cause = "PB"),
+                    RunnerMovement(11L, 1, 4, isOut = false, cause = "3"),
+                    RunnerMovement(12L, 0, 2, isOut = false)
+                )
+            ),
+            runnersAfter = Triple(null, 12L, null)
+        )
+        assertEquals(2, mixed.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(1, mixed.runAttributions.sumOf { it.earnedRuns })
+    }
 }

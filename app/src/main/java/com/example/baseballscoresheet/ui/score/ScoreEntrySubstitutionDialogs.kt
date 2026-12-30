@@ -263,6 +263,7 @@ internal fun SubstitutionMenuBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.lg)
                 .navigationBarsPadding()
                 .padding(bottom = AppSpacing.lg),

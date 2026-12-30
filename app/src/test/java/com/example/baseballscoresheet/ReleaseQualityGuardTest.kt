@@ -209,12 +209,8 @@ class ReleaseQualityGuardTest {
 
     @Test
     fun productionCode_nonNullAssertionDoesNotGrow() {
-        // 既存箇所をベースライン固定し、新規追加を全面禁止する（削減は歓迎）
-        val baselineByFile = mapOf(
-            "ScoreEntryScreen.kt" to 1,
-            "ScoreSheetModelBuilder.kt" to 15,
-            "LineupOcrParser.kt" to 2
-        )
+        // 全プロダクションコードで非null強制（!!）を禁止する（ベースライン0固定）
+        val baselineByFile = emptyMap<String, Int>()
         val nonNullRegex = Regex("""!!""")
         val violations = mutableListOf<String>()
         for (file in productionKotlinFiles()) {

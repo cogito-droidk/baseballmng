@@ -636,4 +636,61 @@ class ScoreSheetModelBuilderTest {
         assertEquals(0, model.rows[1].stats.walks)
         assertEquals(1, model.rows[1].stats.hbp)
     }
+
+    @Test
+    fun secondInningCleanHomeRun_afterFirstInningThreeOuts_isEarnedRun() {
+        val game = Game(
+            id = 101L, date = "2026-06-01", homeTeamId = 2L, visitorTeamId = 1L,
+            location = "A", memo = ""
+        )
+        val vTeam = Team(1L, "先攻", "先", true)
+        val hTeam = Team(2L, "後攻", "後", false)
+        val lineups = listOf(
+            GameLineup(game.id, 1001L, 1L, 1, "センター", true),
+            GameLineup(game.id, 2001L, 2L, 1, "ピッチャー", true)
+        )
+        val players = listOf(
+            Player(1001L, 1L, "打1", "", 1, "右投右打", "センター"),
+            Player(2001L, 2L, "投1", "", 1, "右投右打", "ピッチャー")
+        )
+        val records = listOf(
+            // 1回表 3アウト（三重殺で仮想アウト3にする）
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "三重殺",
+                outsBefore = 0, outsRecorded = 3,
+                runnerStatusBefore = "110", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+                runnerMovements = listOf(
+                    RunnerMovement(1001L, 0, 0, isOut = true, outCount = 1),
+                    RunnerMovement(1002L, 1, 0, isOut = true, outCount = 2),
+                    RunnerMovement(1003L, 2, 0, isOut = true, outCount = 3)
+                )
+            ),
+            // 2回表 クリーンな本塁打 → 自責点（isEarnedRun = true）
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 2, isTop = true,
+                batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+                runnerMovements = listOf(RunnerMovement(1001L, 0, 4, isOut = false))
+            )
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam, homeTeam = hTeam,
+            lineups = lineups, allPlayers = players, pitchRecords = records
+        )
+        val hrCell = model.cells.values.first { it.inning == 2 && it.battingOrder == 1 }
+        assertTrue(hrCell.scored)
+        assertTrue(hrCell.isEarnedRun)
+    }
+
+    @Test
+    fun resolveDefensePositionNumber_mapsChukenToEight() {
+        assertEquals(8, ScoreSheetFieldingBuilder.resolveDefensePositionNumber("中堅"))
+        assertEquals(10, ScoreSheetFieldingBuilder.resolveDefensePositionNumber("中セン"))
+    }
 }

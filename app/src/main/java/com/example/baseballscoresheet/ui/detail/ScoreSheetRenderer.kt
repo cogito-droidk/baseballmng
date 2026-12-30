@@ -741,7 +741,11 @@ object ScoreSheetRenderer {
             val entry = pitchers.getOrNull(pIdx) ?: continue
             val (player, stat) = entry
             val baseY = ry + pRowH * 0.74f
-            val nameText = "${player.name}(${player.uniformNumberDisplay})"
+            val nameText = if (player.hasUniformNumber) {
+                "${player.name}(${player.uniformNumberDisplay})"
+            } else {
+                player.name
+            }
             val vals = listOf(
                 nameText,
                 stat.inningsPitchedDisplay,
