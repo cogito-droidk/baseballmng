@@ -89,6 +89,7 @@ fun ScoreEntryScreen(
     onNavigateToPositionEdit: (Boolean) -> Unit,
     onGameFinished: (Long) -> Unit,
     onBack: () -> Unit,
+    onSwitchToFastTranscribe: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -226,7 +227,8 @@ fun ScoreEntryScreen(
                         AppToast.show("${mode.label}モードに切替")
                     }
                 },
-                onNavigateToPositionEdit = onNavigateToPositionEdit
+                onNavigateToPositionEdit = onNavigateToPositionEdit,
+                onSwitchToFastTranscribe = { onSwitchToFastTranscribe(gameId) }
             )
         },
         modifier = modifier
@@ -480,7 +482,8 @@ private fun ScoreEntryTopBar(
     dialogState: ScoreEntryDialogHostState,
     onBackClick: () -> Unit,
     onSelectInputMode: (ScoreInputMode) -> Unit,
-    onNavigateToPositionEdit: (Boolean) -> Unit
+    onNavigateToPositionEdit: (Boolean) -> Unit,
+    onSwitchToFastTranscribe: () -> Unit
 ) {
     val live = state.liveState
     TopAppBar(
@@ -567,7 +570,8 @@ private fun ScoreEntryTopBar(
                 appSettings = appSettings,
                 dialogState = dialogState,
                 onSelectInputMode = onSelectInputMode,
-                onNavigateToPositionEdit = onNavigateToPositionEdit
+                onNavigateToPositionEdit = onNavigateToPositionEdit,
+                onSwitchToFastTranscribe = onSwitchToFastTranscribe
             )
         }
     )
@@ -579,7 +583,8 @@ private fun ScoreEntryOverflowMenu(
     appSettings: com.example.baseballscoresheet.data.AppSettings,
     dialogState: ScoreEntryDialogHostState,
     onSelectInputMode: (ScoreInputMode) -> Unit,
-    onNavigateToPositionEdit: (Boolean) -> Unit
+    onNavigateToPositionEdit: (Boolean) -> Unit,
+    onSwitchToFastTranscribe: () -> Unit
 ) {
     val live = state.liveState
     Box {
@@ -658,6 +663,14 @@ private fun ScoreEntryOverflowMenu(
                 onClick = {
                     dialogState.showOverflowMenu = false
                     dialogState.showTieBreakerDialog = true
+                }
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("高速転記モードへ切替") },
+                onClick = {
+                    dialogState.showOverflowMenu = false
+                    onSwitchToFastTranscribe()
                 }
             )
             HorizontalDivider()

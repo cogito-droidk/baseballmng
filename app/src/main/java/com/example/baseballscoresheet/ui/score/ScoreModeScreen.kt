@@ -32,6 +32,7 @@ import com.example.baseballscoresheet.GameDetail
 import com.example.baseballscoresheet.GameSetup
 import com.example.baseballscoresheet.ScoreEntry
 import com.example.baseballscoresheet.ScoreTraining
+import com.example.baseballscoresheet.FastTranscribe
 import com.example.baseballscoresheet.TeamManager
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Game
@@ -403,6 +404,22 @@ fun ScoreModeScreen(
                                         expanded = showCardMenu,
                                         onDismissRequest = { showCardMenu = false }
                                     ) {
+                                        if (!game.isFinished) {
+                                            DropdownMenuItem(
+                                                text = { Text("高速転記で再開") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Outlined.EditNote,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showCardMenu = false
+                                                    onItemClick(FastTranscribe(game.id))
+                                                }
+                                            )
+                                        }
                                         DropdownMenuItem(
                                             text = { Text("登録選手を編集") },
                                             leadingIcon = {

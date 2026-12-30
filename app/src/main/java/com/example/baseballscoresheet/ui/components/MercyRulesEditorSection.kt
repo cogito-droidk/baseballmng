@@ -25,10 +25,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.MercyRuleCondition
 import com.example.baseballscoresheet.data.MercyRulePresets
 import com.example.baseballscoresheet.theme.AppSpacing
+
+private const val MAX_MERCY_RULE_CONDITIONS = 5
 
 /**
  * 点差コールド規定の共通エディタ（#129）。
@@ -39,8 +42,12 @@ import com.example.baseballscoresheet.theme.AppSpacing
 fun MercyRulesEditorSection(
     mercyRules: List<MercyRuleCondition>,
     onChange: (List<MercyRuleCondition>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxInnings: Int = 12
 ) {
+    val maxMercyInning = (maxInnings - 1).coerceAtLeast(1)
+    val usedInnings = mercyRules.map { it.inning }.toSet()
+    val canAddMore = mercyRules.size < MAX_MERCY_RULE_CONDITIONS && usedInnings.size < maxMercyInning
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
@@ -64,7 +71,7 @@ fun MercyRulesEditorSection(
             MercyRulePresets.ALL.forEach { (presetLabel, presetRules) ->
                 FilterChip(
                     selected = mercyRules == presetRules,
-                    onClick = { onChange(presetRules) },
+                    onClick = { onChange(presetRules.sortedBy { it.inning }) },
                     label = { Text(presetLabel, maxLines = 1, softWrap = false) }
                 )
             }
@@ -104,38 +111,52 @@ fun MercyRulesEditorSection(
                                     NumberStepperRow(
                                         valueText = "${condition.inning}回",
                                         onDecrement = {
-                                            val next = (condition.inning - 1).coerceAtLeast(1)
-                                            onChange(mercyRules.toMutableList().apply {
-                                                set(index, condition.copy(inning = next))
-                                            })
+                                            val otherInnings = mercyRules.filterIndexed { i, _ -> i != index }.map { it.inning }.toSet()
+                                            val next = (condition.inning - 1 downTo 1).firstOrNull { it !in otherInnings }
+                                            if (next != null) {
+                                                onChange(
+                                                    mercyRules.toMutableList().apply {
+                                                        set(index, condition.copy(inning = next))
+                                                    }.sortedBy { it.inning }
+                                                )
+                                            }
                                         },
                                         onIncrement = {
-                                            val next = (condition.inning + 1).coerceAtMost(12)
-                                            onChange(mercyRules.toMutableList().apply {
-                                                set(index, condition.copy(inning = next))
-                                            })
+                                            val otherInnings = mercyRules.filterIndexed { i, _ -> i != index }.map { it.inning }.toSet()
+                                            val next = (condition.inning + 1..maxMercyInning).firstOrNull { it !in otherInnings }
+                                            if (next != null) {
+                                                onChange(
+                                                    mercyRules.toMutableList().apply {
+                                                        set(index, condition.copy(inning = next))
+                                                    }.sortedBy { it.inning }
+                                                )
+                                            }
                                         }
                                     )
                                     NumberStepperRow(
                                         valueText = "${condition.runDiff}点差",
                                         onDecrement = {
                                             val next = (condition.runDiff - 1).coerceAtLeast(1)
-                                            onChange(mercyRules.toMutableList().apply {
-                                                set(index, condition.copy(runDiff = next))
-                                            })
+                                            onChange(
+                                                mercyRules.toMutableList().apply {
+                                                    set(index, condition.copy(runDiff = next))
+                                                }.sortedBy { it.inning }
+                                            )
                                         },
                                         onIncrement = {
                                             val next = (condition.runDiff + 1).coerceAtMost(30)
-                                            onChange(mercyRules.toMutableList().apply {
-                                                set(index, condition.copy(runDiff = next))
-                                            })
+                                            onChange(
+                                                mercyRules.toMutableList().apply {
+                                                    set(index, condition.copy(runDiff = next))
+                                                }.sortedBy { it.inning }
+                                            )
                                         }
                                     )
                                 }
                             }
                             IconButton(
                                 onClick = {
-                                    onChange(mercyRules.filterIndexed { i, _ -> i != index })
+                                    onChange(mercyRules.filterIndexed { i, _ -> i != index }.sortedBy { it.inning })
                                 }
                             ) {
                                 Icon(
@@ -152,12 +173,16 @@ fun MercyRulesEditorSection(
 
         OutlinedButton(
             onClick = {
-                val nextInning = (mercyRules.maxOfOrNull { it.inning } ?: 2).let { (it + 1).coerceAtMost(12) }
+                val baseStart = (mercyRules.maxOfOrNull { it.inning } ?: 2) + 1
+                val nextInning = (baseStart..maxMercyInning).firstOrNull { it !in usedInnings }
+                    ?: (1..maxMercyInning).firstOrNull { it !in usedInnings }
+                    ?: return@OutlinedButton
                 val nextRunDiff = (mercyRules.minOfOrNull { it.runDiff } ?: 10).let {
                     if (mercyRules.isEmpty()) 10 else (it - 3).coerceAtLeast(1)
                 }
-                onChange(mercyRules + MercyRuleCondition(inning = nextInning, runDiff = nextRunDiff))
+                onChange((mercyRules + MercyRuleCondition(inning = nextInning, runDiff = nextRunDiff)).sortedBy { it.inning })
             },
+            enabled = canAddMore,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -166,7 +191,7 @@ fun MercyRulesEditorSection(
                 contentDescription = null,
                 modifier = Modifier.padding(end = 4.dp)
             )
-            Text("カスタム条件を追加（任意の回・点差）", maxLines = 1)
+            Text("カスタム条件を追加", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

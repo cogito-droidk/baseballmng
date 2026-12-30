@@ -391,8 +391,12 @@ class FastTranscribeViewModel(
         }
     }
 
-    fun applyTieBreaker(mode: FastTranscribeTieBreakerMode) {
+    fun applyTieBreaker(
+        mode: FastTranscribeTieBreakerMode,
+        onApplied: () -> Unit = {}
+    ) {
         viewModelScope.launch {
+            var applied = false
             recordMutex.withLock {
                 val state = currentSnapshot()
                 val game = state.game ?: return@withLock
@@ -404,10 +408,16 @@ class FastTranscribeViewModel(
                 } else {
                     state.liveState.homeBatterIndex
                 }
-                val runnerMap = mode.runnerBases.sorted().mapIndexed { offset, base ->
+                val usedPlayerIds = mutableSetOf<Long>()
+                val runnerMap = linkedMapOf<Int, Long>()
+                mode.runnerBases.sorted().forEachIndexed { offset, base ->
                     val prevIdx = ((currentIdx - 1 - offset) % order.size + order.size) % order.size
-                    base to order[prevIdx].playerId
-                }.toMap()
+                    val candidateId = order[prevIdx].playerId
+                    if (candidateId > 0L && usedPlayerIds.add(candidateId)) {
+                        runnerMap[base] = candidateId
+                    }
+                }
+                if (runnerMap.size != mode.runnerBases.size) return@withLock
                 val rec = FastTranscribeEngine.buildTieBreakerRecord(
                     id = nextUniqueId(),
                     gameId = game.id,
@@ -420,7 +430,9 @@ class FastTranscribeViewModel(
                 repository.insertPitchRecord(rec)
                 _undoStack.update { (it + FastTranscribeUndoEntry(insertedRecords = listOf(rec))).takeLast(30) }
                 _lastLog.value = "タイブレーク配置（${mode.label}）"
+                applied = true
             }
+            if (applied) onApplied()
         }
     }
 
@@ -558,6 +570,7 @@ class FastTranscribeViewModel(
     fun finishGame(onFinished: (Long) -> Unit, onBlocked: () -> Unit = {}) {
         viewModelScope.launch {
             var finishedId: Long? = null
+            var didAcquireFinish = false
             try {
                 recordMutex.withLock {
                     if (isFinishingGame) return@withLock
@@ -567,6 +580,7 @@ class FastTranscribeViewModel(
                         return@withLock
                     }
                     isFinishingGame = true
+                    didAcquireFinish = true
                     val resolvedEndTime = game.endTime.ifBlank {
                         val cal = java.util.Calendar.getInstance()
                         String.format(
@@ -580,8 +594,10 @@ class FastTranscribeViewModel(
                     finishedId = game.id
                 }
             } finally {
-                if (finishedId == null) {
+                if (didAcquireFinish) {
                     isFinishingGame = false
+                }
+                if (finishedId == null) {
                     onBlocked()
                 }
             }

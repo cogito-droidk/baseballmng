@@ -778,7 +778,8 @@ private fun TournamentRuleEditSheet(
                 com.example.baseballscoresheet.ui.components.MercyRulesEditorSection(
                     mercyRules = mercyRules,
                     onChange = { mercyRules = it },
-                    modifier = Modifier.padding(top = AppSpacing.xs)
+                    modifier = Modifier.padding(top = AppSpacing.xs),
+                    maxInnings = maxInnings
                 )
             }
 

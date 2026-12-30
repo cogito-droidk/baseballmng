@@ -318,7 +318,8 @@ internal fun GameSetupRulesSection(
                     }
                     com.example.baseballscoresheet.ui.components.MercyRulesEditorSection(
                         mercyRules = ruleState.mercyRules,
-                        onChange = { next -> onRuleStateChange(ruleState.copy(mercyRules = next)) }
+                        onChange = { next -> onRuleStateChange(ruleState.copy(mercyRules = next)) },
+                        maxInnings = ruleState.maxInnings
                     )
                 }
             }
