@@ -55,7 +55,11 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                 else -> ctx.runnerPlayerToKey[mv.playerId]
             } ?: continue
             val rCell = ctx.cellMap[rKey] ?: continue
-            val rawCause = if (mv.cause.isBlank() || mv.cause == "$order") orderStr else mv.cause
+            val rawCause = when {
+                mv.scoredByError && mv.cause.isBlank() -> record.errorFielder?.let { "${ctx.symbols.error}$it" } ?: ctx.symbols.error
+                mv.cause.isBlank() || mv.cause == "$order" -> orderStr
+                else -> mv.cause
+            }
             val causeLabel = if (isFlyTagUpContext && !mv.isOut && mv.toBase > mv.fromBase &&
                 !mv.scoredByError && (mv.cause.isBlank() || mv.cause == "$order")
             ) {
@@ -113,10 +117,12 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                         if (mv.fromBase < 3 && rCell.dest3Cause == null) rCell.dest3Cause = PASS_THROUGH_3RD
                         val isRbiScore = record.rbi > 0 && !mv.scoredByError &&
                             detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ")
-                        val homeLabel = if (isRbiScore && (mv.cause.isBlank() || mv.cause == "$order")) {
-                            circledOrderNumber(order)
-                        } else {
-                            causeLabel
+                        val homeLabel = when {
+                            mv.scoredByError && mv.cause.isBlank() ->
+                                record.errorFielder?.let { "${ctx.symbols.error}$it" } ?: ctx.symbols.error
+                            isRbiScore && (mv.cause.isBlank() || mv.cause == "$order") ->
+                                circledOrderNumber(order)
+                            else -> causeLabel
                         }
                         rCell.destHCause = appendAdvanceCause(rCell.destHCause, homeLabel)
                         rCell.scored = true
@@ -293,6 +299,7 @@ internal fun ScoreSheetModelBuilder.applyBatterResult(
             "二塁打", "エンタイトル二塁打" -> 2
             else -> 1
         }
+        val safeAdvanceCause = resolveExtraAdvanceCause(ctx, record, orderStr)
         when (effType) {
             "安打" -> applyBatterHitResult(ctx, record, cell, detail, pSeq, orderStr, targetBase, batterMovement, batterIsOut, step)
             "四死球" -> {
@@ -304,7 +311,7 @@ internal fun ScoreSheetModelBuilder.applyBatterResult(
                 }
                 cell.dest1IsWalk = true
                 cell.isCountedWalk = true
-                assignBatterAdvance(cell, targetBase, orderStr)
+                assignBatterAdvance(cell, targetBase, safeAdvanceCause)
             }
             "エラー" -> applyBatterErrorResult(ctx, record, cell, targetBase)
             "野選" -> {
@@ -315,9 +322,9 @@ internal fun ScoreSheetModelBuilder.applyBatterResult(
                 } else {
                     "${record.fielderInvolved ?: ""}${ctx.symbols.fieldersChoice}"
                 }
-                assignBatterAdvance(cell, targetBase, orderStr)
+                assignBatterAdvance(cell, targetBase, safeAdvanceCause)
             }
-            else -> applyBatterOtherSafeResult(ctx, record, cell, detail, pSeq, orderStr, targetBase)
+            else -> applyBatterOtherSafeResult(ctx, record, cell, detail, pSeq, safeAdvanceCause, targetBase)
         }
 
         if (!batterIsOut) {
@@ -397,18 +404,38 @@ internal fun ScoreSheetModelBuilder.applyBatterHitResult(
         else -> dirText
     }
     cell.dest1IsHit = true
-    val extraErrCause = record.errorFielder?.let { "${symbols.error}$it" }
+    val secErrSuffix = record.secondaryErrorFielder?.let { "+${symbols.error}$it" }.orEmpty()
+    val extraErrCause = record.errorFielder?.let { "${symbols.error}$it$secErrSuffix" }
+        ?: record.secondaryErrorFielder?.let { "${symbols.error}$it" }
         ?: batterMovement?.cause?.takeIf { it == "E" || it.contains(symbols.error) }?.let { symbols.error }
     if (batterIsOut) {
-        if (bases >= 2) {
-            cell.dest2Cause = if (detail == "エンタイトル二塁打") symbols.ballDead else ""
-            cell.dest2IsHit = true
+        val mvCauseStr = batterMovement?.cause.orEmpty()
+        val parsedOutBase = when {
+            mvCauseStr.contains("(本)") || mvCauseStr.contains("(4)") -> 4
+            mvCauseStr.contains("(3)") -> 3
+            mvCauseStr.contains("(2)") -> 2
+            batterMovement != null && batterMovement.toBase in 2..4 -> batterMovement.toBase
+            else -> null
         }
-        if (bases >= 3) {
-            cell.dest3Cause = ""
-            cell.dest3IsHit = true
+        val outBase = parsedOutBase ?: (bases + 1).coerceIn(2, 4)
+        // 通過したセーフ塁には赤辺＋←/↓（またはBD）を残す
+        for (b in 2 until outBase) {
+            val isHitBase = b <= bases
+            when (b) {
+                2 -> {
+                    cell.dest2Cause = when {
+                        isHitBase && detail == "エンタイトル二塁打" -> symbols.ballDead
+                        isHitBase -> ""
+                        else -> PASS_THROUGH_2ND
+                    }
+                    cell.dest2IsHit = isHitBase
+                }
+                3 -> {
+                    cell.dest3Cause = if (isHitBase) "" else PASS_THROUGH_3RD
+                    cell.dest3IsHit = isHitBase
+                }
+            }
         }
-        val outBase = (bases + 1).coerceIn(2, 4)
         step.localOuts++
         cell.isOut = true
         cell.outCount = batterMovement?.outCount ?: step.localOuts
@@ -456,9 +483,10 @@ internal fun ScoreSheetModelBuilder.applyBatterErrorResult(
     val ef = record.errorFielder ?: record.fielderInvolved
     val seq = record.playSequence
     val errSym = ctx.symbols.error
+    val secSuffix = record.secondaryErrorFielder?.let { "+$errSym$it" }.orEmpty()
     val errLabel = when (record.battedBallType) {
-        "フライ" -> "⌒${ef ?: ""}$errSym"
-        "ライナー" -> "¯${ef ?: ""}$errSym"
+        "フライ" -> "⌒${ef ?: ""}$errSym$secSuffix"
+        "ライナー" -> "¯${ef ?: ""}$errSym$secSuffix"
         "送球" -> {
             val parts = splitPlaySequenceParts(seq)
             if (parts.size >= 2) {
@@ -472,15 +500,13 @@ internal fun ScoreSheetModelBuilder.applyBatterErrorResult(
                 } else {
                     "${parts.first()}$errSym-${parts.drop(1).joinToString("-")}"
                 }
-                val secSuffix = record.secondaryErrorFielder?.let { "+$errSym$it" }.orEmpty()
                 "$baseLabel$secSuffix"
             } else {
-                val secSuffix = record.secondaryErrorFielder?.let { "+$errSym$it" }.orEmpty()
                 "${ef ?: ""}$errSym$secSuffix"
             }
         }
-        "捕球" -> if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym"
-        else -> if (!seq.isNullOrBlank() && seq.containsAnyDelimiter()) {
+        "捕球" -> (if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym") + secSuffix
+        else -> (if (!seq.isNullOrBlank() && seq.containsAnyDelimiter()) {
             val parts = splitPlaySequenceParts(seq)
             val efIdx = if (ef != null) {
                 parts.indexOfFirst { part -> ef in extractFielderNumbers(part) }
@@ -494,10 +520,12 @@ internal fun ScoreSheetModelBuilder.applyBatterErrorResult(
             }
         } else {
             "${ef ?: ""}$errSym"
-        }
+        }) + secSuffix
     }
     cell.dest1Cause = errLabel
-    assignBatterAdvance(cell, targetBase, ef?.let { "$errSym$it" } ?: errSym)
+    // 2塁以上への進塁時、1塁小部屋と同一 E{ef} の重複を避ける（第2失策があれば E{sec}）
+    val advanceErrCause = record.secondaryErrorFielder?.let { "$errSym$it" } ?: "進"
+    assignBatterAdvance(cell, targetBase, advanceErrCause)
 }
 
 internal fun ScoreSheetModelBuilder.applyBatterOtherSafeResult(
@@ -582,6 +610,24 @@ internal fun ScoreSheetModelBuilder.applyBatterOutResult(
         else -> pSeq ?: "OUT"
     }
     step.lastOutCell = cell
+}
+
+private fun resolveExtraAdvanceCause(
+    ctx: ScoreSheetBuildContext,
+    record: PitchRecord,
+    orderStr: String
+): String {
+    val errFielder = record.errorFielder
+    if (errFielder != null) {
+        val secSuffix = record.secondaryErrorFielder?.let { "+${ctx.symbols.error}$it" }.orEmpty()
+        return "${ctx.symbols.error}$errFielder$secSuffix"
+    }
+    if (PlayClassification.isWildPitchRecord(record)) return ctx.symbols.wildPitch
+    val memoUpper = record.memo.uppercase()
+    if (PlayClassification.isPassedBallRecord(record) || record.memo.contains("捕逸") || memoUpper.contains("PB")) {
+        return ctx.symbols.passedBall
+    }
+    return orderStr
 }
 
 private fun applyLegacyDoubleOrTriplePlayMeta(

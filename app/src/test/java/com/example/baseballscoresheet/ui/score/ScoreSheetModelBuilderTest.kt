@@ -974,6 +974,113 @@ class ScoreSheetModelBuilderTest {
         assertEquals(defenseOnly.id, defRow?.players?.firstOrNull()?.playerId)
     }
 
+    @Test
+    fun errorWithSecondaryError_appendsBothAndAvoidsDuplicateEOnSecondBase() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val rec = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "エラー",
+            battedBallType = "ゴロ", fielderInvolved = 6, errorFielder = 6, secondaryErrorFielder = 3,
+            runnerStatusBefore = "000", runnerStatusAfter = "010",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 0, 2, cause = "E"))
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam(), homeTeam = hTeam(),
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = listOf(rec)
+        )
+        val c1 = model.cells.values.first { it.battingOrder == 1 }
+        val errSym = com.example.baseballscoresheet.ui.detail.ScorebookConfig.symbols.error
+        assertTrue(c1.dest1Cause?.contains("6$errSym+$errSym" + "3") == true)
+        assertEquals("${errSym}3", c1.dest2Cause)
+    }
+
+    @Test
+    fun walkWithThrowingError_setsErrorCauseOnSecondBase() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val rec = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 4,
+            pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球",
+            errorFielder = 2,
+            runnerStatusBefore = "000", runnerStatusAfter = "010",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 0, 2))
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam(), homeTeam = hTeam(),
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = listOf(rec)
+        )
+        val c1 = model.cells.values.first { it.battingOrder == 1 }
+        assertEquals("${com.example.baseballscoresheet.ui.detail.ScorebookConfig.symbols.error}2", c1.dest2Cause)
+    }
+
+    @Test
+    fun singleWithRunnerOutAtThird_keepsSecondBaseSafeAndSetsOutOnBaseThree() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val rec = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            fielderInvolved = 7, outsRecorded = 1,
+            runnerStatusBefore = "000", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+            runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 0, 3, isOut = true, outCount = 1, cause = "T.O(3)"))
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam(), homeTeam = hTeam(),
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = listOf(rec)
+        )
+        val c1 = model.cells.values.first { it.battingOrder == 1 }
+        assertTrue(c1.isOut)
+        assertEquals(3, c1.outOnBase)
+        assertEquals(ScoreSheetModelBuilder.PASS_THROUGH_2ND, c1.dest2Cause)
+    }
+
+    @Test
+    fun runnerEventCauseStartingWithNonOrderParens_getsOrderPrefix() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val lineups = starterLineups(visitorTeam.id, vPlayers) + starterLineups(homeTeam.id, hPlayers)
+        val hit = atBat(1L, 1, 1, vPlayers[0].id, playResultType = "安打", playResultDetail = "単打",
+            runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 0, 3)))
+        val outRec = PitchRecord(
+            id = 2L, gameId = game.id, inning = 1, isTop = true,
+            batterId = vPlayers[1].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 0,
+            pitchResult = "走塁イベント", playResultDetail = "走塁死",
+            outsRecorded = 1, runnerStatusBefore = "001", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_RUNNER, battingOrder = 2,
+            runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 3, 4, isOut = true, outCount = 1, cause = "(本)T.O"))
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam(), homeTeam = hTeam(),
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = listOf(hit, outRec)
+        )
+        val c1 = model.cells.values.first { it.battingOrder == 1 }
+        assertEquals("(2)(本)T.O", c1.outText)
+    }
+
+    @Test
+    fun defenseOnlyFieldingByPlayerId_matchesPutOuts() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val defOnly = Player(2099L, homeTeam.id, "守専外", "", 99, "右投右打")
+        val defenseLineups = starterLineups(homeTeam.id, hPlayers).filterNot { it.position == "レフト" } +
+            listOf(GameLineup(game.id, defOnly.id, homeTeam.id, 0, "レフト", isStarter = true, isDefenseOnly = true))
+        val rec = atBat(1L, 1, 1, vPlayers[0].id, playResultType = "アウト", playResultDetail = "フライ", fielderInvolved = 7)
+        val byPlayer = ScoreSheetFieldingBuilder.computeFieldingByPlayerId(
+            records = listOf(rec), lineups = defenseLineups, defenseAttackIsTop = true
+        )
+        assertEquals(1, byPlayer[defOnly.id]?.putOuts ?: 0)
+    }
+
     private fun vTeam() = visitorTeam
     private fun hTeam() = homeTeam
 }

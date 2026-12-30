@@ -693,9 +693,16 @@ internal object ScoreSheetModelBuilder {
             )
         }
 
-        val defenseOnlyRows = defenseOnlyLineups.mapIndexed { idx, lineup ->
+        val defenseOnlyFieldingByPlayerId = ScoreSheetFieldingBuilder.computeFieldingByPlayerId(
+            records = sortedRecords,
+            lineups = fieldingLineups,
+            defenseAttackIsTop = !ctx.isTop,
+            isTeeBall = ctx.game.isTeeBall,
+            isTossBall = ctx.game.isTossBall
+        )
+        val defenseOnlyRows = defenseOnlyLineups.distinctBy { it.playerId }.map { lineup ->
             val player = ctx.teamPlayers.find { it.id == lineup.playerId } ?: ctx.allPlayers.find { it.id == lineup.playerId }
-            val fielding = fieldingByOrder[ScoreSheetFieldingBuilder.DEFENSE_ONLY_ORDER_BASE + idx]
+            val fielding = defenseOnlyFieldingByPlayerId[lineup.playerId]
             ScoreSheetRow(
                 battingOrder = 0,
                 players = listOf(
