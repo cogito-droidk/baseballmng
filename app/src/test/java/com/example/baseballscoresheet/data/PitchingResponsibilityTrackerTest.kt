@@ -250,7 +250,7 @@ class PitchingResponsibilityTrackerTest {
                 batterId = 10L, pitcherId = 100L, pitchNumberInAtBat = 1,
                 pitchResult = "ファウル", playResultType = "その他", playResultDetail = "ファウル落球エラー",
                 outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "000",
-                eventType = PitchRecord.EVENT_PITCH
+                eventType = PitchRecord.EVENT_RUNNER
             )
         )
         // 正しい引数順 (oldBatterId, newBatterId)
