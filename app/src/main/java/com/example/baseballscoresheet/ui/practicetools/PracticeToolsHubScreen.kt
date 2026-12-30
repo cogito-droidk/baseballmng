@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -316,9 +317,10 @@ internal fun CompactPlayerSelectorBar(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                 modifier = Modifier.heightIn(min = 44.dp)
             ) {
-                Box(
+                Row(
                     modifier = Modifier.padding(horizontal = AppSpacing.sm),
-                    contentAlignment = Alignment.Center
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = pbBadgeText,
@@ -328,6 +330,14 @@ internal fun CompactPlayerSelectorBar(
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1
                     )
+                    if (onPbClick != null) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "自己ベストを編集",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
         }

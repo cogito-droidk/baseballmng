@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -396,6 +400,7 @@ private fun ScoreEntryHistoryListSection(
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 @Composable
 private fun ScoreEntryHistoryRow(
     record: PitchRecord,
@@ -487,11 +492,23 @@ private fun ScoreEntryHistoryRow(
                     Text(
                         text = contentText,
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = "閲覧のみ",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             } else {
                 Row(
@@ -570,6 +587,16 @@ private fun ScoreEntryHistoryRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        if (isEditable) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "編集可能",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(13.dp)
+                            )
+                        }
                         if (record.isPending) {
                             Surface(
                                 color = MaterialTheme.colorScheme.tertiary,
