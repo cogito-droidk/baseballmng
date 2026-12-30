@@ -334,11 +334,12 @@ object ScoreStatsUtils {
             if (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") {
                 val newId = rec.subNewPlayerId
                 val subBase = rec.subBase
-                if (subBase != null && newId != null && GameStateReducer.isValidPlayerId(newId)) {
+                val hasValidNew = newId != null && GameStateReducer.isValidPlayerId(newId)
+                val isPinchHitter = rec.playResultDetail == "代打" ||
+                    rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更")
+                if (subBase != null && hasValidNew) {
                     tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
-                } else if (subBase == null && newId != null && GameStateReducer.isValidPlayerId(newId) &&
-                    (rec.playResultDetail == "代打" || rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
-                ) {
+                } else if (subBase == null && hasValidNew && isPinchHitter) {
                     tracker.onPinchHitter(rec.batterId, newId)
                 }
                 continue
