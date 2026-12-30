@@ -1,6 +1,8 @@
 package com.example.baseballscoresheet.ui.umpire
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
+import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 
@@ -795,9 +797,9 @@ private fun UmpireRuleSettingsSection(
                 }
                 Text("${viewModel.pitchLimit1} 球で警告", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 IconButton(onClick = {
-                    val next = viewModel.pitchLimit1 + 5
-                    viewModel.pitchLimit1 = next
-                    if (viewModel.pitchLimit2 < next) viewModel.pitchLimit2 = next
+                    val (w, m) = TournamentRuleLogic.normalizePitchLimits(viewModel.pitchLimit1 + 5, maxOf(viewModel.pitchLimit2, viewModel.pitchLimit1 + 5))
+                    viewModel.pitchLimit1 = w
+                    viewModel.pitchLimit2 = m
                 }) {
                     Text("+5", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
@@ -814,15 +816,17 @@ private fun UmpireRuleSettingsSection(
             ) {
                 IconButton(onClick = {
                     if (viewModel.pitchLimit2 > 5) {
-                        val next = viewModel.pitchLimit2 - 5
-                        viewModel.pitchLimit2 = next
-                        if (viewModel.pitchLimit1 > next) viewModel.pitchLimit1 = next
+                        val (w, m) = TournamentRuleLogic.normalizePitchLimits(viewModel.pitchLimit1, viewModel.pitchLimit2 - 5)
+                        viewModel.pitchLimit1 = w
+                        viewModel.pitchLimit2 = m
                     }
                 }) {
                     Text("-5", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Text("${viewModel.pitchLimit2} 球で上限", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                IconButton(onClick = { viewModel.pitchLimit2 += 5 }) {
+                IconButton(onClick = {
+                    viewModel.pitchLimit2 = (viewModel.pitchLimit2 + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)
+                }) {
                     Text("+5", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }

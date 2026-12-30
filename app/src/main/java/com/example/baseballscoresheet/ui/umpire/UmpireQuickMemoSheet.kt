@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.GameQuickMemo
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.PlayerDisplayFormatter
 import com.example.baseballscoresheet.data.UmpireGameHistory
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.EmptyStateView
@@ -254,11 +255,7 @@ fun UmpireQuickMemoSheet(
                             )
                             activePlayers.forEach { player ->
                                 val selected = selectedPlayerId == player.id
-                                val label = if (player.hasUniformNumber) {
-                                    "#${player.defaultUniformNumber} ${player.name}"
-                                } else {
-                                    player.name
-                                }
+                                val label = PlayerDisplayFormatter.formatWithNumber(player)
                                 FilterChip(
                                     selected = selected,
                                     onClick = {

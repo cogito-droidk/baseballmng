@@ -847,6 +847,13 @@ private fun PracticeExclusionDialog(
                             }
                         }
                     }
+                    if (allMenus.size > 20) {
+                        Text(
+                            text = "※ 全${allMenus.size}件中、先頭20件を表示しています",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

@@ -516,10 +516,16 @@ fun TournamentBoardTab(
             onSave = { updated ->
                 val nextBoard = TournamentBracketLogic.updateMatchAndPropagate(activeBoard, updated)
                 coroutineScope.launch {
-                    boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        TournamentBoardStore.upsertBoard(context, nextBoard)
+                    try {
+                        boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            TournamentBoardStore.upsertBoard(context, nextBoard)
+                        }
+                        editingMatch = null
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        AppToast.show("試合結果の保存に失敗しました")
                     }
-                    editingMatch = null
                 }
             },
             onDismiss = { editingMatch = null }
@@ -535,11 +541,17 @@ fun TournamentBoardTab(
             ),
             onConfirm = {
                 coroutineScope.launch {
-                    boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        TournamentBoardStore.deleteBoard(context, target.id)
+                    try {
+                        boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            TournamentBoardStore.deleteBoard(context, target.id)
+                        }
+                        if (selectedBoardId == target.id) selectedBoardId = null
+                        boardToDelete = null
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        AppToast.show("大会表の削除に失敗しました")
                     }
-                    if (selectedBoardId == target.id) selectedBoardId = null
-                    boardToDelete = null
                 }
             },
             onDismiss = { boardToDelete = null }

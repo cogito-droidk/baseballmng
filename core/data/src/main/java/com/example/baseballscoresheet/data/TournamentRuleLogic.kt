@@ -64,13 +64,7 @@ object TournamentRuleLogic {
         val noNewInning = config.noNewInningMinutes
             ?.takeIf { it > 0 }
             ?.coerceIn(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES, duration)
-        val maxPitch = config.pitchLimitMax.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
-        val rawWarning = config.pitchLimitWarning.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
-        val warningPitch = when {
-            maxPitch == 0 -> 0
-            rawWarning > maxPitch -> maxPitch
-            else -> rawWarning
-        }
+        val (warningPitch, maxPitch) = normalizePitchLimits(config.pitchLimitWarning, config.pitchLimitMax)
         val runsLimit = config.effectiveChangeRuleRunsLimit
             ?.coerceIn(1, TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
 
@@ -435,6 +429,73 @@ object TournamentRuleLogic {
             )
         }
     }
+
+    /**
+     * 警告球数・上限球数を安全な範囲（0..MAX_PITCH_LIMIT）へ正規化する。
+     * 上限が 0（無制限）のときは警告も 0 とし、警告 > 上限 の場合は警告を上限へ丸める。
+     */
+    fun normalizePitchLimits(warning: Int, max: Int): Pair<Int, Int> {
+        val safeMax = max.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
+        val rawWarning = warning.coerceIn(0, TournamentRuleConfig.MAX_PITCH_LIMIT)
+        val safeWarning = when {
+            safeMax == 0 -> 0
+            rawWarning > safeMax -> safeMax
+            else -> rawWarning
+        }
+        return safeWarning to safeMax
+    }
+
+    /**
+     * 現在の投球数と制限設定から球数アラート状態を判定する。
+     * 上限・警告ともに 0 以下の場合は無効（通知しない）。
+     */
+    fun evaluatePitchLimitState(
+        pitchCount: Int,
+        warning: Int,
+        max: Int
+    ): PitchLimitState {
+        val (safeWarning, safeMax) = normalizePitchLimits(warning, max)
+        return when {
+            safeMax > 0 && pitchCount >= safeMax -> PitchLimitState.MAX_REACHED
+            safeWarning > 0 && pitchCount >= safeWarning -> PitchLimitState.WARNING
+            else -> PitchLimitState.NONE
+        }
+    }
+
+    /**
+     * "HH:mm" 形式の終了予定時刻と現在分（0..1439）から残り分数（最小0）を計算する。
+     * 日跨ぎ（12時間以上の負差）を自動補正する。不正な形式の場合は null を返す。
+     */
+    fun calculateRemainingMinutes(scheduledEndTime: String, nowMinutes: Int): Int? {
+        val parts = scheduledEndTime.trim().split(":")
+        if (parts.size != 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        val endMin = h * 60 + m
+        val adjustedEnd = if (endMin < nowMinutes && (nowMinutes - endMin) > 720) {
+            endMin + 1440
+        } else {
+            endMin
+        }
+        return (adjustedEnd - nowMinutes).coerceAtLeast(0)
+    }
+
+    /**
+     * 残り時間が指定しきい値を上→下へ通過した瞬間かどうかを判定する。
+     */
+    fun crossedRemainingThreshold(
+        prevMinutes: Int?,
+        currentMinutes: Int?,
+        thresholdMinutes: Int
+    ): Boolean = prevMinutes != null && currentMinutes != null &&
+        prevMinutes > thresholdMinutes && currentMinutes <= thresholdMinutes
+}
+
+enum class PitchLimitState {
+    NONE,
+    WARNING,
+    MAX_REACHED
 }
 
 enum class MercyRuleState {

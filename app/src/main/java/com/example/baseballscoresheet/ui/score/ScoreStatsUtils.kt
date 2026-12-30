@@ -7,6 +7,7 @@ import com.example.baseballscoresheet.data.PitchingResponsibilityTracker
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.StatsFormatter
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.ui.toPositionShort
 
 enum class AtBatBadgeCategory {
@@ -504,13 +505,6 @@ object ScoreStatsUtils {
     /**
      * 終了予定時刻（"HH:mm"）と現在時刻（0時からの分数）から残り分数（最小0）を算出する。
      */
-    fun calculateRemainingMinutes(endTime: String, nowMinutes: Int): Int? {
-        val endMin = parseClockTimeToMinutes(endTime) ?: return null
-        val adjustedEnd = if (endMin < nowMinutes && (nowMinutes - endMin) > 720) {
-            endMin + 1440
-        } else {
-            endMin
-        }
-        return (adjustedEnd - nowMinutes).coerceAtLeast(0)
-    }
+    fun calculateRemainingMinutes(endTime: String, nowMinutes: Int): Int? =
+        TournamentRuleLogic.calculateRemainingMinutes(endTime, nowMinutes)
 }

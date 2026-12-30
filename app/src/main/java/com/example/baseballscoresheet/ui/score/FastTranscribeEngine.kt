@@ -1166,7 +1166,7 @@ object FastTranscribeEngine {
             pitcherId = pitcherId,
             pitchNumberInAtBat = 0,
             pitchResult = "走塁イベント",
-            playResultType = "走塁",
+            playResultType = "その他",
             playResultDetail = "タイブレーク配置",
             outsBefore = mode.outs,
             outsRecorded = 0,

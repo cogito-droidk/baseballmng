@@ -402,4 +402,32 @@ class TournamentRuleLogicTest {
         val noColdPreset = coldPreset.copy(changeRuleText = "コールドなし・5点打ち切り")
         assertEquals(5, TournamentRuleLogic.applyLegacyPreset(base, noColdPreset).changeRuleRunsLimit)
     }
+
+    @Test
+    fun normalizePitchLimits_and_evaluatePitchLimitState_guardZeroAndClamp() {
+        assertEquals(0 to 0, TournamentRuleLogic.normalizePitchLimits(60, 0))
+        assertEquals(50 to 50, TournamentRuleLogic.normalizePitchLimits(70, 50))
+        assertEquals(60 to 70, TournamentRuleLogic.normalizePitchLimits(60, 70))
+
+        // 上限 0（無制限）のとき 0球・100球いずれも通知しない
+        assertEquals(PitchLimitState.NONE, TournamentRuleLogic.evaluatePitchLimitState(0, 0, 0))
+        assertEquals(PitchLimitState.NONE, TournamentRuleLogic.evaluatePitchLimitState(100, 60, 0))
+
+        // 通常の警告・上限判定
+        assertEquals(PitchLimitState.NONE, TournamentRuleLogic.evaluatePitchLimitState(59, 60, 70))
+        assertEquals(PitchLimitState.WARNING, TournamentRuleLogic.evaluatePitchLimitState(60, 60, 70))
+        assertEquals(PitchLimitState.MAX_REACHED, TournamentRuleLogic.evaluatePitchLimitState(70, 60, 70))
+    }
+
+    @Test
+    fun calculateRemainingMinutes_and_crossedRemainingThreshold_workAcrossMidnight() {
+        assertEquals(30, TournamentRuleLogic.calculateRemainingMinutes("15:30", 15 * 60))
+        assertEquals(0, TournamentRuleLogic.calculateRemainingMinutes("14:00", 15 * 60))
+        assertEquals(30, TournamentRuleLogic.calculateRemainingMinutes("00:10", 23 * 60 + 40))
+        assertNull(TournamentRuleLogic.calculateRemainingMinutes("invalid", 600))
+
+        assertTrue(TournamentRuleLogic.crossedRemainingThreshold(11, 10, 10))
+        assertFalse(TournamentRuleLogic.crossedRemainingThreshold(10, 9, 10))
+        assertFalse(TournamentRuleLogic.crossedRemainingThreshold(null, 10, 10))
+    }
 }
