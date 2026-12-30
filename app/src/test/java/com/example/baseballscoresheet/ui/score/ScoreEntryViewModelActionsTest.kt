@@ -284,11 +284,14 @@ class ScoreEntryViewModelActionsTest {
         assertEquals("改名選手", updated2.name)
         assertEquals(88, updated2.defaultUniformNumber)
 
-        // addBenchPlayerForTeam（BENCH_ONLY）
+        // addBenchPlayerForTeam（BENCH_ONLY）は交代履歴を増やさない（quickEditPlayerの守備変更1件のみ）
         val beforeCount = repo.players.value.count { it.teamId == 5010L }
+        val beforeSubCount = vm.uiState.value.substitutions.size
+        assertEquals(1, beforeSubCount)
+        assertEquals("守備変更", vm.uiState.value.substitutions.first().type)
         vm.addBenchPlayerForTeam(teamId = 5010L, name = "新規控え", uniformNumber = 55, isTemporaryTeam = false)
         assertEquals(beforeCount + 1, repo.players.value.count { it.teamId == 5010L })
-        assertTrue(vm.uiState.value.substitutions.isEmpty())
+        assertEquals(beforeSubCount, vm.uiState.value.substitutions.size)
 
         // addPlayerAndSubstitute(BATTER)
         vm.addPlayerAndSubstitute(teamId = 5010L, name = "新規代打", uniformNumber = 56, substituteRole = "BATTER")
