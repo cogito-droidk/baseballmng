@@ -412,6 +412,7 @@ internal fun ScoreEntryViewModel.addBenchPlayerForTeamImpl(teamId: Long, name: S
  * 試合中に新しい控え選手を追加し、必要に応じて即座に投手交代・代打・代走として起用する
  * （相手チームの控え選手登録・交代にも対応）
  */
+@Suppress("CyclomaticComplexMethod")
 internal fun ScoreEntryViewModel.addPlayerAndSubstituteImpl(
     teamId: Long,
     name: String,

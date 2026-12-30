@@ -319,6 +319,7 @@ internal object ScoreSheetModelBuilder {
         val movedFromBases: MutableSet<Int> = mutableSetOf()
     )
 
+    @Suppress("CyclomaticComplexMethod")
     private fun processAtBatCompletion(ctx: ScoreSheetBuildContext, record: PitchRecord, evType: String) {
         val order = ctx.resolveOrderForRecord(record)
         if (order in ctx.ordersSeenInCol) {

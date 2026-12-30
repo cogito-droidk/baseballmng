@@ -575,6 +575,7 @@ object FastTranscribeEngine {
      * 直前の確定打球（EVENT_AT_BAT）へ例外進塁補正を適用して更新済み PitchRecord を返す。
      * 変更できない場合は null を返す。
      */
+    @Suppress("CyclomaticComplexMethod")
     fun adjustPreviousAtBatRecord(
         record: PitchRecord,
         adjustKind: FastTranscribeAdvanceAdjustKind

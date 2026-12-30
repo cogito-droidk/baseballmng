@@ -324,6 +324,7 @@ internal fun formatMatrixCellLabel(record: PitchRecord): String {
 /**
  * 記録済みプレイの打撃結果・送球経路・コメント・保留状態を後から修正するダイアログ
  */
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
 internal fun EditPlayRecordDialog(
     record: PitchRecord,
