@@ -469,7 +469,7 @@ object TeamGrowthQuestCalculator {
                 myScore = manual.myTeamScore
                 oppScore = manual.opponentScore
                 gameCount = manual.gameCountOverride.coerceAtLeast(0)
-                if (gameCount == 0) return@mapNotNull null
+                if (gameCount == 0) continue
                 outcome = if (manual.winsOverride != null || manual.lossesOverride != null || manual.drawsOverride != null) {
                     val w = manual.winsOverride ?: 0; val l = manual.lossesOverride ?: 0; val d = manual.drawsOverride ?: 0
                     when {
