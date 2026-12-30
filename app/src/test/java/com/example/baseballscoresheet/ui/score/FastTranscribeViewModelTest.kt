@@ -81,7 +81,7 @@ class FastTranscribeViewModelTest {
         val r2Original = PitchRecord(
             id = 11L, gameId = 1L, inning = 1, isTop = true,
             batterId = 102L, pitcherId = 201L, pitchNumberInAtBat = 1,
-            pitchResult = "ストライク", playResultType = null, playResultDetail = null,
+            pitchResult = "ボール", playResultType = null, playResultDetail = FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL,
             outsBefore = 0, outsRecorded = 0,
             runnerStatusBefore = "100", runnerStatusAfter = "100",
             battingOrder = 2, eventType = PitchRecord.EVENT_PITCH
@@ -216,7 +216,7 @@ class FastTranscribeViewModelTest {
         override val appSettings: StateFlow<AppSettings> = _appSettings
 
         override suspend fun insertPitchRecord(record: PitchRecord) {
-            _pitchRecords.value = _pitchRecords.value.filterNot { it.id == record.id } + record
+            _pitchRecords.value = (_pitchRecords.value.filterNot { it.id == record.id } + record).sortedBy { it.id }
         }
         override suspend fun deleteLastPitchRecord(gameId: Long) {
             val last = _pitchRecords.value.filter { it.gameId == gameId }.maxByOrNull { it.id } ?: return
