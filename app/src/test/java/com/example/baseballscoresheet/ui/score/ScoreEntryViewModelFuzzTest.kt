@@ -785,8 +785,8 @@ class ScoreEntryViewModelFuzzTest {
         assertEquals("$ctx [表] イニング投球数合計 == 投手投球数合計", sheetTop.inningColumnStats.values.sumOf { it.pitches }, hPitchers.sumOf { it.pitchCount })
         assertEquals("$ctx [裏] イニング投球数合計 == 投手投球数合計", sheetBottom.inningColumnStats.values.sumOf { it.pitches }, vPitchers.sumOf { it.pitchCount })
 
-        val topTotalOuts = records.filter { it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.map { it.outsRecorded }.sum()
-        val bottomTotalOuts = records.filter { !it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.map { it.outsRecorded }.sum()
+        val topTotalOuts = records.filter { it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.sumOf { it.outsRecorded ?: 0 }
+        val bottomTotalOuts = records.filter { !it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.sumOf { it.outsRecorded ?: 0 }
         assertEquals("$ctx [表] 相手投手アウト合計 == 表総アウト数", topTotalOuts, hPitchers.sumOf { it.outsRecorded })
         assertEquals("$ctx [裏] 相手投手アウト合計 == 裏総アウト数", bottomTotalOuts, vPitchers.sumOf { it.outsRecorded })
 

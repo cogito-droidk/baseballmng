@@ -144,7 +144,7 @@ class FastTranscribeFuzzTest {
                         targetBase = null
                     )
                     if (rRec != null) {
-                        assertTrue("seed=$seed runnerEvent outs<=3", (rRec.outsBefore ?: 0) + rRec.outsRecorded <= 3)
+                        assertTrue("seed=$seed runnerEvent outs<=3", (rRec.outsBefore ?: 0) + (rRec.outsRecorded ?: 0) <= 3)
                         records.add(rRec)
                     }
                 }
@@ -155,7 +155,7 @@ class FastTranscribeFuzzTest {
                     val adjKind = allAdjustKinds[rng.nextInt(allAdjustKinds.size)]
                     val updated = FastTranscribeEngine.adjustPreviousAtBatRecord(prev, adjKind)
                     if (updated != null) {
-                        val nextOuts = (updated.outsBefore ?: 0) + updated.outsRecorded
+                        val nextOuts = (updated.outsBefore ?: 0) + (updated.outsRecorded ?: 0)
                         assertTrue("seed=$seed adjust outs<=3: $nextOuts ($adjKind)", nextOuts <= 3)
                         val idx = records.indexOfFirst { it.id == prev.id }
                         if (idx >= 0) {
@@ -217,7 +217,7 @@ class FastTranscribeFuzzTest {
                         countAsPitch = rng.nextBoolean()
                     )
                     assertTrue("seed=$seed atBat outsBefore in 0..2", (rec.outsBefore ?: 0) in 0..2)
-                    assertTrue("seed=$seed atBat outsAfter<=3: ${(rec.outsBefore ?: 0) + rec.outsRecorded} ($kind)", (rec.outsBefore ?: 0) + rec.outsRecorded <= 3)
+                    assertTrue("seed=$seed atBat outsAfter<=3: ${(rec.outsBefore ?: 0) + (rec.outsRecorded ?: 0)} ($kind)", (rec.outsBefore ?: 0) + (rec.outsRecorded ?: 0) <= 3)
                     records.add(rec)
                     lastAtBat = rec
                 }
