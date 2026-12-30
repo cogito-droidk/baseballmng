@@ -57,6 +57,7 @@ data class RetroactiveValidationPreview(
  */
 object RetroactiveSubstitutionValidator {
 
+    @Suppress("CyclomaticComplexMethod")
     fun validateAndPreview(
         request: RetroactiveSubstitutionRequest,
         allPitchRecords: List<PitchRecord>,
