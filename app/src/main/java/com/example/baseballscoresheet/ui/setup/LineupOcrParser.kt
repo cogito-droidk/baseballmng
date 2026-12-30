@@ -60,7 +60,7 @@ data class LineupOcrParseResult(
 object LineupOcrParser {
 
     private val staffKeywords = listOf("監督", "コーチ", "スコアラー", "記録員", "主将", "部長", "マネージャー", "代表", "責任者")
-    private val reserveSectionKeywords = listOf("控え", "控", "ベンチ", "交代", "サブ", "リザーブ")
+    private val reserveSectionKeywords = listOf("控え", "控", "ベンチ", "サブ", "リザーブ")
     private val ignoreRowKeywords = listOf("大会名", "日時", "球場", "対戦", "先攻", "後攻", "チーム名", "メンバー表", "オーダー表", "スターティング")
 
     private val throwBatRegex = Regex("^[右左両][投・/\\s-]*[右左両]打?$")
@@ -134,8 +134,11 @@ object LineupOcrParser {
             if (!startsWithOrder && !isReservePlayerLike && staffKeywords.any { joined.contains(it) }) {
                 continue
             }
-            // 控えセクション開始の検出
-            if (reserveSectionKeywords.any { kw -> row.any { it.text == kw || it.text.contains("控え選手") || it.text.contains("ベンチ入り") } }) {
+            // 控えセクション開始の検出（「交代」単独トークンは打順途中にある場合に誤認しないよう除外）
+            val isReserveHeader = reserveSectionKeywords.any { kw ->
+                row.any { it.text == kw || it.text.contains("控え選手") || it.text.contains("ベンチ入り") }
+            } || (row.size == 1 && row.first().text == "交代")
+            if (isReserveHeader) {
                 inReserveSection = true
                 // ヘッダのみの行ならスキップ
                 val hasPlayerLikeData = row.any { parseUniformNumber(it.text) != null } && row.any { isLikelyPlayerName(it.text) }

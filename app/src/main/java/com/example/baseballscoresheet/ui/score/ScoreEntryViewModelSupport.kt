@@ -198,7 +198,21 @@ internal suspend fun restoreRetroactiveSnapshot(
         substitutions = snapshot.substitutionsBefore
     )
     if (snapshot.lineupsBefore.isNotEmpty()) {
-        repository.insertLineups(snapshot.lineupsBefore)
+        val game = repository.games.value.find { it.id == snapshot.gameId }
+        if (game != null) {
+            repository.insertTeamLineups(
+                gameId = game.id,
+                teamId = game.visitorTeamId,
+                teamLineups = snapshot.lineupsBefore.filter { it.teamId == game.visitorTeamId }
+            )
+            repository.insertTeamLineups(
+                gameId = game.id,
+                teamId = game.homeTeamId,
+                teamLineups = snapshot.lineupsBefore.filter { it.teamId == game.homeTeamId }
+            )
+        } else {
+            repository.insertLineups(snapshot.lineupsBefore)
+        }
     }
 }
 

@@ -202,21 +202,41 @@ class ScoreEntryViewModel(
         val visitorOrder = GameStateReducer.getTeamOrder(gameLineups, game.visitorTeamId)
         val homeOrder = GameStateReducer.getTeamOrder(gameLineups, game.homeTeamId)
 
+        fun resolvePlayerOrGuest(playerId: Long?, lineupHint: GameLineup? = null): Player? {
+            if (playerId == null || playerId == 0L || playerId == -1L) return null
+            allPlayers.find { it.id == playerId }?.let { return it }
+            val lu = lineupHint?.takeIf { it.playerId == playerId } ?: gameLineups.find { it.playerId == playerId }
+            return if (lu != null && (lu.playerId < 0L || lu.guestDisplayName.isNotBlank())) {
+                Player(
+                    id = lu.playerId,
+                    teamId = lu.teamId,
+                    name = lu.guestDisplayName.takeIf { it.isNotBlank() } ?: "助っ人",
+                    kana = "",
+                    defaultUniformNumber = lu.uniformNumber ?: Player.UNIFORM_NUMBER_NONE,
+                    throwBat = "右投右打",
+                    defaultPosition = lu.position,
+                    isActive = true,
+                    isTemporary = true
+                )
+            } else {
+                null
+            }
+        }
         val activeOrder = if (live.isTop) visitorOrder else homeOrder
         val activeIndex = if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex
         val currentBatterLineup = activeOrder.getOrNull(activeIndex)
-        val currentBatter = allPlayers.find { it.id == currentBatterLineup?.playerId }
+        val currentBatter = resolvePlayerOrGuest(currentBatterLineup?.playerId, currentBatterLineup)
 
         val nextIndex = if (activeOrder.isNotEmpty()) (activeIndex + 1) % activeOrder.size else 0
         val nextBatterLineup = activeOrder.getOrNull(nextIndex)
-        val nextBatter = allPlayers.find { it.id == nextBatterLineup?.playerId }
+        val nextBatter = resolvePlayerOrGuest(nextBatterLineup?.playerId, nextBatterLineup)
 
         val defenseTeamId = if (live.isTop) game.homeTeamId else game.visitorTeamId
         val defenseOrder = if (live.isTop) homeOrder else visitorOrder
         val currentPitcherLineup = gameLineups.find { it.teamId == defenseTeamId && it.position == "ピッチャー" }
             ?: defenseOrder.find { it.position == "ピッチャー" }
             ?: defenseOrder.firstOrNull()
-        val currentPitcher = allPlayers.find { it.id == currentPitcherLineup?.playerId }
+        val currentPitcher = resolvePlayerOrGuest(currentPitcherLineup?.playerId, currentPitcherLineup)
 
         val canFallbackUndo = undoStack.isEmpty() &&
             gameRecords.lastOrNull()?.let { last ->
@@ -243,9 +263,9 @@ class ScoreEntryViewModel(
             nextBatter = nextBatter,
             currentPitcherLineup = currentPitcherLineup,
             currentPitcher = currentPitcher,
-            runner1Player = allPlayers.find { it.id == live.runner1 },
-            runner2Player = allPlayers.find { it.id == live.runner2 },
-            runner3Player = allPlayers.find { it.id == live.runner3 },
+            runner1Player = resolvePlayerOrGuest(live.runner1),
+            runner2Player = resolvePlayerOrGuest(live.runner2),
+            runner3Player = resolvePlayerOrGuest(live.runner3),
             canUndo = gameRecords.isNotEmpty() && effectiveUndoRemaining > 0 && (undoStack.isNotEmpty() || canFallbackUndo),
             canRedo = redoStack.isNotEmpty()
         )
@@ -345,8 +365,8 @@ class ScoreEntryViewModel(
         if (isDroppedThirdStrike && (live.strikes < 2 || (live.outs < 2 && live.runner1 != null))) {
             return
         }
-        val batterId = state.currentBatter?.id ?: -1L
-        val pitcherId = state.currentPitcher?.id ?: -1L
+        val batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L
+        val pitcherId = state.currentPitcher?.id ?: state.currentPitcherLineup?.playerId ?: -1L
         val orderNum = state.currentBattingOrderNumber
 
         val statusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
@@ -481,8 +501,8 @@ class ScoreEntryViewModel(
                 }
                 if (!isAllowed) return@withLock
 
-                val batterId = state.currentBatter?.id ?: -1L
-                val pitcherId = state.currentPitcher?.id ?: -1L
+                val batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L
+                val pitcherId = state.currentPitcher?.id ?: state.currentPitcherLineup?.playerId ?: -1L
                 val orderNum = state.currentBattingOrderNumber
                 val status = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
 
@@ -585,8 +605,8 @@ class ScoreEntryViewModel(
             AppToast.show("第3アウトのフォース／打者アウト時の得点は記録できません")
             return
         }
-        val batterId = state.currentBatter?.id ?: -1L
-        val pitcherId = state.currentPitcher?.id ?: -1L
+        val batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L
+        val pitcherId = state.currentPitcher?.id ?: state.currentPitcherLineup?.playerId ?: -1L
         val orderNum = state.currentBattingOrderNumber
 
         val statusBefore = runnerBits(live.runner1 != null, live.runner2 != null, live.runner3 != null)
@@ -905,6 +925,9 @@ class ScoreEntryViewModel(
 
         val isAccompanyingBallBlocked = input.accompanyingPitch == "ボール" && live.balls >= 3
         val isAccompanyingStrikeBlocked = input.accompanyingPitch == "ストライク" && live.strikes >= 2
+        if (isAccompanyingBallBlocked || isAccompanyingStrikeBlocked) {
+            com.example.baseballscoresheet.ui.components.AppToast.info("フルカウント上限のため同時投球は記録しませんでした（打席結果から入力してください）")
+        }
         val attachedPitch = when {
             input.accompanyingPitch == "ボール" && !isAccompanyingBallBlocked -> "ボール"
             input.accompanyingPitch == "ストライク" && !isAccompanyingStrikeBlocked -> "ストライク"
@@ -917,7 +940,7 @@ class ScoreEntryViewModel(
                 gameId = gameId,
                 inning = live.inning,
                 isTop = live.isTop,
-                batterId = state.currentBatter?.id ?: -1L,
+                batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L,
                 pitcherId = pitcherId,
                 pitchNumberInAtBat = live.currentAtBatPitchCount + 1,
                 pitchResult = attachedPitch,
@@ -1049,8 +1072,8 @@ class ScoreEntryViewModel(
                     gameId = gameId,
                     inning = nextInning,
                     isTop = nextIsTop,
-                    batterId = state.currentBatter?.id ?: -1L,
-                    pitcherId = state.currentPitcher?.id ?: -1L,
+                    batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L,
+                    pitcherId = state.currentPitcher?.id ?: state.currentPitcherLineup?.playerId ?: -1L,
                     pitchNumberInAtBat = 0,
                     pitchResult = "チェンジ",
                     playResultType = "その他",
@@ -1119,8 +1142,8 @@ class ScoreEntryViewModel(
                     gameId = gameId,
                     inning = live.inning,
                     isTop = live.isTop,
-                    batterId = state.currentBatter?.id ?: -1L,
-                    pitcherId = state.currentPitcher?.id ?: -1L,
+                    batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L,
+                    pitcherId = state.currentPitcher?.id ?: state.currentPitcherLineup?.playerId ?: -1L,
                     battingOrderNumber = state.currentBattingOrderNumber,
                     preset = preset,
                     movements = movements,
@@ -1236,7 +1259,21 @@ class ScoreEntryViewModel(
                     repository.deletePitchRecord(entry.companionRecord.id)
                 }
                 if (entry.lineupsBefore != null) {
-                    repository.insertLineups(entry.lineupsBefore)
+                    val game = repository.games.value.find { it.id == gameId }
+                    if (game != null) {
+                        repository.insertTeamLineups(
+                            gameId = game.id,
+                            teamId = game.visitorTeamId,
+                            teamLineups = entry.lineupsBefore.filter { it.teamId == game.visitorTeamId }
+                        )
+                        repository.insertTeamLineups(
+                            gameId = game.id,
+                            teamId = game.homeTeamId,
+                            teamLineups = entry.lineupsBefore.filter { it.teamId == game.homeTeamId }
+                        )
+                    } else {
+                        repository.insertLineups(entry.lineupsBefore)
+                    }
                 }
                 if (entry.addedSubstitutions.isNotEmpty()) {
                     repository.deleteSubstitutions(entry.addedSubstitutions.map { it.id })

@@ -331,10 +331,18 @@ object StatsCalculator {
                             }
                         }
                         for (mv in rec.runnerMovements) {
-                            if (!mv.isOut && mv.playerId > 0L) {
+                            if (!mv.isOut && mv.playerId != 0L && mv.playerId != -1L && mv.toBase in 1..3) {
                                 when (mv.toBase) {
-                                    1 -> n1 = mv.playerId
-                                    2 -> n2 = mv.playerId
+                                    1 -> {
+                                        if (n1 != null && n1 != mv.playerId) {
+                                            if (n2 == null) n2 = n1 else if (n3 == null) n3 = n1
+                                        }
+                                        n1 = mv.playerId
+                                    }
+                                    2 -> {
+                                        if (n2 != null && n2 != mv.playerId && n3 == null) n3 = n2
+                                        n2 = mv.playerId
+                                    }
                                     3 -> n3 = mv.playerId
                                 }
                             }

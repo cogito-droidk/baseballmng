@@ -108,6 +108,7 @@ class AttendanceDataStore(
             val sorted = sortRecords(records)
             val sortedAliases = aliases
                 .filter { it.normalizedSourceName.isNotBlank() }
+                .distinctBy { it.teamId to it.normalizedSourceName }
                 .sortedWith(compareBy<AttendanceImportAlias> { it.teamId }.thenBy { it.normalizedSourceName })
             val ok = store.writeList(attendanceRecordsFile, sorted) &&
                 store.writeList(importAliasesFile, sortedAliases)

@@ -1,4 +1,4 @@
-package com.example.baseballscoresheet.ui.score
+﻿package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.GameLineup
@@ -10,6 +10,9 @@ import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.Team
 
 object GameStateReducer {
+
+    /** 負IDの助っ人を含め、未設定（0 / -1）以外の有効な選手IDかどうかを判定する。 */
+    internal fun isValidPlayerId(id: Long): Boolean = id != 0L && id != -1L
 
     val RUNNER_OUT_DETAILS = setOf("牽制死", "走塁死", "盗塁死", "離塁アウト", "挟殺死", "挟殺(アウト)", "オーバーラン死", "守備妨害")
 
@@ -176,7 +179,7 @@ object GameStateReducer {
             val lobRunners = listOfNotNull(runner1, runner2, runner3)
             if (battingIsTop) visitorStats.leftOnBase += lobRunners.size else homeStats.leftOnBase += lobRunners.size
             lobRunners.forEach { id ->
-                if (id > 0L) getBatter(id).leftOnBase++
+                if (isValidPlayerId(id)) getBatter(id).leftOnBase++
             }
             outs = 0
             runner1 = null
@@ -203,7 +206,7 @@ object GameStateReducer {
                 val lobRunners = listOfNotNull(runner1, runner2, runner3)
                 if (attackIsTop) visitorStats.leftOnBase += lobRunners.size else homeStats.leftOnBase += lobRunners.size
                 lobRunners.forEach { id ->
-                    if (id > 0L) getBatter(id).leftOnBase++
+                    if (isValidPlayerId(id)) getBatter(id).leftOnBase++
                 }
             }
 
@@ -257,7 +260,7 @@ object GameStateReducer {
             // 選手交代（代走・代打）
             if (evType == PitchRecord.EVENT_SUBSTITUTION) {
                 val newId = record.subNewPlayerId
-                if (newId != null && newId > 0L) {
+                if (newId != null && isValidPlayerId(newId)) {
                     val subBase = record.subBase
                     if (subBase != null) {
                         val replacedId = when (subBase) {
@@ -269,7 +272,7 @@ object GameStateReducer {
                         if (replacedId != null) {
                             responsibilityTracker.onPinchRunner(subBase, newId, replacedId)
                         }
-                    } else if (record.batterId > 0L &&
+                    } else if (isValidPlayerId(record.batterId) &&
                         (record.playResultDetail == "代打" ||
                             record.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))
                     ) {
@@ -280,7 +283,7 @@ object GameStateReducer {
             }
 
             // 投手投球数・ストライク/ボール集計（投球数補完レコードは総球数のみ加算）
-            if (isCountedPitch(record) && record.pitcherId > 0L) {
+            if (isCountedPitch(record) && isValidPlayerId(record.pitcherId)) {
                 val pStat = getPitcher(record.pitcherId)
                 pStat.pitchCount++
                 if (!PlayClassification.isPitchSupplementRecord(record)) {
@@ -304,7 +307,7 @@ object GameStateReducer {
             }
 
             // 暴投・ボークカウント
-            if (record.pitcherId > 0L) {
+            if (isValidPlayerId(record.pitcherId)) {
                 if (PlayClassification.isWildPitchRecord(record)) {
                     getPitcher(record.pitcherId).wildPitches++
                 }
@@ -326,7 +329,7 @@ object GameStateReducer {
             val preCountedScoredIds = mutableSetOf<Long>()
             if (record.runnerMovements.isNotEmpty()) {
                 record.runnerMovements.forEach { mv ->
-                    if (!mv.isOut && mv.toBase == 4 && mv.playerId > 0L) {
+                    if (!mv.isOut && mv.toBase == 4 && isValidPlayerId(mv.playerId)) {
                         getBatter(mv.playerId).runs++
                         preCountedScoredIds.add(mv.playerId)
                     }
@@ -345,7 +348,7 @@ object GameStateReducer {
                     runner2 = applied.r2
                     runner3 = applied.r3
                     outs += applied.outsAdded
-                    applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
+                    applied.scoredIds.forEach { if (isValidPlayerId(it) && it !in preCountedScoredIds) getBatter(it).runs++ }
                 } else {
                     // レガシーデータ用フォールバック
                     val legacy = applyLegacyAtBat(rec, recEffType, runner1, runner2, runner3)
@@ -354,7 +357,7 @@ object GameStateReducer {
                     runner3 = legacy.r3
                     outs += legacy.outsAdded
                     legacy.scoredIds.forEach {
-                        if (it > 0L) {
+                        if (isValidPlayerId(it)) {
                             getBatter(it).runs++
                             legacyScoredThisEvent.add(it)
                         }
@@ -371,7 +374,7 @@ object GameStateReducer {
                 val isSacFly = PlayClassification.isSacFly(rec)
                 val isStrikeout = PlayClassification.isStrikeout(rec)
 
-                if (rec.batterId > 0L) {
+                if (isValidPlayerId(rec.batterId)) {
                     val b = getBatter(rec.batterId)
                     b.plateAppearances++
                     b.rbi += rec.rbi
@@ -408,11 +411,11 @@ object GameStateReducer {
                     isHit -> {
                         attackTeamStats.atBats++
                         attackTeamStats.hits++
-                        if (rec.pitcherId > 0L) getPitcher(rec.pitcherId).hitsAllowed++
+                        if (isValidPlayerId(rec.pitcherId)) getPitcher(rec.pitcherId).hitsAllowed++
                     }
                     isWalkOrHbp -> {
                         attackTeamStats.walks++
-                        if (rec.pitcherId > 0L) {
+                        if (isValidPlayerId(rec.pitcherId)) {
                             if (isHbp) getPitcher(rec.pitcherId).hbpAllowed++
                             else getPitcher(rec.pitcherId).walksAllowed++
                         }
@@ -426,7 +429,7 @@ object GameStateReducer {
                     isStrikeout -> {
                         attackTeamStats.atBats++
                         attackTeamStats.strikeouts++
-                        if (rec.pitcherId > 0L) getPitcher(rec.pitcherId).strikeouts++
+                        if (isValidPlayerId(rec.pitcherId)) getPitcher(rec.pitcherId).strikeouts++
                     }
                     else -> {
                         attackTeamStats.atBats++
@@ -461,11 +464,11 @@ object GameStateReducer {
                                         val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
                                         runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
                                         outs += applied.outsAdded
-                                        applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
+                                        applied.scoredIds.forEach { if (isValidPlayerId(it) && it !in preCountedScoredIds) getBatter(it).runs++ }
                                     } else {
                                         applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
                                             scoredIds.forEach {
-                                                if (it > 0L) {
+                                                if (isValidPlayerId(it)) {
                                                     getBatter(it).runs++
                                                     legacyScoredThisEvent.add(it)
                                                 }
@@ -474,7 +477,7 @@ object GameStateReducer {
                                         }
                                     }
                                     val isHbpPitch = PlayClassification.isHbp(record)
-                                    if (record.batterId > 0L) {
+                                    if (isValidPlayerId(record.batterId)) {
                                         val b = getBatter(record.batterId)
                                         b.plateAppearances++
                                         if (isHbpPitch) b.hbp++ else b.walks++
@@ -482,7 +485,7 @@ object GameStateReducer {
                                     }
                                     attackTeamStats.walks++
                                     attackTeamStats.rbi += record.rbi
-                                    if (record.pitcherId > 0L) {
+                                    if (isValidPlayerId(record.pitcherId)) {
                                         if (isHbpPitch) getPitcher(record.pitcherId).hbpAllowed++
                                         else getPitcher(record.pitcherId).walksAllowed++
                                     }
@@ -508,12 +511,12 @@ object GameStateReducer {
                                         val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
                                         runner1 = applied.r1; runner2 = applied.r2; runner3 = applied.r3
                                         outs += applied.outsAdded
-                                        applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
+                                        applied.scoredIds.forEach { if (isValidPlayerId(it) && it !in preCountedScoredIds) getBatter(it).runs++ }
                                     } else {
                                         if (isStrikeoutSafe) {
                                             applyWalk(record, runner1, runner2, runner3).let { (n1, n2, n3, scoredIds) ->
                                                 scoredIds.forEach {
-                                                    if (it > 0L) {
+                                                    if (isValidPlayerId(it)) {
                                                         getBatter(it).runs++
                                                         legacyScoredThisEvent.add(it)
                                                     }
@@ -524,7 +527,7 @@ object GameStateReducer {
                                             outs++
                                         }
                                     }
-                                    if (record.batterId > 0L) {
+                                    if (isValidPlayerId(record.batterId)) {
                                         val b = getBatter(record.batterId)
                                         b.plateAppearances++
                                         b.atBats++
@@ -534,7 +537,7 @@ object GameStateReducer {
                                     attackTeamStats.rbi += record.rbi
                                     attackTeamStats.atBats++
                                     attackTeamStats.strikeouts++
-                                    if (record.pitcherId > 0L) getPitcher(record.pitcherId).strikeouts++
+                                    if (isValidPlayerId(record.pitcherId)) getPitcher(record.pitcherId).strikeouts++
 
                                     balls = 0; strikes = 0; currentAtBatPitches = 0; overCountPitchesInAtBat = 0
                                     currentInningBatterCount++
@@ -575,7 +578,7 @@ object GameStateReducer {
                         runner2 = applied.r2
                         runner3 = applied.r3
                         outs += applied.outsAdded
-                        applied.scoredIds.forEach { if (it > 0L && it !in preCountedScoredIds) getBatter(it).runs++ }
+                        applied.scoredIds.forEach { if (isValidPlayerId(it) && it !in preCountedScoredIds) getBatter(it).runs++ }
                     } else {
                         val legacy = applyLegacyRunnerEvent(record, effType, runner1, runner2, runner3)
                         runner1 = legacy.r1
@@ -583,7 +586,7 @@ object GameStateReducer {
                         runner3 = legacy.r3
                         outs += legacy.outsAdded
                         legacy.scoredIds.forEach {
-                            if (it > 0L) {
+                            if (isValidPlayerId(it)) {
                                 getBatter(it).runs++
                                 legacyScoredThisEvent.add(it)
                             }
@@ -605,11 +608,11 @@ object GameStateReducer {
             if (stolenRunners.isNotEmpty()) {
                 attackTeamStats.stolenBases += stolenRunners.size
                 stolenRunners.forEach { mv ->
-                    if (mv.playerId > 0L) getBatter(mv.playerId).stolenBases++
+                    if (isValidPlayerId(mv.playerId)) getBatter(mv.playerId).stolenBases++
                 }
             } else if (detail in PlayClassification.STEAL_EVENT_DETAILS) {
                 attackTeamStats.stolenBases++
-                if (record.batterId > 0L) getBatter(record.batterId).stolenBases++
+                if (isValidPlayerId(record.batterId)) getBatter(record.batterId).stolenBases++
             }
 
             // 責任走者・自責点（公認野球規則 9.16）および投手の奪アウト数加算
@@ -632,14 +635,14 @@ object GameStateReducer {
                 runnersAfter = Triple(runner1, runner2, runner3)
             )
             for (attr in responsibilityResult.runAttributions) {
-                if (attr.pitcherId > 0L) {
+                if (isValidPlayerId(attr.pitcherId)) {
                     val pStat = getPitcher(attr.pitcherId)
                     pStat.runsAllowed += attr.runsAllowed
                     pStat.earnedRuns += attr.earnedRuns
                 }
             }
             val outsGained = responsibilityResult.outsAdded
-            if (outsGained > 0 && record.pitcherId > 0L) {
+            if (outsGained > 0 && isValidPlayerId(record.pitcherId)) {
                 getPitcher(record.pitcherId).outsRecorded += outsGained
             }
 

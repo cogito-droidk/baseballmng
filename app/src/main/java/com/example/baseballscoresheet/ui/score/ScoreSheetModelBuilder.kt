@@ -83,11 +83,11 @@ internal object ScoreSheetModelBuilder {
                 }
                 if (evType == PitchRecord.EVENT_SUBSTITUTION) {
                     val newId = record.subNewPlayerId
-                    if (newId != null && newId > 0L) {
+                    if (newId != null && newId != 0L && newId != -1L) {
                         val subBase = record.subBase
-                        if (subBase != null && record.batterId > 0L) {
+                        if (subBase != null && record.batterId != 0L && record.batterId != -1L) {
                             respTracker.onPinchRunner(subBase, newId, record.batterId)
-                        } else if (record.playResultDetail == "代打" && record.batterId > 0L) {
+                        } else if (record.playResultDetail == "代打" && record.batterId != 0L && record.batterId != -1L) {
                             respTracker.onPinchHitter(newId, record.batterId)
                         }
                     }
@@ -198,7 +198,7 @@ internal object ScoreSheetModelBuilder {
 
         /** 走者ID単位の自責点判定（true=自責, false=非自責） */
         fun isCurrentRunEarned(runnerId: Long?): Boolean {
-            if (runnerId != null && runnerId > 0L) {
+            if (runnerId != null && runnerId != 0L && runnerId != -1L) {
                 currentRecordEarnedByRunner[runnerId]?.let { return it }
             }
             return !currentRecordFallbackUnearned
@@ -267,7 +267,7 @@ internal object ScoreSheetModelBuilder {
         }
 
         if (evType == PitchRecord.EVENT_SUBSTITUTION &&
-            record.playResultDetail in setOf("守備交代", "守備変更")
+            record.playResultDetail in setOf("守備交代", "守備変更", "投手交代")
         ) {
             processDefenseSubstitution(ctx, record)
         }
@@ -338,7 +338,7 @@ internal object ScoreSheetModelBuilder {
         } else if (record.playResultDetail == "投手交代" && record.memo.contains("→")) {
             // 投手⇄野手スワップ（旧投手の野手移動）も守備変更ラベルへ反映
             val fromPos = ScoreSheetFieldingBuilder.extractPositionTokenBeforeArrow(record.memo)
-            if (fromPos != null && fromPos != 1 && record.batterId > 0L) {
+            if (fromPos != null && fromPos != 1 && record.batterId != 0L && record.batterId != -1L) {
                 val oldPitcher = ctx.opponentPlayers.find { it.id == record.batterId }
                     ?: ctx.allPlayers.find { it.id == record.batterId }
                 val oldName = oldPitcher?.name?.trim()?.split(Regex("[\\s　]+"))?.firstOrNull()?.take(4)
@@ -360,7 +360,7 @@ internal object ScoreSheetModelBuilder {
                 else -> null
             }
             if (newId != null && oldKey != null) {
-                if (record.batterId > 0L) {
+                if (record.batterId != 0L && record.batterId != -1L) {
                     ctx.runnerPlayerToKey.remove(record.batterId)
                 }
                 ctx.runnerPlayerToKey[newId] = oldKey
@@ -377,8 +377,8 @@ internal object ScoreSheetModelBuilder {
         } else if (record.playResultDetail == "代打") {
             val subOrder = record.battingOrder
             if (subOrder != null && subOrder in 1..ctx.orderCount) {
-                if (record.batterId > 0L) ctx.ensurePlayerInOrder(subOrder, record.batterId)
-                if (newId != null && newId > 0L) ctx.ensurePlayerInOrder(subOrder, newId)
+                if (record.batterId != 0L && record.batterId != -1L) ctx.ensurePlayerInOrder(subOrder, record.batterId)
+                if (newId != null && newId != 0L && newId != -1L) ctx.ensurePlayerInOrder(subOrder, newId)
             }
         }
     }
@@ -594,11 +594,11 @@ internal object ScoreSheetModelBuilder {
         val a3 = record.runnerStatusAfter.getOrNull(2) == '1'
         val detail = record.playResultDetail.orEmpty()
         if (detail == "本塁打" || detail == "ランニング本塁打") {
-            if (record.batterId > 0L) result.add(record.batterId)
+            if (record.batterId != 0L && record.batterId != -1L) result.add(record.batterId)
         }
         fun addIfScored(baseIndex: Int, afterOccupied: Boolean, key: Pair<Int, Int>?) {
             val id = key?.let { ctx.cellMap[it]?.batterId } ?: return
-            if (record.runnerStatusBefore.getOrNull(baseIndex) == '1' && !afterOccupied && id > 0L) {
+            if (record.runnerStatusBefore.getOrNull(baseIndex) == '1' && !afterOccupied && id != 0L && id != -1L) {
                 result.add(id)
             }
         }
@@ -721,7 +721,7 @@ internal object ScoreSheetModelBuilder {
             )
         }
         val allRows = rows + defenseOnlyRows
-        val activePitcherIds = teamRecords.map { it.pitcherId }.filter { it > 0L }.distinct()
+        val activePitcherIds = teamRecords.map { it.pitcherId }.filter { it != 0L && it != -1L }.distinct()
         val opponentPitcherList = activePitcherIds.mapNotNull { pid ->
             val p = ctx.opponentPlayers.find { it.id == pid } ?: ctx.allPlayers.find { it.id == pid }
             val stats = liveState.pitcherStatsMap[pid] ?: PitcherGameStats(pid)

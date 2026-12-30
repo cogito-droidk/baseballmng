@@ -469,14 +469,20 @@ internal fun createScoreboardShareBitmap(
     val scaledInnHeaderPaint = Paint(cellHeaderPaint).apply {
         if (innColW < 48f) textSize = (textSize * (innColW / 48f)).coerceAtLeast(14f)
     }
+    val scaledCellPaint = Paint(cellPaint).apply {
+        if (innColW < 48f) textSize = (textSize * (innColW / 48f)).coerceAtLeast(14f)
+    }
+    val scaledTotalCellPaint = Paint(totalCellPaint).apply {
+        if (innColW < 48f) textSize = (textSize * (innColW / 48f)).coerceAtLeast(14f)
+    }
     for (inn in 1..maxInn) {
         val cx = tableLeft + teamColW + (inn - 0.5f) * innColW
         canvas.drawText(inn.toString(), cx, topY + 34f, scaledInnHeaderPaint)
     }
     val rheStartX = tableLeft + teamColW + inningAreaW
-    canvas.drawText("計", rheStartX + rheColW * 0.5f, topY + 34f, cellHeaderPaint)
-    canvas.drawText("安", rheStartX + rheColW * 1.5f, topY + 34f, cellHeaderPaint)
-    canvas.drawText("失", rheStartX + rheColW * 2.5f, topY + 34f, cellHeaderPaint)
+    canvas.drawText("計", rheStartX + rheColW * 0.5f, topY + 34f, scaledInnHeaderPaint)
+    canvas.drawText("安", rheStartX + rheColW * 1.5f, topY + 34f, scaledInnHeaderPaint)
+    canvas.drawText("失", rheStartX + rheColW * 2.5f, topY + 34f, scaledInnHeaderPaint)
 
     // 先攻行 / 後攻行
     val vY = topY + headerH
@@ -507,12 +513,12 @@ internal fun createScoreboardShareBitmap(
                 emptyPlaceholder = ""
             )
             val cx = tableLeft + teamColW + (inn - 0.5f) * innColW
-            canvas.drawText(cellText, cx, textY, cellPaint)
+            canvas.drawText(cellText, cx, textY, scaledCellPaint)
         }
         val st = if (isTopTeam) liveState.visitorTeamStats else liveState.homeTeamStats
-        canvas.drawText(st.runs.toString(), rheStartX + rheColW * 0.5f, textY, totalCellPaint)
-        canvas.drawText(st.hits.toString(), rheStartX + rheColW * 1.5f, textY, cellPaint)
-        canvas.drawText(st.errors.toString(), rheStartX + rheColW * 2.5f, textY, cellPaint)
+        canvas.drawText(st.runs.toString(), rheStartX + rheColW * 0.5f, textY, scaledTotalCellPaint)
+        canvas.drawText(st.hits.toString(), rheStartX + rheColW * 1.5f, textY, scaledCellPaint)
+        canvas.drawText(st.errors.toString(), rheStartX + rheColW * 2.5f, textY, scaledCellPaint)
     }
 
     drawTeamRow(vY, visitorAbbr.ifBlank { visitorName }, isTopTeam = true)

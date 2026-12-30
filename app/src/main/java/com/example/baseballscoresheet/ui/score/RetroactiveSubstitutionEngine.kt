@@ -167,10 +167,13 @@ object RetroactiveSubstitutionEngine {
             // 次の公式交代（PitchRecord または GameSubstitution）で自動停止
             if (!shouldStop && request.endMode == RetroactiveEndMode.AUTO_STOP && rec.id != firstRecord.id) {
                 val isSubEvent = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
-                val sameInningSwitchSub = if (rec.inning == firstRecord.inning && request.type == RetroactiveSubType.PITCHER) {
+                val sameInningSwitchSub = if (rec.inning == firstRecord.inning) {
                     sameInningNoMarkerSubs.firstOrNull { sub ->
-                        val isDifferentInPlayer = sub.inPlayerId > 0L && sub.inPlayerId != request.oldPlayerId
-                        isDifferentInPlayer && rec.pitcherId == sub.inPlayerId
+                        val isDifferentInPlayer = sub.inPlayerId != 0L && sub.inPlayerId != -1L && sub.inPlayerId != request.oldPlayerId
+                        when (request.type) {
+                            RetroactiveSubType.PITCHER -> isDifferentInPlayer && rec.pitcherId == sub.inPlayerId
+                            RetroactiveSubType.DEFENSE -> isDifferentInPlayer && matchesDefenseTarget(sub)
+                        }
                     }
                 } else {
                     null

@@ -300,14 +300,16 @@ internal class BackupCoordinator(
             val cleanDispatchPlans = backup.dispatchPlans.distinctBy { it.id }
             val cleanTournamentBoards = backup.tournamentBoards?.distinctBy { it.id }
 
+            val cleanSeasonPlayers = backup.seasonPlayers.distinctBy { it.seasonId to it.playerId }
+            val cleanSeasonCoaches = backup.seasonCoaches.distinctBy { it.seasonId to it.coachId }
             if (includeRoster) {
                 val ok = teamStore.replaceRosterFromBackup(
                     teams = cleanTeams,
                     players = cleanPlayers,
                     coaches = cleanCoaches,
                     teamSeasons = cleanTeamSeasons,
-                    seasonPlayers = backup.seasonPlayers,
-                    seasonCoaches = backup.seasonCoaches,
+                    seasonPlayers = cleanSeasonPlayers,
+                    seasonCoaches = cleanSeasonCoaches,
                     teamDivisions = cleanTeamDivisions
                 )
                 if (!ok) {
@@ -338,7 +340,9 @@ internal class BackupCoordinator(
             }
 
             if (includeGames) {
-                val importedGameLineups = backup.lineups.filter { it.gameId in backupGameIds }
+                val importedGameLineups = backup.lineups
+                    .filter { it.gameId in backupGameIds }
+                    .distinctBy { Triple(it.gameId, it.teamId, it.playerId) }
                 val ok = gameStore.replaceLineupsFromBackup(importedGameLineups)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -368,7 +372,9 @@ internal class BackupCoordinator(
                         }
                         backup.lineups.filter { it.gameId in backupPlanIds && it.gameId !in backupGameIds }
                     }
-                val importedPlanLineups = rawPlanLineups.filter { it.gameId in backupPlanIds }
+                val importedPlanLineups = rawPlanLineups
+                    .filter { it.gameId in backupPlanIds }
+                    .distinctBy { Triple(it.gameId, it.teamId, it.playerId) }
                 val okPlan = gameStore.replacePlanLineupsFromBackup(importedPlanLineups)
                 if (!okPlan) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -422,9 +428,11 @@ internal class BackupCoordinator(
             }
 
             if (includeAttendance) {
+                val cleanAliases = backup.attendanceImportAliases
+                    .distinctBy { it.teamId to it.normalizedSourceName }
                 val ok = attendanceStore.replaceFromBackup(
                     records = cleanAttendanceRecords,
-                    aliases = backup.attendanceImportAliases
+                    aliases = cleanAliases
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -433,9 +441,11 @@ internal class BackupCoordinator(
             }
 
             if (includeDispatch) {
+                val cleanSeasonVehicles = backup.seasonVehicles
+                    .distinctBy { it.seasonId to it.vehicleId }
                 val ok = dispatchStore.replaceFromBackup(
                     vehicles = cleanTeamVehicles,
-                    seasonVehicles = backup.seasonVehicles,
+                    seasonVehicles = cleanSeasonVehicles,
                     dispatchPlans = cleanDispatchPlans
                 )
                 if (!ok) {
