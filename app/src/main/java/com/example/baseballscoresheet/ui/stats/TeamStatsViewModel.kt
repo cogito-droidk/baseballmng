@@ -22,8 +22,6 @@ import com.example.baseballscoresheet.data.PitcherStats
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PlayerAbilityCalculator
 import com.example.baseballscoresheet.data.PlayerAbilityProfile
-import com.example.baseballscoresheet.data.PracticeToolsData
-import com.example.baseballscoresheet.data.PracticeToolsLogic
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.SeasonPlayer
 import com.example.baseballscoresheet.data.StatsCalculator
@@ -317,21 +315,13 @@ class TeamStatsViewModel(
         val recentWindowGames: Int = StatsTrendCalculator.DEFAULT_RECENT_WINDOW_GAMES
     )
 
-    private data class GameAndToolsAux(
-        val lineups: List<GameLineup>,
-        val substitutions: List<GameSubstitution>,
-        val attendanceRecords: List<AttendanceRecord>,
-        val practiceToolsData: PracticeToolsData
-    )
-
     private data class AuxiliaryData(
         val divisions: List<TeamDivision>,
         val seasons: List<TeamSeason>,
         val seasonPlayers: List<SeasonPlayer>,
         val lineups: List<GameLineup>,
         val substitutions: List<GameSubstitution>,
-        val attendanceRecords: List<AttendanceRecord>,
-        val practiceToolsData: PracticeToolsData = PracticeToolsData()
+        val attendanceRecords: List<AttendanceRecord>
     )
 
     val uiState: StateFlow<TeamStatsUiState> = combine(
@@ -370,20 +360,18 @@ class TeamStatsViewModel(
             combine(
                 repository.lineups,
                 repository.substitutions,
-                repository.attendanceRecords,
-                repository.practiceToolsData
-            ) { lineups, substitutions, attendanceRecords, practiceToolsData ->
-                GameAndToolsAux(lineups, substitutions, attendanceRecords, practiceToolsData)
+                repository.attendanceRecords
+            ) { lineups, substitutions, attendanceRecords ->
+                Triple(lineups, substitutions, attendanceRecords)
             }
-        ) { (divisions, seasons, seasonPlayers), gt ->
+        ) { (divisions, seasons, seasonPlayers), (lineups, substitutions, attendanceRecords) ->
             AuxiliaryData(
                 divisions = divisions,
                 seasons = seasons,
                 seasonPlayers = seasonPlayers,
-                lineups = gt.lineups,
-                substitutions = gt.substitutions,
-                attendanceRecords = gt.attendanceRecords,
-                practiceToolsData = gt.practiceToolsData
+                lineups = lineups,
+                substitutions = substitutions,
+                attendanceRecords = attendanceRecords
             )
         },
         filterFlow,

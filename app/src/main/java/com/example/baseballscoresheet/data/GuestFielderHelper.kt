@@ -59,7 +59,8 @@ object GuestFielderHelper {
                 it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
                 it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
                 it.eventType != PitchRecord.EVENT_RUNNER &&
-                !PlayClassification.isNonAtBatPitchResult(it.pitchResult)
+                !PlayClassification.isNonAtBatPitchResult(it.pitchResult) &&
+                !PlayClassification.isPitchSupplementRecord(it)
         }
         return !hasAtBat
     }

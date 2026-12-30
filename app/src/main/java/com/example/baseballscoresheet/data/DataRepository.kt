@@ -175,14 +175,16 @@ interface DataRepository {
         distanceMeters: Double,
         sessionSpeedsKmh: List<Double>,
         measuredAt: Long = System.currentTimeMillis()
-    ) {}
+    ): Boolean = false
     suspend fun saveBaseRunningSession(
         playerId: Long,
         baseLengthMeters: Double,
         baseCount: Int,
         sessionMillis: List<Long>,
         measuredAt: Long = System.currentTimeMillis()
-    ) {}
+    ): Boolean = false
+    suspend fun deleteSpeedGunSummary(playerId: Long, distanceMeters: Double): Boolean = false
+    suspend fun deleteBaseRunningSummary(playerId: Long, baseLengthMeters: Double, baseCount: Int): Boolean = false
 
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
@@ -425,7 +427,10 @@ class DefaultDataRepository(
         teamStore.deleteTeam(teamId)
     }
     override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
-    override suspend fun deletePlayer(playerId: Long) = afterInit { teamStore.deletePlayer(playerId) }
+    override suspend fun deletePlayer(playerId: Long) = afterInit {
+        teamStore.deletePlayer(playerId)
+        practiceToolsStore.deleteSummariesForPlayer(playerId)
+    }
     override suspend fun setMyTeam(teamId: Long) = afterInit { teamStore.setMyTeam(teamId) }
     override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
     override suspend fun deleteCoach(coachId: Long) = afterInit { teamStore.deleteCoach(coachId) }
@@ -814,7 +819,7 @@ class DefaultDataRepository(
         distanceMeters: Double,
         sessionSpeedsKmh: List<Double>,
         measuredAt: Long
-    ) = afterInitUnit {
+    ): Boolean = afterInit {
         practiceToolsStore.saveSpeedGunSession(playerId, distanceMeters, sessionSpeedsKmh, measuredAt)
     }
     override suspend fun saveBaseRunningSession(
@@ -823,8 +828,18 @@ class DefaultDataRepository(
         baseCount: Int,
         sessionMillis: List<Long>,
         measuredAt: Long
-    ) = afterInitUnit {
+    ): Boolean = afterInit {
         practiceToolsStore.saveBaseRunningSession(playerId, baseLengthMeters, baseCount, sessionMillis, measuredAt)
+    }
+    override suspend fun deleteSpeedGunSummary(playerId: Long, distanceMeters: Double): Boolean = afterInit {
+        practiceToolsStore.deleteSpeedGunSummary(playerId, distanceMeters)
+    }
+    override suspend fun deleteBaseRunningSummary(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int
+    ): Boolean = afterInit {
+        practiceToolsStore.deleteBaseRunningSummary(playerId, baseLengthMeters, baseCount)
     }
 
     // --- アプリ設定 ---

@@ -124,7 +124,7 @@ fun GameFlowGraphCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "⭐ 影のMVP（ターニングポイント）",
+                                text = "影のMVP（ターニングポイント）",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer

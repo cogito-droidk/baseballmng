@@ -80,14 +80,16 @@ object PitcherRelaySimulator {
         firstInningSpike: Int?
     ): PitcherRelayPlan {
         val warnings = mutableListOf<String>()
-        val eligible = candidates.filter { c ->
-            if (forbidPitcherCatcherSameGame && c.isAssignedCatcher) {
-                warnings.add("${c.name}さんは捕手予定のためルール上登板不可")
-                false
-            } else {
-                true
+        val eligible = candidates
+            .distinctBy { it.playerId }
+            .filter { c ->
+                if (forbidPitcherCatcherSameGame && c.isAssignedCatcher) {
+                    warnings.add("${c.name}さんは捕手予定のためルール上登板不可")
+                    false
+                } else {
+                    true
+                }
             }
-        }
 
         if (eligible.isEmpty()) {
             return PitcherRelayPlan(

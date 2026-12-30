@@ -122,8 +122,77 @@ class PracticeToolsLogicTest {
     @Test
     fun parseCustomDistanceMeters_validatesBounds() {
         assertEquals(15.5, PracticeToolsLogic.parseCustomDistanceMeters("15.5") ?: 0.0, 0.001)
+        assertEquals(15.5, PracticeToolsLogic.parseCustomDistanceMeters("15,5") ?: 0.0, 0.001)
         assertNull(PracticeToolsLogic.parseCustomDistanceMeters("0.5"))
         assertNull(PracticeToolsLogic.parseCustomDistanceMeters("abc"))
         assertNull(PracticeToolsLogic.parseCustomDistanceMeters("100"))
+    }
+
+    @Test
+    fun migrateLegacyRecordsIfNeeded_mergesWithExistingSummariesAndClearsLegacyArrays() {
+        val data = PracticeToolsData(
+            speedGunRecords = listOf(
+                SpeedGunRecord(id = 0L, playerId = 10L, distanceMeters = 16.001, speedKmh = 95.0, measuredAt = 50L),
+                SpeedGunRecord(id = 0L, playerId = 10L, distanceMeters = 16.004, speedKmh = 88.0, measuredAt = 120L)
+            ),
+            baseRunningRecords = listOf(
+                BaseRunningRecord(
+                    id = 0L, playerId = 10L, baseLengthMeters = 23.0, baseCount = 1,
+                    elapsedMillis = 3600L, speedMps = 6.39, measuredAt = 50L
+                )
+            ),
+            speedGunSummaries = listOf(
+                SpeedGunSummary(
+                    playerId = 10L, distanceMeters = 16.0,
+                    latestAvgKmh = 82.0, latestMaxKmh = 84.0, latestDate = 100L,
+                    pbMaxKmh = 84.0, sampleCount = 3
+                )
+            ),
+            baseRunningSummaries = listOf(
+                BaseRunningSummary(
+                    playerId = 10L, drillType = "23.00m_x1",
+                    baseLengthMeters = 23.0, baseCount = 1,
+                    latestAvgMillis = 4000L, latestBestMillis = 3900L, latestBestMps = 5.90,
+                    latestDate = 100L, pbBestMillis = 3900L, pbBestMps = 5.90, sampleCount = 2
+                )
+            )
+        )
+        val migrated = PracticeToolsLogic.migrateLegacyRecordsIfNeeded(data)
+        assertTrue(migrated.speedGunRecords.isEmpty())
+        assertTrue(migrated.baseRunningRecords.isEmpty())
+        assertEquals(1, migrated.speedGunSummaries.size)
+        val sSum = migrated.speedGunSummaries.first()
+        assertEquals(120L, sSum.latestDate)
+        assertEquals(88.0, sSum.latestMaxKmh, 0.01)
+        assertEquals(95.0, sSum.pbMaxKmh, 0.01)
+
+        assertEquals(1, migrated.baseRunningSummaries.size)
+        val rSum = migrated.baseRunningSummaries.first()
+        assertEquals(100L, rSum.latestDate)
+        assertEquals(3900L, rSum.latestBestMillis)
+        assertEquals(3600L, rSum.pbBestMillis)
+    }
+
+    @Test
+    fun mergeSummaries_picksNewestLatestValuesAndBestPb() {
+        val mergedSpeed = PracticeToolsLogic.mergeSpeedGunSummaries(
+            listOf(
+                SpeedGunSummary(10L, 16.0, latestAvgKmh = 90.0, latestMaxKmh = 94.0, latestDate = 10L, pbMaxKmh = 94.0, sampleCount = 3),
+                SpeedGunSummary(10L, 16.0, latestAvgKmh = 80.0, latestMaxKmh = 82.0, latestDate = 20L, pbMaxKmh = 82.0, sampleCount = 2)
+            )
+        )
+        assertEquals(1, mergedSpeed.size)
+        assertEquals(80.0, mergedSpeed.first().latestAvgKmh, 0.01)
+        assertEquals(94.0, mergedSpeed.first().pbMaxKmh, 0.01)
+
+        val mergedRun = PracticeToolsLogic.mergeBaseRunningSummaries(
+            listOf(
+                BaseRunningSummary(10L, "23.00m_x1", 23.0, 1, 3800L, 3700L, 6.2, 10L, 3700L, 6.2, 2),
+                BaseRunningSummary(10L, "23.00m_x1", 23.0, 1, 4100L, 4000L, 5.75, 20L, 4000L, 5.75, 2)
+            )
+        )
+        assertEquals(1, mergedRun.size)
+        assertEquals(4100L, mergedRun.first().latestAvgMillis)
+        assertEquals(3700L, mergedRun.first().pbBestMillis)
     }
 }

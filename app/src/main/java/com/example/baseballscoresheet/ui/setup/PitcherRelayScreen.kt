@@ -334,7 +334,7 @@ private fun RelayPlanCard(plan: PitcherRelayPlan) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "⚠ $warn",
+                        text = warn,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

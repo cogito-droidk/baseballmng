@@ -71,9 +71,9 @@ fun ScoreHealthCheckCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (report.isAllClear) {
-                        "✅ 記録チェック済"
+                        "記録チェック済"
                     } else {
-                        "🩺 スコア診断（要確認 ${report.issueCount}）"
+                        "スコア診断（要確認 ${report.issueCount}）"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -119,7 +119,7 @@ fun ScoreHealthCheckSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "✅ オールクリア！記録はバッチリです",
+                        text = "オールクリア！記録はバッチリです",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
