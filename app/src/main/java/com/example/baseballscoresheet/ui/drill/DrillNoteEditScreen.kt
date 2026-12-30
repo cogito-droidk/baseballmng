@@ -238,9 +238,13 @@ fun DrillNoteEditScreen(
                     )
                     scope.launch {
                         try {
-                            repository.insertDrillNote(newNote)
-                            AppToast.show(if (isNew) "メモを保存しました" else "変更を保存しました")
-                            onBack()
+                            val saved = repository.insertDrillNote(newNote)
+                            if (saved) {
+                                AppToast.show(if (isNew) "メモを保存しました" else "変更を保存しました")
+                                onBack()
+                            } else {
+                                AppToast.show("メモの保存に失敗しました")
+                            }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (_: Exception) {

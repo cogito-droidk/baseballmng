@@ -127,7 +127,11 @@ fun ManualGameEntryScreen(
                         endReason = endReason,
                         editGameId = entryData.editingGame?.id
                     )
-                    if (ok) onSaved()
+                    if (ok) {
+                        onSaved()
+                    } else {
+                        com.example.baseballscoresheet.ui.components.AppToast.show("保存に失敗しました。入力内容を確認して再度お試しください")
+                    }
                 } finally {
                     isSaving = false
                 }

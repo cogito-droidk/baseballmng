@@ -108,14 +108,16 @@ internal fun DecibelMeterTab(
         if (jobToStop != null || rec != null) {
             releaseJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
                 jobToStop?.cancel()
-                runCatching { jobToStop?.join() }
-                runCatching { prevRelease?.join() }
                 if (rec != null) {
                     runCatching {
                         if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                             rec.stop()
                         }
                     }
+                }
+                runCatching { jobToStop?.join() }
+                runCatching { prevRelease?.join() }
+                if (rec != null) {
                     runCatching { rec.release() }
                 }
             }

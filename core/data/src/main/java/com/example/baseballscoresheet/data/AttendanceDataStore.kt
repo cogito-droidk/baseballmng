@@ -98,6 +98,21 @@ class AttendanceDataStore(
         }
     }
 
+    suspend fun removeSeasonReference(seasonId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            var changed = false
+            val updated = _attendanceRecords.value.map { ar ->
+                if (ar.seasonId == seasonId) {
+                    changed = true
+                    ar.copy(seasonId = null)
+                } else ar
+            }
+            if (changed && store.writeList(attendanceRecordsFile, updated)) {
+                _attendanceRecords.value = updated
+            }
+        }
+    }
+
     suspend fun replaceFromBackup(
         records: List<AttendanceRecord>,
         aliases: List<AttendanceImportAlias> = emptyList()

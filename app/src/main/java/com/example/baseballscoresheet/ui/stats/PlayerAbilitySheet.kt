@@ -960,7 +960,16 @@ private fun PlayerCardShareDialog(
                     detectTransformGestures { _, pan, zoom, _ ->
                         val nextScale = (zoomScale * zoom).coerceIn(1f, 3f)
                         zoomScale = nextScale
-                        panOffset = if (nextScale > 1f) panOffset + pan else Offset.Zero
+                        panOffset = if (nextScale > 1f) {
+                            val maxOffsetX = (size.width * (nextScale - 1f)) / 2f
+                            val maxOffsetY = (size.height * (nextScale - 1f)) / 2f
+                            Offset(
+                                x = (panOffset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
+                                y = (panOffset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
+                            )
+                        } else {
+                            Offset.Zero
+                        }
                     }
                 },
             contentAlignment = Alignment.TopCenter
@@ -977,7 +986,7 @@ private fun PlayerCardShareDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(rememberScrollState(), enabled = zoomScale <= 1.01f)
                         .padding(AppSpacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)

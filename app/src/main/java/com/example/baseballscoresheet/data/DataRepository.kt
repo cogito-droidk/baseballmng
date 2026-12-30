@@ -155,7 +155,7 @@ interface DataRepository {
     suspend fun resetRotationStationTemplatesToDefault()
 
     val drillNotes: StateFlow<List<DrillNote>>
-    suspend fun insertDrillNote(note: DrillNote)
+    suspend fun insertDrillNote(note: DrillNote): Boolean
     suspend fun deleteDrillNote(noteId: Long)
     suspend fun toggleDrillFavorite(noteId: Long)
 
@@ -431,6 +431,10 @@ class DefaultDataRepository(
         orphanAttendanceIds.forEach { recordId ->
             attendanceStore.deleteAttendanceRecord(recordId)
         }
+        val teamPlayerIds = teamStore.players.value.filter { it.teamId == teamId }.map { it.id }
+        teamPlayerIds.forEach { playerId ->
+            practiceToolsStore.deleteSummariesForPlayer(playerId)
+        }
         teamStore.deleteTeam(teamId)
     }
     override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
@@ -482,7 +486,15 @@ class DefaultDataRepository(
 
     override suspend fun updateSeason(season: TeamSeason) = afterInit { teamStore.updateSeason(season) }
     override suspend fun setCurrentSeason(teamId: Long, seasonId: Long) = afterInit { teamStore.setCurrentSeason(teamId, seasonId) }
-    override suspend fun deleteSeason(seasonId: Long) = afterInit { teamStore.deleteSeason(seasonId) }
+    override suspend fun deleteSeason(seasonId: Long) = afterInit {
+        withContext(ioDispatcher) {
+            gameStore.removeSeasonReference(seasonId)
+            practiceStore.removeSeasonReference(seasonId)
+            attendanceStore.removeSeasonReference(seasonId)
+            dispatchStore.removeSeasonReference(seasonId)
+            teamStore.deleteSeason(seasonId)
+        }
+    }
     override suspend fun upsertSeasonPlayer(seasonPlayer: SeasonPlayer) = afterInit { teamStore.upsertSeasonPlayer(seasonPlayer) }
     override suspend fun upsertSeasonCoach(seasonCoach: SeasonCoach) = afterInit { teamStore.upsertSeasonCoach(seasonCoach) }
     override suspend fun removePlayerFromSeason(seasonId: Long, playerId: Long) =
@@ -784,7 +796,7 @@ class DefaultDataRepository(
     override suspend fun resetRotationStationTemplatesToDefault() = afterInit {
         practiceStore.resetRotationStationTemplatesToDefault()
     }
-    override suspend fun insertDrillNote(note: DrillNote) = afterInitUnit { practiceStore.insertDrillNote(note) }
+    override suspend fun insertDrillNote(note: DrillNote): Boolean = afterInit { practiceStore.insertDrillNote(note) }
     override suspend fun deleteDrillNote(noteId: Long) = afterInit { practiceStore.deleteDrillNote(noteId) }
     override suspend fun toggleDrillFavorite(noteId: Long) = afterInitUnit { practiceStore.toggleDrillFavorite(noteId) }
 

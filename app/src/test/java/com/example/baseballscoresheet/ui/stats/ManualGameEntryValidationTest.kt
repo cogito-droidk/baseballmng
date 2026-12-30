@@ -86,4 +86,60 @@ class ManualGameEntryValidationTest {
         val corrected = autoCorrectManualBatterLines(listOf(huge))
         assertEquals(Int.MAX_VALUE, corrected.single().pa)
     }
+
+    @Test
+    fun saveManualGameToRepository_clearsOutcomeOverridesWhenGameCountPromotedFromZeroToOne() =
+        kotlinx.coroutines.runBlocking {
+            val dir = java.nio.file.Files.createTempDirectory("manual_game_promote").toFile()
+            try {
+                val repo = com.example.baseballscoresheet.data.DefaultDataRepository(
+                    baseDir = dir,
+                    migrationStore = com.example.baseballscoresheet.data.InMemoryPracticeMigrationStore(version = 4)
+                )
+                repo.awaitInitialized()
+                val myTeam = repo.teams.value.first { it.isMyTeam }
+                val oppTeam = com.example.baseballscoresheet.data.Team(
+                    id = 500L, name = "相手テスト", abbreviation = "相", isMyTeam = false
+                )
+                repo.insertTeam(oppTeam)
+                val existing = com.example.baseballscoresheet.data.Game(
+                    id = 600L,
+                    date = "2026-05-01",
+                    homeTeamId = myTeam.id,
+                    visitorTeamId = oppTeam.id,
+                    location = "",
+                    memo = "",
+                    isFinished = true,
+                    manualStats = com.example.baseballscoresheet.data.ManualGameStats(
+                        gameCountOverride = 0,
+                        winsOverride = 1,
+                        lossesOverride = 0,
+                        drawsOverride = 0
+                    )
+                )
+                repo.insertGame(existing)
+                val ok = saveManualGameToRepository(
+                    repository = repo,
+                    myTeam = myTeam,
+                    date = "2026-05-01",
+                    opponentTeamId = oppTeam.id,
+                    newOpponentName = "",
+                    myTeamScore = 5,
+                    opponentScore = 2,
+                    gameType = com.example.baseballscoresheet.data.StatsGameTypeFilter.REGULAR,
+                    memo = "",
+                    batterLines = emptyList(),
+                    pitcherLines = emptyList(),
+                    editGameId = existing.id
+                )
+                assertTrue(ok)
+                val saved = repo.games.value.first { it.id == existing.id }
+                assertEquals(1, saved.manualStats?.gameCountOverride)
+                assertEquals(null, saved.manualStats?.winsOverride)
+                assertEquals(null, saved.manualStats?.lossesOverride)
+                assertEquals(null, saved.manualStats?.drawsOverride)
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
 }

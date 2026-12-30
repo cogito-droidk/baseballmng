@@ -214,7 +214,7 @@ internal suspend fun saveManualGameToRepository(
     } else {
         baseManualStats.gameCountOverride
     }
-    val clearOutcomeOverrides = promotedGameCount == 1 && baseManualStats.gameCountOverride == 1
+    val clearOutcomeOverrides = promotedGameCount == 1 && baseManualStats.gameCountOverride <= 1
     val updatedManualStats = baseManualStats.copy(
         myTeamScore = myTeamScore.coerceAtLeast(0),
         opponentScore = opponentScore.coerceAtLeast(0),

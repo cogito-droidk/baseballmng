@@ -1079,10 +1079,12 @@ class TeamStatsViewModel(
                                 divisionId = resolvedDivisionId ?: targetGame.divisionId,
                                 manualStats = prevStats.copy(batterLines = mergedBatters)
                             )
-                            repository.insertGame(updatedGame)
-                            existingGames.removeAll { it.id == updatedGame.id }
-                            existingGames.add(updatedGame)
-                            savedGamesCount++
+                            if (updatedGame != targetGame) {
+                                repository.insertGame(updatedGame)
+                                existingGames.removeAll { it.id == updatedGame.id }
+                                existingGames.add(updatedGame)
+                                savedGamesCount++
+                            }
                         }
                     } else {
                         val lines = aggregateDuplicateBatterLines(rows.map { it.line })
@@ -1113,10 +1115,12 @@ class TeamStatsViewModel(
                                 )
                             )
                         }
-                        repository.insertGame(updatedGame)
-                        existingGames.removeAll { it.id == updatedGame.id }
-                        existingGames.add(updatedGame)
-                        savedGamesCount++
+                        if (existing == null || updatedGame != existing) {
+                            repository.insertGame(updatedGame)
+                            existingGames.removeAll { it.id == updatedGame.id }
+                            existingGames.add(updatedGame)
+                            savedGamesCount++
+                        }
                     }
                 }
             }
@@ -1161,10 +1165,12 @@ class TeamStatsViewModel(
                                 divisionId = resolvedDivisionId ?: targetGame.divisionId,
                                 manualStats = prevStats.copy(pitcherLines = mergedPitchers)
                             )
-                            repository.insertGame(updatedGame)
-                            existingGames.removeAll { it.id == updatedGame.id }
-                            existingGames.add(updatedGame)
-                            savedGamesCount++
+                            if (updatedGame != targetGame) {
+                                repository.insertGame(updatedGame)
+                                existingGames.removeAll { it.id == updatedGame.id }
+                                existingGames.add(updatedGame)
+                                savedGamesCount++
+                            }
                         }
                     } else {
                         val lines = aggregateDuplicatePitcherLines(rows.map { it.line })
@@ -1195,10 +1201,12 @@ class TeamStatsViewModel(
                                 )
                             )
                         }
-                        repository.insertGame(updatedGame)
-                        existingGames.removeAll { it.id == updatedGame.id }
-                        existingGames.add(updatedGame)
-                        savedGamesCount++
+                        if (existing == null || updatedGame != existing) {
+                            repository.insertGame(updatedGame)
+                            existingGames.removeAll { it.id == updatedGame.id }
+                            existingGames.add(updatedGame)
+                            savedGamesCount++
+                        }
                     }
                 }
             }

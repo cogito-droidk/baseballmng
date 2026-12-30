@@ -623,4 +623,24 @@ class PlayerAbilityCalculatorTest {
             assertTrue("Expected position recorded for 中セン", profiles[midCf.id] != null)
         }
     }
+
+    @Test
+    fun computeRadar_noDefenseDataDoesNotAwardCleanScoreBonus() {
+        val player = samplePlayer(id = 1L, name = "手入力選手")
+        val radar = PlayerAbilityCalculator.computeRadar(
+            PlayerAbilityInput(
+                player = player,
+                batterStats = null,
+                pitcherStats = null,
+                gamesPlayed = 10,
+                defensiveErrors = 0,
+                errorlessGames = 0,
+                positionsPlayed = emptySet(),
+                assists = 0,
+                doublePlays = 0,
+                caughtStealingAssists = 0
+            )
+        )
+        assertEquals(30, radar.defense)
+    }
 }

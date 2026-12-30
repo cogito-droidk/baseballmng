@@ -301,6 +301,7 @@ object CsvStatsImporter {
         val idxDivision = findColumn(headers, DIVISION_COLUMN_CANDIDATES)
         val idxNumber = findColumn(headers, listOf("背番号", "#", "番号", "no", "number"))
         val idxName = findColumn(headers, listOf("名前", "選手名", "選手", "name", "player"))
+        val idxGames = findColumn(headers, listOf("試合数", "試合", "g", "games"))
         val idxPa = findColumn(headers, listOf("打席数", "打席", "pa"))
         val idxAb = findColumn(headers, listOf("打数", "ab"))
         val idxHits = findColumn(headers, listOf("安打", "ヒット", "h", "hits"))
@@ -325,6 +326,7 @@ object CsvStatsImporter {
             if (idxDivision >= 0) add("部門")
             if (idxNumber >= 0) add("背番号")
             if (idxName >= 0) add("選手名")
+            if (idxGames >= 0) add("試合数")
             if (idxPa >= 0) add("打席")
             if (idxAb >= 0) add("打数")
             if (idxHits >= 0 || idxSingles >= 0) add("安打")
@@ -438,7 +440,11 @@ object CsvStatsImporter {
                 matchedPlayer = matched,
                 line = ManualBatterLine(
                     playerId = matched?.id ?: -1L,
-                    gamesPlayed = 1,
+                    gamesPlayed = if (idxGames >= 0 && !cols.getOrNull(idxGames).isNullOrBlank()) {
+                        parseIntOrZero(cols.getOrNull(idxGames), warnings, label, "試合数")
+                    } else {
+                        1
+                    },
                     pa = pa,
                     walks = walks,
                     hbp = hbp,
@@ -489,6 +495,7 @@ object CsvStatsImporter {
         val idxDivision = findColumn(headers, DIVISION_COLUMN_CANDIDATES)
         val idxNumber = findColumn(headers, listOf("背番号", "#", "番号", "no", "number"))
         val idxName = findColumn(headers, listOf("名前", "選手名", "選手", "name", "player"))
+        val idxGames = findColumn(headers, listOf("登板", "登板数", "試合数", "試合", "g", "games"))
         val idxIp = findColumn(headers, listOf("投球回", "イニング", "ip"))
         val idxPitches = findColumn(headers, listOf("投球数", "球数", "pitches", "np"))
         val idxHits = findColumn(headers, listOf("被安打", "h", "hits"))
@@ -505,6 +512,7 @@ object CsvStatsImporter {
             if (idxDivision >= 0) add("部門")
             if (idxNumber >= 0) add("背番号")
             if (idxName >= 0) add("選手名")
+            if (idxGames >= 0) add("登板")
             if (idxIp >= 0) add("投球回")
             if (idxPitches >= 0) add("投球数")
             if (idxHits >= 0) add("被安打")
@@ -569,7 +577,11 @@ object CsvStatsImporter {
                 matchedPlayer = matched,
                 line = ManualPitcherLine(
                     playerId = matched?.id ?: -1L,
-                    gamesPitched = 1,
+                    gamesPitched = if (idxGames >= 0 && !cols.getOrNull(idxGames).isNullOrBlank()) {
+                        parseIntOrZero(cols.getOrNull(idxGames), warnings, label, "登板")
+                    } else {
+                        1
+                    },
                     outsRecorded = outs,
                     pitchCount = parseIntOrZero(cols.getOrNull(idxPitches), warnings, label, "投球数"),
                     hitsAllowed = parseIntOrZero(cols.getOrNull(idxHits), warnings, label, "被安打"),
@@ -1012,7 +1024,10 @@ object CsvStatsImporter {
         rowLabel: String? = null,
         fieldLabel: String? = null
     ): Int {
-        val cleaned = raw?.trim()?.replace(",", "").orEmpty()
+        val normalized = raw?.trim().orEmpty().removePrefix("'").map { ch ->
+            if (ch in '０'..'９') (ch - '０' + '0'.code).toChar() else ch
+        }.joinToString("")
+        val cleaned = normalized.replace(",", "")
         if (cleaned.isEmpty()) return 0
         val value = cleaned.toIntOrNull()
         if (value == null) {

@@ -508,7 +508,8 @@ object StatsCalculator {
                     // 走者イベント（盗塁・得点）
                     if (isMyAttack) {
                         val recOrder = rec.battingOrder
-                        if (rec.batterId > 0 && recOrder != null && recOrder > 0) {
+                        val isValidBatter = rec.batterId != 0L && rec.batterId != -1L
+                        if (isValidBatter && recOrder != null && recOrder > 0) {
                             playerBattingOrderInGame[rec.batterId] = recOrder
                         }
                         if (rec.runnerMovements.isNotEmpty()) {
@@ -951,7 +952,7 @@ object StatsCalculator {
                         perPitcherPitches[rec.pitcherId] = (perPitcherPitches[rec.pitcherId] ?: 0) + 1
                     }
                 }
-            } else if (game.manualStats != null && game.manualStats.gameCountOverride <= 1) {
+            } else if (game.manualStats != null && game.manualStats.gameCountOverride == 1) {
                 for (line in game.manualStats.pitcherLines) {
                     if (myPlayerMap.containsKey(line.playerId) && line.pitchCount > 0) {
                         perPitcherPitches[line.playerId] = (perPitcherPitches[line.playerId] ?: 0) + line.pitchCount
