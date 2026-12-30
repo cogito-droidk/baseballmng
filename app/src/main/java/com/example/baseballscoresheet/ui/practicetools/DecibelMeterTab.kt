@@ -216,61 +216,62 @@ internal fun DecibelMeterTab(
             val sessionStartMs = android.os.SystemClock.elapsedRealtime()
             val maxDurationMs = gameMode.durationSeconds?.let { it * 1000L }
             try {
-                while (isActive && isMeasuring) {
+                var shouldStop = false
+                while (isActive && isMeasuring && !shouldStop) {
                     val nowMs = android.os.SystemClock.elapsedRealtime()
                     if (maxDurationMs != null && nowMs - sessionStartMs >= maxDurationMs) {
                         withContext(Dispatchers.Main) { stopMeasuring() }
-                        break
-                    }
-                    val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
-                    if (read < 0) {
-                        withContext(Dispatchers.Main) {
-                            if (isActive && isMeasuring) {
-                                errorMessage = "マイク入力の読み取りに失敗しました"
-                                stopMeasuring()
-                            }
-                        }
-                        break
-                    }
-                    if (read > 0) {
-                        val reading = PracticeToolsLogic.calculateApproxDecibel(buffer, read)
-                        var updatedSustainSec = 0.0
-                        var updatedGrace = false
-                        var commitAvgDb: Int? = null
-                        var showShortHint = false
-                        if (reading.db >= PracticeToolsLogic.DECIBEL_SUSTAIN_THRESHOLD_DB) {
-                            if (segStartMs == null) segStartMs = nowMs
-                            lastAboveMs = nowMs
-                            segDbs.add(reading.db)
-                            updatedSustainSec = ((nowMs - (segStartMs ?: nowMs)).coerceAtLeast(0L)) / 1000.0
-                            if (nowMs - (segStartMs ?: nowMs) >= PracticeToolsLogic.DECIBEL_MIN_SUSTAIN_MILLIS) {
-                                commitAvgDb = segDbs.average().toInt()
-                            }
-                        } else if (segStartMs != null) {
-                            val gap = nowMs - lastAboveMs
-                            if (gap <= PracticeToolsLogic.DECIBEL_GRACE_MILLIS) {
-                                updatedGrace = true
-                                updatedSustainSec = ((lastAboveMs - (segStartMs ?: lastAboveMs)).coerceAtLeast(0L)) / 1000.0
-                            } else {
-                                val totalMs = (lastAboveMs - (segStartMs ?: lastAboveMs)).coerceAtLeast(0L)
-                                if (totalMs < PracticeToolsLogic.DECIBEL_MIN_SUSTAIN_MILLIS) {
-                                    showShortHint = true
+                        shouldStop = true
+                    } else {
+                        val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
+                        if (read < 0) {
+                            withContext(Dispatchers.Main) {
+                                if (isActive && isMeasuring) {
+                                    errorMessage = "マイク入力の読み取りに失敗しました"
+                                    stopMeasuring()
                                 }
-                                segStartMs = null
-                                segDbs.clear()
                             }
-                        }
-                        withContext(Dispatchers.Main) {
-                            if (isActive && isMeasuring) {
-                                currentDb = reading.db
-                                isClipping = reading.isClipping
-                                sustainedSeconds = updatedSustainSec
-                                isInGrace = updatedGrace
-                                if (commitAvgDb != null && commitAvgDb > peakDb) {
-                                    peakDb = commitAvgDb
-                                    shortNoiseHint = null
-                                } else if (showShortHint) {
-                                    shortNoiseHint = "短いため無効（0.5秒以上キープしよう）"
+                            shouldStop = true
+                        } else if (read > 0) {
+                            val reading = PracticeToolsLogic.calculateApproxDecibel(buffer, read)
+                            var updatedSustainSec = 0.0
+                            var updatedGrace = false
+                            var commitAvgDb: Int? = null
+                            var showShortHint = false
+                            if (reading.db >= PracticeToolsLogic.DECIBEL_SUSTAIN_THRESHOLD_DB) {
+                                if (segStartMs == null) segStartMs = nowMs
+                                lastAboveMs = nowMs
+                                segDbs.add(reading.db)
+                                updatedSustainSec = ((nowMs - (segStartMs ?: nowMs)).coerceAtLeast(0L)) / 1000.0
+                                if (nowMs - (segStartMs ?: nowMs) >= PracticeToolsLogic.DECIBEL_MIN_SUSTAIN_MILLIS) {
+                                    commitAvgDb = segDbs.average().toInt()
+                                }
+                            } else if (segStartMs != null) {
+                                val gap = nowMs - lastAboveMs
+                                if (gap <= PracticeToolsLogic.DECIBEL_GRACE_MILLIS) {
+                                    updatedGrace = true
+                                    updatedSustainSec = ((lastAboveMs - (segStartMs ?: lastAboveMs)).coerceAtLeast(0L)) / 1000.0
+                                } else {
+                                    val totalMs = (lastAboveMs - (segStartMs ?: lastAboveMs)).coerceAtLeast(0L)
+                                    if (totalMs < PracticeToolsLogic.DECIBEL_MIN_SUSTAIN_MILLIS) {
+                                        showShortHint = true
+                                    }
+                                    segStartMs = null
+                                    segDbs.clear()
+                                }
+                            }
+                            withContext(Dispatchers.Main) {
+                                if (isActive && isMeasuring) {
+                                    currentDb = reading.db
+                                    isClipping = reading.isClipping
+                                    sustainedSeconds = updatedSustainSec
+                                    isInGrace = updatedGrace
+                                    if (commitAvgDb != null && commitAvgDb > peakDb) {
+                                        peakDb = commitAvgDb
+                                        shortNoiseHint = null
+                                    } else if (showShortHint) {
+                                        shortNoiseHint = "短いため無効（0.5秒以上キープしよう）"
+                                    }
                                 }
                             }
                         }
