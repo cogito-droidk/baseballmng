@@ -161,7 +161,9 @@ fun PitcherConditionBottomSheet(
     }
     // isTop == false のとき先攻チームが守備、isTop == true のとき後攻チームが守備
     val visitorPitchers = remember(records, playerNameById, pitcherId, pitcherName) {
-        val sideRecords = records.filter { !it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
+        val sideRecords = records.filter {
+            !it.isTop && GameStateReducer.isValidPlayerId(it.pitcherId) && it.eventType != PitchRecord.EVENT_INNING_CHANGE
+        }
         val actualLastId = sideRecords.lastOrNull()?.pitcherId
         val orderedIds = sideRecords.map { it.pitcherId }.distinct()
         orderedIds.mapIndexed { idx, id ->
@@ -175,7 +177,9 @@ fun PitcherConditionBottomSheet(
         }
     }
     val homePitchers = remember(records, playerNameById, pitcherId, pitcherName) {
-        val sideRecords = records.filter { it.isTop && it.pitcherId > 0L && it.eventType != PitchRecord.EVENT_INNING_CHANGE }
+        val sideRecords = records.filter {
+            it.isTop && GameStateReducer.isValidPlayerId(it.pitcherId) && it.eventType != PitchRecord.EVENT_INNING_CHANGE
+        }
         val actualLastId = sideRecords.lastOrNull()?.pitcherId
         val orderedIds = sideRecords.map { it.pitcherId }.distinct()
         orderedIds.mapIndexed { idx, id ->
@@ -208,7 +212,7 @@ fun PitcherConditionBottomSheet(
     val displayPitcherName = resolvedOption?.pitcherName ?: (if (showingVisitorSide) visitorTeamLabel else homeTeamLabel)
 
     val snapshot = remember(records, displayPitcherId, displayPitcherName) {
-        if (displayPitcherId > 0L) {
+        if (GameStateReducer.isValidPlayerId(displayPitcherId)) {
             analyzePitcherCondition(records, displayPitcherId, displayPitcherName)
         } else {
             analyzePitcherCondition(emptyList(), -1L, displayPitcherName)

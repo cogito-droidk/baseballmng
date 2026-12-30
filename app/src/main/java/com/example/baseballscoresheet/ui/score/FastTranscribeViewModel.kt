@@ -342,7 +342,7 @@ class FastTranscribeViewModel(
         targetPitchCount: Int,
         onResult: (Int) -> Unit = {}
     ) {
-        if (mode == FastTranscribePitchSupplementMode.OMIT || pitcherId <= 0L) {
+        if (mode == FastTranscribePitchSupplementMode.OMIT || !GameStateReducer.isValidPlayerId(pitcherId)) {
             onResult(0)
             return
         }
@@ -437,7 +437,7 @@ class FastTranscribeViewModel(
                 mode.runnerBases.sorted().forEachIndexed { offset, base ->
                     val prevIdx = ((currentIdx - 1 - offset) % order.size + order.size) % order.size
                     val candidateId = order[prevIdx].playerId
-                    if (candidateId > 0L && usedPlayerIds.add(candidateId)) {
+                    if (GameStateReducer.isValidPlayerId(candidateId) && usedPlayerIds.add(candidateId)) {
                         runnerMap[base] = candidateId
                     }
                 }
@@ -671,14 +671,22 @@ class FastTranscribeViewModel(
         val idx = sorted.indexOfFirst { it.id == target.id }
         if (idx <= 0) return emptyList()
         val collected = mutableListOf<PitchRecord>()
-        for (i in (idx - 1) downTo 0) {
+        var i = idx - 1
+        var scanning = true
+        while (i >= 0 && scanning) {
             val prev = sorted[i]
-            val sameAtBat = prev.inning == target.inning &&
-                prev.isTop == target.isTop &&
-                prev.batterId == target.batterId &&
-                GameStateReducer.resolveEventType(prev) == PitchRecord.EVENT_PITCH &&
+            val prevType = GameStateReducer.resolveEventType(prev)
+            val sameHalf = prev.inning == target.inning && prev.isTop == target.isTop
+            val sameAtBat = prev.batterId == target.batterId &&
+                prevType == PitchRecord.EVENT_PITCH &&
                 prev.playResultDetail == null
-            if (sameAtBat) collected.add(prev) else break
+            when {
+                !sameHalf -> scanning = false
+                prevType == PitchRecord.EVENT_RUNNER -> Unit
+                sameAtBat -> collected.add(prev)
+                else -> scanning = false
+            }
+            i--
         }
         return collected
     }

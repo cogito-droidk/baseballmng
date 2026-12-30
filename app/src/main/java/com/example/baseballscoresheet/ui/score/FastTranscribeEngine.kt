@@ -598,6 +598,7 @@ object FastTranscribeEngine {
 
         when (adjustKind) {
             FastTranscribeAdvanceAdjustKind.RUNNER_SCORE -> {
+                if (record.outsBefore + movements.count { it.isOut } >= 3) return null
                 // 塁上（1〜3塁）の最も進んでいる走者を生還させる
                 val idx = movements.indices
                     .filter { !movements[it].isOut && movements[it].toBase in 1..3 }
@@ -694,12 +695,12 @@ object FastTranscribeEngine {
             else -> runsScored
         }
         val nextErrorFielder = if (isErrorAdjust && record.errorFielder == null) {
-            record.fielderInvolved ?: 0
+            record.fielderInvolved?.takeIf { it > 0 }
         } else {
             record.errorFielder
         }
         val nextSecondaryErrorFielder = if (isErrorAdjust && record.errorFielder != null && record.secondaryErrorFielder == null) {
-            record.fielderInvolved ?: 0
+            record.fielderInvolved?.takeIf { it > 0 }
         } else {
             record.secondaryErrorFielder
         }
@@ -777,7 +778,6 @@ object FastTranscribeEngine {
                             isDefenseOnly = outLineup.isDefenseOnly,
                             guestDisplayName = when {
                                 item.guestDisplayName.isNotBlank() -> item.guestDisplayName
-                                outLineup.isDefenseOnly && item.playerId < 0L -> outLineup.guestDisplayName
                                 else -> ""
                             }
                         )
@@ -794,7 +794,7 @@ object FastTranscribeEngine {
                     position = resolvedNewPos,
                     isStarter = false,
                     isDefenseOnly = outLineup.isDefenseOnly,
-                    guestDisplayName = if (outLineup.isDefenseOnly && inPlayerId < 0L) outLineup.guestDisplayName else ""
+                    guestDisplayName = ""
                 )
             } else {
                 mapped

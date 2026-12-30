@@ -105,7 +105,11 @@ data class ScoreEntryUiState(
             .map { it.playerId }
             .toSet()
         val subbedOutIds = substitutions
-            .filter { it.teamId == teamId && it.outPlayerId > 0L && it.outPlayerId != it.inPlayerId }
+            .filter {
+                it.teamId == teamId &&
+                    GameStateReducer.isValidPlayerId(it.outPlayerId) &&
+                    it.outPlayerId != it.inPlayerId
+            }
             .map { it.outPlayerId }
             .toSet()
         return gameRosterForTeam(teamId)
@@ -124,7 +128,11 @@ data class ScoreEntryUiState(
             .map { it.playerId }
             .toSet()
         val subbedOutIds = substitutions
-            .filter { it.teamId == teamId && it.outPlayerId > 0L && it.outPlayerId != it.inPlayerId }
+            .filter {
+                it.teamId == teamId &&
+                    GameStateReducer.isValidPlayerId(it.outPlayerId) &&
+                    it.outPlayerId != it.inPlayerId
+            }
             .map { it.outPlayerId }
             .toSet()
         return gameRosterForTeam(teamId)

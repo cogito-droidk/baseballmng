@@ -220,9 +220,11 @@ object ScoreStatsUtils {
             if (rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代") {
                 val active = currentKey
                 val newBatterId = rec.subNewPlayerId
-                if (rec.subBase == null && newBatterId != null && newBatterId > 0L && active != null &&
-                    (rec.playResultDetail == "代打" || (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") && active.third == rec.batterId))
-                ) {
+                val hasValidNewBatter = newBatterId != null && GameStateReducer.isValidPlayerId(newBatterId)
+                val isPinchHitterSub = rec.playResultDetail == "代打" ||
+                    (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") && active?.third == rec.batterId)
+                val isBatterSub = rec.subBase == null && hasValidNewBatter
+                if (isBatterSub && active != null && isPinchHitterSub) {
                     currentKey = Triple(active.first, active.second, newBatterId)
                 }
                 return@map rec
@@ -315,11 +317,17 @@ object ScoreStatsUtils {
 
         val tracker = PitchingResponsibilityTracker()
         var currentHalfKey: Pair<Int, Boolean>? = null
+        var currentBatterId = -1L
+        var countBalls = 0
+        var countStrikes = 0
 
         for (rec in normalized) {
             if (PlayClassification.isNeutralizedAfterThirdOut(rec)) continue
             if (rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ") {
                 currentHalfKey = null
+                currentBatterId = -1L
+                countBalls = 0
+                countStrikes = 0
                 tracker.reset()
                 continue
             }
@@ -328,6 +336,9 @@ object ScoreStatsUtils {
             val halfKey = Pair(rec.inning, rec.isTop)
             if (currentHalfKey != halfKey) {
                 currentHalfKey = halfKey
+                currentBatterId = -1L
+                countBalls = 0
+                countStrikes = 0
                 tracker.reset()
             }
 
@@ -341,15 +352,25 @@ object ScoreStatsUtils {
                     tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
                 } else if (subBase == null && hasValidNew && isPinchHitter) {
                     tracker.onPinchHitter(rec.batterId, newId)
+                    currentBatterId = newId
                 }
                 continue
             }
 
+            val isRunnerEvent = rec.eventType == PitchRecord.EVENT_RUNNER || rec.pitchResult == "走者イベント"
+            if (!isRunnerEvent && rec.batterId != currentBatterId) {
+                currentBatterId = rec.batterId
+                countBalls = 0
+                countStrikes = 0
+            }
+            val inferredFinishDetail = PlayClassification.inferCountFinishDetail(rec, countBalls, countStrikes)
+            val effectiveRec = applyInferredCountFinish(rec, inferredFinishDetail)
+
             // 対象投手の登板前・降板後も含めてイニング先頭から責任走者・自責点を追跡
             val responsibility = tracker.processPlay(
-                record = rec,
-                legacyScoredIds = if (rec.runnerMovements.isEmpty() && rec.runsScored > 0) {
-                    listOfNotNull(rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
+                record = effectiveRec,
+                legacyScoredIds = if (effectiveRec.runnerMovements.isEmpty() && effectiveRec.runsScored > 0) {
+                    listOfNotNull(effectiveRec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
                 } else {
                     emptyList()
                 }
@@ -361,25 +382,34 @@ object ScoreStatsUtils {
                 }
             }
 
-            if (rec.pitcherId != pitcherId) continue
-
-            if (PlayClassification.isCountedPitch(rec)) {
-                totalPitches++
-                val isStrikePitch = rec.pitchResult in listOf("ストライク", "ファウル", "インプレイ") ||
-                    (rec.eventType == PitchRecord.EVENT_RUNNER && rec.playResultDetail == "ファウル落球エラー")
-                if (isStrikePitch) {
-                    strikes++
-                } else if (!PlayClassification.isPitchSupplementRecord(rec)) {
-                    balls++
+            if (effectiveRec.pitcherId == pitcherId) {
+                if (PlayClassification.isCountedPitch(effectiveRec)) {
+                    totalPitches++
+                    val isStrikePitch = PlayClassification.isStrikePitchResult(effectiveRec)
+                    if (isStrikePitch) {
+                        strikes++
+                    } else if (effectiveRec.pitchResult == "ボール" && !PlayClassification.isPitchSupplementRecord(effectiveRec)) {
+                        balls++
+                    }
                 }
+                if (PlayClassification.isPlateAppearance(effectiveRec)) {
+                    if (PlayClassification.isHit(effectiveRec)) hitsAllowed++
+                    if (PlayClassification.isWalk(effectiveRec)) walksAllowed++
+                    if (PlayClassification.isHbp(effectiveRec)) hbpAllowed++
+                    if (PlayClassification.isStrikeout(effectiveRec)) strikeouts++
+                }
+                outsRecorded += responsibility.outsAdded
             }
-            if (PlayClassification.isPlateAppearance(rec)) {
-                if (PlayClassification.isHit(rec)) hitsAllowed++
-                if (PlayClassification.isWalk(rec)) walksAllowed++
-                if (PlayClassification.isHbp(rec)) hbpAllowed++
-                if (PlayClassification.isStrikeout(rec)) strikeouts++
+
+            if (PlayClassification.isPlateAppearance(effectiveRec)) {
+                currentBatterId = -1L
+                countBalls = 0
+                countStrikes = 0
+            } else {
+                val (nextBalls, nextStrikes) = advanceCountAfterPitch(effectiveRec, countBalls, countStrikes)
+                countBalls = nextBalls
+                countStrikes = nextStrikes
             }
-            outsRecorded += responsibility.outsAdded
         }
 
         return QuickPitcherStats(
@@ -516,4 +546,28 @@ object ScoreStatsUtils {
      */
     fun calculateRemainingMinutes(endTime: String, nowMinutes: Int): Int? =
         TournamentRuleLogic.calculateRemainingMinutes(endTime, nowMinutes)
+
+    private fun applyInferredCountFinish(rec: PitchRecord, inferredFinishDetail: String?): PitchRecord =
+        if (inferredFinishDetail != null) {
+            rec.copy(
+                playResultDetail = inferredFinishDetail,
+                playResultType = if (inferredFinishDetail == "四球") "四死球" else "アウト"
+            )
+        } else {
+            rec
+        }
+
+    private fun advanceCountAfterPitch(
+        rec: PitchRecord,
+        balls: Int,
+        strikes: Int
+    ): Pair<Int, Int> {
+        if (!PlayClassification.isCountedPitch(rec)) return balls to strikes
+        return when (rec.pitchResult) {
+            "ボール" -> (balls + 1) to strikes
+            "見逃し", "空振り", "見逃しストライク", "空振りストライク" -> balls to (strikes + 1)
+            "ファウル" -> balls to if (strikes < 2) strikes + 1 else strikes
+            else -> balls to strikes
+        }
+    }
 }

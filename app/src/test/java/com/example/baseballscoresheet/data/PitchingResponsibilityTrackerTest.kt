@@ -270,4 +270,65 @@ class PitchingResponsibilityTrackerTest {
             assertEquals(0, res.runAttributions.sumOf { it.earnedRuns })
         }
     }
+
+    @Test
+    fun twoOutsBatterError_makesExistingRunnerScoreUnearned() {
+        val tracker = PitchingResponsibilityTracker()
+        // 1人目アウト、2人目アウト、3人目ヒットで2塁走者
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 70L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+                outsBefore = 0, outsRecorded = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(10L, 0, 1, isOut = true))
+            ),
+            runnersAfter = Triple(null, null, null)
+        )
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 71L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                outsBefore = 1, outsRecorded = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(11L, 0, 1, isOut = true))
+            ),
+            runnersAfter = Triple(null, null, null)
+        )
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 72L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 12L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "二塁打",
+                outsBefore = 2, outsRecorded = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "010",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(12L, 0, 2, isOut = false))
+            ),
+            runnersAfter = Triple(null, 12L, null)
+        )
+        // 2アウト時の打者エラー出塁で既存2塁走者が生還 → 非自責点
+        val res = tracker.processPlay(
+            record = PitchRecord(
+                id = 73L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 13L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "エラー", playResultDetail = "ゴロ",
+                errorFielder = 6, outsBefore = 2, outsRecorded = 0, runsScored = 1,
+                runnerStatusBefore = "010", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(12L, 2, 4, isOut = false),
+                    RunnerMovement(13L, 0, 1, isOut = false)
+                )
+            ),
+            runnersAfter = Triple(13L, null, null)
+        )
+        assertEquals(1, res.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(0, res.runAttributions.sumOf { it.earnedRuns })
+        assertEquals(false, res.scoredRunnerEarnedMap[12L])
+    }
 }

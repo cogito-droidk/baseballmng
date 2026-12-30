@@ -170,6 +170,7 @@ class LineupExpectedRunsSimulatorTest {
             visitorTeamId = oppTeamId,
             location = "",
             memo = "相手A",
+            isFinished = true,
             manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "csv_import",
                 batterLines = listOf(
@@ -211,7 +212,8 @@ class LineupExpectedRunsSimulatorTest {
             homeTeamId = myTeamId,
             visitorTeamId = oppTeamId,
             location = "",
-            memo = "相手C"
+            memo = "相手C",
+            isFinished = true
         )
 
         // 1. manualStats のみ（他チーム試合は除外）
@@ -427,7 +429,8 @@ class LineupExpectedRunsSimulatorTest {
                 homeTeamId = myTeamId,
                 visitorTeamId = oppTeamId,
                 location = "",
-                memo = ""
+                memo = "",
+                isFinished = true
             )
         }
         // game 25 = 最新 (index 0 -> weight 1.0), game 1 = 最古 (index 24 -> weight 0.4)
