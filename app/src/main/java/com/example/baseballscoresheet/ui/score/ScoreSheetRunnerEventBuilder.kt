@@ -17,6 +17,8 @@ import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.PASS_THROU
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.PASS_THROUGH_3RD
 import com.example.baseballscoresheet.ui.score.ScoreSheetModelBuilder.ScoreSheetBuildContext
 
+private val ORDER_PREFIX_REGEX = Regex("^\\(\\d+\\)")
+
 internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildContext, record: PitchRecord) {
     if (PlayClassification.isTieBreakerRecord(record)) {
         applyTieBreakerPlacement(ctx, record)
@@ -187,7 +189,7 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
             mv.cause.isBlank() && mv.isOut && runnerOutSeq != null ->
                 if (needsOrderPrefix) "($runnerBatterOrder)$runnerOutSeq" else runnerOutSeq
             mv.cause.isBlank() -> causeText
-            needsOrderPrefix && !mv.cause.startsWith("(") -> "($runnerBatterOrder)${mv.cause}"
+            needsOrderPrefix && !ORDER_PREFIX_REGEX.containsMatchIn(mv.cause) -> "($runnerBatterOrder)${mv.cause}"
             else -> mv.cause
         }
 

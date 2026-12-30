@@ -1131,11 +1131,14 @@ object ScoreSheetRenderer {
             canvas.drawPath(innerHrPath, innerHrPaint)
         }
 
-        // 走塁死の行き止まり線（途中まで進塁線＋垂直フック）
-        when (cell.outOnBase) {
-            2 -> drawDeadEndEdge(canvas, rightX, midY, midX, topY, normalLinePaint)
-            3 -> drawDeadEndEdge(canvas, midX, topY, leftX, midY, normalLinePaint)
-            4 -> drawDeadEndEdge(canvas, leftX, midY, midX, bottomY, normalLinePaint)
+        // 走塁死の行き止まり線（牽制死は帰塁元の塁へ記入するため次塁方向の線を引かない）
+        val isPickoffOut = cell.outText?.contains(ScorebookConfig.symbols.pickoff) == true
+        if (!isPickoffOut) {
+            when (cell.outOnBase) {
+                2 -> drawDeadEndEdge(canvas, rightX, midY, midX, topY, normalLinePaint)
+                3 -> drawDeadEndEdge(canvas, midX, topY, leftX, midY, normalLinePaint)
+                4 -> drawDeadEndEdge(canvas, leftX, midY, midX, bottomY, normalLinePaint)
+            }
         }
 
         // 3. 四分割された各小部屋のテキスト（右下: 1塁・打撃結果、右上: 2塁、左上: 3塁、左下: 本塁）
@@ -1319,8 +1322,8 @@ object ScoreSheetRenderer {
             drawFittedCornerText(canvas, cause, leftRoomCx, bottomRoomBaseline, cornerMaxW, cornerPaint)
         }
 
-        // 4. ダイヤモンド中央（異常データ時は得点よりアウトを優先せず、生還フラグがあれば得点優先で安全描画）
-        if (cell.scored && !cell.isOut) {
+        // 4. ダイヤモンド中央（異常データ時もコメント通り得点優先で安全描画）
+        if (cell.scored) {
             val dotRadius = minOf(3.8f, d * 0.38f)
             val dotPaint = Paint().apply {
                 isAntiAlias = true

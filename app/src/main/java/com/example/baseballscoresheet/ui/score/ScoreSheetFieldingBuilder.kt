@@ -13,6 +13,33 @@ internal object ScoreSheetFieldingBuilder {
     internal fun parseFielderSequence(seq: String?, maxFielders: Int = 10): List<Int> =
         extractFielderNumbers(seq, maxFielders = maxFielders)
 
+    fun computeFieldingByPlayerId(
+        records: List<PitchRecord>,
+        lineups: List<GameLineup>,
+        defenseAttackIsTop: Boolean? = null,
+        isTeeBall: Boolean = false,
+        isTossBall: Boolean = false
+    ): Map<Long, FieldingSummary> {
+        val orderMap = computeFieldingByOrder(records, lineups, defenseAttackIsTop, isTeeBall, isTossBall)
+        val result = mutableMapOf<Long, FieldingSummary>()
+        val defenseOnlyOrders = buildDefenseOnlyOrderMap(lineups)
+        defenseOnlyOrders.forEach { (playerId, virtualOrder) ->
+            orderMap[virtualOrder]?.let { result[playerId] = it }
+        }
+        return result
+    }
+
+    private fun buildDefenseOnlyOrderMap(lineups: List<GameLineup>): Map<Long, Int> {
+        var nextKey = DEFENSE_ONLY_ORDER_BASE
+        val map = linkedMapOf<Long, Int>()
+        lineups.forEach { l ->
+            if (l.battingOrder <= 0 && l.isDefenseOnly && l.playerId > 0L && l.playerId !in map) {
+                map[l.playerId] = nextKey++
+            }
+        }
+        return map
+    }
+
     /** 守備側記録から守備位置番号ごとの刺殺・補殺・失策を時系列で集計し、各時点の守備選手（打順）へ帰属させる */
     @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
     fun computeFieldingByOrder(
@@ -27,9 +54,8 @@ internal object ScoreSheetFieldingBuilder {
         val maxFielders = validFielders.last
         val orderToPos = mutableMapOf<Int, Int>()
         val playerToOrder = mutableMapOf<Long, Int>()
-        // 守備専任（isDefenseOnly && battingOrder <= 0）は仮想打順 1001.. に割り当てて PO/A/E を集計する
-        var nextDefenseOnlyKey = DEFENSE_ONLY_ORDER_BASE
-        val defenseOnlyOrders = mutableMapOf<Long, Int>()
+        // 守備専任（isDefenseOnly && battingOrder <= 0）は playerId 基準の安定マップで仮想打順へ割り当てる
+        val defenseOnlyOrders = buildDefenseOnlyOrderMap(lineups)
         lineups.forEach { l ->
             if (l.battingOrder > 0) {
                 playerToOrder[l.playerId] = l.battingOrder
@@ -38,7 +64,7 @@ internal object ScoreSheetFieldingBuilder {
                     orderToPos[l.battingOrder] = pos
                 }
             } else if (l.isDefenseOnly) {
-                val key = defenseOnlyOrders.getOrPut(l.playerId) { nextDefenseOnlyKey++ }
+                val key = defenseOnlyOrders[l.playerId] ?: return@forEach
                 playerToOrder[l.playerId] = key
                 val pos = resolveDefensePositionNumber(l.position)
                 if (pos != null && !orderToPos.containsKey(key)) {
