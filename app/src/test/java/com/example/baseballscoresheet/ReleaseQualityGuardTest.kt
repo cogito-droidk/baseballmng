@@ -73,9 +73,9 @@ class ReleaseQualityGuardTest {
     @Test
     fun productionCode_hasNoDebugLogging() {
         val bad = Regex("""\bLog\.[dv]\(|\bprintln\(""")
-        val hits = File(main, "java").walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && bad.containsMatchIn(it.readText()) }
-            .map { it.name }.toList()
+        val hits = productionKotlinFiles()
+            .filter { bad.containsMatchIn(it.readText()) }
+            .map { it.name }
         assertTrue("debug logging found: $hits", hits.isEmpty())
     }
 

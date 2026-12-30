@@ -332,8 +332,33 @@ internal fun BaseRunningStopwatchTab(
             }
         }
 
-        // ライブタイマー表示（待機時 surfaceContainerLow + outlineVariant / 計測中のみ primary 反転）
+        val toggleStopwatch: () -> Unit = {
+            if (!isRunning) {
+                hintMessage = null
+                elapsedMillis = 0L
+                startRealtimeMs = SystemClock.elapsedRealtime()
+                isRunning = true
+            } else {
+                val finalMs = (SystemClock.elapsedRealtime() - startRealtimeMs).coerceAtLeast(0L)
+                isRunning = false
+                elapsedMillis = finalMs
+                val metrics = PracticeToolsLogic.calculateBaseRunningMetrics(
+                    baseLengthMeters = basePreset.meters,
+                    baseCount = course.baseCount,
+                    elapsedMillis = finalMs
+                )
+                if (metrics == null) {
+                    hintMessage = "短すぎる計測のためスキップしました"
+                } else {
+                    setSessionMillis(sessionMillis + finalMs)
+                    hintMessage = null
+                }
+            }
+        }
+
+        // ライブタイマー表示（待機時 surfaceContainerLow + outlineVariant / 計測中のみ primary 反転・面タップで開始/停止）
         Surface(
+            onClick = toggleStopwatch,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -382,29 +407,7 @@ internal fun BaseRunningStopwatchTab(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             Button(
-                onClick = {
-                    if (!isRunning) {
-                        hintMessage = null
-                        elapsedMillis = 0L
-                        startRealtimeMs = SystemClock.elapsedRealtime()
-                        isRunning = true
-                    } else {
-                        val finalMs = (SystemClock.elapsedRealtime() - startRealtimeMs).coerceAtLeast(0L)
-                        isRunning = false
-                        elapsedMillis = finalMs
-                        val metrics = PracticeToolsLogic.calculateBaseRunningMetrics(
-                            baseLengthMeters = basePreset.meters,
-                            baseCount = course.baseCount,
-                            elapsedMillis = finalMs
-                        )
-                        if (metrics == null) {
-                            hintMessage = "短すぎる計測のためスキップしました"
-                        } else {
-                            setSessionMillis(sessionMillis + finalMs)
-                            hintMessage = null
-                        }
-                    }
-                },
+                onClick = toggleStopwatch,
                 modifier = Modifier.weight(1f)
             ) {
                 Text(if (isRunning) "ストップ（記録）" else "スタート")

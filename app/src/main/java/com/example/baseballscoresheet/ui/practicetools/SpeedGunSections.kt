@@ -184,9 +184,16 @@ internal fun SpeedGunOptionsCard(
                         FilterChip(
                             selected = !isPitcherSide,
                             onClick = { onSelectPitcherSide(false) },
-                            label = { Text("捕手横(補正なし)") }
+                            label = { Text("捕手横(補正なし)", maxLines = 1, softWrap = false) }
                         )
                     }
+                }
+                if (soundStopEnabled) {
+                    Text(
+                        text = "リリースで手動タップ → 捕球音で自動停止（手動2回目タップでも停止可）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

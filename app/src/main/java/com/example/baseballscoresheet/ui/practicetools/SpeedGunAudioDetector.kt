@@ -25,7 +25,7 @@ internal enum class SpeedGunSoundSensitivity(
 }
 
 /**
- * 2タップ球速計測の「捕球音オートストップ（実験的オプション）」用軽量音圧スパイク検知器。
+ * 2タップ球速計測の「グラブ音で停止」用軽量音圧スパイク検知器。
  * 開始 0.25秒 はマスクし、ベースライン環境音から急峻な音量スパイクを検知したときにのみ停止通知する。
  */
 internal class SpeedGunAudioDetector {
@@ -39,8 +39,10 @@ internal class SpeedGunAudioDetector {
         onImpactDetected: (impactNanos: Long) -> Unit,
         onFallbackError: () -> Unit = {}
     ) {
-        stop()
+        val prevJob = monitorJob
+        prevJob?.cancel()
         monitorJob = scope.launch(Dispatchers.IO) {
+            runCatching { prevJob?.join() }
             val sampleRate = 16000
             val channel = AudioFormat.CHANNEL_IN_MONO
             val encoding = AudioFormat.ENCODING_PCM_16BIT

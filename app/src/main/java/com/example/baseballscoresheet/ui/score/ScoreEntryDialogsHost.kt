@@ -793,7 +793,7 @@ private fun GameControlDialogsHost(
             },
             onFinishAnyway = {
                 dialogState.showFinishPendingConfirm = false
-                vm.finishGame(endReason = "") { onGameFinished(gameId) }
+                vm.finishGame(endReason = game.endReason) { onGameFinished(gameId) }
             },
             onDismiss = { dialogState.showFinishPendingConfirm = false }
         )

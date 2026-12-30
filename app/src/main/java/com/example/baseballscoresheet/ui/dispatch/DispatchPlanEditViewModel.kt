@@ -99,7 +99,7 @@ class DispatchPlanEditViewModel(
             }
             return
         }
-        if (!current.isSyncedFromRepo && existingPlan != null) {
+        if (!current.isSyncedFromRepo && existingPlan != null && !hasUnsavedChanges(current)) {
             val synced = initialStateFrom(existingPlan, defaultSeasonId)
             _uiState.value = synced
             baselineState = synced

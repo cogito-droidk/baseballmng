@@ -238,14 +238,14 @@ fun GameSetupScreen(
     // ラインナップ監視
     LaunchedEffect(dbLineups, visitorTeamId, homeTeamId, visitorPlanId, homePlanId) {
         val v = dbLineups
-            .filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
-            .sortedBy { it.battingOrder }
+            .filter { it.gameId == visitorPlanId && (it.battingOrder > 0 || it.isDefenseOnly) }
+            .sortedWith(compareBy<GameLineup> { if (it.battingOrder > 0) it.battingOrder else Int.MAX_VALUE }.thenBy { it.playerId })
         visitorLineup.clear()
         visitorLineup.addAll(v)
 
         val h = dbLineups
-            .filter { it.gameId == homePlanId && it.battingOrder > 0 }
-            .sortedBy { it.battingOrder }
+            .filter { it.gameId == homePlanId && (it.battingOrder > 0 || it.isDefenseOnly) }
+            .sortedWith(compareBy<GameLineup> { if (it.battingOrder > 0) it.battingOrder else Int.MAX_VALUE }.thenBy { it.playerId })
         homeLineup.clear()
         homeLineup.addAll(h)
     }
@@ -389,7 +389,9 @@ fun GameSetupScreen(
             val starters = sourceLineups.filter { it.isStarter && it.battingOrder > 0 }.sortedBy { it.battingOrder }
             val activeList = if (starters.isNotEmpty()) starters else sourceLineups.filter { it.battingOrder > 0 }.sortedBy { it.battingOrder }
             val activeIds = activeList.map { it.playerId }.toSet()
-            val bench = sourceLineups.filter { it.playerId !in activeIds }
+            val defenseOnlyList = sourceLineups.filter { it.isDefenseOnly && it.playerId !in activeIds }
+            val defenseOnlyIds = defenseOnlyList.map { it.playerId }.toSet()
+            val bench = sourceLineups.filter { it.playerId !in activeIds && it.playerId !in defenseOnlyIds }
 
             val tid = targetTeamId ?: sourceTeamId
             if (isTop) {
@@ -409,6 +411,8 @@ fun GameSetupScreen(
                 }
                 usedOrders.add(preservedOrder)
                 l.copy(gameId = planId, teamId = tid, battingOrder = preservedOrder, isStarter = true)
+            } + defenseOnlyList.map { l ->
+                l.copy(gameId = planId, teamId = tid, battingOrder = 0, isStarter = true, isDefenseOnly = true)
             } + bench.map { l ->
                 l.copy(gameId = planId, teamId = tid, battingOrder = 0, position = "控え", isStarter = false)
             }
@@ -448,10 +452,10 @@ fun GameSetupScreen(
 
                 val gameId = System.currentTimeMillis()
 
-                val visitorStarters = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder > 0 }
+                val visitorStarters = dbLineups.filter { it.gameId == visitorPlanId && !it.isDefenseOnly && it.battingOrder > 0 }
                     .distinctBy { it.playerId }
                 val visitorStarterIds = visitorStarters.map { it.playerId }.toSet()
-                val visitorBench = dbLineups.filter { it.gameId == visitorPlanId && it.battingOrder <= 0 && it.playerId !in visitorStarterIds }
+                val visitorBench = dbLineups.filter { it.gameId == visitorPlanId && (it.isDefenseOnly || it.battingOrder <= 0) && it.playerId !in visitorStarterIds }
                     .distinctBy { it.playerId }
                 val visitorAll = if (visitorStarters.isNotEmpty()) {
                     visitorStarters + visitorBench
@@ -461,10 +465,10 @@ fun GameSetupScreen(
                     temp + visitorBench.filter { it.playerId !in tempIds }
                 }
 
-                val homeStarters = dbLineups.filter { it.gameId == homePlanId && it.battingOrder > 0 }
+                val homeStarters = dbLineups.filter { it.gameId == homePlanId && !it.isDefenseOnly && it.battingOrder > 0 }
                     .distinctBy { it.playerId }
                 val homeStarterIds = homeStarters.map { it.playerId }.toSet()
-                val homeBench = dbLineups.filter { it.gameId == homePlanId && it.battingOrder <= 0 && it.playerId !in homeStarterIds }
+                val homeBench = dbLineups.filter { it.gameId == homePlanId && (it.isDefenseOnly || it.battingOrder <= 0) && it.playerId !in homeStarterIds }
                     .distinctBy { it.playerId }
                 val homeAll = if (homeStarters.isNotEmpty()) {
                     homeStarters + homeBench
@@ -1336,7 +1340,9 @@ private fun TeamLineupSetupCard(
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = player?.name ?: "仮選手#${item.battingOrder}",
+                                text = item.guestDisplayName?.takeIf { it.isNotBlank() }
+                                    ?: player?.name
+                                    ?: if (item.isDefenseOnly) "助っ人守備" else "仮選手#${item.battingOrder}",
                                 modifier = Modifier.weight(1f),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,

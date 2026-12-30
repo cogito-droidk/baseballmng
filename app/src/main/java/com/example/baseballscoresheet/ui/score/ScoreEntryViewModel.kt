@@ -1972,7 +1972,7 @@ class ScoreEntryViewModel(
                 if (game.isFinished) return@withLock
                 isFinishingGame = true
                 didAcquireFinish = true
-                val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
+                val resolvedEndTime = if (game.endTime.isNotBlank()) {
                     game.endTime
                 } else {
                     val cal = java.util.Calendar.getInstance()

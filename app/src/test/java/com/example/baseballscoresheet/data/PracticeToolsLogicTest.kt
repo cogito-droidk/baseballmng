@@ -332,5 +332,14 @@ class PracticeToolsLogicTest {
         assertEquals(82.0, s.previousPbMaxKmh, 0.01)
         assertFalse(s.isRubberBall)
         assertTrue(s.pbInitialEstKmh > 90.0)
+
+        // 意図的に PB を 0.0 へクリアした単一エントリが latestMaxKmh で復活しないこと
+        val clearedOnly = PracticeToolsLogic.mergeSpeedGunSummaries(
+            listOf(
+                SpeedGunSummary(2L, 16.0, latestAvgKmh = 80.0, latestMaxKmh = 82.0, latestDate = 10L, pbMaxKmh = 0.0, sampleCount = 3)
+            )
+        )
+        assertEquals(0.0, clearedOnly.single().pbMaxKmh, 0.01)
+        assertEquals(0.0, clearedOnly.single().pbInitialEstKmh, 0.01)
     }
 }
