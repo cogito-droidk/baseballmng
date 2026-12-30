@@ -14,6 +14,7 @@ internal object ScoreSheetFieldingBuilder {
         extractFielderNumbers(seq, maxFielders = maxFielders)
 
     /** 守備側記録から守備位置番号ごとの刺殺・補殺・失策を時系列で集計し、各時点の守備選手（打順）へ帰属させる */
+    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
     fun computeFieldingByOrder(
         records: List<PitchRecord>,
         lineups: List<GameLineup>,

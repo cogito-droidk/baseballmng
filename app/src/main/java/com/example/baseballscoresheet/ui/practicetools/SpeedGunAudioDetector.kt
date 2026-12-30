@@ -6,7 +6,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
 import kotlin.math.sqrt
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,33 +77,32 @@ internal class SpeedGunAudioDetector {
 
                 while (isActive) {
                     val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
-                    if (read <= 0) continue
-                    val now = SystemClock.elapsedRealtimeNanos()
-                    val elapsed = now - startNanos
-                    var sumSq = 0.0
-                    for (i in 0 until read) {
-                        val s = buffer[i].toDouble()
-                        sumSq += s * s
-                    }
-                    val rms = sqrt(sumSq / read)
-                    if (elapsed < maskNanos) {
-                        // 開始直後 0.25秒 はマスクしつつ初期環境音を推定
-                        baselineRms = if (baselineSamples == 0) rms else (baselineRms * 0.8 + rms * 0.2)
-                        baselineSamples++
-                        continue
-                    }
-                    val threshold = maxOf(baselineRms * sensitivity.spikeRatio, sensitivity.minRms)
-                    if (baselineSamples >= 1 && rms >= threshold) {
-                        withContext(Dispatchers.Main) {
-                            onImpactDetected(now)
+                    if (read > 0) {
+                        val now = SystemClock.elapsedRealtimeNanos()
+                        val elapsed = now - startNanos
+                        var sumSq = 0.0
+                        for (i in 0 until read) {
+                            val s = buffer[i].toDouble()
+                            sumSq += s * s
                         }
-                        break
+                        val rms = sqrt(sumSq / read)
+                        if (elapsed < maskNanos) {
+                            // 開始直後 0.25秒 はマスクしつつ初期環境音を推定
+                            baselineRms = if (baselineSamples == 0) rms else (baselineRms * 0.8 + rms * 0.2)
+                            baselineSamples++
+                        } else {
+                            val threshold = maxOf(baselineRms * sensitivity.spikeRatio, sensitivity.minRms)
+                            if (baselineSamples >= 1 && rms >= threshold) {
+                                withContext(Dispatchers.Main) {
+                                    onImpactDetected(now)
+                                }
+                                break
+                            }
+                            baselineRms = baselineRms * 0.92 + rms * 0.08
+                            baselineSamples++
+                        }
                     }
-                    baselineRms = baselineRms * 0.92 + rms * 0.08
-                    baselineSamples++
                 }
-            } catch (e: CancellationException) {
-                throw e
             } finally {
                 withContext(NonCancellable) {
                     if (started) {
