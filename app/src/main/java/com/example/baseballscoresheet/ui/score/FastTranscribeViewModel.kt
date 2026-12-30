@@ -476,8 +476,14 @@ class FastTranscribeViewModel(
                     _lastLog.value = "交代記録は履歴削除できません（Undoまたは交代メニューから修正してください）"
                     return@withLock
                 }
+                val siblingPitches = findPrecedingUnfinishedPitches(
+                    allRecords = repository.pitchRecords.value.filter { it.gameId == gameId },
+                    target = record
+                )
                 repository.deletePitchRecord(record.id)
-                val remaining = repository.pitchRecords.value.filter { it.gameId == gameId && it.id != record.id }
+                siblingPitches.forEach { repository.deletePitchRecord(it.id) }
+                val deletedIds = (siblingPitches.map { it.id } + record.id).toSet()
+                val remaining = repository.pitchRecords.value.filter { it.gameId == gameId && it.id !in deletedIds }
                 val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
                     allRecords = remaining,
                     inning = record.inning,
@@ -559,8 +565,11 @@ class FastTranscribeViewModel(
                                 _lastLog.value = message
                             }
                             else -> {
+                                val siblingPitches = findPrecedingUnfinishedPitches(state.pitchRecords, lastRecord)
                                 repository.deletePitchRecord(lastRecord.id)
-                                val remaining = state.pitchRecords.filter { it.id != lastRecord.id }
+                                siblingPitches.forEach { repository.deletePitchRecord(it.id) }
+                                val deletedIds = (siblingPitches.map { it.id } + lastRecord.id).toSet()
+                                val remaining = state.pitchRecords.filter { it.id !in deletedIds }
                                 val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
                                     allRecords = remaining,
                                     inning = lastRecord.inning,
@@ -651,6 +660,27 @@ class FastTranscribeViewModel(
             }
             finishedId?.let(onFinished)
         }
+    }
+
+    private fun findPrecedingUnfinishedPitches(
+        allRecords: List<PitchRecord>,
+        target: PitchRecord
+    ): List<PitchRecord> {
+        if (GameStateReducer.resolveEventType(target) != PitchRecord.EVENT_AT_BAT) return emptyList()
+        val sorted = allRecords.sortedBy { it.id }
+        val idx = sorted.indexOfFirst { it.id == target.id }
+        if (idx <= 0) return emptyList()
+        val collected = mutableListOf<PitchRecord>()
+        for (i in (idx - 1) downTo 0) {
+            val prev = sorted[i]
+            val sameAtBat = prev.inning == target.inning &&
+                prev.isTop == target.isTop &&
+                prev.batterId == target.batterId &&
+                GameStateReducer.resolveEventType(prev) == PitchRecord.EVENT_PITCH &&
+                prev.playResultDetail == null
+            if (sameAtBat) collected.add(prev) else break
+        }
+        return collected
     }
 
     class Factory(

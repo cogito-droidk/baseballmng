@@ -234,14 +234,14 @@ object ScoreSheetRenderer {
             val orderSubs = if (row.battingOrder > 0) teamSubs.filter { it.battingOrder == row.battingOrder } else emptyList()
             val mergedIds = mutableListOf<Long>()
             row.players.filter { it.isStarter }.forEach { rp ->
-                if (rp.playerId > 0 && rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
+                if (rp.playerId != 0L && rp.playerId != -1L && rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
             }
             orderSubs.forEach { s ->
-                if (s.outPlayerId > 0 && s.outPlayerId !in mergedIds) mergedIds.add(s.outPlayerId)
-                if (s.inPlayerId > 0 && s.inPlayerId !in mergedIds) mergedIds.add(s.inPlayerId)
+                if (s.outPlayerId != 0L && s.outPlayerId != -1L && s.outPlayerId !in mergedIds) mergedIds.add(s.outPlayerId)
+                if (s.inPlayerId != 0L && s.inPlayerId != -1L && s.inPlayerId !in mergedIds) mergedIds.add(s.inPlayerId)
             }
             row.players.forEach { rp ->
-                if (rp.playerId > 0 && rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
+                if (rp.playerId != 0L && rp.playerId != -1L && rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
             }
 
             // 実物用紙の3段枠（1/11/21 ... 9/19/29）を基本とし、4人目以降の交代時や全員打ち時は動的縮小描画

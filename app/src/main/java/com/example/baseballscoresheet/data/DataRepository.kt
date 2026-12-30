@@ -523,7 +523,7 @@ class DefaultDataRepository(
     }
 
     // --- 試合・スコア・ラインナップ・プリセット ---
-    override suspend fun insertGame(game: Game) = afterInitUnit { gameStore.insertGame(game, teamStore::currentMyTeamSeasonId) }
+    override suspend fun insertGame(game: Game) = afterInitUnit { gameStore.insertGame(game, currentMyTeamSeasonId = teamStore::currentMyTeamSeasonId) }
     override suspend fun deleteGame(gameId: Long) = afterInit { gameStore.deleteGame(gameId) }
 
     override suspend fun insertLineups(lineups: List<GameLineup>) = afterInitUnit {
@@ -600,6 +600,7 @@ class DefaultDataRepository(
             importGameMutex.withLock {
             val insertedTeamIds = mutableListOf<Long>()
             val insertedPlayerIds = mutableListOf<Long>()
+            var createdGameId: Long? = null
             try {
                 val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
                 val targetGameId = data.game.id
@@ -745,7 +746,8 @@ class DefaultDataRepository(
                     )
                 }
 
-                gameStore.insertGame(remappedGame, teamStore::currentMyTeamSeasonId)
+                gameStore.insertGame(remappedGame, assignCurrentSeasonIfMissing = false, currentMyTeamSeasonId = teamStore::currentMyTeamSeasonId)
+                createdGameId = newGameId
                 if (scopedLineups.isNotEmpty()) {
                     gameStore.insertLineups(scopedLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
                 }
@@ -756,6 +758,7 @@ class DefaultDataRepository(
                 )
                 true
             } catch (_: Exception) {
+                createdGameId?.let { gid -> runCatching { gameStore.deleteGame(gid) } }
                 insertedPlayerIds.forEach { pid -> runCatching { teamStore.deletePlayer(pid) } }
                 insertedTeamIds.forEach { tid -> runCatching { teamStore.deleteTeam(tid) } }
                 false

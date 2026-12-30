@@ -380,7 +380,7 @@ object BattingSkillEstimator {
     ) {
         if (record.runnerMovements.isNotEmpty()) {
             for (mv in record.runnerMovements) {
-                val isSb = mv.playerId > 0L && !mv.isOut && (
+                val isSb = mv.playerId != 0L && mv.playerId != -1L && !mv.isOut && (
                     mv.cause in PlayClassification.STEAL_EVENT_DETAILS ||
                         mv.cause.contains("盗塁") ||
                         mv.cause == "SB"
@@ -390,7 +390,7 @@ object BattingSkillEstimator {
                     acc.addSb(weight, isLower)
                 }
             }
-        } else if (record.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS && record.batterId > 0L) {
+        } else if (record.playResultDetail in PlayClassification.STEAL_EVENT_DETAILS && record.batterId != 0L && record.batterId != -1L) {
             mutable.getOrPut(record.batterId) { MutableAcc(record.batterId) }.addSb(weight, isLower)
         }
     }
@@ -402,7 +402,8 @@ object BattingSkillEstimator {
     ) {
         for (line in lines) {
             val effectivePa = maxOf(line.pa, line.minimumRequiredPa)
-            if (line.playerId > 0L && (effectivePa > 0 || line.stolenBases > 0)) {
+            val validLinePlayer = line.playerId != 0L && line.playerId != -1L
+            if (validLinePlayer && (effectivePa > 0 || line.stolenBases > 0)) {
                 val acc = mutable.getOrPut(line.playerId) { MutableAcc(line.playerId) }
                 val s = line.singles.coerceAtLeast(0)
                 val d = line.doubles.coerceAtLeast(0)

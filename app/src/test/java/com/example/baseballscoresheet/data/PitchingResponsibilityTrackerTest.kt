@@ -203,4 +203,71 @@ class PitchingResponsibilityTrackerTest {
         assertEquals(1, errPlay.runAttributions.sumOf { it.earnedRuns })
         assertEquals(true, errPlay.scoredRunnerEarnedMap[10L])
     }
+
+    @Test
+    fun negativeIdGuestRunner_inheritsPitcherAndUnearnedOnPinchRunner() {
+        val tracker = PitchingResponsibilityTracker()
+        val guestId = -1001L
+        val prGuestId = -1002L
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 50L, gameId = 1L, inning = 8, isTop = true,
+                batterId = 0L, pitcherId = -2001L, pitchNumberInAtBat = 0,
+                pitchResult = "走塁イベント", playResultDetail = "タイブレーク配置",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "010",
+                eventType = PitchRecord.EVENT_RUNNER,
+                runnerMovements = listOf(RunnerMovement(guestId, 0, 2, isTieBreakerRunner = true, cause = "TB"))
+            ),
+            runnersAfter = Triple(null, guestId, null)
+        )
+        tracker.onPinchRunner(base = 2, newRunnerId = prGuestId, fallbackReplacedId = guestId)
+        val res = tracker.processPlay(
+            record = PitchRecord(
+                id = 51L, gameId = 1L, inning = 8, isTop = true,
+                batterId = 10L, pitcherId = -2001L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 1,
+                runnerStatusBefore = "010", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(prGuestId, 2, 4, isOut = false),
+                    RunnerMovement(10L, 0, 1, isOut = false)
+                )
+            ),
+            runnersAfter = Triple(10L, null, null)
+        )
+        assertEquals(1, res.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(0, res.runAttributions.sumOf { it.earnedRuns })
+        assertEquals(false, res.scoredRunnerEarnedMap[prGuestId])
+    }
+
+    @Test
+    fun onPinchHitter_transfersFoulDropErrorBatterId() {
+        val tracker = PitchingResponsibilityTracker()
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 60L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "ファウル", playResultType = "その他", playResultDetail = "ファウル落球エラー",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_RUNNER
+            )
+        )
+        // 正しい引数順 (oldBatterId, newBatterId)
+        tracker.onPinchHitter(oldBatterId = 10L, newBatterId = 20L)
+        tracker.processPlay(
+            record = PitchRecord(
+                id = 61L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 20L, pitcherId = 100L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                outsBefore = 0, outsRecorded = 0, runsScored = 1, rbi = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(20L, 0, 4, isOut = false))
+            )
+        ).let { res ->
+            assertEquals(1, res.runAttributions.sumOf { it.runsAllowed })
+            assertEquals(0, res.runAttributions.sumOf { it.earnedRuns })
+        }
+    }
 }

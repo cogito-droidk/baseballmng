@@ -249,6 +249,54 @@ class FastTranscribeViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun deletePitchRecord_andFallbackUndo_alsoDeletePrecedingUnfinishedPitches() = runTest(testDispatcher) {
+        val game = Game(
+            id = 5L, date = "2026-10-01",
+            homeTeamId = 2L, visitorTeamId = 1L, location = "球場", memo = ""
+        )
+        val visitor = Team(1L, "先攻", "先", isMyTeam = true)
+        val home = Team(2L, "後攻", "後", isMyTeam = false)
+        val p1 = PitchRecord(
+            id = 50L, gameId = 5L, inning = 1, isTop = true,
+            batterId = 101L, pitcherId = 201L, pitchNumberInAtBat = 1,
+            pitchResult = "ボール", playResultType = null, playResultDetail = null,
+            outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "000",
+            battingOrder = 1, eventType = PitchRecord.EVENT_PITCH
+        )
+        val atBat = PitchRecord(
+            id = 51L, gameId = 5L, inning = 1, isTop = true,
+            batterId = 101L, pitcherId = 201L, pitchNumberInAtBat = 2,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "100",
+            battingOrder = 1, eventType = PitchRecord.EVENT_AT_BAT,
+            runnerMovements = listOf(RunnerMovement(101L, 0, 1))
+        )
+        val repo = MinimalFakeRepository(
+            teams = listOf(visitor, home),
+            players = listOf(Player(101L, 1L, "打1", "", 1, "右投右打"), Player(201L, 2L, "投1", "", 1, "右投右打")),
+            games = listOf(game),
+            lineups = listOf(
+                GameLineup(5L, 101L, 1L, 1, "センター", isStarter = true),
+                GameLineup(5L, 201L, 2L, 1, "ピッチャー", isStarter = true)
+            ),
+            pitchRecords = listOf(p1, atBat)
+        )
+        val vm = FastTranscribeViewModel(repo, gameId = 5L)
+        val collectJob = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+
+        vm.deletePitchRecord(atBat)
+        assertEquals(0, repo.pitchRecords.value.size)
+
+        // フォールバック undo でも同様
+        repo.insertPitchRecord(p1)
+        repo.insertPitchRecord(atBat)
+        vm.undo()
+        assertEquals(0, repo.pitchRecords.value.size)
+
+        collectJob.cancel()
+    }
+
     private class MinimalFakeRepository(
         teams: List<Team>,
         players: List<Player>,

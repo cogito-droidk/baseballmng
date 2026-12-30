@@ -86,18 +86,20 @@ class GameDataStore(
 
     suspend fun insertGame(
         game: Game,
+        assignCurrentSeasonIfMissing: Boolean = true,
         currentMyTeamSeasonId: () -> Long?
     ) = withContext(ioDispatcher) {
         mutex.withLock {
             val existing = _games.value.find { it.id == game.id }
-            val resolvedGame = if (existing == null && game.seasonId == null) {
+            val resolvedGame = if (assignCurrentSeasonIfMissing && existing == null && game.seasonId == null) {
                 game.copy(seasonId = currentMyTeamSeasonId())
             } else {
                 game
             }
             val current = _games.value.filter { it.id != resolvedGame.id } + resolvedGame
-            _games.value = current
-            store.writeList(gamesFile, current)
+            if (store.writeList(gamesFile, current)) {
+                _games.value = current
+            }
         }
     }
 

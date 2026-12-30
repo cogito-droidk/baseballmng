@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.detail
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.RunnerMovement
+import com.example.baseballscoresheet.ui.score.GameStateReducer
 import com.example.baseballscoresheet.ui.score.resolveRunnerEventCauseCode
 
 /**
@@ -769,7 +770,7 @@ object PitchRecordEditHelper {
                 val subBase = rec.subBase
                 val subNewId = rec.subNewPlayerId
                 val hasValidSubBase = subBase != null && subBase in 1..3
-                if (hasValidSubBase && subNewId != null && subNewId > 0L) {
+                if (hasValidSubBase && subNewId != null && GameStateReducer.isValidPlayerId(subNewId)) {
                     baseRunners[subBase] = subNewId
                     currentStatus = runnersToStatus(baseRunners)
                 }
@@ -814,7 +815,7 @@ object PitchRecordEditHelper {
                 remappedMovements.filter { mv ->
                     when (mv.fromBase) {
                         in 1..3 -> baseRunners[mv.fromBase] == mv.playerId
-                        0 -> mv.playerId > 0L
+                        0 -> GameStateReducer.isValidPlayerId(mv.playerId)
                         else -> false
                     }
                 }
@@ -826,7 +827,7 @@ object PitchRecordEditHelper {
                 val dedup = LinkedHashMap<Long, RunnerMovement>()
                 val anonymous = mutableListOf<RunnerMovement>()
                 for (mv in filteredMovements) {
-                    if (mv.playerId > 0L) dedup[mv.playerId] = mv else anonymous.add(mv)
+                    if (GameStateReducer.isValidPlayerId(mv.playerId)) dedup[mv.playerId] = mv else anonymous.add(mv)
                 }
                 dedup.values.toList() + anonymous
             } else {
@@ -847,7 +848,7 @@ object PitchRecordEditHelper {
                     val normalizedByPlayer = LinkedHashMap<Long, RunnerMovement>()
                     val anonymousMovements = mutableListOf<RunnerMovement>()
                     for (mv in cleanedMovements) {
-                        if (mv.playerId > 0L) normalizedByPlayer[mv.playerId] = mv else anonymousMovements.add(mv)
+                        if (GameStateReducer.isValidPlayerId(mv.playerId)) normalizedByPlayer[mv.playerId] = mv else anonymousMovements.add(mv)
                     }
                     // まず動く元塁を空ける
                     for (mv in cleanedMovements) {

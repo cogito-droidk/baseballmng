@@ -817,7 +817,8 @@ class DataRepositoryTest {
         assertTrue(repo.importGameData(incomingJson))
 
         val importedGame = repo.games.value.first { it.date == "2026-06-02" }
-        assertEquals(localSeasonId, importedGame.seasonId)
+        // 外部試合インポート時は自チームの現在 seasonId を誤付与しない
+        assertNull(importedGame.seasonId)
         assertNull(importedGame.divisionId)
 
         val allPitchIds = repo.pitchRecords.value.map { it.id }

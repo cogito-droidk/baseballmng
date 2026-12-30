@@ -142,14 +142,14 @@ object StatsCalculator {
             pitcherAccs.getOrPut(id) { MutablePitcherAcc(id) }
 
         fun updateBatterTargets(playerId: Long, block: (MutableBatterAcc) -> Unit) {
-            if (playerId > 0L && myPlayerMap.containsKey(playerId)) {
+            if (playerId != 0L && playerId != -1L && myPlayerMap.containsKey(playerId)) {
                 block(getBatter(playerId))
             }
             block(teamBatterAcc)
         }
 
         fun updatePitcherTargets(playerId: Long, block: (MutablePitcherAcc) -> Unit) {
-            if (playerId > 0L && myPlayerMap.containsKey(playerId)) {
+            if (playerId != 0L && playerId != -1L && myPlayerMap.containsKey(playerId)) {
                 block(getPitcher(playerId))
             }
             block(teamPitcherAcc)
@@ -270,7 +270,8 @@ object StatsCalculator {
                     // 選手交代は打席カウントを維持したまま集計スキップ（打席途中代打時は打者IDを引き継ぐ）
                     if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
                         val newBatterId = rec.subNewPlayerId
-                        if (rec.subBase != null && newBatterId != null && newBatterId > 0L) {
+                        val validNewBatter = newBatterId != null && newBatterId != 0L && newBatterId != -1L
+                        if (rec.subBase != null && validNewBatter) {
                             val replacedId = when (rec.subBase) {
                                 1 -> runner1.also { runner1 = newBatterId }
                                 2 -> runner2.also { runner2 = newBatterId }
@@ -291,7 +292,7 @@ object StatsCalculator {
                         val activeKey = currentAtBatKey
                         val isPinchHitterSub = rec.subBase == null &&
                             newBatterId != null &&
-                            newBatterId > 0L &&
+                            newBatterId != 0L && newBatterId != -1L &&
                             activeKey != null &&
                             (rec.playResultDetail == "代打" ||
                                 (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") &&
@@ -1309,7 +1310,7 @@ object StatsCalculator {
         val a3 = status.getOrNull(2) == '1'
 
         if (isRunnerEvent) {
-            val targetId = record.batterId.takeIf { it > 0L }
+            val targetId = record.batterId.takeIf { it != 0L && it != -1L }
             val n3 = if (a3) {
                 when {
                     prevR3 != null && prevR3 != targetId -> prevR3
@@ -1338,7 +1339,7 @@ object StatsCalculator {
             return LegacyRunnerUpdate(n1, n2, n3, scored)
         }
 
-        val batterId = record.batterId.takeIf { it > 0L }
+        val batterId = record.batterId.takeIf { it != 0L && it != -1L }
         val detail = record.playResultDetail
         val isWalkLike = PlayClassification.isWalkOrHbp(record) ||
             detail == "振り逃げ(セーフ)" ||

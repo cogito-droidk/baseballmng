@@ -478,6 +478,7 @@ class UmpireViewModel : ViewModel() {
         announced10Min = false
         announced5Min = false
         announcedEnd = false
+        lastAnnouncedInning = 0
         notifiedLimit1Keys.clear()
         notifiedLimit2Keys.clear()
         visitorPitchers.forEachIndexed { idx, p ->
@@ -530,6 +531,7 @@ class UmpireViewModel : ViewModel() {
         announced10Min = false
         announced5Min = false
         announcedEnd = false
+        lastAnnouncedInning = 0
         notifiedLimit1Keys.clear()
         notifiedLimit2Keys.clear()
         visitorPitchers.forEachIndexed { idx, p ->
