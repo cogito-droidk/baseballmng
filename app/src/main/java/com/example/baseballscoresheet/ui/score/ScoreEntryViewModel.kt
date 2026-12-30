@@ -1969,6 +1969,7 @@ class ScoreEntryViewModel(
             recordMutex.withLock {
                 if (isFinishingGame) return@withLock
                 val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+                if (game.isFinished) return@withLock
                 isFinishingGame = true
                 didAcquireFinish = true
                 val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {

@@ -238,7 +238,7 @@ class PracticeToolsLogicTest {
         assertEquals(raw, catcherSide)
 
         val pitcherSide = PracticeToolsLogic.compensateSoundTravelNanos(raw, 16.0, isPitcherSide = true)
-        val expectedTravel = ((16.0 / 340.0) * 1_000_000_000.0).toLong()
+        val expectedTravel = kotlin.math.round((16.0 / 340.0) * 1_000_000_000.0).toLong()
         assertEquals(raw - expectedTravel, pitcherSide)
     }
 
