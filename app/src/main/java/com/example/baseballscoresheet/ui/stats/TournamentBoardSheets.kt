@@ -109,7 +109,7 @@ fun TournamentBoardCreateSheet(
     var boardType by remember(initialBoardId, initialBoardUpdatedAt) {
         mutableStateOf(initialBoard?.type ?: TournamentBoardType.LEAGUE)
     }
-    var selectedSeasonId by remember(initialBoardId, initialBoardUpdatedAt, defaultSeasonId) {
+    var selectedSeasonId by androidx.compose.runtime.saveable.rememberSaveable(initialBoardId, initialBoardUpdatedAt, defaultSeasonId) {
         mutableStateOf(if (initialBoard != null) initialBoard.seasonId else defaultSeasonId)
     }
     var tournamentName by androidx.compose.runtime.saveable.rememberSaveable(initialBoardId, initialBoardUpdatedAt) {

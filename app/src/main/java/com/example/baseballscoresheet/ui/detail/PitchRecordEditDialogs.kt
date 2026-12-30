@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.PlayerDisplayFormatter
 import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
@@ -488,7 +489,7 @@ fun PitchRecordEditDialog(
                     ) {
                         batterCandidates.forEach { player ->
                             DropdownMenuItem(
-                                text = { Text("#${player.uniformNumberDisplay} ${player.name}") },
+                                text = { Text(PlayerDisplayFormatter.formatWithNumber(player)) },
                                 onClick = {
                                     batterId = player.id
                                     batterMenuExpanded = false
@@ -514,7 +515,7 @@ fun PitchRecordEditDialog(
                     ) {
                         pitcherCandidates.forEach { player ->
                             DropdownMenuItem(
-                                text = { Text("#${player.uniformNumberDisplay} ${player.name}") },
+                                text = { Text(PlayerDisplayFormatter.formatWithNumber(player)) },
                                 onClick = {
                                     pitcherId = player.id
                                     pitcherMenuExpanded = false

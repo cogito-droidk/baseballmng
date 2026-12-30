@@ -96,6 +96,10 @@ object SeasonLogic {
         }
     }
 
+    /** シーズン別選手リストを playerId をキーとしたマップへ変換する（同一選手重複時は後勝ち）。 */
+    fun mapByPlayerId(seasonPlayers: List<SeasonPlayer>): Map<Long, SeasonPlayer> =
+        seasonPlayers.associateBy { it.playerId }
+
     /** 実在するカレンダー日付（うるう年考慮）かどうかを判定する */
     fun isValidCalendarDate(year: Int, month: Int, day: Int): Boolean {
         if (month !in 1..12 || day < 1) return false

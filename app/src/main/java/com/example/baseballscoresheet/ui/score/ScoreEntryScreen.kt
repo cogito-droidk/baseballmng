@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.PitchLimitState
+import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
@@ -290,15 +292,19 @@ private fun ScoreEntryPitchLimitEffect(
     val currentPitcherName = currentPitcher?.name ?: "投手"
     LaunchedEffect(currentPitchCount, currentPitcherId, pitchLimitWarning, pitchLimitMax) {
         if (currentPitcherId > 0L) {
-            if (currentPitchCount >= pitchLimitMax && lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
-                haptics.vibrateLimitWarning()
-                AppToast.show("${currentPitcherName}の球数が上限（$pitchLimitMax 球）に達しました", longDuration = true)
-                lastAnnouncedPitchLimitPlayerId = currentPitcherId
-                lastAnnouncedPitchWarningPlayerId = currentPitcherId
-            } else if (currentPitchCount >= pitchLimitWarning && lastAnnouncedPitchWarningPlayerId != currentPitcherId) {
-                haptics.vibrateLimitWarning()
-                AppToast.show("${currentPitcherName}の球数が警告ライン（$pitchLimitWarning 球）に達しました", longDuration = true)
-                lastAnnouncedPitchWarningPlayerId = currentPitcherId
+            when (TournamentRuleLogic.evaluatePitchLimitState(currentPitchCount, pitchLimitWarning, pitchLimitMax)) {
+                PitchLimitState.MAX_REACHED -> if (lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
+                    haptics.vibrateLimitWarning()
+                    AppToast.show("${currentPitcherName}の球数が上限（$pitchLimitMax 球）に達しました", longDuration = true)
+                    lastAnnouncedPitchLimitPlayerId = currentPitcherId
+                    lastAnnouncedPitchWarningPlayerId = currentPitcherId
+                }
+                PitchLimitState.WARNING -> if (lastAnnouncedPitchWarningPlayerId != currentPitcherId) {
+                    haptics.vibrateLimitWarning()
+                    AppToast.show("${currentPitcherName}の球数が警告ライン（$pitchLimitWarning 球）に達しました", longDuration = true)
+                    lastAnnouncedPitchWarningPlayerId = currentPitcherId
+                }
+                PitchLimitState.NONE -> Unit
             }
         }
     }
