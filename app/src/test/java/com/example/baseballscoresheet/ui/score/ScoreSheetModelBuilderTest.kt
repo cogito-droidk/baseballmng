@@ -565,4 +565,75 @@ class ScoreSheetModelBuilderTest {
         assertEquals(1, fielding[3]?.putOuts ?: 0)
         assertEquals(0, fielding[2]?.putOuts ?: 0)
     }
+
+    @Test
+    fun legacyRunnerOut_countsPutoutAndAssist_inFieldingByOrder() {
+        val game = Game(
+            id = 99L, date = "2026-06-01", homeTeamId = 2L, visitorTeamId = 1L,
+            location = "A", memo = ""
+        )
+        val homeLineups = listOf(
+            GameLineup(game.id, 2002L, 2L, 2, "キャッチャー", true),
+            GameLineup(game.id, 2006L, 2L, 6, "ショート", true)
+        )
+        val legacyCaughtStealing = PitchRecord(
+            id = 1L, gameId = game.id, inning = 1, isTop = true,
+            batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+            pitchResult = "走塁イベント", playResultType = "アウト", playResultDetail = "盗塁死",
+            playSequence = "2-6", outsBefore = 0, outsRecorded = 1,
+            runnerStatusBefore = "100", runnerStatusAfter = "000",
+            eventType = PitchRecord.EVENT_RUNNER,
+            runnerMovements = emptyList()
+        )
+        val fielding = ScoreSheetModelBuilder.computeFieldingByOrder(
+            records = listOf(legacyCaughtStealing),
+            lineups = homeLineups
+        )
+        assertEquals(1, fielding[2]?.assists ?: 0)
+        assertEquals(1, fielding[6]?.putOuts ?: 0)
+    }
+
+    @Test
+    fun buildScoreSheetModel_separatesWalksAndHbpStats() {
+        val game = Game(
+            id = 100L, date = "2026-06-01", homeTeamId = 2L, visitorTeamId = 1L,
+            location = "A", memo = ""
+        )
+        val vTeam = Team(1L, "先攻", "先", true)
+        val hTeam = Team(2L, "後攻", "後", false)
+        val lineups = listOf(
+            GameLineup(game.id, 1001L, 1L, 1, "センター", true),
+            GameLineup(game.id, 1002L, 1L, 2, "ショート", true),
+            GameLineup(game.id, 2001L, 2L, 1, "ピッチャー", true)
+        )
+        val players = listOf(
+            Player(1001L, 1L, "打1", "", 1, "右投右打", "センター"),
+            Player(1002L, 1L, "打2", "", 2, "右投右打", "ショート"),
+            Player(2001L, 2L, "投1", "", 1, "右投右打", "ピッチャー")
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 4,
+                pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球",
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1
+            ),
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 1002L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "ボール", playResultType = "四死球", playResultDetail = "死球",
+                runnerStatusBefore = "100", runnerStatusAfter = "110",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2
+            )
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam, homeTeam = hTeam,
+            lineups = lineups, allPlayers = players, pitchRecords = records
+        )
+        assertEquals(1, model.rows[0].stats.walks)
+        assertEquals(0, model.rows[0].stats.hbp)
+        assertEquals(0, model.rows[1].stats.walks)
+        assertEquals(1, model.rows[1].stats.hbp)
+    }
 }

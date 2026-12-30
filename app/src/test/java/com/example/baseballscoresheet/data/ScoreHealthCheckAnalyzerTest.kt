@@ -76,4 +76,21 @@ class ScoreHealthCheckAnalyzerTest {
         assertEquals(1, report.criticalCount)
         assertEquals(75, report.healthScorePercent)
     }
+
+    @Test
+    fun analyze_detectsZeroPitchInPlayEvenWhenNotPitchCounted() {
+        val game = sampleGame()
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 5L, pitcherId = 50L, pitchNumberInAtBat = 0,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "000", runnerStatusAfter = "100",
+                isPitchCounted = false
+            )
+        )
+        val report = ScoreHealthCheckAnalyzer.analyze(game, emptyList(), records)
+        assertEquals(1, report.warningCount)
+        assertTrue(report.items.any { it.id == "zero_pitch_ab" })
+    }
 }

@@ -120,7 +120,7 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                         }
                         rCell.destHCause = appendAdvanceCause(rCell.destHCause, homeLabel)
                         rCell.scored = true
-                        if (!record.isEarnedRun || mv.scoredByError) rCell.isEarnedRun = false
+                        if (!record.isEarnedRun || mv.scoredByError || ctx.currentRecordAllUnearned) rCell.isEarnedRun = false
                     }
                 }
             }
@@ -167,7 +167,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
                 ctx.cellMap[it]?.apply {
                     destHCause = legacyHomeCause
                     scored = true
-                    if (!record.isEarnedRun) isEarnedRun = false
+                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
                 }
             }
             step.next3 = b2k?.also { ctx.cellMap[it]?.dest3Cause = orderStr }
@@ -192,12 +192,17 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
                 ctx.cellMap[b3k]?.apply {
                     destHCause = legacyHomeCause
                     scored = true
-                    if (!record.isEarnedRun) isEarnedRun = false
+                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
                 }
                 remainingRuns--
             } else {
                 step.localOuts++
-                step.lastOutCell = ctx.cellMap[b3k]?.apply { isOut = true; outCount = step.localOuts; outOnBase = 4 }
+                step.lastOutCell = ctx.cellMap[b3k]?.apply {
+                    isOut = true
+                    outCount = step.localOuts
+                    outOnBase = 4
+                    applyLegacyDoubleOrTriplePlayMeta(this, ctx, detail, eventDpGroupId, 4)
+                }
             }
         } else {
             step.next3 = b3k
@@ -213,12 +218,17 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
                     if (dest3Cause == null) dest3Cause = PASS_THROUGH_3RD
                     destHCause = legacyHomeCause
                     scored = true
-                    if (!record.isEarnedRun) isEarnedRun = false
+                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
                 }
                 remainingRuns--
             } else {
                 step.localOuts++
-                step.lastOutCell = ctx.cellMap[b2k]?.apply { isOut = true; outCount = step.localOuts; outOnBase = 3 }
+                step.lastOutCell = ctx.cellMap[b2k]?.apply {
+                    isOut = true
+                    outCount = step.localOuts
+                    outOnBase = 3
+                    applyLegacyDoubleOrTriplePlayMeta(this, ctx, detail, eventDpGroupId, 3)
+                }
             }
         } else {
             step.next2 = b2k
@@ -239,21 +249,16 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
             if (remainingRuns > 0) {
                 ctx.cellMap[b1k]?.apply {
                     dest2Cause = PASS_THROUGH_2ND; dest3Cause = PASS_THROUGH_3RD; destHCause = legacyHomeCause; scored = true
-                    if (!record.isEarnedRun) isEarnedRun = false
+                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
                 }
                 remainingRuns--
             } else if (detail == "併殺打" || detail == "三重殺") {
                 step.localOuts++
-                val isTp = detail == "三重殺"
-                val sym = if (isTp) ctx.symbols.triplePlay else ctx.symbols.doublePlay
                 step.lastOutCell = ctx.cellMap[b1k]?.apply {
                     isOut = true
                     outCount = step.localOuts
-                    outText = sym
                     outOnBase = 2
-                    dest2Cause = sym
-                    if (isTp) isTriplePlayPart = true else isDoublePlayPart = true
-                    doublePlayGroupId = eventDpGroupId
+                    applyLegacyDoubleOrTriplePlayMeta(this, ctx, detail, eventDpGroupId, 2)
                 }
             } else if (a1 && effType == "アウト") {
                 step.next1 = b1k
@@ -357,7 +362,7 @@ internal fun ScoreSheetModelBuilder.applyBatterHitResult(
     val isInfield = record.isBuntHit || (bases == 1 && (record.fielderInvolved in 1..6) && !isOutfieldGap)
     cell.isInfieldHit = isInfield
     cell.hitLocation = if (record.hitLocation == "TEXAS") null else record.hitLocation
-    if (!record.isEarnedRun || batterMovement?.scoredByError == true) cell.isEarnedRun = false
+    if (!record.isEarnedRun || batterMovement?.scoredByError == true || ctx.currentRecordAllUnearned) cell.isEarnedRun = false
     val ballPrefix = when (record.battedBallType) {
         "フライ" -> "⌒"
         "ライナー" -> "¯"
@@ -543,7 +548,7 @@ internal fun ScoreSheetModelBuilder.applyBatterOutResult(
         "見逃し三振" -> symbols.strikeoutLooking
         "スリーバント失敗" -> symbols.threeBuntStrikeout
         "振り逃げ(アウト)" -> {
-            if (pSeq == "2" || record.runnerOutSequence == "T.O") {
+            if (isDroppedThirdStrikeTagOut(pSeq, record.runnerOutSequence)) {
                 "${symbols.droppedThirdStrike} 2 ${symbols.touchOut}"
             } else {
                 "${symbols.droppedThirdStrike} ${pSeq ?: "2-3"}"
@@ -559,5 +564,25 @@ internal fun ScoreSheetModelBuilder.applyBatterOutResult(
         else -> pSeq ?: "OUT"
     }
     step.lastOutCell = cell
+}
+
+private fun applyLegacyDoubleOrTriplePlayMeta(
+    cell: MutableCellBuilder,
+    ctx: ScoreSheetBuildContext,
+    detail: String,
+    eventDpGroupId: Int?,
+    outBase: Int
+) {
+    if (detail != "併殺打" && detail != "三重殺") return
+    val isTp = detail == "三重殺"
+    val sym = if (isTp) ctx.symbols.triplePlay else ctx.symbols.doublePlay
+    cell.outText = sym
+    when (outBase) {
+        2 -> cell.dest2Cause = sym
+        3 -> cell.dest3Cause = sym
+        4 -> cell.destHCause = sym
+    }
+    if (isTp) cell.isTriplePlayPart = true else cell.isDoublePlayPart = true
+    cell.doublePlayGroupId = eventDpGroupId
 }
 

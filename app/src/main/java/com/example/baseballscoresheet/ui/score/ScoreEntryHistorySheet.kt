@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -193,13 +194,17 @@ private fun ScoreEntryHistorySheetContent(
             }
         }
     }
-    val displayedRecords = remember(state.pitchRecords, resultOnlyRecords, historyFilterMode) {
+    var displayLimit by remember(historyFilterMode) { mutableStateOf(80) }
+    val filteredAllRecords = remember(state.pitchRecords, resultOnlyRecords, historyFilterMode) {
         val base = when (historyFilterMode) {
             0 -> resultOnlyRecords
             2 -> state.pendingRecords
             else -> state.pitchRecords
         }
-        base.sortedByDescending { it.id }.take(80)
+        base.sortedByDescending { it.id }
+    }
+    val displayedRecords = remember(filteredAllRecords, displayLimit) {
+        filteredAllRecords.take(displayLimit)
     }
     Column(
         modifier = Modifier
@@ -262,6 +267,24 @@ private fun ScoreEntryHistorySheetContent(
                 onFilterModeChange = onFilterModeChange,
                 onEditRecord = onEditRecord
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "全${filteredAllRecords.size}件中 ${displayedRecords.size}件を表示",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (filteredAllRecords.size > displayedRecords.size) {
+                    TextButton(onClick = { displayLimit += 80 }) {
+                        Text("さらに80件表示", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
     }

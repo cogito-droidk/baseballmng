@@ -270,4 +270,17 @@ class PlayClassificationTest {
         assertTrue(PlayClassification.isStolenBaseMovement(normalRecord, RunnerMovement(1L, 2, 3, isOut = false, cause = "DS")))
         assertFalse(PlayClassification.isStolenBaseMovement(normalRecord, RunnerMovement(1L, 1, 2, isOut = false, cause = "WP")))
     }
+
+    @Test
+    fun catcherInterference_isNonRbiPlay_evenWithBasesLoaded() {
+        assertEquals(
+            0,
+            PlayClassification.computeStandardRbi(
+                isRunnerEvent = false,
+                playResultType = "その他",
+                playResultDetail = "打撃妨害",
+                runsScored = 1
+            )
+        )
+    }
 }

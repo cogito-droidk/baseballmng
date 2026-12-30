@@ -202,9 +202,9 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
             cell.outOnBase = if (mv.toBase in 2..4) mv.toBase else (mv.fromBase + 1).coerceIn(2, 4)
             if (cell.outText.isNullOrBlank()) cell.outText = mvCause
             when (cell.outOnBase) {
-                2 -> if (cell.dest2Cause == null) cell.dest2Cause = mvCause
-                3 -> if (cell.dest3Cause == null) cell.dest3Cause = mvCause
-                4 -> if (cell.destHCause == null) cell.destHCause = mvCause
+                2 -> cell.dest2Cause = appendAdvanceCause(cell.dest2Cause, mvCause)
+                3 -> cell.dest3Cause = appendAdvanceCause(cell.dest3Cause, mvCause)
+                4 -> cell.destHCause = appendAdvanceCause(cell.destHCause, mvCause)
             }
             lastOutCell = cell
         } else {
@@ -236,7 +236,7 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
                     if (mv.fromBase < 3 && cell.dest3Cause == null) cell.dest3Cause = PASS_THROUGH_3RD
                     cell.destHCause = appendAdvanceCause(cell.destHCause, mvCause)
                     cell.scored = true
-                    if (isRunnerUnearnedEvent) cell.isEarnedRun = false
+                    if (isRunnerUnearnedEvent || ctx.currentRecordAllUnearned) cell.isEarnedRun = false
                 }
             }
         }
@@ -305,7 +305,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyRunnerEvent(
             ctx.cellMap[b3k]?.apply {
                 destHCause = causeText
                 scored = true
-                if (isRunnerUnearnedEvent) isEarnedRun = false
+                if (isRunnerUnearnedEvent || ctx.currentRecordAllUnearned) isEarnedRun = false
                 if (record.isPending) isPending = true
             }
             ctx.base3Key = null

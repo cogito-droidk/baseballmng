@@ -96,7 +96,7 @@ internal fun SpeedGunSettingsSummaryStrip(
 
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(34.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 36.dp),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -485,7 +485,7 @@ internal fun SpeedGunSessionHistoryStrip(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().height(40.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 44.dp),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -525,7 +525,7 @@ internal fun SpeedGunSessionHistoryStrip(
                         InputChip(
                             selected = false,
                             onClick = { onUpdateSpeeds(others) },
-                            modifier = Modifier.height(30.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
                             border = if (isOutlier) {
                                 FilterChipDefaults.filterChipBorder(
                                     enabled = true,
@@ -564,7 +564,7 @@ internal fun SpeedGunSessionHistoryStrip(
                 onClick = { onUpdateSpeeds(sessionSpeeds.dropLast(1)) },
                 enabled = sessionSpeeds.isNotEmpty(),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 36.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Undo,
@@ -676,7 +676,7 @@ internal fun SpeedGunMeasurePad(
                     maxLines = 1
                 )
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(18.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isMeasuring) {
@@ -704,7 +704,7 @@ internal fun SpeedGunMeasurePad(
                     }
                 }
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(16.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     when {

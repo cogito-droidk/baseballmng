@@ -129,7 +129,6 @@ internal fun ScoreEntryViewModel.recordQuickCatcherInterferenceImpl() {
             val hasR1 = live.runner1 != null
             val hasR2 = live.runner2 != null
             val hasR3 = live.runner3 != null
-            val forcedRun = hasR1 && hasR2 && hasR3
 
             recordPlayResultUnlocked(
                 PlayResultInput(
@@ -140,7 +139,7 @@ internal fun ScoreEntryViewModel.recordQuickCatcherInterferenceImpl() {
                     runner1Dest = if (hasR1) 2 else null,
                     runner2Dest = if (hasR2) (if (hasR1) 3 else 2) else null,
                     runner3Dest = if (hasR3) (if (hasR1 && hasR2) 4 else 3) else null,
-                    rbi = if (forcedRun) 1 else 0,
+                    rbi = 0,
                     countAsPitch = true
                 )
             )

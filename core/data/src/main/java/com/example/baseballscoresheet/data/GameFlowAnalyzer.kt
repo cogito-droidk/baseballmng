@@ -108,7 +108,7 @@ object GameFlowAnalyzer {
                     it.eventType == PitchRecord.EVENT_INNING_CHANGE ||
                     it.pitchResult == "選手交代" ||
                     it.pitchResult == "チェンジ" ||
-                    it.pitchResult == "牽制" ||
+                    (it.pitchResult == "牽制" && it.runsScored == 0 && PlayClassification.computeOutsRecorded(it) == 0) ||
                     PlayClassification.isPitchSupplementRecord(it)
                 val isNonPaPitch = (it.pitchResult == "ボール" || it.pitchResult == "ストライク" || it.pitchResult == "ファウル") &&
                     !PlayClassification.isPlateAppearance(it)

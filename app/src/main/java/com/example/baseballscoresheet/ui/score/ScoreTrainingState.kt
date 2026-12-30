@@ -60,6 +60,10 @@ class ScoreTrainingViewModel(
             submitQuickWalk()
             return
         }
+        if (pitchResult == "ストライク" && gs.strikes >= 2) {
+            submitStrikeout("空振り三振")
+            return
+        }
         _uiState.update { state ->
             if (state.isCompleted) return@update state
             val cur = state.gameState

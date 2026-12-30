@@ -292,7 +292,7 @@ internal fun BaseRunningStopwatchTab(
                 selectedPlayerId = nextId
             },
             pbBadgeText = pbBadgeText,
-            onPbClick = if (savedSummary != null) { { showDeleteConfirm = true } } else null,
+            onPbClick = if (savedSummary != null) { { showSettingsSheet = true } } else null,
             onSettingsClick = { showSettingsSheet = true },
             settingsContentDescription = "走塁計測の設定を開く"
         )
@@ -304,7 +304,7 @@ internal fun BaseRunningStopwatchTab(
         }.joinToString(" / ").ifBlank { "補助OFF" }
         Surface(
             onClick = { showSettingsSheet = true },
-            modifier = Modifier.fillMaxWidth().height(34.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -499,7 +499,7 @@ internal fun BaseRunningStopwatchTab(
                         maxLines = 1
                     )
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(16.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         when {
@@ -590,7 +590,7 @@ private fun BaseRunningHistoryStrip(
     onUpdateMillis: (List<Long>) -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().height(40.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -627,7 +627,7 @@ private fun BaseRunningHistoryStrip(
                         InputChip(
                             selected = false,
                             onClick = { onUpdateMillis(sessionMillis.filterIndexed { i, _ -> i != idx }) },
-                            modifier = Modifier.height(30.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
                             label = {
                                 Text(
                                     text = String.format(Locale.US, "%d:%.2fs", idx + 1, ms / 1000.0),
