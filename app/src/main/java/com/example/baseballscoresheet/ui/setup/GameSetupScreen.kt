@@ -535,6 +535,7 @@ fun GameSetupScreen(
 
                 repository.insertGame(newGame)
                 repository.insertLineups(visitorFinal + homeFinal)
+                repository.updateDefaultSheetInnings(maxInnings)
                 if (useFastTranscribeMode && onStartFastTranscribe != null) {
                     onStartFastTranscribe(gameId)
                 } else {
@@ -645,9 +646,6 @@ fun GameSetupScreen(
                         onToggleExpanded = { rulesExpanded = !rulesExpanded },
                         onRuleStateChange = { updated ->
                             applyRuleState(updated)
-                            scope.launch {
-                                repository.updateDefaultSheetInnings(updated.maxInnings)
-                            }
                         }
                     )
 
@@ -779,9 +777,18 @@ fun GameSetupScreen(
                         label = "先攻 (ビジター) チーム名",
                         placeholder = "未入力なら「先攻チーム」",
                         value = visitorTeamName,
-                        onValueChange = { visitorTeamName = it; visitorTeamId = null },
+                        onValueChange = {
+                            visitorTeamName = it
+                            if (visitorTeamId != null) {
+                                visitorTeamId = null
+                                visitorPlanId = -1L
+                            }
+                        },
                         teams = selectableTeams.filter { it.id != homeTeamId },
                         onSelectTeam = { team ->
+                            if (visitorTeamId != team.id) {
+                                visitorPlanId = -1L
+                            }
                             visitorTeamId = team.id
                             visitorTeamName = team.name
                             visitorTeamAbbr = team.abbreviation
@@ -804,9 +811,18 @@ fun GameSetupScreen(
                         label = "後攻 (ホーム) チーム名",
                         placeholder = "未入力なら「後攻チーム」",
                         value = homeTeamName,
-                        onValueChange = { homeTeamName = it; homeTeamId = null },
+                        onValueChange = {
+                            homeTeamName = it
+                            if (homeTeamId != null) {
+                                homeTeamId = null
+                                homePlanId = -1L
+                            }
+                        },
                         teams = selectableTeams.filter { it.id != visitorTeamId },
                         onSelectTeam = { team ->
+                            if (homeTeamId != team.id) {
+                                homePlanId = -1L
+                            }
                             homeTeamId = team.id
                             homeTeamName = team.name
                             homeTeamAbbr = team.abbreviation

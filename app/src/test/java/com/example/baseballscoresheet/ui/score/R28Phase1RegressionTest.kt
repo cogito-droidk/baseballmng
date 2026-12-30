@@ -236,4 +236,206 @@ class R28Phase1RegressionTest {
         assertEquals("途中降板の中継ぎには守護神カウントを加算しない", 0.0, relieverCloserVal, 0.001)
         assertEquals("最終登板の抑え1名にのみ守護神カウントを加算する", 1.0, closerCloserVal, 0.001)
     }
+
+    @Test
+    fun pitchingTracker_foulDropError_outThenCleanHrIsEarned_hitThenTwoOutsHrIsUnearned() {
+        // ① ファウル落球エラー後に同打者アウト → 後続クリーンHRは自責1
+        val t1 = PitchingResponsibilityTracker()
+        t1.processPlay(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultType = "エラー", playResultDetail = "ファウル落球エラー",
+                runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_RUNNER
+            )
+        )
+        t1.processPlay(
+            PitchRecord(
+                id = 2L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 2,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                outsRecorded = 1, runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(10L, 0, 1, isOut = true))
+            )
+        )
+        val hr1 = t1.processPlay(
+            PitchRecord(
+                id = 3L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                runsScored = 1, rbi = 1, runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(11L, 0, 4, isOut = false))
+            )
+        )
+        assertEquals(1, hr1.runAttributions.sumOf { it.earnedRuns })
+
+        // ② ファウル落球エラー後に同打者安打 → 後続2アウト → 次打者HRは非自責(ER=0)
+        val t2 = PitchingResponsibilityTracker()
+        t2.processPlay(
+            PitchRecord(
+                id = 11L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultType = "エラー", playResultDetail = "ファウル落球エラー",
+                runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_RUNNER
+            )
+        )
+        t2.processPlay(
+            PitchRecord(
+                id = 12L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 2,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(10L, 0, 1, isOut = false))
+            )
+        )
+        t2.processPlay(
+            PitchRecord(
+                id = 13L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                outsRecorded = 1, runnerStatusBefore = "100", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(11L, 0, 1, isOut = true))
+            )
+        )
+        t2.processPlay(
+            PitchRecord(
+                id = 14L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 12L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "フライ",
+                outsRecorded = 1, runnerStatusBefore = "100", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(12L, 0, 1, isOut = true))
+            )
+        )
+        val hr2 = t2.processPlay(
+            PitchRecord(
+                id = 15L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 13L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "本塁打",
+                runsScored = 2, rbi = 2, runnerStatusBefore = "100", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 1, 4, isOut = false),
+                    RunnerMovement(13L, 0, 4, isOut = false)
+                )
+            )
+        )
+        assertEquals(2, hr2.runAttributions.sumOf { it.runsAllowed })
+        assertEquals(0, hr2.runAttributions.sumOf { it.earnedRuns })
+    }
+
+    @Test
+    fun pitchingTracker_errorAdvanceBase_sacFlyUnearned_tripleFromSecondEarned() {
+        // 1→3塁エラー進塁 → 犠飛生還は非自責
+        val t1 = PitchingResponsibilityTracker()
+        t1.processPlay(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "送球エラー進塁",
+                runnerStatusBefore = "100", runnerStatusAfter = "001", eventType = PitchRecord.EVENT_RUNNER,
+                runnerMovements = listOf(RunnerMovement(10L, 1, 3, isOut = false, cause = "E2"))
+            )
+        )
+        val sacFly = t1.processPlay(
+            PitchRecord(
+                id = 2L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "犠飛",
+                outsRecorded = 1, runsScored = 1, rbi = 1,
+                runnerStatusBefore = "001", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 3, 4, isOut = false),
+                    RunnerMovement(11L, 0, 1, isOut = true)
+                )
+            )
+        )
+        assertEquals(0, sacFly.runAttributions.sumOf { it.earnedRuns })
+
+        // 1→2塁エラー進塁 → クリーンな三塁打生還は自責
+        val t2 = PitchingResponsibilityTracker()
+        t2.processPlay(
+            PitchRecord(
+                id = 11L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "送球エラー進塁",
+                runnerStatusBefore = "100", runnerStatusAfter = "010", eventType = PitchRecord.EVENT_RUNNER,
+                runnerMovements = listOf(RunnerMovement(10L, 1, 2, isOut = false, cause = "E2"))
+            )
+        )
+        val triple = t2.processPlay(
+            PitchRecord(
+                id = 12L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 11L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "三塁打",
+                runsScored = 1, rbi = 1,
+                runnerStatusBefore = "010", runnerStatusAfter = "001", eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(
+                    RunnerMovement(10L, 2, 4, isOut = false),
+                    RunnerMovement(11L, 0, 3, isOut = false)
+                )
+            )
+        )
+        assertEquals(1, triple.runAttributions.sumOf { it.earnedRuns })
+    }
+
+    @Test
+    fun pitchRecordEditHelper_multiOutSyncUsesForceRunners_andHitEditKeepsPlaySequence() {
+        val synced = com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper.applyMultiOutRunnerSync(
+            movements = listOf(
+                RunnerMovement(playerId = 10L, fromBase = 3, toBase = 3, isOut = false),
+                RunnerMovement(playerId = 11L, fromBase = 1, toBase = 2, isOut = false),
+                RunnerMovement(playerId = 12L, fromBase = 0, toBase = 1, isOut = true, outCount = 1)
+            ),
+            outsBefore = 0,
+            newDetail = "併殺打"
+        )
+        val r1 = synced.first { it.playerId == 11L }
+        val r3 = synced.first { it.playerId == 10L }
+        assertEquals(true, r1.isOut)
+        assertEquals(0, r1.toBase)
+        assertEquals(false, r3.isOut)
+
+        val single = PitchRecord(
+            id = 1L, gameId = 1L, inning = 1, isTop = true,
+            batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+            fielderInvolved = 7, playSequence = "7", runnerStatusBefore = "000", runnerStatusAfter = "100",
+            eventType = PitchRecord.EVENT_AT_BAT,
+            runnerMovements = listOf(RunnerMovement(10L, 0, 1, isOut = false))
+        )
+        val edited = com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper.applyPlayResultEditWithValidation(
+            record = single,
+            newDetail = "二塁打",
+            fielderInvolved = 7,
+            rbi = 0,
+            runsScored = 0,
+            isEarnedRun = true,
+            batterId = 10L,
+            pitcherId = 20L
+        )
+        assertEquals("7", edited.record.playSequence)
+    }
+
+    @Test
+    fun gameStateReducer_runnerEventDoesNotCountAsBall() {
+        val game = Game(id = 1L, date = "2026-08-01", homeTeamId = 2L, visitorTeamId = 1L, location = "G", memo = "")
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 10L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "盗塁",
+                runnerStatusBefore = "100", runnerStatusAfter = "010",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = true,
+                runnerMovements = listOf(RunnerMovement(10L, 1, 2, isOut = false, cause = "S"))
+            )
+        )
+        val live = GameStateReducer.reduceGameState(game, emptyList(), records)
+        val pStat = live.pitcherStatsMap[20L]
+        assertEquals(1, pStat?.pitchCount)
+        assertEquals(0, pStat?.balls)
+    }
 }

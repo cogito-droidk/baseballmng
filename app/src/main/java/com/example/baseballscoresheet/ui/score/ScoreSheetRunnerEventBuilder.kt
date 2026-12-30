@@ -35,9 +35,10 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
             ctx.pendingPitchSymbols.add(ctx.symbols.foul)
         }
     }
-    val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount }
-        ?: ((ctx.simulatedBatterIndex % ctx.orderCount) + 1)
-    if (runnerBatterOrder in ctx.ordersSeenInCol) {
+    val expectedBatterOrder = (ctx.simulatedBatterIndex % ctx.orderCount) + 1
+    val isBattedAroundOnRunnerEvent = expectedBatterOrder in ctx.ordersSeenInCol &&
+        (record.battingOrder == null || record.battingOrder == expectedBatterOrder)
+    if (isBattedAroundOnRunnerEvent) {
         ctx.currentCol++
         ctx.ordersSeenInCol.clear()
         ctx.colToInning[ctx.currentCol] = ctx.currentInning

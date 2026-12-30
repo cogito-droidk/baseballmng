@@ -287,10 +287,9 @@ object GameStateReducer {
                 val pStat = getPitcher(record.pitcherId)
                 pStat.pitchCount++
                 if (!PlayClassification.isPitchSupplementRecord(record)) {
-                    when (record.pitchResult) {
-                        "ボール" -> pStat.balls++
-                        "ストライク", "ファウル", "インプレイ" -> pStat.strikes++
-                        else -> pStat.balls++
+                    when {
+                        record.pitchResult == "ボール" -> pStat.balls++
+                        PlayClassification.isStrikePitchResult(record) -> pStat.strikes++
                     }
                 }
             }
@@ -664,10 +663,10 @@ object GameStateReducer {
         // イニング別得点計算
         val maxInningReached = maxOf(inning, sortedRecords.maxOfOrNull { it.inning } ?: 1)
         val visitorScores = (1..maxInningReached).map { inn ->
-            sortedRecords.filter { it.inning == inn && it.isTop }.sumOf { it.runsScored }
+            sortedRecords.filter { it.inning == inn && it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.sumOf { it.runsScored }
         }
         val homeScores = (1..maxInningReached).map { inn ->
-            sortedRecords.filter { it.inning == inn && !it.isTop }.sumOf { it.runsScored }
+            sortedRecords.filter { it.inning == inn && !it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.sumOf { it.runsScored }
         }
         val visitorBattedInnings = sortedRecords
             .filter { it.isTop && resolveEventType(it) != PitchRecord.EVENT_INNING_CHANGE }

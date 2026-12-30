@@ -481,12 +481,13 @@ internal fun ScoreEntryViewModel.addPlayerAndSubstituteImpl(
                 substituteRole == "PITCHER" -> {
                     val curPitcher = baseLineups.find { it.teamId == teamId && it.position == "ピッチャー" }
                     val newOrder = curPitcher?.battingOrder ?: 0
+                    val inheritedDefenseOnly = curPitcher?.isDefenseOnly == true
                     val updated = baseLineups.map { l ->
                         when {
                             l.playerId == curPitcher?.playerId && l.teamId == teamId ->
-                                l.copy(battingOrder = 0, position = "控え")
+                                l.copy(battingOrder = 0, position = "控え", isDefenseOnly = false)
                             l.playerId == newPlayerId && l.teamId == teamId ->
-                                l.copy(battingOrder = newOrder, position = "ピッチャー")
+                                l.copy(battingOrder = newOrder, position = "ピッチャー", isDefenseOnly = inheritedDefenseOnly)
                             else -> l
                         }
                     }

@@ -170,6 +170,7 @@ fun calculateTeamTacticalSplits(
     val firstPaByGameInning = mutableMapOf<Pair<Long, Int>, PitchRecord>()
 
     scopedRecords.sortedBy { it.id }.forEach { rec ->
+        if (PlayClassification.isNeutralizedAfterThirdOut(rec)) return@forEach
         val game = gameMap[rec.gameId] ?: return@forEach
         if (game.visitorTeamId == game.homeTeamId) return@forEach // 紅白戦は除外
         val isMyAttack = if (myTeamId == null) {

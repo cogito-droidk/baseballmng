@@ -86,7 +86,8 @@ internal fun FastTranscribeSubstitutionSheet(
         val baseList = teamLineups
             .filter { l ->
                 l.battingOrder > 0 ||
-                    (selectedType == FastTranscribeSubstitutionType.DEFENSE && l.position.isNotBlank() && l.position != "控え")
+                    (selectedType == FastTranscribeSubstitutionType.DEFENSE && l.position.isNotBlank() && l.position != "控え") ||
+                    (selectedType == FastTranscribeSubstitutionType.PITCHER && l.isDefenseOnly && l.position == "ピッチャー")
             }
             .sortedWith(compareBy({ if (it.battingOrder > 0) it.battingOrder else 99 }, { it.playerId }))
             .mapNotNull { l -> state.allPlayers.find { it.id == l.playerId }?.let { l to it } }
@@ -113,7 +114,7 @@ internal fun FastTranscribeSubstitutionSheet(
         val bench = state.allPlayers
             .filter { it.teamId == targetTeamId && it.id !in activeIds }
             .sortedBy { it.defaultUniformNumber }
-        if (selectedType == FastTranscribeSubstitutionType.DEFENSE) {
+        if (selectedType == FastTranscribeSubstitutionType.DEFENSE || selectedType == FastTranscribeSubstitutionType.PITCHER) {
             val swapStarters = state.allPlayers
                 .filter { it.teamId == targetTeamId && it.id in activeIds && it.id != selectedOutPlayerId }
                 .sortedBy { it.defaultUniformNumber }
@@ -274,7 +275,7 @@ internal fun FastTranscribeSubstitutionSheet(
                     }
                 }
 
-                if (selectedType == FastTranscribeSubstitutionType.DEFENSE) {
+                if (selectedType == FastTranscribeSubstitutionType.DEFENSE || selectedType == FastTranscribeSubstitutionType.PITCHER) {
                     Text(
                         text = "3. 交代後の守備位置",
                         style = MaterialTheme.typography.labelLarge,

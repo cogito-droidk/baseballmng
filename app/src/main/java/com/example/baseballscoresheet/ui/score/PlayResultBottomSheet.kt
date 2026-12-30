@@ -310,7 +310,7 @@ fun PlayResultBottomSheet(
 
     LaunchedEffect(expectedRuns, detail, isInvalidThirdOutRun, activeErrorScoredCount) {
         if (!isRbiManuallyEdited) {
-            manualRbi = if (detail in listOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)") || isInvalidThirdOutRun) {
+            manualRbi = if (detail in listOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "打撃妨害") || isInvalidThirdOutRun) {
                 0
             } else {
                 (expectedRuns - activeErrorScoredCount).coerceAtLeast(0)
@@ -376,7 +376,7 @@ fun PlayResultBottomSheet(
     // ゴロ・バント失敗・野選・併殺打・三重殺でフォース状態の走者がアウトになった場合は F.O を自動提案
     LaunchedEffect(detail, runner1Dest, runner2Dest, runner3Dest, runner1?.id, runner2?.id, runner3?.id) {
         if (isForceOutManuallyOverridden) return@LaunchedEffect
-        val isForcePlayDetail = detail in listOf("ゴロ", "バント失敗", "野選", "併殺打", "三重殺")
+        val isForcePlayDetail = detail in listOf("ゴロ", "バント失敗", "野選", "エラー", "併殺打", "三重殺")
         val hasForceRunnerOut = (runner1 != null && runner1Dest == 0) ||
             (runner1 != null && runner2 != null && runner2Dest == 0) ||
             (runner1 != null && runner2 != null && runner3 != null && runner3Dest == 0)

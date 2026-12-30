@@ -254,9 +254,20 @@ class PitchingResponsibilityTracker {
         )
     }
 
+    private fun isUnearnedAdvanceBlocking(
+        playerId: Long,
+        isHomeRun: Boolean,
+        isExtraBaseHit: Boolean
+    ): Boolean {
+        val advBase = unearnedAdvanceRunnerBase[playerId] ?: return false
+        if (isHomeRun) return false
+        return !(isExtraBaseHit && advBase == 2)
+    }
+
     private fun isErrorOrPbCause(cause: String): Boolean =
         cause.contains("PB", ignoreCase = true) ||
             cause.contains("捕逸") ||
+            cause.contains("エラー") ||
             cause.contains("E")
 
     private fun assignBatterRunnerResponsibility(
@@ -305,6 +316,7 @@ class PitchingResponsibilityTracker {
         }
 
         val isHomeRun = detail == "本塁打" || detail == "ランニング本塁打"
+        val isExtraBaseHit = detail in setOf("二塁打", "エンタイトル二塁打", "三塁打")
         if (record.runnerMovements.isNotEmpty()) {
             val scoredMovements = record.runnerMovements
                 .filter { !it.isOut && it.toBase == 4 }
@@ -320,13 +332,14 @@ class PitchingResponsibilityTracker {
                 val isMvPbOrErr = mv.scoredByError || isErrorOrPbCause(mv.cause)
                 // 2アウト時の打者エラー出塁は「エラーがなければ3アウトでイニング終了」のため既存走者生還も非自責
                 val isBlockedByBatterError = isBatterErrorPlay && (mv.fromBase == 0 || virtualOuts >= 2)
+                val isBlockedByUnearnedAdv = isUnearnedAdvanceBlocking(mv.playerId, isHomeRun, isExtraBaseHit)
                 val isEarned = !isRecordBaseUnearned &&
                     !isBlockedByBatterError &&
                     !recordLevelPbUnearned &&
                     virtualOuts < 3 &&
                     !isMvPbOrErr &&
                     mv.playerId !in unearnedRunnerIds &&
-                    (isHomeRun || mv.playerId !in unearnedAdvanceRunnerBase)
+                    !isBlockedByUnearnedAdv
                 addAttribution(respPitcherId, isEarned)
                 if (mv.playerId != 0L && mv.playerId != -1L) {
                     runnerEarnedMap[mv.playerId] = isEarned
@@ -344,10 +357,11 @@ class PitchingResponsibilityTracker {
                 } else {
                     runnerPitcherId[scoredId] ?: record.pitcherId
                 }
+                val isBlockedByUnearnedAdv = isUnearnedAdvanceBlocking(scoredId, isHomeRun, isExtraBaseHit)
                 val isEarned = !isPlayUnearned &&
                     virtualOuts < 3 &&
                     scoredId !in unearnedRunnerIds &&
-                    (isHomeRun || scoredId !in unearnedAdvanceRunnerBase)
+                    !isBlockedByUnearnedAdv
                 addAttribution(respPitcherId, isEarned)
                 if (isValidId(scoredId)) {
                     runnerEarnedMap[scoredId] = isEarned
