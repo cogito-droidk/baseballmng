@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.practicetools
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,11 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -36,7 +41,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +54,6 @@ import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,9 +120,8 @@ fun PracticeToolsHubScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     PracticeToolTab.entries.forEachIndexed { index, tab ->
@@ -127,7 +132,7 @@ fun PracticeToolsHubScreen(
                                 index = index,
                                 count = PracticeToolTab.entries.size
                             ),
-                            label = { Text(tab.label) }
+                            label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
                 }
@@ -155,7 +160,10 @@ fun PracticeToolsHubScreen(
                                     newPbMaxKmh = newPbMaxKmh,
                                     clearPreviousPb = clearPreviousPb
                                 )
-                            }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
                         )
                     }
 
@@ -173,17 +181,161 @@ fun PracticeToolsHubScreen(
                             },
                             onDeleteSummary = { playerId, baseLengthMeters, baseCount ->
                                 repository.deleteBaseRunningSummary(playerId, baseLengthMeters, baseCount)
-                            }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
                         )
                     }
 
                     PracticeToolTab.DECIBEL -> {
-                        DecibelMeterTab()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                DecibelMeterTab()
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
+        }
+    }
+}
+
+@Composable
+internal fun CompactPlayerSelectorBar(
+    players: List<Player>,
+    selectedPlayerId: Long?,
+    onSelectPlayer: (Long?) -> Unit,
+    pbBadgeText: String?,
+    onPbClick: (() -> Unit)?,
+    onSettingsClick: () -> Unit,
+    settingsContentDescription: String = "設定を開く",
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = remember(players, selectedPlayerId) {
+        if (selectedPlayerId == null) {
+            "選手: 指定なし"
+        } else {
+            val p = players.find { it.id == selectedPlayerId }
+            if (p != null) {
+                val numPrefix = if (p.hasUniformNumber) "#${p.uniformNumberDisplay} " else ""
+                "$numPrefix${p.name}"
+            } else {
+                "選手: 指定なし"
+            }
+        }
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            Surface(
+                onClick = { expanded = true },
+                shape = AppInputFieldShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = AppSpacing.sm, end = AppSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Text(
+                        text = selectedLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowDropDown,
+                        contentDescription = "選手を選択",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("指定なし（フリー計測）") },
+                    onClick = {
+                        onSelectPlayer(null)
+                        expanded = false
+                    }
+                )
+                players.forEach { player ->
+                    val numPrefix = if (player.hasUniformNumber) "#${player.uniformNumberDisplay} " else ""
+                    val gradeSuffix = player.grade.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "$numPrefix${player.name}$gradeSuffix",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        onClick = {
+                            onSelectPlayer(player.id)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        if (!pbBadgeText.isNullOrBlank()) {
+            Surface(
+                onClick = { onPbClick?.invoke() },
+                enabled = onPbClick != null,
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = AppSpacing.sm),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = pbBadgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        IconButton(
+            onClick = onSettingsClick,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = settingsContentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
