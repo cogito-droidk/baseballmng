@@ -230,15 +230,18 @@ object ScoreSheetRenderer {
             val row = model.rows.getOrNull(rowIdx) ?: continue
             val y = gridTop + headerH + rowIdx * rowH
 
-            // 交代履歴も含めてこの打順の選手リスト（最大3枠）
-            val orderSubs = teamSubs.filter { it.battingOrder == row.battingOrder }
+            // 交代履歴も含めてこの打順の選手リスト（isStarter を優先して slot 0 へ配置）
+            val orderSubs = if (row.battingOrder > 0) teamSubs.filter { it.battingOrder == row.battingOrder } else emptyList()
             val mergedIds = mutableListOf<Long>()
+            row.players.filter { it.isStarter }.forEach { rp ->
+                if (rp.playerId > 0 && rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
+            }
             orderSubs.forEach { s ->
                 if (s.outPlayerId > 0 && s.outPlayerId !in mergedIds) mergedIds.add(s.outPlayerId)
                 if (s.inPlayerId > 0 && s.inPlayerId !in mergedIds) mergedIds.add(s.inPlayerId)
             }
             row.players.forEach { rp ->
-                if (rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
+                if (rp.playerId > 0 && rp.playerId !in mergedIds) mergedIds.add(rp.playerId)
             }
 
             // 実物用紙の3段枠（1/11/21 ... 9/19/29）を基本とし、4人目以降の交代時や全員打ち時は動的縮小描画
@@ -250,7 +253,11 @@ object ScoreSheetRenderer {
                 if (slot > 0) {
                     canvas.drawLine(xPosStart, slotY, inningsLeft, slotY, dashedSubLinePaint)
                 }
-                val orderLabel = ScoreSheetLayoutHelper.formatSlotOrderLabel(row.battingOrder, slot, rowCount)
+                val orderLabel = if (row.battingOrder == 0) {
+                    if (slot == 0) "守" else ""
+                } else {
+                    ScoreSheetLayoutHelper.formatSlotOrderLabel(row.battingOrder, slot, rowCount)
+                }
                 val ordPaint = Paint(if (slot == 0) boldPaint else textPaint).apply {
                     textSize = (if (slot == 0) 7.6f else 6.0f) * slotScale
                     color = if (slot == 0) COLOR_TEXT_MAIN else COLOR_TEXT_SUB
@@ -460,8 +467,9 @@ object ScoreSheetRenderer {
 
         canvas.drawRect(marginX, row1Y, contentRight, gridBottom, totalFillPaint)
         canvas.drawLine(marginX, row1Y, contentRight, row1Y, borderPaint)
-        canvas.drawLine(marginX, row2Y, contentRight, row2Y, borderPaint)
-        canvas.drawLine(marginX, row3Y, contentRight, row3Y, borderPaint)
+        // 右端13列のチーム合計ブロックに不要な横罫線が貫通しないよう statsLeft で止める
+        canvas.drawLine(marginX, row2Y, statsLeft, row2Y, borderPaint)
+        canvas.drawLine(marginX, row3Y, statsLeft, row3Y, borderPaint)
 
         // 左見出し
         boldPaint.textSize = 7.2f
@@ -571,17 +579,22 @@ object ScoreSheetRenderer {
         thinBorderPaint: Paint,
         headerFillPaint: Paint
     ) {
-        val leftBoxW = maxOf(290f, width * 0.36f).coerceAtMost(width * 0.45f)
-        val midBoxW = maxOf(256f, width * 0.32f).coerceAtMost(width - leftBoxW - 60f).coerceAtLeast(100f)
-        val rightBoxW = (width - leftBoxW - midBoxW).coerceAtLeast(60f)
+        val leftBoxW = if (model.opponentPitchers.isNotEmpty()) width * 0.30f else maxOf(290f, width * 0.36f).coerceAtMost(width * 0.45f)
+        val midBoxW = if (model.opponentPitchers.isNotEmpty()) width * 0.22f else maxOf(256f, width * 0.32f).coerceAtMost(width - leftBoxW - 60f).coerceAtLeast(100f)
+        val rightBoxW = if (model.opponentPitchers.isNotEmpty()) width * 0.21f else (width - leftBoxW - midBoxW).coerceAtLeast(60f)
+        val pitcherBoxW = if (model.opponentPitchers.isNotEmpty()) (width - leftBoxW - midBoxW - rightBoxW).coerceAtLeast(120f) else 0f
 
         val xMid = left + leftBoxW
         val xRight = xMid + midBoxW
+        val xPitcher = xRight + rightBoxW
         val bottom = top + height
 
         canvas.drawRect(left, top, left + width, bottom, borderPaint)
         canvas.drawLine(xMid, top, xMid, bottom, borderPaint)
         canvas.drawLine(xRight, top, xRight, bottom, borderPaint)
+        if (pitcherBoxW > 0f) {
+            canvas.drawLine(xPitcher, top, xPitcher, bottom, borderPaint)
+        }
 
         // 左枠：年月日・大会・時間・球場・天候
         val row1H = 22f
@@ -608,8 +621,10 @@ object ScoreSheetRenderer {
         canvas.drawText(truncateText(timeText, textPaint, leftSubW), left + 6f, top + row1H + 14.5f, textPaint)
         canvas.drawText(truncateText("球場: ${model.game.location}", textPaint, rightSubW), leftColSplit + 6f, top + row1H + 14.5f, textPaint)
 
-        val tournamentOrMemo = model.game.tournamentName.ifBlank { model.game.memo }
-        val memoText = if (tournamentOrMemo.isNotBlank()) "大会: $tournamentOrMemo" else "大会 / 回戦:"
+        val tournamentAndMemo = listOf(model.game.tournamentName, model.game.memo)
+            .filter { it.isNotBlank() }
+            .joinToString(" / ")
+        val memoText = if (tournamentAndMemo.isNotBlank()) "大会: $tournamentAndMemo" else "大会 / 回戦:"
         canvas.drawText(truncateText(memoText, textPaint, leftSubW), left + 6f, top + row1H + row2H + 14.5f, textPaint)
         canvas.drawText(truncateText("天候: ${model.game.weather}", textPaint, rightSubW), leftColSplit + 6f, top + row1H + row2H + 14.5f, textPaint)
 
@@ -631,8 +646,9 @@ object ScoreSheetRenderer {
         // 右枠：審判・監督・記録者
         val halfW = rightBoxW / 2f
         canvas.drawLine(xRight + halfW, top, xRight + halfW, bottom, thinBorderPaint)
-        canvas.drawLine(xRight, top + 22f, left + width, top + 22f, thinBorderPaint)
-        canvas.drawLine(xRight, top + 44f, left + width, top + 44f, thinBorderPaint)
+        val rightEnd = if (pitcherBoxW > 0f) xPitcher else left + width
+        canvas.drawLine(xRight, top + 22f, rightEnd, top + 22f, thinBorderPaint)
+        canvas.drawLine(xRight, top + 44f, rightEnd, top + 44f, thinBorderPaint)
 
         textPaint.textSize = 7.0f
         textPaint.color = COLOR_TEXT_MAIN
@@ -642,6 +658,23 @@ object ScoreSheetRenderer {
         canvas.drawText(truncateText("監督: ${model.game.managerName}", textPaint, halfW - 8f), xRight + halfW + 5f, top + 36f, textPaint)
         canvas.drawText(truncateText("放送: ${model.game.announcerName}", textPaint, halfW - 8f), xRight + 5f, top + 58f, textPaint)
         canvas.drawText(truncateText("記録: ${model.game.scorerName}", textPaint, halfW - 8f), xRight + halfW + 5f, top + 58f, textPaint)
+
+        // Q13: 先攻ページにも相手投手成績欄を描画（単体PNG共有で完結させる）
+        if (pitcherBoxW > 0f) {
+            drawCompactPitcherTable(
+                canvas = canvas,
+                model = model,
+                left = xPitcher,
+                top = top,
+                width = pitcherBoxW,
+                height = height,
+                textPaint = textPaint,
+                boldPaint = boldPaint,
+                borderPaint = borderPaint,
+                thinBorderPaint = thinBorderPaint,
+                headerFillPaint = headerFillPaint
+            )
+        }
     }
 
     /**
@@ -919,13 +952,14 @@ object ScoreSheetRenderer {
             }
         }
 
-        // 守備側交代（投手交代・守備交代）の横波線＋ラベル
+        // 守備側交代（投手交代・守備交代）の横波線＋ラベル（保留?バッジ時は右端を手前で止める）
         defenseChangeText?.let { label ->
+            val pendingBadgeReservedW = if (cell?.isPending == true) 6.5f else 0f
             drawWavyLine(
                 canvas = canvas,
                 startX = x + 1f,
                 startY = y + 1.5f,
-                endX = x + w - 1f,
+                endX = x + w - 1f - pendingBadgeReservedW,
                 endY = y + 1.5f,
                 color = COLOR_WALK_BLUE,
                 amplitude = 1.1f,
@@ -938,7 +972,6 @@ object ScoreSheetRenderer {
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            val pendingBadgeReservedW = if (cell?.isPending == true) 6.5f else 0f
             val availDiaW = maxOf(10f, w - bcW - 3f - pendingBadgeReservedW)
             val maxLabelW = if (hasBattingSub) maxOf(8f, availDiaW * 0.54f) else maxOf(8f, w - bcW - 6f - pendingBadgeReservedW)
             val defBaselineY = y + (if (h < 24f) 4.6f else 5.8f)
@@ -1286,8 +1319,17 @@ object ScoreSheetRenderer {
             drawFittedCornerText(canvas, cause, leftRoomCx, bottomRoomBaseline, cornerMaxW, cornerPaint)
         }
 
-        // 4. ダイヤモンド中央（アウトカウント Ⅰ/Ⅱ/Ⅲ、得点 ○/●、残塁 ℓ）
-        if (cell.isOut) {
+        // 4. ダイヤモンド中央（異常データ時は得点よりアウトを優先せず、生還フラグがあれば得点優先で安全描画）
+        if (cell.scored && !cell.isOut) {
+            val dotRadius = minOf(3.8f, d * 0.38f)
+            val dotPaint = Paint().apply {
+                isAntiAlias = true
+                color = COLOR_HIT_RED
+                style = if (cell.isEarnedRun) Paint.Style.FILL else Paint.Style.STROKE
+                strokeWidth = 1.4f
+            }
+            canvas.drawCircle(midX, midY, dotRadius, dotPaint)
+        } else if (cell.isOut) {
             val roman = when (cell.outCount) {
                 1 -> "Ⅰ"
                 2 -> "Ⅱ"
@@ -1302,15 +1344,6 @@ object ScoreSheetRenderer {
                 textAlign = Paint.Align.CENTER
             }
             canvas.drawText(roman, midX, midY + countPaint.textSize * 0.35f, countPaint)
-        } else if (cell.scored) {
-            val dotRadius = minOf(3.8f, d * 0.38f)
-            val dotPaint = Paint().apply {
-                isAntiAlias = true
-                color = COLOR_HIT_RED
-                style = if (cell.isEarnedRun) Paint.Style.FILL else Paint.Style.STROKE
-                strokeWidth = 1.4f
-            }
-            canvas.drawCircle(midX, midY, dotRadius, dotPaint)
         } else if (cell.isLeftOnBase) {
             val lobPaint = Paint().apply {
                 isAntiAlias = true
@@ -1322,14 +1355,14 @@ object ScoreSheetRenderer {
             canvas.drawText("ℓ", midX, midY + 3f, lobPaint)
         }
 
-        // 5. イニング終了（3アウト目）の右下角 二重斜線 //
+        // 5. イニング終了（3アウト目）の右下角 二重斜線 //（セル外枠内に収める）
         if (cell.isInningEnd) {
             val changePaint = Paint(borderPaint).apply {
                 color = COLOR_TEXT_MAIN
                 strokeWidth = 1.2f
             }
-            canvas.drawLine(x + w - 5.5f, y + h + 1f, x + w + 1f, y + h - 5.5f, changePaint)
-            canvas.drawLine(x + w - 2.5f, y + h + 1f, x + w + 1f, y + h - 2.5f, changePaint)
+            canvas.drawLine(x + w - 6.0f, y + h - 0.3f, x + w - 0.3f, y + h - 6.0f, changePaint)
+            canvas.drawLine(x + w - 3.0f, y + h - 0.3f, x + w - 0.3f, y + h - 3.0f, changePaint)
         }
 
         // 6. あとで確認（保留）マーク（右上角 ? バッジ）

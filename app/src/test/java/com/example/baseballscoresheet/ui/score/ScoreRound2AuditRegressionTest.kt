@@ -113,7 +113,8 @@ class ScoreRound2AuditRegressionTest {
         )
 
         val order1Cells = sheet.cells.filterKeys { it.second == 1 }.entries.sortedBy { it.key.first }
-        assertEquals("TB配置セルと打席セルが別列に分かれるべき", 2, order1Cells.size)
+        // 同一打順がTB配置済みの場合は上書き消滅を防ぐため次列へ分離する
+        assertEquals("TB配置セルと同一打順の打席セルが別列に分かれるべき", 2, order1Cells.size)
         assertNotEquals(order1Cells[0].key.first, order1Cells[1].key.first)
         assertEquals("TB", order1Cells[0].value.dest1Cause)
     }

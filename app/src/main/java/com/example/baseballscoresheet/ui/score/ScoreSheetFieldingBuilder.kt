@@ -27,12 +27,22 @@ internal object ScoreSheetFieldingBuilder {
         val maxFielders = validFielders.last
         val orderToPos = mutableMapOf<Int, Int>()
         val playerToOrder = mutableMapOf<Long, Int>()
+        // 守備専任（isDefenseOnly && battingOrder <= 0）は仮想打順 1001.. に割り当てて PO/A/E を集計する
+        var nextDefenseOnlyKey = DEFENSE_ONLY_ORDER_BASE
+        val defenseOnlyOrders = mutableMapOf<Long, Int>()
         lineups.forEach { l ->
             if (l.battingOrder > 0) {
                 playerToOrder[l.playerId] = l.battingOrder
                 val pos = resolveDefensePositionNumber(l.position)
                 if (pos != null && !orderToPos.containsKey(l.battingOrder)) {
                     orderToPos[l.battingOrder] = pos
+                }
+            } else if (l.isDefenseOnly) {
+                val key = defenseOnlyOrders.getOrPut(l.playerId) { nextDefenseOnlyKey++ }
+                playerToOrder[l.playerId] = key
+                val pos = resolveDefensePositionNumber(l.position)
+                if (pos != null && !orderToPos.containsKey(key)) {
+                    orderToPos[key] = pos
                 }
             }
         }
@@ -46,7 +56,7 @@ internal object ScoreSheetFieldingBuilder {
 
         val transitions = mutableMapOf<Int, DefensePosTransition>()
         val subIndices = mutableListOf<Int>()
-        records.forEachIndexed { idx, rec ->
+        sortedRecords.forEachIndexed { idx, rec ->
             if (GameStateReducer.resolveEventType(rec) == PitchRecord.EVENT_SUBSTITUTION) {
                 val belongsToDefenseTeam = defenseAttackIsTop == null ||
                     rec.batterId in playerToOrder ||
@@ -60,7 +70,7 @@ internal object ScoreSheetFieldingBuilder {
 
         // 逆順に巻き戻して試合開始時の orderToPos を復元
         for (idx in subIndices.asReversed()) {
-            val rec = records[idx]
+            val rec = sortedRecords[idx]
             val memo = rec.memo
             if (!memo.contains("→")) continue
             val fromPos = extractPositionTokenBeforeArrow(memo) ?: continue
@@ -107,7 +117,11 @@ internal object ScoreSheetFieldingBuilder {
 
         val byOrder = mutableMapOf<Int, FieldingTally>()
         fun tally(pos: Int): FieldingTally? {
-            val order = orderToPos.entries.firstOrNull { it.value == pos }?.key ?: return null
+            // 同一ポジションが重複する場合、打順付き選手を優先し決定的に先頭エントリを返す
+            val order = orderToPos.entries
+                .filter { it.value == pos }
+                .minByOrNull { it.key }
+                ?.key ?: return null
             return byOrder.getOrPut(order) { FieldingTally() }
         }
         fun applySequence(seq: List<Int>, doublePlayLike: Boolean, outsInPlay: Int = 2) {
@@ -163,8 +177,8 @@ internal object ScoreSheetFieldingBuilder {
         }
         var balls = 0
         var strikes = 0
-        var currentInning = records.firstOrNull()?.inning ?: 1
-        var currentIsTop = records.firstOrNull()?.isTop ?: true
+        var currentInning = sortedRecords.firstOrNull()?.inning ?: 1
+        var currentIsTop = sortedRecords.firstOrNull()?.isTop ?: true
         sortedRecords.forEachIndexed { idx, record ->
             if (PlayClassification.isNeutralizedAfterThirdOut(record)) return@forEachIndexed
             val evType = GameStateReducer.resolveEventType(record)
@@ -297,6 +311,7 @@ internal object ScoreSheetFieldingBuilder {
         return byOrder.mapValues { (_, t) -> FieldingSummary(t.putOuts, t.assists, t.errors) }
     }
 
+    internal const val DEFENSE_ONLY_ORDER_BASE = 1001
     internal val UNIFIED_SEQ_DELIMITER_REGEX = Regex("[-・.→]")
     internal val THROW_SEQ_DELIMITER_REGEX = Regex("[-→]")
 

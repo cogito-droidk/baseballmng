@@ -583,7 +583,7 @@ internal fun WasedaRunnerPreviewCard(
         eventName.contains("暴投") -> "WP"
         eventName.contains("捕逸") -> "PB"
         eventName.contains("ボーク") -> "BK"
-        eventName.contains("牽制死") -> "PO"
+        eventName.contains("牽制死") -> ScorebookConfig.symbols.pickoff
         eventName.contains("エラー") -> "E"
         isOutEvent -> "OUT"
         else -> "進塁"
