@@ -1,4 +1,4 @@
-﻿package com.example.baseballscoresheet.ui.score
+package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.GameLineup

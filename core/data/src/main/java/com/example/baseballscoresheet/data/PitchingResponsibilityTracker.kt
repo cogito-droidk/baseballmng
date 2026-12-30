@@ -58,14 +58,16 @@ class PitchingResponsibilityTracker {
         virtualOuts = 0
     }
 
+    private fun isValidId(id: Long): Boolean = id != 0L && id != -1L
+
     /**
      * 代走交代時に、被交代走者の責任投手IDおよび非自責フラグを新走者へ継承する。
      */
     fun onPinchRunner(base: Int, newRunnerId: Long, fallbackReplacedId: Long? = null) {
-        if (base !in 1..3 || newRunnerId <= 0L) return
+        if (base !in 1..3 || !isValidId(newRunnerId)) return
         val replacedId = baseRunners[base] ?: fallbackReplacedId
         baseRunners[base] = newRunnerId
-        if (replacedId != null && replacedId > 0L) {
+        if (replacedId != null && isValidId(replacedId)) {
             val prevPitcher = runnerPitcherId[replacedId]
             if (prevPitcher != null) {
                 runnerPitcherId[newRunnerId] = prevPitcher
@@ -89,7 +91,8 @@ class PitchingResponsibilityTracker {
      * 打席途中の代打交代時に、ファウル落球エラーの延命対象打者IDを新打者へ引き継ぐ。
      */
     fun onPinchHitter(oldBatterId: Long, newBatterId: Long) {
-        if (oldBatterId > 0L && newBatterId > 0L && foulDropErrorBatterId == oldBatterId) {
+        val validPair = isValidId(oldBatterId) && isValidId(newBatterId)
+        if (validPair && foulDropErrorBatterId == oldBatterId) {
             foulDropErrorBatterId = newBatterId
         }
     }
@@ -119,9 +122,9 @@ class PitchingResponsibilityTracker {
             val isLegacyTieBreakDetail = detail == "タイブレーク配置"
             record.runnerMovements.forEach { mv ->
                 val isTbRunner = isLegacyTieBreakDetail || PlayClassification.isTieBreakerRunnerMovement(mv)
-                if (mv.playerId > 0L && isTbRunner) {
+                if (isValidId(mv.playerId) && isTbRunner) {
                     unearnedRunnerIds.add(mv.playerId)
-                    if (record.pitcherId > 0L) {
+                    if (isValidId(record.pitcherId)) {
                         runnerPitcherId[mv.playerId] = record.pitcherId
                     }
                     if (!mv.isOut && mv.toBase in 1..3) {
@@ -141,11 +144,11 @@ class PitchingResponsibilityTracker {
         }
 
         // 2. ファウル落球エラー検知（この打者が後にアウトにならず出塁/生還した時点で延命扱い）
-        if (detail == "ファウル落球エラー" && record.batterId > 0L) {
+        if (detail == "ファウル落球エラー" && isValidId(record.batterId)) {
             foulDropErrorBatterId = record.batterId
         }
         val isFoulDropSurvived = isPa &&
-            record.batterId > 0L &&
+            isValidId(record.batterId) &&
             foulDropErrorBatterId == record.batterId &&
             effType != "アウト"
         if (isFoulDropSurvived) {
@@ -178,7 +181,7 @@ class PitchingResponsibilityTracker {
 
         if (record.runnerMovements.isNotEmpty()) {
             val batterMv = record.runnerMovements.firstOrNull { it.fromBase == 0 }
-            if (batterMv != null && !batterMv.isOut && batterMv.toBase in 1..3 && batterMv.playerId > 0L) {
+            if (batterMv != null && !batterMv.isOut && batterMv.toBase in 1..3 && isValidId(batterMv.playerId)) {
                 assignBatterRunnerResponsibility(
                     batterId = batterMv.playerId,
                     currentPitcherId = record.pitcherId,
@@ -186,7 +189,7 @@ class PitchingResponsibilityTracker {
                     preserveUnearned = isFoulDropSurvived
                 )
             }
-        } else if (isPa && record.batterId > 0L && runnersAfter != null) {
+        } else if (isPa && isValidId(record.batterId) && runnersAfter != null) {
             val batterOnBase = runnersAfter.first == record.batterId ||
                 runnersAfter.second == record.batterId ||
                 runnersAfter.third == record.batterId
@@ -200,7 +203,7 @@ class PitchingResponsibilityTracker {
             }
         }
 
-        if (isErrorReach && record.batterId > 0L) {
+        if (isErrorReach && isValidId(record.batterId)) {
             unearnedRunnerIds.add(record.batterId)
         }
 
@@ -209,7 +212,7 @@ class PitchingResponsibilityTracker {
             PlayClassification.isPassedBallRecord(record)
         if (isUnearnedAdvanceEvent && record.runnerMovements.isNotEmpty()) {
             for (mv in record.runnerMovements) {
-                if (mv.fromBase in 1..3 && !mv.isOut && mv.toBase > mv.fromBase && mv.toBase in 1..3 && mv.playerId > 0L) {
+                if (mv.fromBase in 1..3 && !mv.isOut && mv.toBase > mv.fromBase && mv.toBase in 1..3 && isValidId(mv.playerId)) {
                     unearnedAdvanceRunnerIds.add(mv.playerId)
                 }
             }
@@ -251,7 +254,7 @@ class PitchingResponsibilityTracker {
             unearnedRunnerIds.remove(batterId)
         }
         unearnedAdvanceRunnerIds.remove(batterId)
-        if (fcInheritedOutRunnerId != null && fcInheritedOutRunnerId > 0L) {
+        if (fcInheritedOutRunnerId != null && isValidId(fcInheritedOutRunnerId)) {
             val inheritedPitcher = runnerPitcherId[fcInheritedOutRunnerId] ?: currentPitcherId
             runnerPitcherId[batterId] = inheritedPitcher
             if (fcInheritedOutRunnerId in unearnedRunnerIds) {
@@ -272,9 +275,10 @@ class PitchingResponsibilityTracker {
         val isBatterErrorPlay = effType == "エラー" || detail == "エラー"
         val isRecordBaseUnearned = !record.isEarnedRun ||
             isDtsPassedBall ||
-            detail in UNEARNED_RUNNER_ADVANCE_DETAILS
+            (record.runnerMovements.isEmpty() && detail in UNEARNED_RUNNER_ADVANCE_DETAILS)
         val isPlayUnearned = isRecordBaseUnearned ||
             isBatterErrorPlay ||
+            detail in UNEARNED_RUNNER_ADVANCE_DETAILS ||
             (record.runnerMovements.isEmpty() && PlayClassification.isPassedBallRecord(record))
 
         val runsByPitcher = linkedMapOf<Long, Pair<Int, Int>>() // pitcherId -> (runs, earnedRuns)
@@ -331,7 +335,7 @@ class PitchingResponsibilityTracker {
                     scoredId !in unearnedRunnerIds &&
                     (isHomeRun || scoredId !in unearnedAdvanceRunnerIds)
                 addAttribution(respPitcherId, isEarned)
-                if (scoredId > 0L) {
+                if (isValidId(scoredId)) {
                     runnerEarnedMap[scoredId] = isEarned
                 }
             }

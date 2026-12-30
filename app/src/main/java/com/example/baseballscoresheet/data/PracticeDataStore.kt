@@ -159,11 +159,12 @@ internal class PracticeDataStore(
             val prev = _drillNotes.value.find { it.id == note.id }
             val current = _drillNotes.value.filter { it.id != note.id } + note
             val sorted = sortDrillNotes(current)
-            _drillNotes.value = sorted
-            store.writeList(drillNotesFile, sorted)
-            if (prev != null) {
-                val removed = prev.imageUris.filter { it !in note.imageUris }
-                deleteUnusedDrillImageFiles(removed, sorted)
+            if (store.writeList(drillNotesFile, sorted)) {
+                _drillNotes.value = sorted
+                if (prev != null) {
+                    val removed = prev.imageUris.filter { it !in note.imageUris }
+                    deleteUnusedDrillImageFiles(removed, sorted)
+                }
             }
         }
     }
@@ -172,9 +173,10 @@ internal class PracticeDataStore(
         mutex.withLock {
             val removedNote = _drillNotes.value.find { it.id == noteId } ?: return@withLock
             val current = _drillNotes.value.filter { it.id != noteId }
-            _drillNotes.value = current
-            store.writeList(drillNotesFile, current)
-            deleteUnusedDrillImageFiles(removedNote.imageUris, current)
+            if (store.writeList(drillNotesFile, current)) {
+                _drillNotes.value = current
+                deleteUnusedDrillImageFiles(removedNote.imageUris, current)
+            }
         }
     }
 

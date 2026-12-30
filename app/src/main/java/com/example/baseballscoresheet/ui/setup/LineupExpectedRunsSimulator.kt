@@ -559,7 +559,7 @@ object LineupExpectedRunsSimulator {
         }
 
         val rng = Random(seed xor 0x5A5A5A5AL)
-        val seen = linkedSetOf<List<Long>>()
+        val seen = linkedSetOf<List<String>>()
         val candidateOrders = mutableListOf<List<BatterRunProfile>>()
 
         fun applyWithLocks(unlockedPerm: List<BatterRunProfile>): List<BatterRunProfile> {
@@ -571,7 +571,7 @@ object LineupExpectedRunsSimulator {
         }
 
         fun addCandidate(order: List<BatterRunProfile>) {
-            val key = order.map { it.playerId }
+            val key = order.map { "${it.playerId}:${it.name}:${it.singleRate}:${it.homeRunRate}" }
             if (seen.add(key)) {
                 candidateOrders.add(order)
             }
@@ -883,9 +883,11 @@ object LineupExpectedRunsSimulator {
         }
     }
 
-    fun formatRuns(runs: Double): String = String.format(Locale.US, "%.2f", runs)
+    fun formatRuns(runs: Double): String =
+        String.format(Locale.US, "%.2f", if (runs.isFinite()) runs else 0.0)
 
-    fun formatRunsShort(runs: Double): String = String.format(Locale.US, "%.1f", runs)
+    fun formatRunsShort(runs: Double): String =
+        String.format(Locale.US, "%.1f", if (runs.isFinite()) runs else 0.0)
 
     fun formatDiff(diff: Double): String {
         val safeDiff = if (diff.isFinite()) diff else 0.0
@@ -899,8 +901,10 @@ object LineupExpectedRunsSimulator {
         }
     }
 
-    fun formatPercent(ratio: Double): String =
-        "${String.format(Locale.US, "%.0f", (ratio * 100.0).coerceIn(0.0, 100.0))}%"
+    fun formatPercent(ratio: Double): String {
+        val safeRatio = if (ratio.isFinite()) ratio else 0.0
+        return "${String.format(Locale.US, "%.0f", (safeRatio * 100.0).coerceIn(0.0, 100.0))}%"
+    }
 
     private fun cappedFactorial(n: Int, cap: Int): Int {
         if (n <= 1) return 1

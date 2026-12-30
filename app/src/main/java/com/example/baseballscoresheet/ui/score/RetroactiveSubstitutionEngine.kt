@@ -118,8 +118,8 @@ object RetroactiveSubstitutionEngine {
         val matchesDefenseTarget: (GameSubstitution) -> Boolean = { sub ->
             val posMatch = request.position.isNotBlank() &&
                 (sub.newPosition == request.position || sub.oldPosition == request.position)
-            val playerMatch = (request.oldPlayerId > 0L && (sub.outPlayerId == request.oldPlayerId || sub.inPlayerId == request.oldPlayerId)) ||
-                (request.newPlayerId > 0L && (sub.outPlayerId == request.newPlayerId || sub.inPlayerId == request.newPlayerId))
+            val playerMatch = (GameStateReducer.isValidPlayerId(request.oldPlayerId) && (sub.outPlayerId == request.oldPlayerId || sub.inPlayerId == request.oldPlayerId)) ||
+                (GameStateReducer.isValidPlayerId(request.newPlayerId) && (sub.outPlayerId == request.newPlayerId || sub.inPlayerId == request.newPlayerId))
             posMatch || playerMatch
         }
 
@@ -293,7 +293,7 @@ object RetroactiveSubstitutionEngine {
         lineups: List<GameLineup>
     ): Long? {
         if (request.type == RetroactiveSubType.PITCHER) {
-            return targetRecords.firstOrNull { it.pitcherId > 0L }?.pitcherId
+            return targetRecords.firstOrNull { GameStateReducer.isValidPlayerId(it.pitcherId) }?.pitcherId
                 ?: lineups.firstOrNull {
                     it.gameId == request.gameId &&
                         it.teamId == request.defenseTeamId &&

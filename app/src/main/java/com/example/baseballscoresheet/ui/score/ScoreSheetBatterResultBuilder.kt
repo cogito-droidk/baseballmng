@@ -333,7 +333,7 @@ internal fun ScoreSheetModelBuilder.applyBatterResult(
                 2 -> step.next2 = atBatKey
                 3 -> step.next3 = atBatKey
             }
-            if (targetBase in 1..3 && record.batterId > 0L) {
+            if (targetBase in 1..3 && GameStateReducer.isValidPlayerId(record.batterId)) {
                 ctx.runnerPlayerToKey[record.batterId] = atBatKey
             }
         }

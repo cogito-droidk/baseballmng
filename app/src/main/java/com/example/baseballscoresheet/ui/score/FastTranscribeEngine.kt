@@ -704,7 +704,7 @@ object FastTranscribeEngine {
             rbi = rbi,
             errorFielder = nextErrorFielder,
             secondaryErrorFielder = nextSecondaryErrorFielder,
-            isEarnedRun = if (isErrorAdjust) false else record.isEarnedRun
+            isEarnedRun = if (isErrorAdjust && record.runsScored == 0) false else record.isEarnedRun
         )
     }
 
@@ -824,7 +824,13 @@ object FastTranscribeEngine {
             liveState.runner3 != null
         )
         val memoText = when (subType) {
-            FastTranscribeSubstitutionType.PITCHER -> "投手交代"
+            FastTranscribeSubstitutionType.PITCHER -> {
+                if (inLineup != null && inLineup.battingOrder > 0 && inLineup.position != "控え" && inLineup.position != "ピッチャー") {
+                    "${inLineup.position}→投"
+                } else {
+                    "投手交代"
+                }
+            }
             FastTranscribeSubstitutionType.DEFENSE -> "${outLineup.position}→$resolvedNewPos"
             FastTranscribeSubstitutionType.PINCH_HITTER -> "PH"
             FastTranscribeSubstitutionType.PINCH_RUNNER -> "PR"
@@ -876,7 +882,7 @@ object FastTranscribeEngine {
         existingCountedPitches: Int
     ): List<PitchRecord> {
         val delta = (targetPitchCount - existingCountedPitches).coerceAtLeast(0)
-        if (delta == 0 || pitcherId <= 0L) return emptyList()
+        if (delta == 0 || pitcherId == 0L || pitcherId == -1L) return emptyList()
         return List(delta) { idx ->
             PitchRecord(
                 id = startId + idx,

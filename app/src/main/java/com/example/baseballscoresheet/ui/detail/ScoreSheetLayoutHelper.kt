@@ -119,10 +119,11 @@ internal object ScoreSheetLayoutHelper {
         }
     }
 
-    /** 線ヒット（レフト線7・三塁線5）はドットを左、ライト線9・一塁線3は右へ描き分ける */
+    /** 線ヒット（レフト線7・三塁線5）はドットを左、ライト線9・一塁線3は右へ描き分ける（10番「中セン」は中央扱い） */
     fun isLeftLineHit(symbolText: String): Boolean {
-        val digit = symbolText.firstOrNull { it in '1'..'9' } ?: return false
-        return digit == '5' || digit == '7'
+        val numbers = Regex("""\d+""").findAll(symbolText).mapNotNull { it.value.toIntOrNull() }.toList()
+        val first = numbers.firstOrNull() ?: return false
+        return first == 5 || first == 7
     }
 
     fun computeFittedTextScale(

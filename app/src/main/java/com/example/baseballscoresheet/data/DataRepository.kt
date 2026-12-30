@@ -745,7 +745,7 @@ class DefaultDataRepository(
                     )
                 }
 
-                gameStore.insertGame(remappedGame, teamStore::currentMyTeamSeasonId)
+                gameStore.insertGame(remappedGame, teamStore::currentMyTeamSeasonId, assignCurrentSeasonIfMissing = false)
                 if (scopedLineups.isNotEmpty()) {
                     gameStore.insertLineups(scopedLineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
                 }
@@ -756,6 +756,7 @@ class DefaultDataRepository(
                 )
                 true
             } catch (_: Exception) {
+                runCatching { gameStore.deleteGame(newGameId) }
                 insertedPlayerIds.forEach { pid -> runCatching { teamStore.deletePlayer(pid) } }
                 insertedTeamIds.forEach { tid -> runCatching { teamStore.deleteTeam(tid) } }
                 false

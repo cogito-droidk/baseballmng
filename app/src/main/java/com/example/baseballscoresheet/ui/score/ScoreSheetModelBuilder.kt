@@ -89,7 +89,7 @@ internal object ScoreSheetModelBuilder {
                         if (subBase != null && hasValidBatter) {
                             respTracker.onPinchRunner(subBase, newId, record.batterId)
                         } else if (record.playResultDetail == "代打" && hasValidBatter) {
-                            respTracker.onPinchHitter(newId, record.batterId)
+                            respTracker.onPinchHitter(record.batterId, newId)
                         }
                     }
                     ctx.currentRecordEarnedByRunner = emptyMap()
@@ -231,7 +231,7 @@ internal object ScoreSheetModelBuilder {
         }
 
         fun ensurePlayerInOrder(order: Int, playerId: Long): Boolean {
-            if (playerId <= 0L) return false
+            if (!GameStateReducer.isValidPlayerId(playerId)) return false
             val list = orderToPlayerIds.getOrPut(order) { mutableListOf() }
             // Q10: リエントリー（A→B→A）は残し、直前と同一IDの連続重複のみ除外
             if (list.lastOrNull() == playerId) {
@@ -445,7 +445,10 @@ internal object ScoreSheetModelBuilder {
             ?.value
         val isSubBoundary = if (prevCell != null) prevCell.batterId != record.batterId else isSub
         val alreadyHasSubLabelInInningOrder = ctx.cellMap.values.any {
-            it.inning == ctx.currentInning && it.battingOrder == order && !it.battingSubLabel.isNullOrBlank()
+            it.inning == ctx.currentInning &&
+                it.battingOrder == order &&
+                it.batterId == record.batterId &&
+                !it.battingSubLabel.isNullOrBlank()
         }
 
         val inferredFinishDetail = PlayClassification.inferCountFinishDetail(record, ctx.balls, ctx.strikes)
@@ -612,7 +615,7 @@ internal object ScoreSheetModelBuilder {
     }
 
     private fun resolvePitcherChangeLabel(ctx: ScoreSheetBuildContext, record: PitchRecord): String? {
-        if (record.pitcherId <= 0L) return null
+        if (!GameStateReducer.isValidPlayerId(record.pitcherId)) return null
         var label: String? = null
         if (ctx.lastPitcherId != null && ctx.lastPitcherId != record.pitcherId) {
             val newPitcher = ctx.opponentPlayers.find { it.id == record.pitcherId }

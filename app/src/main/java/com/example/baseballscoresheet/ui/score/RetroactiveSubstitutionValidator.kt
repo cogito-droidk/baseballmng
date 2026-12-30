@@ -87,7 +87,7 @@ object RetroactiveSubstitutionValidator {
             else -> "以降の交代との衝突はありません（試合終了／指定範囲末まで修正します）。"
         }
 
-        if (request.oldPlayerId <= 0L || request.newPlayerId <= 0L) {
+        if (!GameStateReducer.isValidPlayerId(request.oldPlayerId) || !GameStateReducer.isValidPlayerId(request.newPlayerId)) {
             return RetroactiveValidationPreview(
                 canApply = false,
                 blockReason = "変更前・変更後の選手を選択してください。",
