@@ -427,7 +427,7 @@ class DefaultDataRepository(
         teamStore.deleteTeam(teamId)
     }
     override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
-    override suspend fun deletePlayer(playerId: Long) = afterInit {
+    override suspend fun deletePlayer(playerId: Long) = afterInitUnit {
         teamStore.deletePlayer(playerId)
         practiceToolsStore.deleteSummariesForPlayer(playerId)
     }
