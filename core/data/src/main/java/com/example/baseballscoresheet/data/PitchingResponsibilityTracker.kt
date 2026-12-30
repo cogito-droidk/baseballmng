@@ -220,7 +220,8 @@ class PitchingResponsibilityTracker {
                 val isMvUnearnedAdv = isUnearnedAdvanceEvent ||
                     mv.scoredByError ||
                     isErrorOrPbCause(mv.cause)
-                if (advancedBase && mv.toBase in 1..3 && isMvUnearnedAdv && isValidId(mv.playerId)) {
+                val shouldMarkUnearned = advancedBase && mv.toBase in 1..3 && isMvUnearnedAdv
+                if (shouldMarkUnearned && isValidId(mv.playerId)) {
                     val prev = unearnedAdvanceRunnerBase[mv.playerId] ?: 0
                     unearnedAdvanceRunnerBase[mv.playerId] = maxOf(prev, mv.toBase)
                 }
