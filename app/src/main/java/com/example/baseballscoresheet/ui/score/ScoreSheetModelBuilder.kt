@@ -646,7 +646,7 @@ internal object ScoreSheetModelBuilder {
                 ScoreSheetRowPlayer(
                     playerId = pid,
                     name = player?.name?.takeIf { it.isNotBlank() } ?: lineup?.guestDisplayName?.takeIf { it.isNotBlank() } ?: "-",
-                    uniformNumberDisplay = lineup?.uniformNumber?.takeIf { it.isNotBlank() } ?: player?.uniformNumberDisplay ?: "-",
+                    uniformNumberDisplay = lineup?.uniformNumber?.takeIf { it >= 0 }?.toString() ?: player?.uniformNumberDisplay ?: "-",
                     positionShort = lineup?.position?.let {
                         com.example.baseballscoresheet.ui.PositionUtils.toShort[it] ?: it.take(2)
                     } ?: if (idx > 0) "代" else "-",
@@ -695,7 +695,7 @@ internal object ScoreSheetModelBuilder {
                     ScoreSheetRowPlayer(
                         playerId = lineup.playerId,
                         name = player?.name?.takeIf { it.isNotBlank() } ?: lineup.guestDisplayName.takeIf { it.isNotBlank() } ?: "-",
-                        uniformNumberDisplay = lineup.uniformNumber.takeIf { it.isNotBlank() } ?: player?.uniformNumberDisplay ?: "-",
+                        uniformNumberDisplay = lineup.uniformNumber?.takeIf { it >= 0 }?.toString() ?: player?.uniformNumberDisplay ?: "-",
                         positionShort = com.example.baseballscoresheet.ui.PositionUtils.toShort[lineup.position] ?: lineup.position.take(2),
                         isStarter = lineup.isStarter
                     )

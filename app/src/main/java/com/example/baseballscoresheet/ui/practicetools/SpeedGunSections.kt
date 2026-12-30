@@ -491,7 +491,7 @@ internal fun SpeedGunSessionHistoryStrip(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.xs, end = 2.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.xs, end = 2.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
