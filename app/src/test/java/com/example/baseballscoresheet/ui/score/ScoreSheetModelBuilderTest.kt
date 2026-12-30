@@ -738,6 +738,6 @@ class ScoreSheetModelBuilderTest {
             lineups = lineups, allPlayers = players, pitchRecords = records
         )
         val cellForNeutralized = model.cells.values.firstOrNull { it.inning == 1 && it.battingOrder == 2 }
-        assertTrue(cellForNeutralized == null || cellForNeutralized.pitchMarks.isEmpty())
+        assertTrue(cellForNeutralized == null || cellForNeutralized.pitchSymbols.isEmpty())
     }
 }

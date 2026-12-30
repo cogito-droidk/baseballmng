@@ -2147,7 +2147,7 @@ class StatsCalculatorTest {
         val b = snap.batters.first { it.playerId == batter1.id }
         assertEquals(1, b.pa)
         assertEquals(1, b.ab)
-        assertEquals(1, b.totalPitchesSeen)
+        assertEquals(1, b.trackedPitchesSeen)
         assertEquals(1, b.hits)
     }
 }
