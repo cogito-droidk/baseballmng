@@ -416,7 +416,7 @@ class DefaultDataRepository(
     }
 
     // --- チーム・選手・コーチ・シーズン・部門 ---
-    override suspend fun insertTeam(team: Team) = afterInit { teamStore.insertTeam(team) }
+    override suspend fun insertTeam(team: Team) = afterInitUnit { teamStore.insertTeam(team) }
     private val importGameMutex = kotlinx.coroutines.sync.Mutex()
 
     override suspend fun deleteTeam(teamId: Long) = afterInit {
@@ -447,13 +447,13 @@ class DefaultDataRepository(
         teamStore.deletePlayer(playerId)
         practiceToolsStore.deleteSummariesForPlayer(playerId)
     }
-    override suspend fun setMyTeam(teamId: Long) = afterInit { teamStore.setMyTeam(teamId) }
+    override suspend fun setMyTeam(teamId: Long) = afterInitUnit { teamStore.setMyTeam(teamId) }
     override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
-    override suspend fun deleteCoach(coachId: Long) = afterInit { teamStore.deleteCoach(coachId) }
+    override suspend fun deleteCoach(coachId: Long) = afterInitUnit { teamStore.deleteCoach(coachId) }
     override suspend fun insertTeamDivision(division: TeamDivision): Long = afterInit { teamStore.insertTeamDivision(division) }
     override suspend fun updateTeamDivision(division: TeamDivision) = afterInitUnit { teamStore.updateTeamDivision(division) }
 
-    override suspend fun deleteTeamDivision(divisionId: Long) = afterInit {
+    override suspend fun deleteTeamDivision(divisionId: Long) = afterInitUnit {
         withContext(ioDispatcher) {
             teamStore.removeDivisionFromRoster(divisionId)
             gameStore.removeDivisionReference(divisionId)
@@ -853,8 +853,8 @@ class DefaultDataRepository(
     override suspend fun insertVehicle(vehicle: TeamVehicle, syncCurrentSeason: Boolean): Long = afterInit {
         dispatchStore.insertVehicle(vehicle, teamStore::currentSeasonIdForTeam, syncCurrentSeason = syncCurrentSeason)
     }
-    override suspend fun deleteVehicle(vehicleId: Long) = afterInit { dispatchStore.deleteVehicle(vehicleId) }
-    override suspend fun upsertSeasonVehicle(seasonVehicle: SeasonVehicle) = afterInit {
+    override suspend fun deleteVehicle(vehicleId: Long) = afterInitUnit { dispatchStore.deleteVehicle(vehicleId) }
+    override suspend fun upsertSeasonVehicle(seasonVehicle: SeasonVehicle) = afterInitUnit {
         dispatchStore.upsertSeasonVehicle(seasonVehicle, teamStore::isCurrentSeason)
     }
     override suspend fun insertDispatchPlan(plan: DispatchPlan) = afterInitUnit {
@@ -867,7 +867,7 @@ class DefaultDataRepository(
     override suspend fun clearUmpireState() = afterInitUnit { umpireStore.clearUmpireState() }
     override suspend fun getUmpireState(): UmpireSavedState? = afterInit { umpireStore.getUmpireState() }
     override suspend fun insertUmpireHistory(history: UmpireGameHistory) = afterInitUnit { umpireStore.insertUmpireHistory(history) }
-    override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
+    override suspend fun deleteUmpireHistory(historyId: Long) = afterInitUnit { umpireStore.deleteUmpireHistory(historyId) }
 
     // --- 練習ツール（#123・#124 サマリー上書き保存） ---
     override suspend fun saveSpeedGunSession(
