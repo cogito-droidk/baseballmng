@@ -125,7 +125,7 @@ object ScoreHealthCheckAnalyzer {
 
         // 3. 球数 0球 の打席（簡易入力で許容される場合があるため確認推奨）
         val zeroPitchAtBats = records.filter {
-            it.pitchResult == "インプレイ" && it.pitchNumberInAtBat == 0
+            it.isPitchCounted && it.pitchResult == "インプレイ" && it.pitchNumberInAtBat == 0
         }
         if (zeroPitchAtBats.isNotEmpty()) {
             val first = zeroPitchAtBats.first()

@@ -25,6 +25,7 @@ enum class FastTranscribeDirection(
     LF("7", "7左", listOf(7), isInfield = false),
     LC("7・8", "7・8", listOf(7, 8), isInfield = false, isGap = true),
     CF("8", "8中", listOf(8), isInfield = false),
+    CF_SHALLOW("10", "10中セ", listOf(10), isInfield = false),
     RC("8・9", "8・9", listOf(8, 9), isInfield = false, isGap = true),
     RF("9", "9右", listOf(9), isInfield = false);
 
@@ -33,7 +34,10 @@ enum class FastTranscribeDirection(
 
     companion object {
         val infieldOptions: List<FastTranscribeDirection> = entries.filter { it.isInfield }
-        val outfieldOptions: List<FastTranscribeDirection> = entries.filter { !it.isInfield }
+        val outfieldOptions: List<FastTranscribeDirection> = entries.filter { !it.isInfield && it != CF_SHALLOW }
+
+        fun outfieldOptionsFor(includeTenthFielder: Boolean): List<FastTranscribeDirection> =
+            if (includeTenthFielder) entries.filter { !it.isInfield } else outfieldOptions
     }
 }
 
@@ -60,10 +64,13 @@ enum class FastTranscribeAtBatKind(
 
     // 下段（状況別）
     DOUBLE_PLAY("併殺打(DP)", "併殺打", isPrimary = false),
+    TRIPLE_PLAY("三重殺(TP)", "三重殺", isPrimary = false),
     SAC_HIT("犠打(SH)", "犠打", isPrimary = false),
     SAC_FLY("犠飛(SF)", "犠飛", isPrimary = false),
     FIELDERS_CHOICE("野選(FC)", "野選", isPrimary = false),
-    DROPPED_THIRD_STRIKE("振り逃げ", "振り逃げ(セーフ)", isPrimary = false);
+    DROPPED_THIRD_STRIKE("振り逃げ", "振り逃げ(セーフ)", isPrimary = false),
+    INTENTIONAL_WALK("申告敬遠", "申告敬遠", isPrimary = false),
+    INTERFERENCE("打撃妨害", "打撃妨害", isPrimary = false);
 
     companion object {
         val primaryOptions: List<FastTranscribeAtBatKind> = entries.filter { it.isPrimary }
@@ -84,6 +91,7 @@ enum class FastTranscribeRunnerEventKind(
     CAUGHT_STEALING("盗塁死(CS)", "盗塁死", "CS", isOut = true),
     WILD_PITCH("暴投(WP)", "暴投", "WP", isOut = false),
     PASSED_BALL("捕逸(PB)", "捕逸", "PB", isOut = false),
+    BALK("ボーク", "ボーク", "BK", isOut = false),
     PICKOFF_OUT("牽制死", "牽制死", "ケ", isOut = true)
 }
 
@@ -95,7 +103,22 @@ enum class FastTranscribeAdvanceAdjustKind(
 ) {
     RUNNER_SCORE("走者生還(+1点)"),
     EXTRA_BASE("送球間+1塁"),
-    HOME_TAG_OUT("本塁タッチアウト")
+    ERROR_EXTRA_BASE("送球E進塁(+1)"),
+    HOME_TAG_OUT("本塁タッチアウト"),
+    SECOND_TAG_OUT("2塁アウト"),
+    THIRD_TAG_OUT("3塁アウト")
+}
+
+/**
+ * 高速転記モードのタイブレーク配置プリセット。
+ */
+enum class FastTranscribeTieBreakerMode(
+    val label: String,
+    val outs: Int,
+    val runnerBases: List<Int>
+) {
+    NO_OUT_12("無死1・2塁", outs = 0, runnerBases = listOf(1, 2)),
+    ONE_OUT_123("1死満塁", outs = 1, runnerBases = listOf(1, 2, 3))
 }
 
 /**

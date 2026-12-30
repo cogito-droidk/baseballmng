@@ -277,11 +277,26 @@ internal class BackupCoordinator(
 
             val cleanTeams = backup.teams.distinctBy { it.id }
             val cleanPlayers = backup.players.distinctBy { it.id }
+            val cleanCoaches = backup.coaches.distinctBy { it.id }
+            val cleanTeamSeasons = backup.teamSeasons.distinctBy { it.id }
+            val cleanTeamDivisions = backup.teamDivisions.distinctBy { it.id }
             val cleanGames = backup.games.distinctBy { it.id }
-            val cleanPitchRecords = backup.pitchRecords.distinctBy { it.id }
-            val cleanSubstitutions = backup.substitutions.distinctBy { it.id }
+            val backupGameIds = cleanGames.map { it.id }.toSet()
+            val cleanPitchRecords = backup.pitchRecords
+                .distinctBy { it.id }
+                .filter { it.gameId in backupGameIds }
+            val cleanSubstitutions = backup.substitutions
+                .distinctBy { it.id }
+                .filter { it.gameId in backupGameIds }
+            val cleanPresets = backup.presets.distinctBy { it.id }
             val cleanLineupPlans = backup.lineupPlans.distinctBy { it.id }
+            val cleanPracticePlans = backup.practicePlans.distinctBy { it.id }
+            val cleanPracticePresets = backup.practicePresets.distinctBy { it.id }
+            val cleanRotationTemplates = backup.rotationStationTemplates.distinctBy { it.id }
+            val cleanDrillNotes = backup.drillNotes.distinctBy { it.id }
+            val cleanUmpireHistories = backup.umpireHistories.distinctBy { it.id }
             val cleanAttendanceRecords = backup.attendanceRecords.distinctBy { it.id }
+            val cleanTeamVehicles = backup.teamVehicles.distinctBy { it.id }
             val cleanDispatchPlans = backup.dispatchPlans.distinctBy { it.id }
             val cleanTournamentBoards = backup.tournamentBoards?.distinctBy { it.id }
 
@@ -289,11 +304,11 @@ internal class BackupCoordinator(
                 val ok = teamStore.replaceRosterFromBackup(
                     teams = cleanTeams,
                     players = cleanPlayers,
-                    coaches = backup.coaches,
-                    teamSeasons = backup.teamSeasons,
+                    coaches = cleanCoaches,
+                    teamSeasons = cleanTeamSeasons,
                     seasonPlayers = backup.seasonPlayers,
                     seasonCoaches = backup.seasonCoaches,
-                    teamDivisions = backup.teamDivisions
+                    teamDivisions = cleanTeamDivisions
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -306,7 +321,7 @@ internal class BackupCoordinator(
                     games = cleanGames,
                     pitchRecords = cleanPitchRecords,
                     substitutions = cleanSubstitutions,
-                    presets = backup.presets
+                    presets = cleanPresets
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -323,7 +338,6 @@ internal class BackupCoordinator(
             }
 
             if (includeGames) {
-                val backupGameIds = cleanGames.map { it.id }.toSet()
                 val importedGameLineups = backup.lineups.filter { it.gameId in backupGameIds }
                 val ok = gameStore.replaceLineupsFromBackup(importedGameLineups)
                 if (!ok) {
@@ -341,7 +355,6 @@ internal class BackupCoordinator(
 
             if (includeLineupPlans) {
                 val backupPlanIds = cleanLineupPlans.map { it.id }.toSet()
-                val backupGameIds = cleanGames.map { it.id }.toSet()
                 val rawPlanLineups = backup.planLineups
                     ?: run {
                         val collidingIds = backupPlanIds.intersect(backupGameIds)
@@ -365,9 +378,9 @@ internal class BackupCoordinator(
 
             if (includePractice) {
                 val ok = practiceStore.replacePracticeFromBackup(
-                    practicePlans = backup.practicePlans,
-                    practicePresets = backup.practicePresets,
-                    rotationStationTemplates = backup.rotationStationTemplates
+                    practicePlans = cleanPracticePlans,
+                    practicePresets = cleanPracticePresets,
+                    rotationStationTemplates = cleanRotationTemplates
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -390,7 +403,7 @@ internal class BackupCoordinator(
             }
 
             if (includeDrillNotes) {
-                val ok = practiceStore.replaceDrillNotesFromBackup(backup.drillNotes)
+                val ok = practiceStore.replaceDrillNotesFromBackup(cleanDrillNotes)
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
                     return@withLock failWithRollback("練習ドリルノートの書き込みに失敗しました", rollbackFailures)
@@ -400,7 +413,7 @@ internal class BackupCoordinator(
             if (includeUmpire) {
                 val ok = umpireStore.replaceFromBackup(
                     state = backup.umpireState,
-                    histories = backup.umpireHistories
+                    histories = cleanUmpireHistories
                 )
                 if (!ok) {
                     val rollbackFailures = restoreSnapshot(snapshot)
@@ -421,7 +434,7 @@ internal class BackupCoordinator(
 
             if (includeDispatch) {
                 val ok = dispatchStore.replaceFromBackup(
-                    vehicles = backup.teamVehicles,
+                    vehicles = cleanTeamVehicles,
                     seasonVehicles = backup.seasonVehicles,
                     dispatchPlans = cleanDispatchPlans
                 )

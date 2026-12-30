@@ -170,18 +170,18 @@ fun UmpireModeScreen(
     var ttsReady by remember { mutableStateOf(false) }
     var availableJaVoices by remember { mutableStateOf<List<JapaneseVoiceOption>>(emptyList()) }
 
-    var isDisposed by remember { mutableStateOf(false) }
+    val isDisposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     LaunchedEffect(context) {
         delay(300L) // 画面遷移アニメーション（240ms）完了後に TTS を初期化してカクつきを防止
         val instance = runCatching {
             TextToSpeech(context.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS && !isDisposed) {
+                if (status == TextToSpeech.SUCCESS && !isDisposed.get()) {
                     ttsReady = true
                 }
             }
         }.getOrNull()
-        if (instance != null && (isDisposed || !isActive)) {
+        if (instance != null && (isDisposed.get() || !isActive)) {
             runCatching {
                 instance.stop()
                 instance.shutdown()
@@ -193,7 +193,7 @@ fun UmpireModeScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            isDisposed = true
+            isDisposed.set(true)
             val toRelease = tts
             tts = null
             ttsReady = false

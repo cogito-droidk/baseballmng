@@ -292,7 +292,8 @@ class FastTranscribeViewModel(
                     outPlayerId = outPlayerId,
                     inPlayerId = inPlayerId,
                     newPosition = newPosition,
-                    subBase = subBase
+                    subBase = subBase,
+                    currentPitcherId = state.currentPitcher?.id ?: outPlayerId
                 ) ?: return@withLock
 
                 repository.insertTeamLineups(
@@ -363,6 +364,85 @@ class FastTranscribeViewModel(
         }
     }
 
+    fun recordManualChange(onBlocked: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            var blockedMessage: String? = null
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val game = state.game ?: return@withLock
+                if (game.isFinished) return@withLock
+                val nextInning = if (state.liveState.isTop) state.liveState.inning else state.liveState.inning + 1
+                if (nextInning > 30) {
+                    blockedMessage = "記録可能な上限（30回）に達しています"
+                    return@withLock
+                }
+                val rec = FastTranscribeEngine.buildManualChangeRecord(
+                    id = nextUniqueId(),
+                    gameId = game.id,
+                    liveState = state.liveState,
+                    batterId = state.currentBatter?.id ?: -1L,
+                    pitcherId = state.currentPitcher?.id ?: -1L
+                )
+                repository.insertPitchRecord(rec)
+                _undoStack.update { (it + FastTranscribeUndoEntry(insertedRecords = listOf(rec))).takeLast(30) }
+                _lastLog.value = "強制チェンジ（${nextInning}回${if (rec.isTop) "表" else "裏"}へ）"
+            }
+            blockedMessage?.let(onBlocked)
+        }
+    }
+
+    fun applyTieBreaker(mode: FastTranscribeTieBreakerMode) {
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                val game = state.game ?: return@withLock
+                if (game.isFinished) return@withLock
+                val order = state.activeOrder
+                if (order.isEmpty()) return@withLock
+                val currentIdx = if (state.liveState.isTop) {
+                    state.liveState.visitorBatterIndex
+                } else {
+                    state.liveState.homeBatterIndex
+                }
+                val runnerMap = mode.runnerBases.sorted().mapIndexed { offset, base ->
+                    val prevIdx = ((currentIdx - 1 - offset) % order.size + order.size) % order.size
+                    base to order[prevIdx].playerId
+                }.toMap()
+                val rec = FastTranscribeEngine.buildTieBreakerRecord(
+                    id = nextUniqueId(),
+                    gameId = game.id,
+                    liveState = state.liveState,
+                    pitcherId = state.currentPitcher?.id ?: -1L,
+                    currentBattingOrder = state.currentBattingOrderNumber,
+                    mode = mode,
+                    runnerPlayerIds = runnerMap
+                )
+                repository.insertPitchRecord(rec)
+                _undoStack.update { (it + FastTranscribeUndoEntry(insertedRecords = listOf(rec))).takeLast(30) }
+                _lastLog.value = "タイブレーク配置（${mode.label}）"
+            }
+        }
+    }
+
+    fun deletePitchRecord(record: PitchRecord) {
+        viewModelScope.launch {
+            recordMutex.withLock {
+                val state = currentSnapshot()
+                if (state.game?.isFinished == true) return@withLock
+                repository.deletePitchRecord(record.id)
+                val remaining = repository.pitchRecords.value.filter { it.gameId == gameId && it.id != record.id }
+                val normalized = PitchRecordEditHelper.normalizeHalfInningAfterEdit(
+                    allRecords = remaining,
+                    inning = record.inning,
+                    isTop = record.isTop
+                )
+                normalized.forEach { repository.insertPitchRecord(it) }
+                _undoStack.value = emptyList()
+                _lastLog.value = "記録を削除しました"
+            }
+        }
+    }
+
     fun updatePitchRecordDetails(
         record: PitchRecord,
         selectedFielders: List<Int>,
@@ -394,24 +474,51 @@ class FastTranscribeViewModel(
                 val finalAfter = normalized.find { it.id == updated.id } ?: updated
                 repository.insertPitchRecord(finalAfter)
                 normalized.filter { it.id != finalAfter.id }.forEach { repository.insertPitchRecord(it) }
-                // 過去セル編集後は直前 Undo スナップショットとの不整合を防ぐため Undo スタックをリセット
-                _undoStack.value = emptyList()
+                val isStructuralChange = record.playResultDetail != finalAfter.playResultDetail ||
+                    record.outsRecorded != finalAfter.outsRecorded ||
+                    record.runsScored != finalAfter.runsScored
+                if (isStructuralChange) {
+                    _undoStack.value = emptyList()
+                }
                 _lastLog.value = "修正保存: ${formatRecordSummary(finalAfter, state.allPlayers, includeInning = true)}"
             }
         }
     }
 
-    fun undo() {
+    fun undo(onResult: (String) -> Unit = {}) {
         viewModelScope.launch {
+            var message = "取り消せる操作がありません"
             recordMutex.withLock {
                 val state = currentSnapshot()
                 if (state.game?.isFinished == true) return@withLock
                 val entry = _undoStack.value.lastOrNull()
                 if (entry == null) {
                     val lastRecord = state.pitchRecords.lastOrNull() ?: return@withLock
-                    repository.deletePitchRecord(lastRecord.id)
-                    _lastLog.value = "直前の記録を取り消しました"
-                    return@withLock
+                    when {
+                        GameStateReducer.resolveEventType(lastRecord) == PitchRecord.EVENT_SUBSTITUTION -> {
+                            message = "再入場後の交代記録は取り消せません（交代メニューから再修正してください）"
+                            _lastLog.value = message
+                            return@withLock
+                        }
+                        lastRecord.playResultDetail == FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL -> {
+                            val toDelete = state.pitchRecords.takeLastWhile { rec ->
+                                rec.playResultDetail == FastTranscribeEngine.PITCH_SUPPLEMENT_DETAIL &&
+                                    rec.pitcherId == lastRecord.pitcherId &&
+                                    rec.inning == lastRecord.inning &&
+                                    rec.isTop == lastRecord.isTop
+                            }
+                            toDelete.forEach { repository.deletePitchRecord(it.id) }
+                            message = "投球数補完（${toDelete.size}球）を取り消しました"
+                            _lastLog.value = message
+                            return@withLock
+                        }
+                        else -> {
+                            repository.deletePitchRecord(lastRecord.id)
+                            message = "直前の操作を取り消しました"
+                            _lastLog.value = message
+                            return@withLock
+                        }
+                    }
                 }
                 _undoStack.update { it.dropLast(1) }
 
@@ -439,35 +546,44 @@ class FastTranscribeViewModel(
                         )
                     }
                 }
-                _lastLog.value = "直前の操作を取り消しました"
+                message = "直前の操作を取り消しました"
+                _lastLog.value = message
             }
+            onResult(message)
         }
     }
 
     private var isFinishingGame = false
 
-    fun finishGame(onFinished: (Long) -> Unit) {
+    fun finishGame(onFinished: (Long) -> Unit, onBlocked: () -> Unit = {}) {
         viewModelScope.launch {
             var finishedId: Long? = null
-            recordMutex.withLock {
-                if (isFinishingGame) return@withLock
-                val game = repository.games.value.find { it.id == gameId } ?: return@withLock
-                if (game.isFinished) {
+            try {
+                recordMutex.withLock {
+                    if (isFinishingGame) return@withLock
+                    val game = repository.games.value.find { it.id == gameId } ?: return@withLock
+                    if (game.isFinished) {
+                        finishedId = game.id
+                        return@withLock
+                    }
+                    isFinishingGame = true
+                    val resolvedEndTime = game.endTime.ifBlank {
+                        val cal = java.util.Calendar.getInstance()
+                        String.format(
+                            java.util.Locale.US,
+                            "%02d:%02d",
+                            cal.get(java.util.Calendar.HOUR_OF_DAY),
+                            cal.get(java.util.Calendar.MINUTE)
+                        )
+                    }
+                    repository.insertGame(game.copy(isFinished = true, endTime = resolvedEndTime))
                     finishedId = game.id
-                    return@withLock
                 }
-                isFinishingGame = true
-                val resolvedEndTime = game.endTime.ifBlank {
-                    val cal = java.util.Calendar.getInstance()
-                    String.format(
-                        java.util.Locale.US,
-                        "%02d:%02d",
-                        cal.get(java.util.Calendar.HOUR_OF_DAY),
-                        cal.get(java.util.Calendar.MINUTE)
-                    )
+            } finally {
+                if (finishedId == null) {
+                    isFinishingGame = false
+                    onBlocked()
                 }
-                repository.insertGame(game.copy(isFinished = true, endTime = resolvedEndTime))
-                finishedId = game.id
             }
             finishedId?.let(onFinished)
         }

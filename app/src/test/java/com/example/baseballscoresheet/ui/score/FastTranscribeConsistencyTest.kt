@@ -537,4 +537,105 @@ class FastTranscribeConsistencyTest {
         assertEquals(0, rec.runsScored)
         assertEquals("111", rec.runnerStatusAfter)
     }
+
+    @Test
+    fun manualChangeAndTieBreaker_matchGameStateReducer() {
+        val live = LiveGameState(inning = 3, isTop = true, outs = 1)
+        val changeRec = FastTranscribeEngine.buildManualChangeRecord(
+            id = 400L,
+            gameId = game.id,
+            liveState = live,
+            batterId = visitorPlayers[0].id,
+            pitcherId = homePlayers[0].id
+        )
+        assertEquals(PitchRecord.EVENT_INNING_CHANGE, changeRec.eventType)
+        assertEquals(3, changeRec.inning)
+        assertEquals(false, changeRec.isTop)
+
+        val tbRec = FastTranscribeEngine.buildTieBreakerRecord(
+            id = 401L,
+            gameId = game.id,
+            liveState = LiveGameState(inning = 8, isTop = true, outs = 0),
+            pitcherId = homePlayers[0].id,
+            currentBattingOrder = 1,
+            mode = FastTranscribeTieBreakerMode.ONE_OUT_123,
+            runnerPlayerIds = mapOf(
+                1 to visitorPlayers[8].id,
+                2 to visitorPlayers[7].id,
+                3 to visitorPlayers[6].id
+            )
+        )
+        assertEquals(PitchRecord.EVENT_RUNNER, tbRec.eventType)
+        assertEquals("タイブレーク配置", tbRec.playResultDetail)
+        val reduced = GameStateReducer.reduceGameState(game, initialLineups, listOf(tbRec))
+        assertEquals(1, reduced.outs)
+        assertEquals(visitorPlayers[8].id, reduced.runner1)
+        assertEquals(visitorPlayers[7].id, reduced.runner2)
+        assertEquals(visitorPlayers[6].id, reduced.runner3)
+    }
+
+    @Test
+    fun buildSubstitution_nonPitcherUsesCurrentPitcherId() {
+        val live = LiveGameState(inning = 2, isTop = true, outs = 0, runner1 = visitorPlayers[0].id)
+        val phRes = FastTranscribeEngine.buildSubstitution(
+            recordId = 410L,
+            subId = 411L,
+            game = game,
+            lineups = initialLineups,
+            liveState = live,
+            subType = FastTranscribeSubstitutionType.PINCH_HITTER,
+            teamId = visitorTeam.id,
+            outPlayerId = visitorPlayers[1].id,
+            inPlayerId = 999L,
+            currentPitcherId = homePlayers[0].id
+        )
+        val res = requireNotNull(phRes)
+        assertEquals(homePlayers[0].id, res.record.pitcherId)
+    }
+
+    @Test
+    fun extendedDirectionsAndPlays_andHealthCheckSkipsFastTranscribeZeroPitch() {
+        assertTrue(FastTranscribeDirection.outfieldOptionsFor(true).contains(FastTranscribeDirection.CF_SHALLOW))
+        assertFalse(FastTranscribeDirection.outfieldOptionsFor(false).contains(FastTranscribeDirection.CF_SHALLOW))
+
+        val loaded = LiveGameState(
+            inning = 1, isTop = true, outs = 0,
+            runner1 = visitorPlayers[0].id,
+            runner2 = visitorPlayers[1].id,
+            runner3 = visitorPlayers[2].id
+        )
+        val ibb = FastTranscribeEngine.buildAtBatRecord(
+            id = 420L, gameId = game.id, liveState = loaded,
+            batterId = visitorPlayers[3].id, pitcherId = homePlayers[0].id, battingOrder = 4,
+            kind = FastTranscribeAtBatKind.INTENTIONAL_WALK, direction = null
+        )
+        assertEquals("申告敬遠", ibb.playResultDetail)
+        val intf = FastTranscribeEngine.buildAtBatRecord(
+            id = 421L, gameId = game.id, liveState = loaded,
+            batterId = visitorPlayers[3].id, pitcherId = homePlayers[0].id, battingOrder = 4,
+            kind = FastTranscribeAtBatKind.INTERFERENCE, direction = null
+        )
+        assertEquals("打撃妨害", intf.playResultDetail)
+        assertFalse(intf.isEarnedRun)
+        val tp = FastTranscribeEngine.buildAtBatRecord(
+            id = 422L, gameId = game.id, liveState = loaded,
+            batterId = visitorPlayers[3].id, pitcherId = homePlayers[0].id, battingOrder = 4,
+            kind = FastTranscribeAtBatKind.TRIPLE_PLAY, direction = FastTranscribeDirection.B3
+        )
+        assertEquals(3, tp.outsRecorded)
+        assertEquals(0, tp.rbi)
+
+        val single = FastTranscribeEngine.buildAtBatRecord(
+            id = 423L, gameId = game.id, liveState = LiveGameState(inning = 1, isTop = true, outs = 0),
+            batterId = visitorPlayers[0].id, pitcherId = homePlayers[0].id, battingOrder = 1,
+            kind = FastTranscribeAtBatKind.SINGLE, direction = FastTranscribeDirection.CF,
+            countAsPitch = false
+        )
+        val report = com.example.baseballscoresheet.data.ScoreHealthCheckAnalyzer.analyze(
+            game = game,
+            lineups = initialLineups,
+            pitchRecords = listOf(single)
+        )
+        assertTrue(report.items.none { it.id == "zero_pitch_ab" })
+    }
 }

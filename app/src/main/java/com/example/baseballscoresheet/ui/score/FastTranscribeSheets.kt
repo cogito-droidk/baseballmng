@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +49,7 @@ import java.util.Locale
 /**
  * 交代挿入ボトムシート（YouthQuickPlaySheet と統一されたアイコン・カード配色）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FastTranscribeSubstitutionSheet(
     state: FastTranscribeUiState,
@@ -59,10 +63,13 @@ internal fun FastTranscribeSubstitutionSheet(
         subBase: Int?
     ) -> Unit
 ) {
-    var selectedType by remember { mutableStateOf<FastTranscribeSubstitutionType?>(null) }
-    var selectedOutPlayerId by remember { mutableStateOf<Long?>(null) }
-    var selectedInPlayerId by remember { mutableStateOf<Long?>(null) }
-    var selectedPosition by remember { mutableStateOf("ピッチャー") }
+    var selectedTypeName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedType = selectedTypeName?.let { name ->
+        FastTranscribeSubstitutionType.entries.find { it.name == name }
+    }
+    var selectedOutPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedInPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedPosition by rememberSaveable { mutableStateOf("ピッチャー") }
 
     val targetTeamId = when (selectedType) {
         FastTranscribeSubstitutionType.PITCHER,
@@ -77,8 +84,11 @@ internal fun FastTranscribeSubstitutionSheet(
     }
     val activePlayers = remember(teamLineups, state.allPlayers, selectedType, state.liveState) {
         val baseList = teamLineups
-            .filter { it.battingOrder > 0 }
-            .sortedBy { it.battingOrder }
+            .filter { l ->
+                l.battingOrder > 0 ||
+                    (selectedType == FastTranscribeSubstitutionType.DEFENSE && l.position.isNotBlank() && l.position != "控え")
+            }
+            .sortedWith(compareBy({ if (it.battingOrder > 0) it.battingOrder else 99 }, { it.playerId }))
             .mapNotNull { l -> state.allPlayers.find { it.id == l.playerId }?.let { l to it } }
         if (selectedType == FastTranscribeSubstitutionType.PINCH_RUNNER) {
             val runnerIds = setOfNotNull(
@@ -91,11 +101,19 @@ internal fun FastTranscribeSubstitutionSheet(
             baseList
         }
     }
-    val benchPlayers = remember(teamLineups, state.allPlayers, targetTeamId) {
+    val benchPlayers = remember(teamLineups, state.allPlayers, targetTeamId, selectedType, selectedOutPlayerId) {
         val activeIds = teamLineups.filter { it.battingOrder > 0 }.map { it.playerId }.toSet()
-        state.allPlayers
+        val bench = state.allPlayers
             .filter { it.teamId == targetTeamId && it.id !in activeIds }
             .sortedBy { it.defaultUniformNumber }
+        if (selectedType == FastTranscribeSubstitutionType.DEFENSE) {
+            val swapStarters = state.allPlayers
+                .filter { it.teamId == targetTeamId && it.id in activeIds && it.id != selectedOutPlayerId }
+                .sortedBy { it.defaultUniformNumber }
+            bench + swapStarters
+        } else {
+            bench
+        }
     }
 
     AppFormBottomSheet(
@@ -141,7 +159,7 @@ internal fun FastTranscribeSubstitutionSheet(
                     description = "以降の打席の投手（pitcherId）を新投手へ切替",
                     badge = "守備側",
                     onClick = {
-                        selectedType = FastTranscribeSubstitutionType.PITCHER
+                        selectedTypeName = FastTranscribeSubstitutionType.PITCHER.name
                         selectedOutPlayerId = state.currentPitcher?.id
                         selectedInPlayerId = null
                     }
@@ -152,7 +170,7 @@ internal fun FastTranscribeSubstitutionSheet(
                     description = "現在の打順の選手を控え選手へ交代",
                     badge = "攻撃側",
                     onClick = {
-                        selectedType = FastTranscribeSubstitutionType.PINCH_HITTER
+                        selectedTypeName = FastTranscribeSubstitutionType.PINCH_HITTER.name
                         selectedOutPlayerId = state.currentBatter?.id
                         selectedInPlayerId = null
                     }
@@ -163,7 +181,7 @@ internal fun FastTranscribeSubstitutionSheet(
                     description = "塁上の走者を控え選手へ交代",
                     badge = "攻撃側",
                     onClick = {
-                        selectedType = FastTranscribeSubstitutionType.PINCH_RUNNER
+                        selectedTypeName = FastTranscribeSubstitutionType.PINCH_RUNNER.name
                         selectedOutPlayerId = state.liveState.runner1
                             ?: state.liveState.runner2
                             ?: state.liveState.runner3
@@ -173,10 +191,10 @@ internal fun FastTranscribeSubstitutionSheet(
                 SubActionRow(
                     icon = BaseballGloveIcon,
                     title = "守備交代・守備変更",
-                    description = "守備側の選手・守備位置を切替",
+                    description = "守備側の選手・守備位置を切替（スタメン間入替可）",
                     badge = "守備側",
                     onClick = {
-                        selectedType = FastTranscribeSubstitutionType.DEFENSE
+                        selectedTypeName = FastTranscribeSubstitutionType.DEFENSE.name
                         selectedOutPlayerId = activePlayers.firstOrNull()?.second?.id
                         selectedInPlayerId = null
                     }
@@ -227,19 +245,19 @@ internal fun FastTranscribeSubstitutionSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         benchPlayers.forEach { player ->
+                            val numPrefix = if (player.hasUniformNumber) "#${player.defaultUniformNumber} " else ""
                             FilterChip(
                                 selected = selectedInPlayerId == player.id,
                                 onClick = { selectedInPlayerId = player.id },
                                 label = {
                                     Text(
-                                        text = player.name,
+                                        text = "$numPrefix${player.name}",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -274,7 +292,7 @@ internal fun FastTranscribeSubstitutionSheet(
                 Spacer(modifier = Modifier.height(AppSpacing.xs))
                 FilterChip(
                     selected = false,
-                    onClick = { selectedType = null },
+                    onClick = { selectedTypeName = null },
                     label = { Text("種別選択に戻る") }
                 )
             }
@@ -354,21 +372,36 @@ internal fun FastTranscribePitchSupplementSheet(
         targetPitchCount: Int
     ) -> Unit
 ) {
-    var mode by remember { mutableStateOf(FastTranscribePitchSupplementMode.BY_INNING) }
-    val pitcher = state.currentPitcher
-    val currentInning = state.liveState.inning
-    val currentIsTop = state.liveState.isTop
+    var modeName by rememberSaveable { mutableStateOf(FastTranscribePitchSupplementMode.BY_INNING.name) }
+    val mode = FastTranscribePitchSupplementMode.entries.find { it.name == modeName }
+        ?: FastTranscribePitchSupplementMode.BY_INNING
 
-    val existingCount = remember(state.pitchRecords, pitcher?.id, mode, currentInning, currentIsTop) {
+    val pitcherCandidates = remember(state.pitchRecords, state.currentPitcher, state.allPlayers) {
+        val seenIds = buildSet {
+            state.currentPitcher?.id?.let { if (it > 0L) add(it) }
+            state.pitchRecords.forEach { if (it.pitcherId > 0L) add(it.pitcherId) }
+        }
+        seenIds.mapNotNull { pid -> state.allPlayers.find { it.id == pid } }
+    }
+    var selectedPitcherId by rememberSaveable { mutableStateOf(state.currentPitcher?.id ?: -1L) }
+    val pitcher = pitcherCandidates.find { it.id == selectedPitcherId } ?: state.currentPitcher
+
+    val maxInning = remember(state.liveState.inning, state.pitchRecords) {
+        maxOf(1, state.liveState.inning, state.pitchRecords.maxOfOrNull { it.inning } ?: 1)
+    }
+    var selectedInning by rememberSaveable { mutableIntStateOf(state.liveState.inning.coerceIn(1, maxInning)) }
+    var selectedIsTop by rememberSaveable { mutableStateOf(state.liveState.isTop) }
+
+    val existingCount = remember(state.pitchRecords, pitcher?.id, mode, selectedInning, selectedIsTop) {
         val pid = pitcher?.id ?: -1L
         state.pitchRecords.count { rec ->
             rec.pitcherId == pid &&
                 PlayClassification.isCountedPitch(rec) &&
-                (mode == FastTranscribePitchSupplementMode.GAME_TOTAL || (rec.inning == currentInning && rec.isTop == currentIsTop))
+                (mode == FastTranscribePitchSupplementMode.GAME_TOTAL || (rec.inning == selectedInning && rec.isTop == selectedIsTop))
         }
     }
 
-    var targetPitches by remember(mode, existingCount) {
+    var targetPitches by remember(mode, pitcher?.id, selectedInning, selectedIsTop, existingCount) {
         mutableIntStateOf(existingCount)
     }
 
@@ -379,7 +412,7 @@ internal fun FastTranscribePitchSupplementSheet(
         confirmText = if (mode == FastTranscribePitchSupplementMode.OMIT) "閉じる" else "補完を適用",
         onConfirm = {
             if (mode != FastTranscribePitchSupplementMode.OMIT && pitcher != null) {
-                onApply(mode, pitcher.id, currentInning, currentIsTop, targetPitches)
+                onApply(mode, pitcher.id, selectedInning, selectedIsTop, targetPitches)
             }
             onDismiss()
         }
@@ -397,7 +430,7 @@ internal fun FastTranscribePitchSupplementSheet(
                 FastTranscribePitchSupplementMode.entries.forEach { option ->
                     FilterChip(
                         selected = mode == option,
-                        onClick = { mode = option },
+                        onClick = { modeName = option.name },
                         label = { Text(option.label, maxLines = 1) }
                     )
                 }
@@ -410,8 +443,51 @@ internal fun FastTranscribePitchSupplementSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                if (pitcherCandidates.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        pitcherCandidates.forEach { cand ->
+                            FilterChip(
+                                selected = pitcher?.id == cand.id,
+                                onClick = { selectedPitcherId = cand.id },
+                                label = { Text(cand.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                    }
+                }
+                if (mode == FastTranscribePitchSupplementMode.BY_INNING) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (inn in 1..maxInning) {
+                            FilterChip(
+                                selected = selectedInning == inn,
+                                onClick = { selectedInning = inn },
+                                label = { Text(String.format(Locale.US, "%d回", inn), maxLines = 1) }
+                            )
+                        }
+                        FilterChip(
+                            selected = selectedIsTop,
+                            onClick = { selectedIsTop = true },
+                            label = { Text("表", maxLines = 1) }
+                        )
+                        FilterChip(
+                            selected = !selectedIsTop,
+                            onClick = { selectedIsTop = false },
+                            label = { Text("裏", maxLines = 1) }
+                        )
+                    }
+                }
                 val scopeLabel = if (mode == FastTranscribePitchSupplementMode.BY_INNING) {
-                    String.format(Locale.US, "%d回%s", currentInning, if (currentIsTop) "表" else "裏")
+                    String.format(Locale.US, "%d回%s", selectedInning, if (selectedIsTop) "表" else "裏")
                 } else {
                     "試合合計"
                 }

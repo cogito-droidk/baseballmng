@@ -168,9 +168,7 @@ fun PracticeShareDialog(
                             val imageBitmap = graphicsLayer.toImageBitmap()
                             val bitmap = imageBitmap.asAndroidBitmap()
                             val title = "${teamName}_${plan.date}_練習メニュー"
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                sharePracticeBitmap(context, bitmap, title)
-                            }
+                            sharePracticeBitmap(context, bitmap, title)
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -407,9 +405,7 @@ fun PracticeShareDialog(
                                     val imageBitmap = graphicsLayer.toImageBitmap()
                                     val bitmap = imageBitmap.asAndroidBitmap()
                                     val title = "${teamName}_${plan.date}_練習メニュー"
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        sharePracticeBitmap(context, bitmap, title)
-                                    }
+                                    sharePracticeBitmap(context, bitmap, title)
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -1294,20 +1290,27 @@ private fun formatPracticeCalTime(cal: Calendar): String {
     return String.format(Locale.JAPAN, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
 }
 
-private fun sharePracticeBitmap(context: Context, bitmap: Bitmap, title: String) {
+private suspend fun sharePracticeBitmap(context: Context, bitmap: Bitmap, title: String) {
     val fileName = ShareFormatUtils.buildExportFileName(
         prefix = "practice",
         timestamp = System.currentTimeMillis().toString(),
         extension = "png"
     )
-    val ok = ShareFileHelper.shareBitmap(
+    val cachedFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        ShareFileHelper.saveBitmapToCache(
+            context = context,
+            bitmap = bitmap,
+            fileName = fileName,
+            cacheSubDir = "shared_images"
+        )
+    }
+    val ok = cachedFile != null && ShareFileHelper.shareFile(
         context = context,
-        bitmap = bitmap,
-        fileName = fileName,
+        file = cachedFile,
+        mimeType = "image/png",
         chooserTitle = "練習メニュー画像を共有",
         subject = title,
-        text = ShareFormatUtils.buildShareTextWithTag(title = title, hashtag = "ベボマネ"),
-        cacheSubDir = "shared_images"
+        text = ShareFormatUtils.buildShareTextWithTag(title = title, hashtag = "ベボマネ")
     )
     if (!ok) {
         AppToast.show("画像の共有に失敗しました")

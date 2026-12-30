@@ -26,12 +26,17 @@ object FastTranscribeEngine {
      */
     fun availableContextualAtBatKinds(liveState: LiveGameState): List<FastTranscribeAtBatKind> {
         val hasRunner1 = liveState.runner1 != null
+        val hasRunner2 = liveState.runner2 != null
         val hasRunner3 = liveState.runner3 != null
-        val hasAnyRunner = hasRunner1 || liveState.runner2 != null || hasRunner3
+        val runnerCount = listOf(hasRunner1, hasRunner2, hasRunner3).count { it }
+        val hasAnyRunner = runnerCount > 0
         val outs = liveState.outs
         return buildList {
             if (outs < 2 && hasRunner1) {
                 add(FastTranscribeAtBatKind.DOUBLE_PLAY)
+            }
+            if (outs == 0 && runnerCount >= 2) {
+                add(FastTranscribeAtBatKind.TRIPLE_PLAY)
             }
             if (outs < 2 && hasAnyRunner) {
                 add(FastTranscribeAtBatKind.SAC_HIT)
@@ -45,6 +50,8 @@ object FastTranscribeEngine {
             if (outs == 2 || !hasRunner1) {
                 add(FastTranscribeAtBatKind.DROPPED_THIRD_STRIKE)
             }
+            add(FastTranscribeAtBatKind.INTENTIONAL_WALK)
+            add(FastTranscribeAtBatKind.INTERFERENCE)
         }
     }
 
@@ -186,7 +193,29 @@ object FastTranscribeEngine {
                 )
             }
 
+            FastTranscribeAtBatKind.TRIPLE_PLAY -> {
+                val tpFielders = when (primary) {
+                    5 -> listOf(5, 4, 3)
+                    6 -> listOf(6, 4, 3)
+                    4 -> listOf(4, 6, 3)
+                    null -> listOf(5, 4, 3)
+                    else -> listOf(primary, 4, 3)
+                }
+                FastTranscribeFieldingResolution(
+                    selectedFielders = tpFielders,
+                    playSequence = tpFielders.joinToString("-"),
+                    battedBallType = "ゴロ"
+                )
+            }
+
+            FastTranscribeAtBatKind.INTERFERENCE -> FastTranscribeFieldingResolution(
+                selectedFielders = listOf(2),
+                playSequence = "2打妨",
+                errorFielder = 2
+            )
+
             FastTranscribeAtBatKind.WALK,
+            FastTranscribeAtBatKind.INTENTIONAL_WALK,
             FastTranscribeAtBatKind.HBP -> FastTranscribeFieldingResolution()
         }
     }
@@ -350,7 +379,9 @@ object FastTranscribeEngine {
             errorFielder = fielding.errorFielder,
             battedBallType = fielding.battedBallType,
             hitLocation = fielding.hitLocation,
-            isEarnedRun = normalizedType != "エラー" && kind != FastTranscribeAtBatKind.ERROR,
+            isEarnedRun = normalizedType != "エラー" &&
+                kind != FastTranscribeAtBatKind.ERROR &&
+                kind != FastTranscribeAtBatKind.INTERFERENCE,
             memo = memo.trim().ifBlank { fielding.memo }
         )
     }
@@ -569,7 +600,8 @@ object FastTranscribeEngine {
                 )
             }
 
-            FastTranscribeAdvanceAdjustKind.EXTRA_BASE -> {
+            FastTranscribeAdvanceAdjustKind.EXTRA_BASE,
+            FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE -> {
                 // 塁上の最も進んでいる走者を+1塁（衝突する場合は先行走者優先）
                 val occupied = movements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }.toSet()
                 val idx = movements.indices
@@ -581,10 +613,11 @@ object FastTranscribeEngine {
                     } ?: return null
                 val mv = movements[idx]
                 val nextBase = (mv.toBase + 1).coerceAtMost(4)
-                val isErrorPlay = record.playResultType == "エラー" || record.playResultDetail == "エラー"
+                val isErrorAdvance = adjustKind == FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE
+                val isErrorPlay = isErrorAdvance || record.playResultType == "エラー" || record.playResultDetail == "エラー"
                 movements[idx] = mv.copy(
                     toBase = nextBase,
-                    cause = mv.cause.ifBlank { "$orderNum" },
+                    cause = if (isErrorAdvance) "E" else mv.cause.ifBlank { "$orderNum" },
                     scoredByError = nextBase == 4 && isErrorPlay
                 )
             }
@@ -609,6 +642,25 @@ object FastTranscribeEngine {
                     scoredByError = false
                 )
             }
+
+            FastTranscribeAdvanceAdjustKind.SECOND_TAG_OUT,
+            FastTranscribeAdvanceAdjustKind.THIRD_TAG_OUT -> {
+                if (record.outsBefore + movements.count { it.isOut } >= 3) return null
+                val baseTarget = if (adjustKind == FastTranscribeAdvanceAdjustKind.SECOND_TAG_OUT) 2 else 3
+                val targetIdx = movements.indices
+                    .filter { !movements[it].isOut && movements[it].toBase == baseTarget }
+                    .sortedByDescending { movements[it].fromBase }
+                    .firstOrNull() ?: return null
+                val mv = movements[targetIdx]
+                val outNum = (record.outsBefore + movements.count { it.isOut } + 1).coerceAtMost(3)
+                movements[targetIdx] = mv.copy(
+                    toBase = 0,
+                    isOut = true,
+                    outCount = outNum,
+                    cause = "T.O",
+                    scoredByError = false
+                )
+            }
         }
 
         val a1 = movements.any { !it.isOut && it.toBase == 1 }
@@ -616,10 +668,15 @@ object FastTranscribeEngine {
         val a3 = movements.any { !it.isOut && it.toBase == 3 }
         val runsScored = movements.count { !it.isOut && it.toBase == 4 }
         val outsRecorded = movements.count { it.isOut }
-        val isErrorPlay = record.playResultType == "エラー" || record.playResultDetail == "エラー"
+        val isErrorAdjust = adjustKind == FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE
+        val isErrorPlay = isErrorAdjust || record.playResultType == "エラー" || record.playResultDetail == "エラー"
         val rbi = when {
-            isErrorPlay || record.playResultDetail == "併殺打" -> 0
-            adjustKind == FastTranscribeAdvanceAdjustKind.HOME_TAG_OUT -> record.rbi.coerceAtMost(runsScored)
+            isErrorPlay || record.playResultDetail == "併殺打" || record.playResultDetail == "三重殺" -> 0
+            adjustKind in setOf(
+                FastTranscribeAdvanceAdjustKind.HOME_TAG_OUT,
+                FastTranscribeAdvanceAdjustKind.SECOND_TAG_OUT,
+                FastTranscribeAdvanceAdjustKind.THIRD_TAG_OUT
+            ) -> record.rbi.coerceAtMost(runsScored)
             else -> runsScored
         }
 
@@ -628,7 +685,8 @@ object FastTranscribeEngine {
             runnerStatusAfter = runnerBits(a1, a2, a3),
             runsScored = runsScored,
             outsRecorded = outsRecorded,
-            rbi = rbi
+            rbi = rbi,
+            isEarnedRun = if (isErrorAdjust) false else record.isEarnedRun
         )
     }
 
@@ -646,7 +704,8 @@ object FastTranscribeEngine {
         outPlayerId: Long,
         inPlayerId: Long,
         newPosition: String? = null,
-        subBase: Int? = null
+        subBase: Int? = null,
+        currentPitcherId: Long = outPlayerId
     ): FastTranscribeSubstitutionResult? {
         if (inPlayerId == outPlayerId) return null
         val outLineup = lineups.find { it.gameId == game.id && it.teamId == teamId && it.playerId == outPlayerId }
@@ -746,7 +805,7 @@ object FastTranscribeEngine {
             inning = liveState.inning,
             isTop = liveState.isTop,
             batterId = outPlayerId,
-            pitcherId = if (subType == FastTranscribeSubstitutionType.PITCHER) inPlayerId else outPlayerId,
+            pitcherId = if (subType == FastTranscribeSubstitutionType.PITCHER) inPlayerId else currentPitcherId,
             pitchNumberInAtBat = 0,
             pitchResult = "選手交代",
             playResultType = "その他",
@@ -900,6 +959,8 @@ object FastTranscribeEngine {
             )
 
             FastTranscribeAtBatKind.WALK,
+            FastTranscribeAtBatKind.INTENTIONAL_WALK,
+            FastTranscribeAtBatKind.INTERFERENCE,
             FastTranscribeAtBatKind.HBP,
             FastTranscribeAtBatKind.ERROR -> StandardDestinations(
                 batterDest = 1,
@@ -949,6 +1010,13 @@ object FastTranscribeEngine {
                     r3Dest = if (r3) (if (liveState.outs == 0) 4 else 3) else null
                 )
             }
+
+            FastTranscribeAtBatKind.TRIPLE_PLAY -> StandardDestinations(
+                batterDest = 0,
+                r1Dest = if (r1) 0 else null,
+                r2Dest = if (r2 && (!r1 || !r3)) 0 else if (r2) 2 else null,
+                r3Dest = if (r3 && r1 && r2) 0 else if (r3) 3 else null
+            )
 
             FastTranscribeAtBatKind.SAC_HIT -> StandardDestinations(
                 batterDest = 0,
@@ -1001,6 +1069,8 @@ object FastTranscribeEngine {
         val (type, detail) = when (kind) {
             FastTranscribeAtBatKind.ERROR -> "エラー" to "エラー"
             FastTranscribeAtBatKind.DOUBLE_PLAY -> "アウト" to "併殺打"
+            FastTranscribeAtBatKind.TRIPLE_PLAY -> "アウト" to "三重殺"
+            FastTranscribeAtBatKind.INTERFERENCE -> "その他" to "打撃妨害"
             FastTranscribeAtBatKind.DROPPED_THIRD_STRIKE -> "その他" to "振り逃げ(セーフ)"
             else -> null to null
         }
@@ -1009,6 +1079,92 @@ object FastTranscribeEngine {
             playResultType = type,
             playResultDetail = detail,
             runsScored = runsScored
+        )
+    }
+
+    /**
+     * 3アウト未満の強制攻守交代（得点交代制・時間切れ等）レコードを生成する。
+     */
+    fun buildManualChangeRecord(
+        id: Long,
+        gameId: Long,
+        liveState: LiveGameState,
+        batterId: Long,
+        pitcherId: Long
+    ): PitchRecord {
+        val nextIsTop = !liveState.isTop
+        val nextInning = if (liveState.isTop) liveState.inning else liveState.inning + 1
+        return PitchRecord(
+            id = id,
+            gameId = gameId,
+            inning = nextInning,
+            isTop = nextIsTop,
+            batterId = batterId,
+            pitcherId = pitcherId,
+            pitchNumberInAtBat = 0,
+            pitchResult = "チェンジ",
+            playResultType = "その他",
+            playResultDetail = "攻守交代",
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "000",
+            runsScored = 0,
+            outsBefore = liveState.outs,
+            eventType = PitchRecord.EVENT_INNING_CHANGE,
+            isPitchCounted = false
+        )
+    }
+
+    /**
+     * タイブレーク配置（GameStateReducer 互換の EVENT_RUNNER / "タイブレーク配置"）レコードを生成する。
+     */
+    fun buildTieBreakerRecord(
+        id: Long,
+        gameId: Long,
+        liveState: LiveGameState,
+        pitcherId: Long,
+        currentBattingOrder: Int,
+        mode: FastTranscribeTieBreakerMode,
+        runnerPlayerIds: Map<Int, Long>
+    ): PitchRecord {
+        val movements = mode.runnerBases.sorted().mapNotNull { base ->
+            val pid = runnerPlayerIds[base] ?: return@mapNotNull null
+            RunnerMovement(
+                playerId = pid,
+                fromBase = 0,
+                toBase = base,
+                isOut = false,
+                cause = "TB",
+                isTieBreakerRunner = true
+            )
+        }
+        val statusAfter = runnerBits(
+            movements.any { it.toBase == 1 },
+            movements.any { it.toBase == 2 },
+            movements.any { it.toBase == 3 }
+        )
+        return PitchRecord(
+            id = id,
+            gameId = gameId,
+            inning = liveState.inning,
+            isTop = liveState.isTop,
+            batterId = -1L,
+            pitcherId = pitcherId,
+            pitchNumberInAtBat = 0,
+            pitchResult = "走塁イベント",
+            playResultType = "走塁",
+            playResultDetail = "タイブレーク配置",
+            outsBefore = mode.outs,
+            outsRecorded = 0,
+            rbi = 0,
+            runsScored = 0,
+            runnerStatusBefore = "000",
+            runnerStatusAfter = statusAfter,
+            eventType = PitchRecord.EVENT_RUNNER,
+            battingOrder = currentBattingOrder,
+            runnerMovements = movements,
+            isPitchCounted = false,
+            isEarnedRun = false,
+            memo = "タイブレーク配置（${mode.label}）"
         )
     }
 }

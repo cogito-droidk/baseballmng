@@ -172,6 +172,12 @@ fun MainNavigation(repository: DataRepository) {
           FastTranscribeScreen(
             repository = repository,
             gameId = key.gameId,
+            onSwitchToScoreEntry = { switchGameId ->
+              if (backStack.lastOrNull() is FastTranscribe) {
+                backStack.removeLastOrNull()
+              }
+              pushUnique(ScoreEntry(switchGameId))
+            },
             onGameFinished = { gameId ->
               if (backStack.lastOrNull() is FastTranscribe) {
                 backStack.removeLastOrNull()
@@ -179,7 +185,7 @@ fun MainNavigation(repository: DataRepository) {
               pushUnique(GameDetail(gameId, fromGameFinished = true))
             },
             onBack = handleBack,
-            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+            modifier = Modifier.safeDrawingPadding()
           )
         }
         entry<GameDetail> { key ->

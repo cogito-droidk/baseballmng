@@ -27,8 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Delete
 import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -84,6 +85,7 @@ fun FastTranscribeScreen(
     gameId: Long,
     onGameFinished: (Long) -> Unit,
     onBack: () -> Unit,
+    onSwitchToScoreEntry: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -97,10 +99,18 @@ fun FastTranscribeScreen(
     var selectedRunnerBase by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     var showSubstitutionSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showPitchSupplementSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showTieBreakerSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showFinishConfirmDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var isFinishing by remember { mutableStateOf(false) }
-    var editingRecord by remember { mutableStateOf<PitchRecord?>(null) }
+    var editingRecordId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    var cellRecordsToPick by remember { mutableStateOf<List<com.example.baseballscoresheet.data.PitchRecord>?>(null) }
+    var recordPendingDelete by remember { mutableStateOf<com.example.baseballscoresheet.data.PitchRecord?>(null) }
     var showGridTop by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val editingRecord = editingRecordId?.let { id -> state.pitchRecords.find { it.id == id } }
+
+    androidx.compose.runtime.LaunchedEffect(state.liveState.isTop) {
+        showGridTop = state.liveState.isTop
+    }
 
     val activeBases = remember(state.liveState.runner1, state.liveState.runner2, state.liveState.runner3) {
         FastTranscribeEngine.activeRunnerBases(state.liveState)
@@ -117,6 +127,8 @@ fun FastTranscribeScreen(
                 title = {
                     Text(
                         text = "高速転記",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -130,6 +142,12 @@ fun FastTranscribeScreen(
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = { onSwitchToScoreEntry(gameId) },
+                        contentPadding = PaddingValues(horizontal = 6.dp)
+                    ) {
+                        Text("通常", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                     IconButton(onClick = { showSubstitutionSheet = true }) {
                         Icon(
                             imageVector = Icons.Outlined.SwapHoriz,
@@ -143,11 +161,11 @@ fun FastTranscribeScreen(
                         )
                     }
                     IconButton(
-                        onClick = { vm.undo() },
+                        onClick = { vm.undo { msg -> AppToast.show(msg) } },
                         enabled = state.canUndo
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = Icons.AutoMirrored.Outlined.Undo,
                             contentDescription = "取り消し"
                         )
                     }
@@ -177,8 +195,37 @@ fun FastTranscribeScreen(
                 state = state,
                 isTop = showGridTop,
                 onToggleSide = { showGridTop = it },
-                onTapRecord = { rec -> editingRecord = rec }
+                onTapCellRecords = { records ->
+                    if (records.size > 1) {
+                        cellRecordsToPick = records
+                    } else {
+                        editingRecordId = records.firstOrNull()?.id
+                    }
+                }
             )
+
+            // 1.5 強制チェンジ・タイブレーク配置ショートカット
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        vm.recordManualChange { msg -> AppToast.show(msg) }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 34.dp)
+                ) {
+                    Text("チェンジ（強制交代）", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { showTieBreakerSheet = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 34.dp)
+                ) {
+                    Text("タイブレーク配置", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
 
             // 2. 現在状況バー（イニング・アウト・得点・走者ダイヤモンド・直前記録ログ）
             FastTranscribeStatusCard(state = state)
@@ -211,6 +258,7 @@ fun FastTranscribeScreen(
             // 5. 常設の打球方向チップ（2行・任意・先押し・確定時自動リセット）
             FastTranscribeDirectionPad(
                 selectedDirection = selectedDirection,
+                includeTenthFielder = state.game?.let { it.isTeeBall || it.isTossBall } == true,
                 onSelectDirection = { dir ->
                     selectedDirection = if (selectedDirection == dir) null else dir
                 }
@@ -361,10 +409,13 @@ fun FastTranscribeScreen(
                     onClick = {
                         isFinishing = true
                         showFinishConfirmDialog = false
-                        vm.finishGame { id ->
-                            AppToast.show("試合を終了しました")
-                            onGameFinished(id)
-                        }
+                        vm.finishGame(
+                            onFinished = { id ->
+                                AppToast.show("試合を終了しました")
+                                onGameFinished(id)
+                            },
+                            onBlocked = { isFinishing = false }
+                        )
                     }
                 ) {
                     Text("終了する")
@@ -378,11 +429,99 @@ fun FastTranscribeScreen(
         )
     }
 
+    if (showTieBreakerSheet) {
+        com.example.baseballscoresheet.ui.components.AppFormBottomSheet(
+            title = "タイブレーク配置",
+            subtitle = "現在の回・攻撃側にタイブレーク走者を配置します（非自責点）",
+            onDismiss = { showTieBreakerSheet = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                FastTranscribeTieBreakerMode.entries.forEach { tbMode ->
+                    OutlinedButton(
+                        onClick = {
+                            vm.applyTieBreaker(tbMode)
+                            showTieBreakerSheet = false
+                            AppToast.show("タイブレーク配置（${tbMode.label}）を記録")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(tbMode.label)
+                    }
+                }
+            }
+        }
+    }
+
+    cellRecordsToPick?.let { list ->
+        com.example.baseballscoresheet.ui.components.AppFormBottomSheet(
+            title = "編集する記録を選択（${list.size}件）",
+            onDismiss = { cellRecordsToPick = null }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                list.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .clickable {
+                                cellRecordsToPick = null
+                                editingRecordId = item.id
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = formatRecordSummary(item, state.allPlayers, includeInning = true),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            cellRecordsToPick = null
+                            recordPendingDelete = item
+                        }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = "この記録を削除",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    recordPendingDelete?.let { delTarget ->
+        AlertDialog(
+            onDismissRequest = { recordPendingDelete = null },
+            title = { Text("この記録を削除しますか？") },
+            text = { Text(formatRecordSummary(delTarget, state.allPlayers, includeInning = true)) },
+            dismissButton = {
+                TextButton(onClick = { recordPendingDelete = null }) {
+                    Text("キャンセル")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deletePitchRecord(delTarget)
+                    recordPendingDelete = null
+                    AppToast.show("記録を削除しました")
+                }) {
+                    Text("削除", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
+    }
+
     editingRecord?.let { rec ->
         EditPlayRecordDialog(
             record = rec,
             summaryText = formatRecordSummary(rec, state.allPlayers, includeInning = true),
-            onDismiss = { editingRecord = null },
+            onDismiss = { editingRecordId = null },
             onSave = { fielders, memo, isPending, newRunnerDetail, newPlayDetail ->
                 vm.updatePitchRecordDetails(
                     record = rec,
@@ -392,7 +531,7 @@ fun FastTranscribeScreen(
                     newRunnerEventDetail = newRunnerDetail,
                     newPlayResultDetail = newPlayDetail
                 )
-                editingRecord = null
+                editingRecordId = null
                 AppToast.show("記録を更新しました")
             }
         )
@@ -404,11 +543,12 @@ private fun FastTranscribeMiniGridSection(
     state: FastTranscribeUiState,
     isTop: Boolean,
     onToggleSide: (Boolean) -> Unit,
-    onTapRecord: (PitchRecord) -> Unit
+    onTapCellRecords: (List<PitchRecord>) -> Unit
 ) {
     val visitorLabel = state.visitorTeam?.abbreviation?.ifBlank { state.visitorTeam.name } ?: "先攻"
     val homeLabel = state.homeTeam?.abbreviation?.ifBlank { state.homeTeam.name } ?: "後攻"
     val orderList = if (isTop) state.visitorOrder else state.homeOrder
+    val playerById = remember(state.allPlayers) { state.allPlayers.associateBy { it.id } }
     val gridCells = remember(state.pitchRecords, isTop, orderList) {
         FastTranscribeEngine.buildMiniGridCells(state.pitchRecords, isTop, orderList)
     }
@@ -434,24 +574,27 @@ private fun FastTranscribeMiniGridSection(
                 FilterChip(
                     selected = isTop,
                     onClick = { onToggleSide(true) },
-                    label = { Text("表 $visitorLabel", maxLines = 1) }
+                    label = { Text("表 $visitorLabel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 FilterChip(
                     selected = !isTop,
                     onClick = { onToggleSide(false) },
-                    label = { Text("裏 $homeLabel", maxLines = 1) }
+                    label = { Text("裏 $homeLabel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = "マスで詳細編集",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 180.dp)
+                    .verticalScroll(rememberScrollState())
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .clip(RoundedCornerShape(8.dp))
                     .horizontalScroll(rememberScrollState())
@@ -460,14 +603,14 @@ private fun FastTranscribeMiniGridSection(
                     modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.width(34.dp).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                        Text("順", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    Box(modifier = Modifier.width(64.dp).padding(vertical = 3.dp, horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("打順・選手", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     for (inn in 1..maxInning) {
-                        Box(modifier = Modifier.width(48.dp).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.width(50.dp).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 text = String.format(Locale.US, "%d回", inn),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -475,12 +618,19 @@ private fun FastTranscribeMiniGridSection(
                 }
                 for (order in 1..maxOrder) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    val orderPlayer = orderList.find { it.battingOrder == order }?.let { playerById[it.playerId] }
+                    val shortName = orderPlayer?.name?.take(3).orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.width(34.dp).height(26.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.width(64.dp).height(26.dp).padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
                             Text(
-                                text = String.format(Locale.US, "%d", order),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
+                                text = String.format(Locale.US, "%d %s", order, shortName),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         for (inn in 1..maxInning) {
@@ -497,15 +647,20 @@ private fun FastTranscribeMiniGridSection(
                             } else {
                                 Color.Transparent to MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                             }
+                            val displayLabel = when {
+                                cell == null -> "-"
+                                cell.records.size > 1 -> "${cell.label}×${cell.records.size}"
+                                else -> cell.label
+                            }
                             Box(
                                 modifier = Modifier
-                                    .width(48.dp)
+                                    .width(50.dp)
                                     .height(26.dp)
                                     .background(bg)
                                     .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                     .then(
                                         if (cell != null) {
-                                            Modifier.clickable { onTapRecord(cell.records.last()) }
+                                            Modifier.clickable { onTapCellRecords(cell.records) }
                                         } else {
                                             Modifier
                                         }
@@ -514,7 +669,7 @@ private fun FastTranscribeMiniGridSection(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = cell?.label ?: "-",
+                                    text = displayLabel,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = fg,
@@ -789,6 +944,7 @@ private fun FastTranscribeAdvanceAdjustBar(
 @Composable
 private fun FastTranscribeDirectionPad(
     selectedDirection: FastTranscribeDirection?,
+    includeTenthFielder: Boolean,
     onSelectDirection: (FastTranscribeDirection) -> Unit
 ) {
     FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
@@ -823,26 +979,54 @@ private fun FastTranscribeDirectionPad(
             ) {
                 FastTranscribeDirection.infieldOptions.forEach { dir ->
                     val selected = selectedDirection == dir
-                    FilterChip(
-                        selected = selected,
+                    Surface(
                         onClick = { onSelectDirection(dir) },
-                        label = { Text(dir.label, fontSize = 11.sp, maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.weight(1f).heightIn(min = 34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp)) {
+                            Text(
+                                text = dir.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                FastTranscribeDirection.outfieldOptions.forEach { dir ->
+                FastTranscribeDirection.outfieldOptionsFor(includeTenthFielder = includeTenthFielder).forEach { dir ->
                     val selected = selectedDirection == dir
-                    FilterChip(
-                        selected = selected,
+                    Surface(
                         onClick = { onSelectDirection(dir) },
-                        label = { Text(dir.label, fontSize = 11.sp, maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.weight(1f).heightIn(min = 34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp)) {
+                            Text(
+                                text = dir.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -72,12 +72,12 @@ fun LineupOcrImportDialog(
     }
 
     val scope = rememberCoroutineScope()
-    var disposed by remember { mutableStateOf(false) }
+    val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var activeRecognizer by remember { mutableStateOf<com.google.mlkit.vision.text.TextRecognizer?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
-            disposed = true
+            disposed.set(true)
             runCatching { activeRecognizer?.close() }
             activeRecognizer = null
             deleteTempCaptureFile(pendingCaptureFile)
@@ -104,7 +104,7 @@ fun LineupOcrImportDialog(
                 }
                 scaledBitmap = decoded.first
                 val image = decoded.second
-                if (disposed) {
+                if (disposed.get()) {
                     scaledBitmap?.recycle()
                     deleteTempCaptureFile(tempFileToDelete)
                     return@launch
@@ -115,7 +115,7 @@ fun LineupOcrImportDialog(
                     .addOnSuccessListener { visionText ->
                         scaledBitmap?.recycle()
                         scaledBitmap = null
-                        if (disposed) {
+                        if (disposed.get()) {
                             runCatching { recognizer.close() }
                             deleteTempCaptureFile(tempFileToDelete)
                             return@addOnSuccessListener
