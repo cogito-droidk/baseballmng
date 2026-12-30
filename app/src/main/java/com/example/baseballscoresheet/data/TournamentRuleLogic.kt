@@ -383,24 +383,10 @@ object TournamentRuleLogic {
             )
         }
 
-        val isPendingEnd = arrivedRule != null && isTop && visitorLead >= arrivedRule.runDiff
+        val isPendingEnd = arrivedRule != null &&
+            (isTop || outs < 3) &&
+            visitorLead >= arrivedRule.runDiff
         if (isPendingEnd) {
-            val runsToAvoid = (visitorLead - arrivedRule.runDiff + 1).coerceAtLeast(1)
-            val label = if (myTeamIsHome) {
-                "${inning}回裏で${runsToAvoid}点返さないとコールド"
-            } else {
-                "${inning}回裏終了でコールド圏内"
-            }
-            return MercyRuleEvaluation(
-                state = MercyRuleState.PENDING_HALF_END,
-                targetInning = arrivedRule.inning,
-                targetRunDiff = arrivedRule.runDiff,
-                runsNeeded = if (myTeamIsHome) runsToAvoid else 0,
-                label = label
-            )
-        }
-
-        if (arrivedRule != null && !isTop && outs < 3 && visitorLead >= arrivedRule.runDiff) {
             val runsToAvoid = (visitorLead - arrivedRule.runDiff + 1).coerceAtLeast(1)
             val label = if (myTeamIsHome) {
                 "${inning}回裏で${runsToAvoid}点返さないとコールド"
