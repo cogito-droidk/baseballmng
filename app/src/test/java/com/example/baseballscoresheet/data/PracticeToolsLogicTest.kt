@@ -195,4 +195,23 @@ class PracticeToolsLogicTest {
         assertEquals(4100L, mergedRun.first().latestAvgMillis)
         assertEquals(3700L, mergedRun.first().pbBestMillis)
     }
+
+    @Test
+    fun estimateInitialPitchSpeedKmh_handlesRubberHardAndInvalidInputs() {
+        val rubber16 = requireNotNull(
+            PracticeToolsLogic.estimateInitialPitchSpeedKmh(80.0, 16.0, isRubberBall = true)
+        )
+        val hard16 = requireNotNull(
+            PracticeToolsLogic.estimateInitialPitchSpeedKmh(80.0, 16.0, isRubberBall = false)
+        )
+        // 軟式(k=0.0075)は硬式(k=0.006)より空気抵抗が大きく、推定初速が高くなる
+        assertTrue(rubber16 > hard16)
+        assertTrue(hard16 > 80.0)
+        assertEquals(85.0, rubber16, 0.2)
+        assertEquals(83.9, hard16, 0.2)
+
+        assertNull(PracticeToolsLogic.estimateInitialPitchSpeedKmh(0.0, 16.0))
+        assertNull(PracticeToolsLogic.estimateInitialPitchSpeedKmh(80.0, 0.0))
+        assertNull(PracticeToolsLogic.estimateInitialPitchSpeedKmh(Double.NaN, 16.0))
+    }
 }
