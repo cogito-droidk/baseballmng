@@ -214,4 +214,81 @@ class PracticeToolsLogicTest {
         assertNull(PracticeToolsLogic.estimateInitialPitchSpeedKmh(80.0, 0.0))
         assertNull(PracticeToolsLogic.estimateInitialPitchSpeedKmh(Double.NaN, 16.0))
     }
+
+    @Test
+    fun pitchSpeedRangeAndTimeoutGuards_filterUnrealisticValues() {
+        // 16m / 0.8s = 72 km/h (valid)
+        val valid = PracticeToolsLogic.calculatePitchSpeedKmh(16.0, 800_000_000L)
+        assertEquals(72.0, requireNotNull(valid), 0.1)
+
+        // 16m / 2.6s -> over 2.5s timeout -> null
+        assertNull(PracticeToolsLogic.calculatePitchSpeedKmh(16.0, 2_600_000_000L))
+
+        // 16m / 0.25s = 230.4 km/h -> over 170 km/h -> null
+        assertNull(PracticeToolsLogic.calculatePitchSpeedKmh(16.0, 250_000_000L))
+
+        // 10m / 2.0s = 18 km/h -> below 25 km/h -> null
+        assertNull(PracticeToolsLogic.calculatePitchSpeedKmh(10.0, 2_000_000_000L))
+    }
+
+    @Test
+    fun compensateSoundTravelNanos_appliesOnlyWhenPitcherSide() {
+        val raw = 700_000_000L
+        val catcherSide = PracticeToolsLogic.compensateSoundTravelNanos(raw, 16.0, isPitcherSide = false)
+        assertEquals(raw, catcherSide)
+
+        val pitcherSide = PracticeToolsLogic.compensateSoundTravelNanos(raw, 16.0, isPitcherSide = true)
+        val expectedTravel = kotlin.math.round((16.0 / 340.0) * 1_000_000_000.0).toLong()
+        assertEquals(raw - expectedTravel, pitcherSide)
+    }
+
+    @Test
+    fun upsertAndEditPersonalBest_tracksPreviousPbAndUsesMedian() {
+        val first = PracticeToolsLogic.upsertSpeedGunSummary(
+            existing = emptyList(),
+            playerId = 1L,
+            distanceMeters = 16.0,
+            sessionSpeedsKmh = listOf(78.0, 80.0, 82.0),
+            measuredAt = 100L
+        )
+        assertEquals(80.0, first.first().latestAvgKmh, 0.01)
+        assertEquals(82.0, first.first().pbMaxKmh, 0.01)
+        assertEquals(0.0, first.first().previousPbMaxKmh, 0.01)
+
+        // 外れ値含む新セッション: 中央値は 81.0、PB は 105.0 に更新され旧 PB 82.0 を退避
+        val second = PracticeToolsLogic.upsertSpeedGunSummary(
+            existing = first,
+            playerId = 1L,
+            distanceMeters = 16.0,
+            sessionSpeedsKmh = listOf(79.0, 81.0, 105.0),
+            measuredAt = 200L
+        )
+        assertEquals(81.0, second.first().latestAvgKmh, 0.01)
+        assertEquals(105.0, second.first().pbMaxKmh, 0.01)
+        assertEquals(82.0, second.first().previousPbMaxKmh, 0.01)
+
+        // PB のみ 1つ前の値へ復旧（中央値 81.0 と球数 3 は維持）
+        val restored = PracticeToolsLogic.updateSpeedGunPersonalBest(
+            existing = second,
+            playerId = 1L,
+            distanceMeters = 16.0,
+            newPbMaxKmh = second.first().previousPbMaxKmh,
+            clearPreviousPb = true
+        )
+        assertEquals(82.0, restored.first().pbMaxKmh, 0.01)
+        assertEquals(0.0, restored.first().previousPbMaxKmh, 0.01)
+        assertEquals(81.0, restored.first().latestAvgKmh, 0.01)
+        assertEquals(3, restored.first().sampleCount)
+
+        // クリア
+        val cleared = PracticeToolsLogic.updateSpeedGunPersonalBest(
+            existing = restored,
+            playerId = 1L,
+            distanceMeters = 16.0,
+            newPbMaxKmh = 0.0,
+            clearPreviousPb = true
+        )
+        assertEquals(0.0, cleared.first().pbMaxKmh, 0.01)
+        assertEquals(81.0, cleared.first().latestAvgKmh, 0.01)
+    }
 }

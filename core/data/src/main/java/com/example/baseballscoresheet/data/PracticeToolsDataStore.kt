@@ -54,6 +54,32 @@ class PracticeToolsDataStore(
         }
     }
 
+    suspend fun updateSpeedGunPersonalBest(
+        playerId: Long,
+        distanceMeters: Double,
+        newPbMaxKmh: Double,
+        clearPreviousPb: Boolean = false
+    ): Boolean = withContext(ioDispatcher) {
+        if (playerId <= 0L) return@withContext false
+        mutex.withLock {
+            val current = _data.value
+            val updatedSummaries = PracticeToolsLogic.updateSpeedGunPersonalBest(
+                existing = current.speedGunSummaries,
+                playerId = playerId,
+                distanceMeters = distanceMeters,
+                newPbMaxKmh = newPbMaxKmh,
+                clearPreviousPb = clearPreviousPb
+            )
+            if (updatedSummaries == current.speedGunSummaries) return@withLock true
+            val updated = current.copy(speedGunSummaries = updatedSummaries)
+            val ok = store.writeObject(dataFile, updated)
+            if (ok) {
+                _data.value = updated
+            }
+            ok
+        }
+    }
+
     suspend fun saveBaseRunningSession(
         playerId: Long,
         baseLengthMeters: Double,

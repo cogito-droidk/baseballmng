@@ -7,17 +7,25 @@ import org.junit.Test
 
 class ReleaseQualityGuardTest {
     private val main = File("src/main")
+    private val coreDataMain: File? = listOf(
+        File("../core/data/src/main"),
+        File("core/data/src/main")
+    ).firstOrNull { it.isDirectory }
 
     private fun text(path: String) = File(main, path).readText()
 
     private fun productionKotlinFiles(): List<File> =
-        File(main, "java").walkTopDown()
-            .filter { file ->
-                file.isFile &&
-                    file.extension == "kt" &&
-                    !file.path.replace('\\', '/').contains("/ui/icons/")
+        listOfNotNull(File(main, "java"), coreDataMain?.let { File(it, "java") })
+            .filter { it.isDirectory }
+            .flatMap { dir ->
+                dir.walkTopDown()
+                    .filter { file ->
+                        file.isFile &&
+                            file.extension == "kt" &&
+                            !file.path.replace('\\', '/').contains("/ui/icons/")
+                    }
+                    .toList()
             }
-            .toList()
 
     @Test
     fun mainActivity_usesApplicationSingletonRepository() {
@@ -323,7 +331,11 @@ class ReleaseQualityGuardTest {
     fun mainSourcesAndResources_haveNoHardcodedSecretsOrLegacyHandle() {
         val secretRegex = Regex("""\b(storePassword|keyPassword|API_KEY|api_key|SECRET_KEY|secret_key)\b""")
         val legacyHandle = "iwatatakeru"
-        val scanTargets = listOf(File(main, "java"), File(main, "res"))
+        val scanTargets = listOfNotNull(
+            File(main, "java"),
+            File(main, "res"),
+            coreDataMain?.let { File(it, "java") }
+        )
             .filter { it.exists() }
             .flatMap { dir ->
                 dir.walkTopDown()
@@ -333,12 +345,18 @@ class ReleaseQualityGuardTest {
 
         val secretHits = scanTargets
             .filter { secretRegex.containsMatchIn(it.readText()) }
-            .map { it.relativeTo(main).path.replace('\\', '/') }
+            .map { file ->
+                val base = if (file.toPath().startsWith(main.toPath())) main else coreDataMain ?: main
+                file.relativeTo(base).path.replace('\\', '/')
+            }
         assertTrue("Hardcoded secret pattern found: $secretHits", secretHits.isEmpty())
 
         val handleHits = scanTargets
             .filter { it.readText().contains(legacyHandle, ignoreCase = true) }
-            .map { it.relativeTo(main).path.replace('\\', '/') }
+            .map { file ->
+                val base = if (file.toPath().startsWith(main.toPath())) main else coreDataMain ?: main
+                file.relativeTo(base).path.replace('\\', '/')
+            }
         assertTrue("Legacy handle '$legacyHandle' found: $handleHits", handleHits.isEmpty())
     }
 

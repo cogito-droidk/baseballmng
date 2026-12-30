@@ -167,6 +167,7 @@ fun TeamStatsScreen(
     val allTeams by repository.teams.collectAsState()
     val allPitchRecords by repository.pitchRecords.collectAsState()
     val appSettings by repository.appSettings.collectAsState()
+    val practiceToolsData by repository.practiceToolsData.collectAsState()
     val myTeamId = uiState.snapshot.myTeam?.id
     val currentSeason = remember(uiState.myTeamSeasons) {
         uiState.myTeamSeasons.firstOrNull { it.isCurrent } ?: uiState.myTeamSeasons.firstOrNull()
@@ -240,6 +241,7 @@ fun TeamStatsScreen(
                 attendanceRecords = repository.attendanceRecords.value
             )
         },
+        speedGunSummaries = practiceToolsData.speedGunSummaries,
         onBack = onBack,
         modifier = modifier
     )
@@ -256,6 +258,7 @@ private fun TeamStatsScreenContent(
     allPitchRecordsForBoard: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
     savedTournamentsForBoard: List<String> = emptyList(),
     pastRadarResolverForPlayer: ((Long, com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
+    speedGunSummaries: List<com.example.baseballscoresheet.data.SpeedGunSummary> = emptyList(),
     chartFilterKey: String = "",
     onPeriodSelected: (StatsPeriodFilter) -> Unit,
     onCustomDateApplied: (String, String) -> Unit,
@@ -1081,6 +1084,7 @@ private fun TeamStatsScreenContent(
                 pastRadarResolver = pastRadarResolverForPlayer?.let { resolver ->
                     { ghostPeriod -> resolver(profile.player.id, ghostPeriod) }
                 },
+                speedGunSummaries = speedGunSummaries,
                 onDismiss = { selectedAbilityPlayerId = null }
             )
         }

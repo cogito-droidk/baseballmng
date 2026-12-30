@@ -152,6 +152,7 @@ kotlin {
 
 dependencies {
   implementation(project(":core:data"))
+  kover(project(":core:data"))
 
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
@@ -193,9 +194,6 @@ dependencies {
 
   // Icons (extended アイコンは ui/icons/ へ実使用分のみ軽量抽出済み)
   implementation("androidx.compose.material:material-icons-core")
-
-  // Kotlinx Serialization JSON
-  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
   // ML Kit 日本語OCR（相手スタメン表の写真自動取込用）
   implementation(libs.mlkit.text.recognition.japanese)

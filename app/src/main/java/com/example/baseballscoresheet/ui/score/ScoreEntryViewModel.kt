@@ -1964,19 +1964,28 @@ class ScoreEntryViewModel(
 
     /** 試合終了を確定する（実際の終了時刻が未設定または再開後の再終了時は現在時刻を記録）。 */
     fun finishGame(endReason: String = "", onFinished: () -> Unit) = viewModelScope.launch {
-        recordMutex.withLock {
-            if (isFinishingGame) return@withLock
-            val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
-            isFinishingGame = true
-            val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
-                game.endTime
-            } else {
-                val cal = java.util.Calendar.getInstance()
-                val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-                ScoreStatsUtils.formatClockTime(nowMinutes)
+        var didAcquireFinish = false
+        try {
+            recordMutex.withLock {
+                if (isFinishingGame) return@withLock
+                val game = repository.games.value.find { it.id == gameId } ?: uiState.value.game ?: return@withLock
+                if (game.isFinished) return@withLock
+                isFinishingGame = true
+                didAcquireFinish = true
+                val resolvedEndTime = if (game.isFinished && game.endTime.isNotBlank()) {
+                    game.endTime
+                } else {
+                    val cal = java.util.Calendar.getInstance()
+                    val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                    ScoreStatsUtils.formatClockTime(nowMinutes)
+                }
+                repository.insertGame(game.copy(isFinished = true, endReason = endReason.trim(), endTime = resolvedEndTime))
+                onFinished()
             }
-            repository.insertGame(game.copy(isFinished = true, endReason = endReason.trim(), endTime = resolvedEndTime))
-            onFinished()
+        } finally {
+            if (didAcquireFinish) {
+                isFinishingGame = false
+            }
         }
     }
 
