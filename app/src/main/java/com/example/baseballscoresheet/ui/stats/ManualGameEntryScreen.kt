@@ -3,7 +3,9 @@ package com.example.baseballscoresheet.ui.stats
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -228,12 +230,14 @@ private fun ManualGameEntryContent(
     }
 
     val isEditMode = editGameId > 0L || editingGame != null
+    val isEditTargetMissing = !isLoading && editGameId > 0L && editingGame == null
     val isEditReady = when {
         isLoading -> false
+        isEditTargetMissing -> false
         editingGame != null -> initializedGameId == editingGameId && linesInitializedGameId == editingGameId
         else -> true
     }
-    val showLoading = isEditMode && !isEditReady
+    val showLoading = isEditMode && !isEditReady && !isEditTargetMissing
 
     val currentHeader = ManualGameHeaderInput(
         date, selectedOpponentId, newOpponentName, newOpponentAbbr,
@@ -300,12 +304,32 @@ private fun ManualGameEntryContent(
         onBack = onBack,
         onRequestDiscard = { showDiscardDialog = true },
         actions = {
-            TextButton(onClick = triggerSave, enabled = !isSaving && isEditReady) {
+            TextButton(onClick = triggerSave, enabled = !isSaving && isEditReady && !isEditTargetMissing) {
                 Text("保存", fontWeight = FontWeight.SemiBold)
             }
         },
         modifier = modifier
     ) {
+        if (isEditTargetMissing) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(AppSpacing.lg),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                ) {
+                    Text(
+                        text = "編集対象の試合データが見つかりませんでした",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    OutlinedButton(onClick = onBack) {
+                        Text("前の画面に戻る")
+                    }
+                }
+            }
+        } else {
         ManualGameEntryList(
             myTeamName = myTeamName, myTeamDivisions = myTeamDivisions, opponentTeams = opponentTeams,
             availableTournaments = availableTournaments, availableLocations = availableLocations,
@@ -313,7 +337,11 @@ private fun ManualGameEntryContent(
             batterDrafts = batterDrafts, pitcherDrafts = pitcherDrafts, isSaving = isSaving, isEditReady = isEditReady,
             onDateChange = { date = it; if (dateError != null) dateError = null },
             onDivisionSelect = { selectedDivisionId = it },
-            onOpponentNameChange = { next -> selectedOpponentId = null; newOpponentName = next },
+            onOpponentNameChange = { next ->
+                if (selectedOpponentId != null) newOpponentAbbr = ""
+                selectedOpponentId = null
+                newOpponentName = next
+            },
             onOpponentSelect = { team ->
                 selectedOpponentId = team.id
                 newOpponentName = team.name
@@ -331,6 +359,7 @@ private fun ManualGameEntryContent(
             onOpenPicker = { pickerMode = it },
             onSubmit = triggerSave
         )
+        }
     }
 
     ManualGameEntryDialogs(

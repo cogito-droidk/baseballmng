@@ -385,8 +385,8 @@ internal fun FastTranscribePitchSupplementSheet(
 
     val pitcherCandidates = remember(state.pitchRecords, state.currentPitcher, state.allPlayers) {
         val seenIds = buildSet {
-            state.currentPitcher?.id?.let { if (it > 0L) add(it) }
-            state.pitchRecords.forEach { if (it.pitcherId > 0L) add(it.pitcherId) }
+            state.currentPitcher?.id?.let { if (GameStateReducer.isValidPlayerId(it)) add(it) }
+            state.pitchRecords.forEach { if (GameStateReducer.isValidPlayerId(it.pitcherId)) add(it.pitcherId) }
         }
         seenIds.mapNotNull { pid -> state.allPlayers.find { it.id == pid } }
     }

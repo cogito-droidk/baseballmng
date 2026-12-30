@@ -342,7 +342,7 @@ class FastTranscribeViewModel(
         targetPitchCount: Int,
         onResult: (Int) -> Unit = {}
     ) {
-        if (mode == FastTranscribePitchSupplementMode.OMIT || pitcherId <= 0L) {
+        if (mode == FastTranscribePitchSupplementMode.OMIT || !GameStateReducer.isValidPlayerId(pitcherId)) {
             onResult(0)
             return
         }
@@ -437,7 +437,7 @@ class FastTranscribeViewModel(
                 mode.runnerBases.sorted().forEachIndexed { offset, base ->
                     val prevIdx = ((currentIdx - 1 - offset) % order.size + order.size) % order.size
                     val candidateId = order[prevIdx].playerId
-                    if (candidateId > 0L && usedPlayerIds.add(candidateId)) {
+                    if (GameStateReducer.isValidPlayerId(candidateId) && usedPlayerIds.add(candidateId)) {
                         runnerMap[base] = candidateId
                     }
                 }
@@ -673,10 +673,11 @@ class FastTranscribeViewModel(
         val collected = mutableListOf<PitchRecord>()
         for (i in (idx - 1) downTo 0) {
             val prev = sorted[i]
-            val sameAtBat = prev.inning == target.inning &&
-                prev.isTop == target.isTop &&
-                prev.batterId == target.batterId &&
-                GameStateReducer.resolveEventType(prev) == PitchRecord.EVENT_PITCH &&
+            if (prev.inning != target.inning || prev.isTop != target.isTop) break
+            val prevType = GameStateReducer.resolveEventType(prev)
+            if (prevType == PitchRecord.EVENT_RUNNER) continue
+            val sameAtBat = prev.batterId == target.batterId &&
+                prevType == PitchRecord.EVENT_PITCH &&
                 prev.playResultDetail == null
             if (sameAtBat) collected.add(prev) else break
         }

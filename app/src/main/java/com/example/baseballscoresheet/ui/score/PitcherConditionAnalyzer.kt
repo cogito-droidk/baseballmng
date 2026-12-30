@@ -222,7 +222,7 @@ fun buildInningChangeBanner(
 
     val pitcherIdsInOrder = inningRecords
         .asSequence()
-        .filter { it.pitcherId > 0L }
+        .filter { GameStateReducer.isValidPlayerId(it.pitcherId) }
         .filter {
             PlayClassification.isCountedPitch(it) ||
                 it.playResultDetail in PlayClassification.WALK_AND_HBP_DETAILS

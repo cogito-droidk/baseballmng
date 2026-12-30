@@ -160,12 +160,18 @@ object BattingSkillEstimator {
         val gameWeightById = buildGameWeights(games, relevantGameIds, useTimeDecay)
         val mutable = mutableMapOf<Long, MutableAcc>()
 
+        val gameIdsWithPitchRecords = mutableSetOf<Long>()
         for (record in pitchRecords) {
+            val game = gameMap[record.gameId]
+            if (game != null && !game.isFinished) continue
+            gameIdsWithPitchRecords.add(record.gameId)
             val weight = gameWeightById[record.gameId] ?: WEIGHT_RECENT_1_TO_10
             accumulatePitchRecord(record, gameMap, teamId, mutable, weight)
         }
 
         for (game in games) {
+            if (!game.isFinished) continue
+            if (game.id in gameIdsWithPitchRecords) continue
             val manual = game.manualStats
             val matchesTeam = teamId == null || game.homeTeamId == teamId || game.visitorTeamId == teamId
             if (manual != null && matchesTeam) {
@@ -344,7 +350,7 @@ object BattingSkillEstimator {
 
         if (!PlayClassification.isPlateAppearance(record)) return
         val batterId = record.batterId
-        if (batterId <= 0L) return
+        if (batterId == 0L || batterId == -1L) return
 
         val acc = mutable.getOrPut(batterId) { MutableAcc(batterId) }
         val isAb = !PlayClassification.isWalkOrHbp(record) &&

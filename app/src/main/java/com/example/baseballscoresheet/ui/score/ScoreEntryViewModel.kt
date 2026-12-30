@@ -1313,7 +1313,21 @@ class ScoreEntryViewModel(
                     return@withLock
                 }
                 if (restored.lineupsAfter != null) {
-                    repository.insertLineups(restored.lineupsAfter)
+                    val game = repository.games.value.find { it.id == gameId }
+                    if (game != null) {
+                        repository.insertTeamLineups(
+                            gameId = game.id,
+                            teamId = game.visitorTeamId,
+                            teamLineups = restored.lineupsAfter.filter { it.teamId == game.visitorTeamId }
+                        )
+                        repository.insertTeamLineups(
+                            gameId = game.id,
+                            teamId = game.homeTeamId,
+                            teamLineups = restored.lineupsAfter.filter { it.teamId == game.homeTeamId }
+                        )
+                    } else {
+                        repository.insertLineups(restored.lineupsAfter)
+                    }
                 }
                 if (restored.addedSubstitutions.isNotEmpty()) {
                     repository.insertSubstitutions(restored.addedSubstitutions)

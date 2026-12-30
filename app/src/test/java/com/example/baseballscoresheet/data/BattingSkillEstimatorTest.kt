@@ -347,4 +347,50 @@ class BattingSkillEstimatorTest {
         assertEquals(10.0, counts.weightedObpDenom, 1e-6)
         assertEquals((4.0 / 10.0) + (3.0 / 7.0), counts.weightedOps, 1e-6)
     }
+
+    @Test
+    fun aggregateFromRecords_allowsGuestNegativeId_excludesUnfinished_andPreventsDoubleCount() {
+        val finishedGame = testGame(id = 200L, date = "2026-06-02").copy(
+            isFinished = true,
+            manualStats = ManualGameStats(
+                batterLines = listOf(ManualBatterLine(playerId = -1001L, pa = 5, singles = 5))
+            )
+        )
+        val unfinishedGame = testGame(id = 201L, date = "2026-06-03").copy(
+            isFinished = false,
+            manualStats = ManualGameStats(
+                batterLines = listOf(ManualBatterLine(playerId = 5L, pa = 4, singles = 2))
+            )
+        )
+        val guestRecord = PitchRecord(
+            id = 1L,
+            gameId = 200L,
+            inning = 1,
+            isTop = false,
+            batterId = -1001L,
+            pitcherId = 99L,
+            pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ",
+            playResultType = "安打",
+            playResultDetail = "単打",
+            outsBefore = 0,
+            outsRecorded = 0,
+            runnerStatusBefore = "000",
+            runnerStatusAfter = "100",
+            eventType = PitchRecord.EVENT_AT_BAT
+        )
+        val unfinishedRecord = guestRecord.copy(id = 2L, gameId = 201L, batterId = 5L)
+
+        val result = BattingSkillEstimator.aggregateFromRecords(
+            pitchRecords = listOf(guestRecord, unfinishedRecord),
+            games = listOf(finishedGame, unfinishedGame),
+            teamId = 10L,
+            useTimeDecay = false
+        )
+
+        val guestCounts = result.getValue(-1001L)
+        assertEquals(1, guestCounts.rawPa)
+        assertEquals(1, guestCounts.rawSingles)
+        assertEquals(null, result[5L])
+    }
 }

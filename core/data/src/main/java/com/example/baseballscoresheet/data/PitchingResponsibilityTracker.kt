@@ -308,8 +308,8 @@ class PitchingResponsibilityTracker {
                 val isMvPbOrErr = mv.scoredByError ||
                     mv.cause.contains("PB") || mv.cause.contains("捕逸") ||
                     mv.cause.contains("E")
-                // 打者エラー出塁時でも、mv.scoredByError==false かつ既存クリーン走者（fromBase>0, virtualOuts<3）は自責点
-                val isBlockedByBatterError = isBatterErrorPlay && mv.fromBase == 0
+                // 2アウト時の打者エラー出塁は「エラーがなければ3アウトでイニング終了」のため既存走者生還も非自責
+                val isBlockedByBatterError = isBatterErrorPlay && (mv.fromBase == 0 || virtualOuts >= 2)
                 val isEarned = !isRecordBaseUnearned &&
                     !isBlockedByBatterError &&
                     !recordLevelPbUnearned &&

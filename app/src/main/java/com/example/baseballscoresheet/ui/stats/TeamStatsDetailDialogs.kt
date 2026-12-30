@@ -226,7 +226,7 @@ internal fun BatterDetailDialog(
                 )
             }
             if (kBreakdownTotal > 0) {
-                val swingPct = (batter.swingingStrikeouts * 100.0 / kBreakdownTotal).toInt()
+                val swingPct = kotlin.math.round(batter.swingingStrikeouts * 100.0 / kBreakdownTotal).toInt()
                 val calledPct = 100 - swingPct
                 DetailLine(
                     "三振内訳（空振り / 見逃し）",

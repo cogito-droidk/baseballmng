@@ -346,7 +346,7 @@ private fun ScoreEntryPitchLimitEffect(
     val currentPitcherId = currentPitcher?.id ?: -1L
     val currentPitcherName = currentPitcher?.name ?: "投手"
     LaunchedEffect(currentPitchCount, currentPitcherId, pitchLimitWarning, pitchLimitMax) {
-        if (currentPitcherId > 0L) {
+        if (GameStateReducer.isValidPlayerId(currentPitcherId)) {
             when (TournamentRuleLogic.evaluatePitchLimitState(currentPitchCount, pitchLimitWarning, pitchLimitMax)) {
                 PitchLimitState.MAX_REACHED -> if (lastAnnouncedPitchLimitPlayerId != currentPitcherId) {
                     haptics.vibrateLimitWarning()

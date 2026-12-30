@@ -1306,7 +1306,7 @@ fun GameDetailScreen(
                                     val deleteIds = mutableSetOf(recordId)
                                     if (target != null &&
                                         PlayClassification.isPlateAppearance(target) &&
-                                        target.batterId > 0L
+                                        GameStateReducer.isValidPlayerId(target.batterId)
                                     ) {
                                         // 確定打席の削除時は、同一打席に属する直前の未完了 EVENT_PITCH も一括削除してカウント・球数の孤立を防ぐ
                                         val precedingInHalf = latestRecords
