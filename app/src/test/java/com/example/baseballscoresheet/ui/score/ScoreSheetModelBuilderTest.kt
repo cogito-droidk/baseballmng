@@ -693,4 +693,51 @@ class ScoreSheetModelBuilderTest {
         assertEquals(8, ScoreSheetFieldingBuilder.resolveDefensePositionNumber("中堅"))
         assertEquals(10, ScoreSheetFieldingBuilder.resolveDefensePositionNumber("中セン"))
     }
+
+    @Test
+    fun neutralizedAfterThirdOut_isExcludedFromScoreSheetCells() {
+        val game = Game(
+            id = 102L, date = "2026-06-02", homeTeamId = 2L, visitorTeamId = 1L,
+            location = "A", memo = ""
+        )
+        val vTeam = Team(1L, "先攻", "先", true)
+        val hTeam = Team(2L, "後攻", "後", false)
+        val lineups = listOf(
+            GameLineup(game.id, 1001L, 1L, 1, "センター", true),
+            GameLineup(game.id, 1002L, 1L, 2, "レフト", true),
+            GameLineup(game.id, 2001L, 2L, 1, "ピッチャー", true)
+        )
+        val players = listOf(
+            Player(1001L, 1L, "打1", "", 1, "右投右打", "センター"),
+            Player(1002L, 1L, "打2", "", 2, "右投右打", "レフト"),
+            Player(2001L, 2L, "投1", "", 1, "右投右打", "ピッチャー")
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 1001L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "三重殺",
+                outsBefore = 0, outsRecorded = 3,
+                runnerStatusBefore = "110", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1
+            ),
+            // 3アウト後に無効化されたレコード（playResultType/Detail=null, outsBefore=3, outsRecorded=0）
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true,
+                batterId = 1002L, pitcherId = 2001L, pitchNumberInAtBat = 1,
+                pitchResult = "ストライク", playResultType = null, playResultDetail = null,
+                outsBefore = 3, outsRecorded = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 2,
+                isPitchCounted = true,
+                runnerMovements = emptyList()
+            )
+        )
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = vTeam, homeTeam = hTeam,
+            lineups = lineups, allPlayers = players, pitchRecords = records
+        )
+        val cellForNeutralized = model.cells.values.firstOrNull { it.inning == 1 && it.battingOrder == 2 }
+        assertTrue(cellForNeutralized == null || cellForNeutralized.pitchSymbols.isEmpty())
+    }
 }
