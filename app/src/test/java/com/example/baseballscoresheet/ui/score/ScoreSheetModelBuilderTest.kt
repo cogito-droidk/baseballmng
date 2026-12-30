@@ -1072,12 +1072,11 @@ class ScoreSheetModelBuilderTest {
         val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
         val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
         val defOnly = Player(2099L, homeTeam.id, "守専外", "", 99, "右投右打")
-        val lineups = starterLineups(visitorTeam.id, vPlayers) +
-            starterLineups(homeTeam.id, hPlayers).filterNot { it.position == "レフト" } +
+        val defenseLineups = starterLineups(homeTeam.id, hPlayers).filterNot { it.position == "レフト" } +
             listOf(GameLineup(game.id, defOnly.id, homeTeam.id, 0, "レフト", isStarter = true, isDefenseOnly = true))
         val rec = atBat(1L, 1, 1, vPlayers[0].id, playResultType = "アウト", playResultDetail = "フライ", fielderInvolved = 7)
         val byPlayer = ScoreSheetFieldingBuilder.computeFieldingByPlayerId(
-            records = listOf(rec), lineups = lineups, defenseAttackIsTop = true
+            records = listOf(rec), lineups = defenseLineups, defenseAttackIsTop = true
         )
         assertEquals(1, byPlayer[defOnly.id]?.putOuts ?: 0)
     }

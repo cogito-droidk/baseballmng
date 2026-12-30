@@ -586,7 +586,8 @@ class ScoreAuditRegressionTest {
             isTop = true, game = game, visitorTeam = visitorTeam, homeTeam = homeTeam,
             lineups = l, allPlayers = v + h, pitchRecords = listOf(errToSecond)
         )
-        assertEquals("E6", sheet.cells[0 to 1]?.dest2Cause)
+        // 1塁小部屋と同一 E6 の重複を避ける新仕様（第2失策がない場合は「進」）
+        assertEquals("進", sheet.cells[0 to 1]?.dest2Cause)
     }
 
     @Test
