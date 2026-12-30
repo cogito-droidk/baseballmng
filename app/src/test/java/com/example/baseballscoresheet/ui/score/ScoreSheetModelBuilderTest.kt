@@ -887,8 +887,8 @@ class ScoreSheetModelBuilderTest {
             runnerStatusBefore = "000", runnerStatusAfter = "011",
             eventType = PitchRecord.EVENT_RUNNER,
             runnerMovements = listOf(
-                RunnerMovement(vPlayers[0].id, 0, 2, isTieBreakerRunner = true, cause = "TB"),
-                RunnerMovement(vPlayers[1].id, 0, 3, isTieBreakerRunner = true, cause = "TB")
+                RunnerMovement(vPlayers[7].id, 0, 2, isTieBreakerRunner = true, cause = "TB"),
+                RunnerMovement(vPlayers[8].id, 0, 3, isTieBreakerRunner = true, cause = "TB")
             )
         )
         val firstBatter = atBat(2L, 8, 1, vPlayers[0].id, playResultType = "安打", playResultDetail = "単打",
@@ -899,7 +899,7 @@ class ScoreSheetModelBuilderTest {
             pitchResult = "走塁イベント", playResultDetail = "牽制死",
             outsRecorded = 1, runnerStatusBefore = "111", runnerStatusAfter = "101",
             eventType = PitchRecord.EVENT_RUNNER, battingOrder = 2,
-            runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 2, 0, isOut = true, outCount = 1))
+            runnerMovements = listOf(RunnerMovement(vPlayers[7].id, 2, 0, isOut = true, outCount = 1))
         )
         val dsRec = PitchRecord(
             id = 4L, gameId = game.id, inning = 8, isTop = true,
@@ -909,7 +909,7 @@ class ScoreSheetModelBuilderTest {
             eventType = PitchRecord.EVENT_RUNNER, battingOrder = 2,
             runnerMovements = listOf(
                 RunnerMovement(vPlayers[0].id, 1, 2, isOut = false),
-                RunnerMovement(vPlayers[1].id, 3, 4, isOut = true, outCount = 2)
+                RunnerMovement(vPlayers[8].id, 3, 4, isOut = true, outCount = 2)
             )
         )
         val model = ScoreSheetModelBuilder.buildScoreSheetModel(

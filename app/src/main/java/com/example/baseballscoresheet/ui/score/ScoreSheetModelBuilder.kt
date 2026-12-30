@@ -424,7 +424,10 @@ internal object ScoreSheetModelBuilder {
     @Suppress("CyclomaticComplexMethod")
     private fun processAtBatCompletion(ctx: ScoreSheetBuildContext, record: PitchRecord, evType: String) {
         val order = ctx.resolveOrderForRecord(record)
-        if (order in ctx.ordersSeenInCol) {
+        val existingCell = ctx.cellMap[ctx.currentCol to order]
+        val isTbOccupied = existingCell != null &&
+            (existingCell.dest1Cause == "TB" || existingCell.dest2Cause == "TB" || existingCell.dest3Cause == "TB")
+        if (order in ctx.ordersSeenInCol || isTbOccupied) {
             ctx.currentCol++
             ctx.ordersSeenInCol.clear()
         }
@@ -630,9 +633,14 @@ internal object ScoreSheetModelBuilder {
         homeTeam: Team?,
         overrideInnings: Int?
     ): ScoreSheetModel {
+        val activeTeamId = if (ctx.isTop) ctx.game.visitorTeamId else ctx.game.homeTeamId
+        val defenseOnlyLineups = ctx.lineups.filter {
+            it.teamId == activeTeamId && it.isDefenseOnly && it.battingOrder <= 0
+        }
+        val fieldingLineups = ctx.currentLineups + defenseOnlyLineups
         val fieldingByOrder = computeFieldingByOrder(
             records = sortedRecords,
-            lineups = ctx.currentLineups,
+            lineups = fieldingLineups,
             defenseAttackIsTop = !ctx.isTop,
             isTeeBall = ctx.game.isTeeBall,
             isTossBall = ctx.game.isTossBall
@@ -685,7 +693,6 @@ internal object ScoreSheetModelBuilder {
             )
         }
 
-        val defenseOnlyLineups = ctx.currentLineups.filter { it.isDefenseOnly && it.battingOrder <= 0 }
         val defenseOnlyRows = defenseOnlyLineups.mapIndexed { idx, lineup ->
             val player = ctx.teamPlayers.find { it.id == lineup.playerId } ?: ctx.allPlayers.find { it.id == lineup.playerId }
             val fielding = fieldingByOrder[ScoreSheetFieldingBuilder.DEFENSE_ONLY_ORDER_BASE + idx]

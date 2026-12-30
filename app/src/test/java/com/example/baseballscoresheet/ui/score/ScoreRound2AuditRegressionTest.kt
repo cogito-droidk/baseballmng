@@ -113,9 +113,10 @@ class ScoreRound2AuditRegressionTest {
         )
 
         val order1Cells = sheet.cells.filterKeys { it.second == 1 }.entries.sortedBy { it.key.first }
-        // 新仕様: TB配置は ordersSeenInCol に追加せず、同イニング1打席目で不要な列分割をしない
-        assertEquals(1, order1Cells.size)
-        assertTrue(order1Cells[0].value.dest1Cause?.contains("TB") == true)
+        // 同一打順がTB配置済みの場合は上書き消滅を防ぐため次列へ分離する
+        assertEquals("TB配置セルと同一打順の打席セルが別列に分かれるべき", 2, order1Cells.size)
+        assertNotEquals(order1Cells[0].key.first, order1Cells[1].key.first)
+        assertEquals("TB", order1Cells[0].value.dest1Cause)
     }
 
     /** 項目2: 非「ボール/ストライク」の完了EVENT_PITCHでReducerとModelBuilderの集計が一致 */
