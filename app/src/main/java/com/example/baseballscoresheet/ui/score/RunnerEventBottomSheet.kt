@@ -31,7 +31,7 @@ import com.example.baseballscoresheet.theme.ButtonBall
 import com.example.baseballscoresheet.theme.ButtonStrike
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
 
-private enum class RunnerInputStep {
+internal enum class RunnerInputStep {
     EVENT,
     DETAIL
 }

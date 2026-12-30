@@ -241,6 +241,7 @@ fun TeamStatsScreen(
                 attendanceRecords = repository.attendanceRecords.value
             )
         },
+        speedGunSummaries = practiceToolsData.speedGunSummaries,
         onBack = onBack,
         modifier = modifier
     )
@@ -257,6 +258,7 @@ private fun TeamStatsScreenContent(
     allPitchRecordsForBoard: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
     savedTournamentsForBoard: List<String> = emptyList(),
     pastRadarResolverForPlayer: ((Long, com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
+    speedGunSummaries: List<com.example.baseballscoresheet.data.SpeedGunSummary> = emptyList(),
     chartFilterKey: String = "",
     onPeriodSelected: (StatsPeriodFilter) -> Unit,
     onCustomDateApplied: (String, String) -> Unit,
@@ -1082,7 +1084,7 @@ private fun TeamStatsScreenContent(
                 pastRadarResolver = pastRadarResolverForPlayer?.let { resolver ->
                     { ghostPeriod -> resolver(profile.player.id, ghostPeriod) }
                 },
-                speedGunSummaries = practiceToolsData.speedGunSummaries,
+                speedGunSummaries = speedGunSummaries,
                 onDismiss = { selectedAbilityPlayerId = null }
             )
         }
