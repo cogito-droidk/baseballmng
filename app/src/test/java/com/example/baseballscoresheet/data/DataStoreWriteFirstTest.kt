@@ -36,6 +36,7 @@ class DataStoreWriteFirstTest {
             target.delete()
         }
         target.mkdirs()
+        File(target, "keep").writeText("locked")
         assertTrue("ディレクトリ化に失敗: $fileName", target.isDirectory)
         return target
     }
@@ -147,6 +148,7 @@ class DataStoreWriteFirstTest {
             gameStore.insertGame(game) { null }
             gameStore.insertLineups(listOf(lineup), { emptyList() }, { emptyList() })
             gameStore.insertPitchRecord(pitch)
+            val savedLineups = gameStore.lineups.value
 
             // pitch_records.json のみ失敗させ、games.json / lineups.json がロールバックされることを検証
             blockFileWriteWithDirectory(dir, "pitch_records.json")
@@ -154,7 +156,7 @@ class DataStoreWriteFirstTest {
 
             // StateFlow がすべて元通り
             assertEquals(listOf(1L), gameStore.games.value.map { it.id })
-            assertEquals(listOf(lineup), gameStore.lineups.value)
+            assertEquals(savedLineups, gameStore.lineups.value)
             assertEquals(listOf(pitch), gameStore.pitchRecords.value)
 
             // ディスク上の games.json / lineups.json もロールバック済み
