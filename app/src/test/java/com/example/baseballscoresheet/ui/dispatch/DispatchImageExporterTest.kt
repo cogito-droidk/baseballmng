@@ -34,8 +34,10 @@ class DispatchImageExporterTest {
     }
 
     @Test
-    fun computeSafeBitmapScale_clampsAtMinimumPointTwo() {
+    fun computeSafeBitmapScale_clampsAtMinimumPointZeroOne() {
         val scale = DispatchImageExporter.computeSafeBitmapScale(10000, 100000)
-        assertEquals(0.2f, scale, 1e-6f)
+        assertEquals(0.08192f, scale, 1e-4f)
+        val extreme = DispatchImageExporter.computeSafeBitmapScale(10000, 1_000_000)
+        assertEquals(0.01f, extreme, 1e-6f)
     }
 }

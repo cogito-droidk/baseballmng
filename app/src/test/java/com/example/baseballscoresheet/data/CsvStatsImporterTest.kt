@@ -321,4 +321,32 @@ class CsvStatsImporterTest {
         assertEquals(1, parsed.batterRows[0].line.hits)
         assertEquals(2, parsed.batterRows[1].line.hits)
     }
+
+    @Test
+    fun parseGameResults_handlesCommaScoresRejectsUnknownIsHomeAndPreservesLineNumbers() {
+        val csv = """
+            日付,対戦相手,得点,失点,ホーム/アウェイ
+
+            2026-04-12,東小,"1,0",3,不明
+            2026-04-19,南小,5,2,ホーム
+        """.trimIndent()
+        val parsed = CsvStatsImporter.parse(csv, CsvImportMode.GAME_RESULTS, emptyList())
+        assertEquals(2, parsed.gameResultRows.size)
+        // 空行を挟んでも元CSVの行番号を保持（ヘッダー=1, 空行=2, 1件目=3, 2件目=4）
+        assertEquals(3, parsed.gameResultRows[0].rowIndex)
+        assertEquals(10, parsed.gameResultRows[0].myTeamScore)
+        assertTrue(parsed.gameResultRows[0].errorReason?.contains("ホーム/アウェイ") == true)
+        assertEquals(4, parsed.gameResultRows[1].rowIndex)
+        assertEquals(null, parsed.gameResultRows[1].errorReason)
+    }
+
+    @Test
+    fun parseBatting_warnsWhenSinglesAndHitsColumnsBothPresent() {
+        val csv = """
+            背番号,選手名,打席,安打,単打
+            1,田中,3,2,1
+        """.trimIndent()
+        val parsed = CsvStatsImporter.parse(csv, CsvImportMode.BATTING, emptyList())
+        assertTrue(parsed.warnings.any { it.contains("単打") && it.contains("安打") })
+    }
 }

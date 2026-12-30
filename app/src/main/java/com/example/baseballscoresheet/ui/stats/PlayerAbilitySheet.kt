@@ -97,11 +97,15 @@ fun PlayerAbilitySheet(
     conditionLabel: String? = null,
     periodLabel: String,
     teamName: String = "",
+    pastRadarResolver: ((com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
     onDismiss: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedCategoryKey by rememberSaveable { mutableStateOf("ALL") }
     var showNegativeAbilities by rememberSaveable { mutableStateOf(false) }
+    var ghostPeriodName by rememberSaveable {
+        mutableStateOf(com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE.name)
+    }
     var inspectedBadge by remember { mutableStateOf<EvaluatedSpecialBadge?>(null) }
     var showShareDialog by remember { mutableStateOf(false) }
 
@@ -191,9 +195,16 @@ fun PlayerAbilitySheet(
             }
 
             if (selectedTab == 0) {
+                val selectedGhostPeriod = remember(ghostPeriodName) {
+                    com.example.baseballscoresheet.data.GrowthGhostPeriod.entries.find { it.name == ghostPeriodName }
+                        ?: com.example.baseballscoresheet.data.GrowthGhostPeriod.NONE
+                }
                 AbilityOverviewSection(
                     profile = profile,
                     showNegativeAbilities = showNegativeAbilities,
+                    selectedGhostPeriod = selectedGhostPeriod,
+                    pastRadarResolver = pastRadarResolver,
+                    onSelectGhostPeriod = { ghostPeriodName = it.name },
                     onBadgeClick = { inspectedBadge = it },
                     onShareCardClick = { showShareDialog = true }
                 )
@@ -231,6 +242,9 @@ fun PlayerAbilitySheet(
 private fun AbilityOverviewSection(
     profile: PlayerAbilityProfile,
     showNegativeAbilities: Boolean,
+    selectedGhostPeriod: com.example.baseballscoresheet.data.GrowthGhostPeriod,
+    pastRadarResolver: ((com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)?,
+    onSelectGhostPeriod: (com.example.baseballscoresheet.data.GrowthGhostPeriod) -> Unit,
     onBadgeClick: (EvaluatedSpecialBadge) -> Unit,
     onShareCardClick: () -> Unit
 ) {
@@ -270,6 +284,29 @@ private fun AbilityOverviewSection(
                     }
                 }
             }
+        }
+
+        if (pastRadarResolver != null) {
+            val cutoffDate = remember(selectedGhostPeriod) {
+                com.example.baseballscoresheet.data.GrowthGhostCalculator.computeCutoffDate(selectedGhostPeriod)
+            }
+            val pastRadar = remember(profile.player.id, selectedGhostPeriod, pastRadarResolver) {
+                pastRadarResolver(selectedGhostPeriod)
+            }
+            val comparison = remember(selectedGhostPeriod, profile.radar, pastRadar, cutoffDate) {
+                com.example.baseballscoresheet.data.GrowthGhostCalculator.compare(
+                    period = selectedGhostPeriod,
+                    currentRadar = profile.radar,
+                    pastRadar = pastRadar,
+                    cutoffDate = cutoffDate
+                )
+            }
+            GrowthGhostRadarSection(
+                currentRadar = profile.radar,
+                selectedPeriod = selectedGhostPeriod,
+                comparison = comparison,
+                onSelectPeriod = onSelectGhostPeriod
+            )
         }
 
         // 獲得済み特殊能力バッジ
@@ -459,8 +496,9 @@ private fun EncyclopediaBadgeRow(
     onClick: () -> Unit
 ) {
     val def = badge.definition
+    val isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
     val (bg, fg, border) = if (badge.isUnlocked) {
-        badgeColors(def)
+        badgeColors(def, isDark = isDark)
     } else {
         Triple(
             MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -558,7 +596,10 @@ private fun SpecialBadgeChip(
     badge: EvaluatedSpecialBadge,
     onClick: () -> Unit
 ) {
-    val (bg, fg, border) = badgeColors(badge.definition)
+    val (bg, fg, border) = badgeColors(
+        badge.definition,
+        isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    )
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
@@ -580,7 +621,12 @@ private fun TierColorDot(
     tier: BadgeTier,
     isNegative: Boolean = false
 ) {
-    val (bg, _, border) = if (isNegative) negativeBadgeColors() else tierColors(tier)
+    val isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    val (bg, _, border) = if (isNegative) {
+        negativeBadgeColors(isDark = isDark)
+    } else {
+        tierColors(tier, isDark = isDark)
+    }
     Surface(
         modifier = Modifier.size(10.dp),
         shape = CircleShape,
@@ -589,16 +635,30 @@ private fun TierColorDot(
     ) {}
 }
 
-private fun badgeColors(def: com.example.baseballscoresheet.data.SpecialBadgeDefinition): Triple<Color, Color, Color> =
-    if (def.isNegative) negativeBadgeColors() else tierColors(def.tier)
+private fun badgeColors(
+    def: com.example.baseballscoresheet.data.SpecialBadgeDefinition,
+    isDark: Boolean = false
+): Triple<Color, Color, Color> =
+    if (def.isNegative) negativeBadgeColors(isDark) else tierColors(def.tier, isDark)
 
-private fun negativeBadgeColors(): Triple<Color, Color, Color> =
+private fun negativeBadgeColors(isDark: Boolean = false): Triple<Color, Color, Color> = if (isDark) {
+    Triple(Color(0xFF3D161A), Color(0xFFFCA5A5), Color(0xFFF87171))
+} else {
     Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), Color(0xFFEF4444))
+}
 
-private fun tierColors(tier: BadgeTier): Triple<Color, Color, Color> = when (tier) {
-    BadgeTier.GOLD -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B))
-    BadgeTier.SILVER -> Triple(Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF38BDF8))
-    BadgeTier.BRONZE -> Triple(Color(0xFFF3E8FF), Color(0xFF6B21A8), Color(0xFFC084FC))
+private fun tierColors(tier: BadgeTier, isDark: Boolean = false): Triple<Color, Color, Color> = if (isDark) {
+    when (tier) {
+        BadgeTier.GOLD -> Triple(Color(0xFF3B280A), Color(0xFFFCD34D), Color(0xFFFBBF24))
+        BadgeTier.SILVER -> Triple(Color(0xFF0C2D48), Color(0xFF7DD3FC), Color(0xFF38BDF8))
+        BadgeTier.BRONZE -> Triple(Color(0xFF2E1065), Color(0xFFD8B4FE), Color(0xFFC084FC))
+    }
+} else {
+    when (tier) {
+        BadgeTier.GOLD -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B))
+        BadgeTier.SILVER -> Triple(Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF38BDF8))
+        BadgeTier.BRONZE -> Triple(Color(0xFFF3E8FF), Color(0xFF6B21A8), Color(0xFFC084FC))
+    }
 }
 
 @Composable
@@ -625,16 +685,17 @@ private fun BadgeDetailDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (def.isNegative && def.improvementAdvice.isNotBlank()) {
+                    val isDarkAdvice = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFFEF2F2),
-                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                        color = if (isDarkAdvice) Color(0xFF3D161A) else Color(0xFFFEF2F2),
+                        border = BorderStroke(1.dp, if (isDarkAdvice) Color(0xFF7F1D1D) else Color(0xFFFECACA))
                     ) {
                         Text(
                             text = "改善のヒント: ${def.improvementAdvice}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFF991B1B),
+                            color = if (isDarkAdvice) Color(0xFFFCA5A5) else Color(0xFF991B1B),
                             modifier = Modifier.padding(AppSpacing.sm)
                         )
                     }
@@ -704,6 +765,9 @@ private fun PlayerCardShareDialog(
                 periodLabel = periodLabel,
                 conditionLabel = conditionLabel
             )
+        }
+        if (rendered == null) {
+            AppToast.show("画像生成に失敗しました（メモリ不足）")
         }
         previewBitmap = rendered
         old?.recycle()
@@ -813,7 +877,7 @@ private fun PlayerCardShareDialog(
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat())
+                                .aspectRatio(bmp.width.coerceAtLeast(1).toFloat() / bmp.height.coerceAtLeast(1).toFloat())
                                 .graphicsLayer(
                                     scaleX = zoomScale,
                                     scaleY = zoomScale,

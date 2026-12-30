@@ -154,13 +154,15 @@ private fun resolveDateRange(
 fun calculateSprayChart(
     records: List<PitchRecord>,
     playerId: Long? = null,
-    hitsOnly: Boolean = false
+    hitsOnly: Boolean = false,
+    isTeeBall: Boolean = false,
+    isTossBall: Boolean = false
 ): SprayChartData {
     val points = records
         .asSequence()
         .filter { playerId == null || it.batterId == playerId }
         .filter { PlayClassification.isPlateAppearance(it) }
-        .mapNotNull { rec -> toSprayPoint(rec) }
+        .mapNotNull { rec -> toSprayPoint(rec, isTeeBall = isTeeBall, isTossBall = isTossBall) }
         .filter { !hitsOnly || it.isHit }
         .sortedBy { it.recordId }
         .toList()
@@ -195,9 +197,13 @@ private fun buildZoneStat(zone: SprayZone, allPoints: List<SprayPoint>, total: I
     )
 }
 
-private fun toSprayPoint(record: PitchRecord): SprayPoint? {
+private fun toSprayPoint(
+    record: PitchRecord,
+    isTeeBall: Boolean = false,
+    isTossBall: Boolean = false
+): SprayPoint? {
     val fielder = record.fielderInvolved ?: return null
-    if (fielder !in 1..9) return null
+    if (fielder !in PlayClassification.validFielderRange(isTeeBall = isTeeBall, isTossBall = isTossBall)) return null
 
     val detail = record.playResultDetail.orEmpty()
     if (detail in PlayClassification.WALK_AND_HBP_DETAILS ||
@@ -271,7 +277,7 @@ private fun resolveBasePolar(
         PitchRecord.HIT_LOC_GAP -> if (baseAngle < 90f) baseAngle + 8f else if (baseAngle > 90f) baseAngle - 8f else baseAngle
         else -> baseAngle
     }
-    val isOutfield = fielder in setOf(7, 8, 9)
+    val isOutfield = fielder in setOf(7, 8, 9, 10)
     val baseDist = when (result) {
         SprayBallResult.HOME_RUN -> 0.94f
         SprayBallResult.EXTRA_BASE -> 0.80f
@@ -298,10 +304,10 @@ fun renderSprayChartBitmap(
     data: SprayChartData,
     title: String,
     subtitle: String
-): Bitmap {
+): Bitmap? {
     val width = 1080
     val height = 1080
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)
 

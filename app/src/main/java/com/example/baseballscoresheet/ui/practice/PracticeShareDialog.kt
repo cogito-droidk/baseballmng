@@ -134,11 +134,13 @@ fun PracticeShareDialog(
                         try {
                             delay(100)
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
-                            val ok = com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
-                                context = context,
-                                bitmap = bitmap,
-                                fileName = "${teamName}_${plan.date}_practice.png"
-                            )
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.example.baseballscoresheet.ui.share.ShareFileHelper.saveBitmapToGallery(
+                                    context = context,
+                                    bitmap = bitmap,
+                                    fileName = "${teamName}_${plan.date}_practice.png"
+                                )
+                            }
                             AppToast.show(if (ok) "ギャラリーにPNG画像を保存しました" else "画像の保存に失敗しました")
                         } catch (e: Exception) {
                             AppToast.show("画像の保存に失敗しました: ${e.message}")
@@ -159,7 +161,9 @@ fun PracticeShareDialog(
                             val imageBitmap = graphicsLayer.toImageBitmap()
                             val bitmap = imageBitmap.asAndroidBitmap()
                             val title = "${teamName}_${plan.date}_練習メニュー"
-                            sharePracticeBitmap(context, bitmap, title)
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                sharePracticeBitmap(context, bitmap, title)
+                            }
                         } catch (e: Exception) {
                             AppToast.show("画像の生成に失敗しました: ${e.message}")
                         } finally {
@@ -394,7 +398,9 @@ fun PracticeShareDialog(
                                     val imageBitmap = graphicsLayer.toImageBitmap()
                                     val bitmap = imageBitmap.asAndroidBitmap()
                                     val title = "${teamName}_${plan.date}_練習メニュー"
-                                    sharePracticeBitmap(context, bitmap, title)
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        sharePracticeBitmap(context, bitmap, title)
+                                    }
                                 } catch (e: Exception) {
                                     AppToast.show("画像の生成に失敗しました: ${e.message}")
                                 } finally {

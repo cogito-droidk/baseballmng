@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.PitchRecord
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.TournamentRuleConfig
 
 internal fun buildFoulFlyDropErrorRecord(
@@ -16,7 +17,12 @@ internal fun buildFoulFlyDropErrorRecord(
     memo: String
 ): PitchRecord {
     val live = state.liveState
-    val validFielder = errorFielder.takeIf { it in 1..9 } ?: 2
+    val validFielder = errorFielder.takeIf {
+        it in PlayClassification.validFielderRange(
+            isTeeBall = state.game?.isTeeBall == true,
+            isTossBall = state.game?.isTossBall == true
+        )
+    } ?: 2
     return PitchRecord(
         id = id,
         gameId = gameId,
@@ -130,6 +136,7 @@ internal fun swapLineupPositionIfPresent(
     val oldLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == oldPlayerId }
         ?: return lineups
     if (oldPlayerId == newPlayerId) return lineups
+    if (oldLineup.battingOrder <= 0 && oldLineup.position != position) return lineups
     val newLineup = lineups.firstOrNull { it.teamId == teamId && it.playerId == newPlayerId }
     val oldPos = oldLineup.position.ifBlank { position }
     return if (newLineup != null && newLineup.battingOrder > 0) {

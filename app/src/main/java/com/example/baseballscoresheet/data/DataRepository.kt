@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
 
+private val DefaultPracticeToolsDataFlow: StateFlow<PracticeToolsData> = MutableStateFlow(PracticeToolsData())
+
 interface DataRepository {
     val teams: StateFlow<List<Team>>
     val players: StateFlow<List<Player>>
@@ -166,9 +168,28 @@ interface DataRepository {
     suspend fun insertUmpireHistory(history: UmpireGameHistory)
     suspend fun deleteUmpireHistory(historyId: Long)
 
+    val practiceToolsData: StateFlow<PracticeToolsData>
+        get() = DefaultPracticeToolsDataFlow
+    suspend fun saveSpeedGunSession(
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        measuredAt: Long = System.currentTimeMillis()
+    ): Boolean = false
+    suspend fun saveBaseRunningSession(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int,
+        sessionMillis: List<Long>,
+        measuredAt: Long = System.currentTimeMillis()
+    ): Boolean = false
+    suspend fun deleteSpeedGunSummary(playerId: Long, distanceMeters: Double): Boolean = false
+    suspend fun deleteBaseRunningSummary(playerId: Long, baseLengthMeters: Double, baseCount: Int): Boolean = false
+
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
     suspend fun updateThemeColor(color: AppThemeColor) {}
+    suspend fun updateUseRefinedUi(enabled: Boolean) {}
     suspend fun updateAutoCheckAppUpdate(enabled: Boolean) {}
     suspend fun updateDefaultSheetInnings(innings: Int)
     suspend fun updateScoreInputMode(mode: ScoreInputMode) {}
@@ -284,6 +305,7 @@ class DefaultDataRepository(
     private val practiceStore = PracticeDataStore(fileStore, migrationStore, ioDispatcher)
     private val attendanceStore = AttendanceDataStore(fileStore, ioDispatcher)
     private val umpireStore = UmpireDataStore(fileStore, ioDispatcher)
+    private val practiceToolsStore = PracticeToolsDataStore(fileStore, ioDispatcher)
     private val settingsStore = SettingsDataStore(fileStore, ioDispatcher)
     internal val backupCoordinator = BackupCoordinator(
         teamStore = teamStore,
@@ -295,7 +317,8 @@ class DefaultDataRepository(
         settingsStore = settingsStore,
         ioDispatcher = ioDispatcher,
         tournamentBoardLoader = tournamentBoardLoader,
-        tournamentBoardSaver = tournamentBoardSaver
+        tournamentBoardSaver = tournamentBoardSaver,
+        practiceToolsStore = practiceToolsStore
     )
     val autoBackupManager = AutoBackupManager(
         settingsStore = settingsStore,
@@ -332,6 +355,7 @@ class DefaultDataRepository(
 
     override val umpireState: StateFlow<UmpireSavedState?> get() = umpireStore.umpireState
     override val umpireHistories: StateFlow<List<UmpireGameHistory>> get() = umpireStore.umpireHistories
+    override val practiceToolsData: StateFlow<PracticeToolsData> get() = practiceToolsStore.data
 
     override val appSettings: StateFlow<AppSettings> get() = settingsStore.appSettings
 
@@ -373,6 +397,7 @@ class DefaultDataRepository(
                 async { attendanceStore.loadAll() },
                 async { dispatchStore.loadAll() },
                 async { umpireStore.loadAll() },
+                async { practiceToolsStore.loadAll() },
                 async { settingsStore.loadAll() }
             ).awaitAll()
         }
@@ -402,7 +427,10 @@ class DefaultDataRepository(
         teamStore.deleteTeam(teamId)
     }
     override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
-    override suspend fun deletePlayer(playerId: Long) = afterInit { teamStore.deletePlayer(playerId) }
+    override suspend fun deletePlayer(playerId: Long) = afterInitUnit {
+        teamStore.deletePlayer(playerId)
+        practiceToolsStore.deleteSummariesForPlayer(playerId)
+    }
     override suspend fun setMyTeam(teamId: Long) = afterInit { teamStore.setMyTeam(teamId) }
     override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
     override suspend fun deleteCoach(coachId: Long) = afterInit { teamStore.deleteCoach(coachId) }
@@ -785,9 +813,41 @@ class DefaultDataRepository(
     override suspend fun insertUmpireHistory(history: UmpireGameHistory) = afterInitUnit { umpireStore.insertUmpireHistory(history) }
     override suspend fun deleteUmpireHistory(historyId: Long) = afterInit { umpireStore.deleteUmpireHistory(historyId) }
 
+    // --- 練習ツール（#123・#124 サマリー上書き保存） ---
+    override suspend fun saveSpeedGunSession(
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        measuredAt: Long
+    ): Boolean = afterInit {
+        practiceToolsStore.saveSpeedGunSession(playerId, distanceMeters, sessionSpeedsKmh, measuredAt)
+    }
+    override suspend fun saveBaseRunningSession(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int,
+        sessionMillis: List<Long>,
+        measuredAt: Long
+    ): Boolean = afterInit {
+        practiceToolsStore.saveBaseRunningSession(playerId, baseLengthMeters, baseCount, sessionMillis, measuredAt)
+    }
+    override suspend fun deleteSpeedGunSummary(playerId: Long, distanceMeters: Double): Boolean = afterInit {
+        practiceToolsStore.deleteSpeedGunSummary(playerId, distanceMeters)
+    }
+    override suspend fun deleteBaseRunningSummary(
+        playerId: Long,
+        baseLengthMeters: Double,
+        baseCount: Int
+    ): Boolean = afterInit {
+        practiceToolsStore.deleteBaseRunningSummary(playerId, baseLengthMeters, baseCount)
+    }
+
     // --- アプリ設定 ---
     override suspend fun updateThemeMode(mode: ThemeMode) = afterInit { settingsStore.updateThemeMode(mode) }
     override suspend fun updateThemeColor(color: AppThemeColor) = afterInit { settingsStore.updateThemeColor(color) }
+    override suspend fun updateUseRefinedUi(enabled: Boolean) = afterInit {
+        settingsStore.updateUseRefinedUi(enabled)
+    }
     override suspend fun updateAutoCheckAppUpdate(enabled: Boolean) = afterInit {
         settingsStore.updateAutoCheckAppUpdate(enabled)
     }

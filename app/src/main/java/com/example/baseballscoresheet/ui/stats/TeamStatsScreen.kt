@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -226,6 +227,19 @@ fun TeamStatsScreen(
         onNavigateToManualEdit = onNavigateToManualEdit,
         onNavigateToGameDetail = onNavigateToGameDetail,
         onNavigateToImport = onNavigateToImport,
+        pastRadarResolverForPlayer = { pid, ghostPeriod ->
+            com.example.baseballscoresheet.data.GrowthGhostCalculator.calculatePastRadar(
+                playerId = pid,
+                period = ghostPeriod,
+                teams = allTeams,
+                players = repository.players.value,
+                games = allGames,
+                pitchRecords = allPitchRecords,
+                lineups = repository.lineups.value,
+                substitutions = repository.substitutions.value,
+                attendanceRecords = repository.attendanceRecords.value
+            )
+        },
         onBack = onBack,
         modifier = modifier
     )
@@ -241,6 +255,7 @@ private fun TeamStatsScreenContent(
     allGamesForBoard: List<Game> = emptyList(),
     allPitchRecordsForBoard: List<com.example.baseballscoresheet.data.PitchRecord> = emptyList(),
     savedTournamentsForBoard: List<String> = emptyList(),
+    pastRadarResolverForPlayer: ((Long, com.example.baseballscoresheet.data.GrowthGhostPeriod) -> com.example.baseballscoresheet.data.PlayerRadarParams?)? = null,
     chartFilterKey: String = "",
     onPeriodSelected: (StatsPeriodFilter) -> Unit,
     onCustomDateApplied: (String, String) -> Unit,
@@ -309,7 +324,7 @@ private fun TeamStatsScreenContent(
         val content = pendingCsvContent
         if (uri != null && content != null) {
             try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     out.write(content.toByteArray(Charsets.UTF_8))
                 }
                 AppToast.show("CSVファイルを保存しました")
@@ -925,7 +940,7 @@ private fun TeamStatsScreenContent(
                     qualifiedBatters = uiState.filteredBatters,
                     qualifiedPitchers = uiState.filteredPitchers
                 )
-                createCsvLauncher.launch("baseball_stats_${kind.fileSuffix}.csv")
+                createCsvLauncher.safeLaunch("baseball_stats_${kind.fileSuffix}.csv", context)
                 showExportDialog = false
             },
             onShareText = { kind ->
@@ -1063,6 +1078,9 @@ private fun TeamStatsScreenContent(
                 conditionLabel = conditionLabel,
                 periodLabel = activeExportConditionLabel,
                 teamName = snapshot.myTeam?.name.orEmpty(),
+                pastRadarResolver = pastRadarResolverForPlayer?.let { resolver ->
+                    { ghostPeriod -> resolver(profile.player.id, ghostPeriod) }
+                },
                 onDismiss = { selectedAbilityPlayerId = null }
             )
         }

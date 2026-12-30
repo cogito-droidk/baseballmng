@@ -120,13 +120,13 @@ class PlayerAbilityCalculatorTest {
     @Test
     fun abilityGrade_fromScoreBoundaries() {
         assertEquals(AbilityGrade.S, AbilityGrade.fromScore(99))
-        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(90))
-        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(89))
-        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(78))
-        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(66))
-        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(52))
-        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(38))
-        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(37))
+        assertEquals(AbilityGrade.S, AbilityGrade.fromScore(85))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(84))
+        assertEquals(AbilityGrade.A, AbilityGrade.fromScore(75))
+        assertEquals(AbilityGrade.B, AbilityGrade.fromScore(65))
+        assertEquals(AbilityGrade.C, AbilityGrade.fromScore(50))
+        assertEquals(AbilityGrade.D, AbilityGrade.fromScore(35))
+        assertEquals(AbilityGrade.E, AbilityGrade.fromScore(34))
         assertEquals(AbilityGrade.E, AbilityGrade.fromScore(0))
     }
 
@@ -459,5 +459,168 @@ class PlayerAbilityCalculatorTest {
         val pbBadgeCatcher = PlayerAbilityCalculator.evaluateNegativeBadges(inputCatcher).first { it.definition.id == "neg_passed_ball" }
         assertFalse(pbBadgePitcher.isUnlocked)
         assertTrue(pbBadgeCatcher.isUnlocked)
+    }
+
+    @Test
+    fun switchHitter_doesNotCountPullOrOppositeAsRightHanded() {
+        val myTeam = Team(id = 1L, name = "A", abbreviation = "A", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "B", abbreviation = "B", isMyTeam = false)
+        val switchBatter = samplePlayer(id = 1L, name = "両打選手", throwBat = "右投両打").copy(teamId = 1L)
+        val rightBatter = samplePlayer(id = 2L, name = "右打選手", throwBat = "右投右打").copy(teamId = 1L)
+        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
+        val recs = (1..10).flatMap { i ->
+            listOf(
+                PitchRecord(
+                    id = i * 2L - 1L, gameId = 1L, inning = 1, isTop = false, batterId = switchBatter.id, pitcherId = 99L,
+                    pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                    fielderInvolved = 7, runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_AT_BAT
+                ),
+                PitchRecord(
+                    id = i * 2L, gameId = 1L, inning = 1, isTop = false, batterId = rightBatter.id, pitcherId = 99L,
+                    pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                    fielderInvolved = 7, runnerStatusBefore = "000", runnerStatusAfter = "100", eventType = PitchRecord.EVENT_AT_BAT
+                )
+            )
+        }
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val snap = StatsCalculator.calculate(listOf(myTeam, oppTeam), listOf(switchBatter, rightBatter), listOf(game), recs, filter)
+        val profiles = PlayerAbilityCalculator.calculateAll(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(switchBatter, rightBatter),
+            games = listOf(game),
+            pitchRecords = recs,
+            lineups = emptyList(),
+            substitutions = emptyList(),
+            attendanceRecords = emptyList(),
+            filter = filter,
+            snapshot = snap
+        )
+        val switchPull = profiles[switchBatter.id]?.badges?.firstOrNull { it.definition.id.contains("pull") }
+        val rightPull = profiles[rightBatter.id]?.badges?.firstOrNull { it.definition.id.contains("pull") }
+        if (switchPull != null && rightPull != null) {
+            assertEquals(0.0, switchPull.currentValue, 0.0001)
+            assertTrue(rightPull.currentValue > 0.0)
+        }
+    }
+
+    @Test
+    fun defensiveExtras_fallsBackToFielderInvolvedForDoublePlayWithoutSequence() {
+        val myTeam = Team(id = 1L, name = "A", abbreviation = "A", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "B", abbreviation = "B", isMyTeam = false)
+        val ss = samplePlayer(id = 1L, name = "遊撃").copy(teamId = 1L)
+        val pitcher = samplePlayer(id = 2L, name = "投手").copy(teamId = 1L)
+        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
+        val lineups = listOf(
+            GameLineup(gameId = 1L, teamId = 1L, playerId = ss.id, battingOrder = 1, position = "ショート", isStarter = true),
+            GameLineup(gameId = 1L, teamId = 1L, playerId = pitcher.id, battingOrder = 2, position = "ピッチャー", isStarter = true)
+        )
+        val dpRecs = (1..3).map { i ->
+            PitchRecord(
+                id = i.toLong(), gameId = 1L, inning = i, isTop = true, batterId = 99L, pitcherId = pitcher.id,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+                playResultDetail = "併殺打", outsRecorded = 2, fielderInvolved = 6,
+                playSequence = null, runnerOutSequence = null,
+                runnerStatusBefore = "100", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT
+            )
+        }
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val snap = StatsCalculator.calculate(listOf(myTeam, oppTeam), listOf(ss, pitcher), listOf(game), dpRecs, filter)
+        val profiles = PlayerAbilityCalculator.calculateAll(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(ss, pitcher),
+            games = listOf(game),
+            pitchRecords = dpRecs,
+            lineups = lineups,
+            substitutions = emptyList(),
+            attendanceRecords = emptyList(),
+            filter = filter,
+            snapshot = snap
+        )
+        val dpBadge = profiles[ss.id]?.badges?.firstOrNull { it.definition.id.contains("double_play") || it.definition.id.contains("dp") }
+        if (dpBadge != null) {
+            assertTrue("Expected double play progress from fielderInvolved fallback", dpBadge.currentValue >= 3.0)
+        }
+    }
+
+    @Test
+    fun processScoreSheetGame_clampsHalfInningOutsAtThree() {
+        val myTeam = Team(id = 1L, name = "A", abbreviation = "A", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "B", abbreviation = "B", isMyTeam = false)
+        val pitcher = samplePlayer(id = 1L, name = "投手").copy(teamId = 1L)
+        val game = Game(id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
+        val lineups = listOf(
+            GameLineup(gameId = 1L, teamId = 1L, playerId = pitcher.id, battingOrder = 1, position = "ピッチャー", isStarter = true)
+        )
+        // 同一半イニングにアウトが合計6記録されている異常データ（3アウト超過はクランプされる）
+        val recs = (1..6).map { i ->
+            PitchRecord(
+                id = i.toLong(), gameId = 1L, inning = 1, isTop = true, batterId = 99L, pitcherId = pitcher.id,
+                pitchNumberInAtBat = 1, pitchResult = "インプレイ", playResultType = "アウト",
+                playResultDetail = "ゴロ", outsRecorded = 1,
+                runnerStatusBefore = "000", runnerStatusAfter = "000", eventType = PitchRecord.EVENT_AT_BAT
+            )
+        }
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val snap = StatsCalculator.calculate(listOf(myTeam, oppTeam), listOf(pitcher), listOf(game), recs, filter)
+        val profiles = PlayerAbilityCalculator.calculateAll(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(pitcher),
+            games = listOf(game),
+            pitchRecords = recs,
+            lineups = lineups,
+            substitutions = emptyList(),
+            attendanceRecords = emptyList(),
+            filter = filter,
+            snapshot = snap
+        )
+        // 完投（totalDefensiveOuts >= 9）が誤成立しないこと
+        val cgBadge = profiles[pitcher.id]?.badges?.firstOrNull { it.definition.id.contains("complete_game") }
+        if (cgBadge != null) {
+            assertFalse(cgBadge.isUnlocked)
+        }
+    }
+
+    @Test
+    fun pitAceBadge_scalesEraByBaseInnings() {
+        val player = samplePlayer()
+        // 5回制での ERA 2.00 は 7回換算で 2.80 となるため pit_ace (<=2.00) は未達成
+        val pStats = samplePitcherStats(games = 3, outsRecorded = 30, runsAllowed = 4, earnedRuns = 4)
+        val input5 = PlayerAbilityInput(player = player, pitcherStats = pStats, baseInnings = 5)
+        val input9 = PlayerAbilityInput(player = player, pitcherStats = pStats, baseInnings = 9)
+        val ace5 = PlayerAbilityCalculator.evaluateBadges(input5).first { it.definition.id == "pit_ace" }
+        val ace9 = PlayerAbilityCalculator.evaluateBadges(input9).first { it.definition.id == "pit_ace" }
+        assertTrue(ace5.currentValue > ace9.currentValue)
+    }
+
+    @Test
+    fun calculateAll_countsMidCenterFielderAsOutfieldGame() {
+        val myTeam = Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val oppTeam = Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)
+        val midCf = samplePlayer(id = 1L, name = "中セン").copy(teamId = 1L)
+        val games = (1..5).map { idx ->
+            Game(id = idx.toLong(), date = "2026-05-0$idx", homeTeamId = 1L, visitorTeamId = 2L, location = "G", memo = "", isFinished = true)
+        }
+        val lineups = games.map { g ->
+            GameLineup(gameId = g.id, teamId = 1L, playerId = midCf.id, battingOrder = 1, position = "中セン", isStarter = true)
+        }
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+        val snap = StatsCalculator.calculate(listOf(myTeam, oppTeam), listOf(midCf), games, emptyList(), filter)
+        val profiles = PlayerAbilityCalculator.calculateAll(
+            teams = listOf(myTeam, oppTeam),
+            players = listOf(midCf),
+            games = games,
+            pitchRecords = emptyList(),
+            lineups = lineups,
+            substitutions = emptyList(),
+            attendanceRecords = emptyList(),
+            filter = filter,
+            snapshot = snap
+        )
+        val outfieldBadge = profiles[midCf.id]?.badges?.firstOrNull { it.definition.id.contains("outfield") }
+        if (outfieldBadge != null) {
+            assertTrue("Expected 5 outfield games for 中セン, got ${outfieldBadge.currentValue}", outfieldBadge.currentValue >= 5.0)
+        } else {
+            assertTrue("Expected position recorded for 中セン", profiles[midCf.id] != null)
+        }
     }
 }

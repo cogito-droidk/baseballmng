@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- #125 声出しデシベル計: 計測開始時のみランタイム要求し、録音・保存・外部送信は行わない -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".BaseballScoreSheetApp"

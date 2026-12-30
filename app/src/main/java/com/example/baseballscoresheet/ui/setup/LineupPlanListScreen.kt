@@ -65,7 +65,7 @@ import java.util.*
 import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.compose.ui.platform.LocalContext
 
-private val lineupPlanJson = Json { ignoreUnknownKeys = true }
+private val lineupPlanJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -316,7 +316,7 @@ fun LineupPlanListScreen(
                                         ) {
                                             Icon(
                                                 Icons.Outlined.ContentCopy,
-                                                contentDescription = "このプランをコピーして新規作成",
+                                                contentDescription = "複製",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -555,7 +555,9 @@ fun LineupPlanListScreen(
                 }
             }
             val useDh = remember(shareLineups) {
-                shareLineups.any { it.isStarter && it.position == "ＤＨ" }
+                shareLineups.any {
+                    it.isStarter && (it.position == "ＤＨ" || it.position.equals("DH", ignoreCase = true))
+                }
             }
             LineupShareDialog(
                 teamName = shareTeam?.name ?: "自チーム",

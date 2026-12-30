@@ -163,4 +163,22 @@ class JsonFileStoreTest {
         // 空ファイルは破損扱いではないので空リストの保存がブロックされない
         assertEquals(true, store.writeList(blankFile, emptyList<String>()))
     }
+
+    @Test
+    fun readListAndObject_stripUtf8BomAndCoerceNullToDefault() {
+        val dir = tempFolder.newFolder("bom_coerce")
+        val store = JsonFileStore(dir)
+        val listFile = store.file("items_bom.json").apply {
+            writeText("\uFEFF[{\"id\":1,\"name\":\"太郎\"}]")
+        }
+        val items = store.readList<SampleItem>(listFile)
+        assertEquals(listOf(SampleItem(1, "太郎")), items)
+
+        val objFile = store.file("item_bom.json").apply {
+            writeText("\uFEFF{\"id\":2,\"name\":\"花子\",\"extra\":true}")
+        }
+        val item = store.readObject<SampleItem>(objFile)
+        assertEquals(SampleItem(2, "花子"), item)
+        assertNull(store.lastError.value)
+    }
 }

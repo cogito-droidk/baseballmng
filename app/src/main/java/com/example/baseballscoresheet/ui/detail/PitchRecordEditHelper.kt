@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.detail
 
+import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
@@ -353,12 +354,11 @@ object PitchRecordEditHelper {
         isRunnerEvent: Boolean,
         playResultType: String?,
         playResultDetail: String?
-    ): Boolean {
-        if (isRunnerEvent) return true
-        if (playResultType == "エラー" || playResultDetail == "エラー") return true
-        if (playResultDetail in PlayClassification.STRIKEOUT_DETAILS) return true
-        return playResultDetail in setOf("併殺打", "三重殺", "守備妨害", "反則打球")
-    }
+    ): Boolean = PlayClassification.isNonRbiPlay(
+        isRunnerEvent = isRunnerEvent,
+        playResultType = playResultType,
+        playResultDetail = playResultDetail
+    )
 
     /**
      * 過去プレイ編集後の打点（RBI）を再計算する。
@@ -406,6 +406,16 @@ object PitchRecordEditHelper {
         }
     }
 
+    data class PlayResultEditOutcome(
+        val record: PitchRecord,
+        val errorMessage: String? = null
+    )
+
+    data class HalfInningNormalizationResult(
+        val changedRecords: List<PitchRecord>,
+        val neutralizedCount: Int
+    )
+
     fun applyPlayResultEdit(
         record: PitchRecord,
         newDetail: String,
@@ -415,7 +425,27 @@ object PitchRecordEditHelper {
         isEarnedRun: Boolean,
         batterId: Long,
         pitcherId: Long
-    ): PitchRecord {
+    ): PitchRecord = applyPlayResultEditWithValidation(
+        record = record,
+        newDetail = newDetail,
+        fielderInvolved = fielderInvolved,
+        rbi = rbi,
+        runsScored = runsScored,
+        isEarnedRun = isEarnedRun,
+        batterId = batterId,
+        pitcherId = pitcherId
+    ).record
+
+    fun applyPlayResultEditWithValidation(
+        record: PitchRecord,
+        newDetail: String,
+        fielderInvolved: Int?,
+        rbi: Int,
+        runsScored: Int,
+        isEarnedRun: Boolean,
+        batterId: Long,
+        pitcherId: Long
+    ): PlayResultEditOutcome {
         val resolvedType = resolvePlayResultType(newDetail)
         val isError = resolvedType == "エラー"
         val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
@@ -434,13 +464,36 @@ object PitchRecordEditHelper {
                 record.secondaryErrorFielder
             else -> null
         }
+        val wasNonEarnedAtBat = !isRunnerEvent &&
+            (record.playResultType == "エラー" || record.playResultDetail == "打撃妨害")
+        val isNowNonEarnedAtBat = !isRunnerEvent &&
+            (resolvedType == "エラー" || newDetail == "打撃妨害")
+        val defaultEarnedForEdit = if (wasNonEarnedAtBat && !isNowNonEarnedAtBat && isEarnedRun == record.isEarnedRun) {
+            true
+        } else {
+            isEarnedRun
+        }
+        val effectiveCauses = record.runnerMovements.map {
+            if (it.fromBase == 0 && resolvedType != "エラー" && it.cause == "E") "" else it.cause
+        }
+        val resolvedIsEarnedRun = if (!isRunnerEvent) {
+            PlayClassification.resolveAtBatIsEarnedRun(
+                playResultType = resolvedType,
+                playResultDetail = newDetail,
+                memo = record.memo,
+                movementCauses = effectiveCauses,
+                defaultValue = defaultEarnedForEdit
+            )
+        } else {
+            isEarnedRun
+        }
         val (baseMovements, baseStatusAfter) = if (!isRunnerEvent) {
             syncAtBatRunnerState(
                 record = record,
                 resolvedType = resolvedType,
                 newDetail = newDetail,
                 newBatterId = batterId,
-                newIsEarnedRun = isEarnedRun
+                newIsEarnedRun = resolvedIsEarnedRun
             )
         } else {
             val advanceCause = resolveRunnerEventCauseCode(
@@ -484,6 +537,7 @@ object PitchRecordEditHelper {
                     isTargetOut && idx == singleOutTargetIdx -> {
                         m.copy(
                             isOut = true,
+                            toBase = 0,
                             outCount = (record.outsBefore + existingOutCount + 1).coerceAtMost(3),
                             cause = outCause
                         )
@@ -521,9 +575,17 @@ object PitchRecordEditHelper {
             baseMovements
         }
 
-        // runsScored 手動増減時に runnerMovements の生還走者数と同期
-        val desiredRuns = runsScored.coerceAtLeast(0)
-        if (workingMovements.isNotEmpty() && desiredRuns != record.runsScored) {
+        // runsScored 手動増減時に runnerMovements の生還走者数と同期（非HR→HR変更時は走者を3塁へ戻さない）
+        val isHomeRunDetail = !isRunnerEvent && (newDetail == "本塁打" || newDetail == "ランニング本塁打")
+        val wasHomeRunRecord = !isRunnerEvent &&
+            (record.playResultDetail == "本塁打" || record.playResultDetail == "ランニング本塁打")
+        val preserveAllHomeRunScorers = isHomeRunDetail && !wasHomeRunRecord
+        val desiredRuns = if (preserveAllHomeRunScorers && workingMovements.isNotEmpty()) {
+            workingMovements.count { !it.isOut && it.toBase == 4 }.coerceAtLeast(runsScored.coerceAtLeast(0))
+        } else {
+            runsScored.coerceAtLeast(0)
+        }
+        if (workingMovements.isNotEmpty() && !preserveAllHomeRunScorers && desiredRuns != record.runsScored) {
             val mutable = workingMovements.toMutableList()
             val currentScoredCount = mutable.count { !it.isOut && it.toBase == 4 }
             if (desiredRuns > currentScoredCount) {
@@ -535,7 +597,7 @@ object PitchRecordEditHelper {
                     if (remainingToScore <= 0) break
                     mutable[idx] = mutable[idx].copy(
                         toBase = 4,
-                        scoredByError = !isEarnedRun
+                        scoredByError = !resolvedIsEarnedRun
                     )
                     remainingToScore--
                 }
@@ -546,11 +608,25 @@ object PitchRecordEditHelper {
                     .sortedByDescending { mutable[it].fromBase }
                 for (idx in revertCandidates) {
                     if (remainingToRevert <= 0) break
+                    val movedFromBases = mutable.filter { it.fromBase in 1..3 }.map { it.fromBase }.toSet()
+                    val unmovedOccupied = if (isRunnerEvent) {
+                        (1..3).filter { base ->
+                            record.runnerStatusBefore.getOrNull(base - 1) == '1' && base !in movedFromBases
+                        }.toSet()
+                    } else {
+                        emptySet()
+                    }
                     val occupiedBases = mutable.indices
                         .filter { it != idx && !mutable[it].isOut && mutable[it].toBase in 1..3 }
                         .map { mutable[it].toBase }
-                        .toSet()
-                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases } ?: break
+                        .toSet() + unmovedOccupied
+                    val fallbackBase = listOf(3, 2, 1).firstOrNull { it !in occupiedBases }
+                    if (fallbackBase == null) {
+                        return PlayResultEditOutcome(
+                            record = record,
+                            errorMessage = "塁がすべて埋まっているため得点を減らせません"
+                        )
+                    }
                     mutable[idx] = mutable[idx].copy(toBase = fallbackBase)
                     remainingToRevert--
                 }
@@ -609,7 +685,7 @@ object PitchRecordEditHelper {
             updatedDetail = newDetail,
             updatedMovements = updatedMovements,
             updatedRunsScored = syncedRunsScored,
-            updatedIsEarnedRun = isEarnedRun,
+            updatedIsEarnedRun = resolvedIsEarnedRun,
             requestedRbi = rbi
         )
         val updatedIsPitchCounted = when {
@@ -617,24 +693,26 @@ object PitchRecordEditHelper {
             record.playResultDetail == "申告敬遠" && newDetail != "申告敬遠" -> true
             else -> record.isPitchCounted
         }
-        return record.copy(
-            eventType = updatedEventType,
-            pitchResult = updatedPitchResult,
-            pitchSubType = updatedPitchSubType,
-            isPitchCounted = updatedIsPitchCounted,
-            playResultType = resolvedType,
-            playResultDetail = newDetail,
-            fielderInvolved = fielderInvolved,
-            errorFielder = updatedErrorFielder,
-            secondaryErrorFielder = updatedSecondaryErrorFielder,
-            rbi = adjustedRbi,
-            runsScored = syncedRunsScored,
-            isEarnedRun = isEarnedRun,
-            batterId = batterId,
-            pitcherId = pitcherId,
-            runnerMovements = updatedMovements,
-            runnerStatusAfter = updatedStatusAfter,
-            outsRecorded = updatedOutsRecorded
+        return PlayResultEditOutcome(
+            record = record.copy(
+                eventType = updatedEventType,
+                pitchResult = updatedPitchResult,
+                pitchSubType = updatedPitchSubType,
+                isPitchCounted = updatedIsPitchCounted,
+                playResultType = resolvedType,
+                playResultDetail = newDetail,
+                fielderInvolved = fielderInvolved,
+                errorFielder = updatedErrorFielder,
+                secondaryErrorFielder = updatedSecondaryErrorFielder,
+                rbi = adjustedRbi,
+                runsScored = syncedRunsScored,
+                isEarnedRun = resolvedIsEarnedRun,
+                batterId = batterId,
+                pitcherId = pitcherId,
+                runnerMovements = updatedMovements,
+                runnerStatusAfter = updatedStatusAfter,
+                outsRecorded = updatedOutsRecorded
+            )
         )
     }
 
@@ -650,29 +728,55 @@ object PitchRecordEditHelper {
         oldBatterId: Long? = null,
         newBatterId: Long? = null,
         editedRecordId: Long? = null
-    ): List<PitchRecord> {
+    ): List<PitchRecord> = normalizeHalfInningAfterEditWithImpact(
+        allRecords = allRecords,
+        inning = inning,
+        isTop = isTop,
+        oldBatterId = oldBatterId,
+        newBatterId = newBatterId,
+        editedRecordId = editedRecordId
+    ).changedRecords
+
+    /**
+     * [normalizeHalfInningAfterEdit] と同じ正規化を行い、3アウト超過により無効化される後続レコード件数も返す。
+     */
+    fun normalizeHalfInningAfterEditWithImpact(
+        allRecords: List<PitchRecord>,
+        inning: Int,
+        isTop: Boolean,
+        oldBatterId: Long? = null,
+        newBatterId: Long? = null,
+        editedRecordId: Long? = null
+    ): HalfInningNormalizationResult {
         val halfRecords = allRecords
             .filter { it.inning == inning && it.isTop == isTop }
             .sortedBy { it.id }
-        if (halfRecords.isEmpty()) return emptyList()
+        if (halfRecords.isEmpty()) return HalfInningNormalizationResult(emptyList(), 0)
 
         val shouldRemapBatter = oldBatterId != null && newBatterId != null && oldBatterId != newBatterId
         val changed = mutableListOf<PitchRecord>()
+        var neutralizedCount = 0
         var currentOuts = 0
         var baseRunners = arrayOfNulls<Long>(4) // index 1..3 に各塁の走者ID
         fun runnersToStatus(arr: Array<Long?>): String =
             "${if (arr[1] != null) '1' else '0'}${if (arr[2] != null) '1' else '0'}${if (arr[3] != null) '1' else '0'}"
         var currentStatus = "000"
         var passedEdited = editedRecordId == null
+        var stopBatterRemap = false
 
         for (rec in halfRecords) {
+            val isOldBatterNewAtBat = rec.batterId == oldBatterId && rec.eventType != PitchRecord.EVENT_RUNNER
             if (rec.id == editedRecordId) {
                 passedEdited = true
+            } else if (shouldRemapBatter && passedEdited && isOldBatterNewAtBat) {
+                // 打者一巡して oldBatterId の新しい打席が始まったらリマップを打ち切る
+                stopBatterRemap = true
             }
             if (rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ") {
                 continue
             }
-            val remappedMovements = if (shouldRemapBatter && passedEdited && rec.runnerMovements.isNotEmpty()) {
+            val canRemap = shouldRemapBatter && passedEdited && !stopBatterRemap
+            val remappedMovements = if (canRemap && rec.runnerMovements.isNotEmpty()) {
                 rec.runnerMovements.map { mv ->
                     if (mv.playerId == oldBatterId) mv.copy(playerId = newBatterId) else mv
                 }
@@ -720,6 +824,7 @@ object PitchRecordEditHelper {
                 )
                 if (neutralized != rec) {
                     changed.add(neutralized)
+                    neutralizedCount++
                 }
                 continue
             }
@@ -896,7 +1001,10 @@ object PitchRecordEditHelper {
             baseRunners = nextRunners
             currentStatus = nextStatus
         }
-        return changed
+        return HalfInningNormalizationResult(
+            changedRecords = changed,
+            neutralizedCount = neutralizedCount
+        )
     }
 
     fun formatFielderShort(fielder: Int?): String = when (fielder) {
@@ -909,6 +1017,7 @@ object PitchRecordEditHelper {
         7 -> "左"
         8 -> "中"
         9 -> "右"
+        10 -> "中セ"
         else -> ""
     }
 }
@@ -923,7 +1032,8 @@ fun PlayHistoryEditTab(
     onResumeGameClick: () -> Unit,
     onUpdateRecord: (PitchRecord) -> Unit,
     onDeleteRecord: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxFielders: Int = 9
 ) {
     val editableRecords = remember(pitchRecords) {
         pitchRecords.filter { PitchRecordEditHelper.isEditablePlayRecord(it) }
@@ -1075,7 +1185,8 @@ fun PlayHistoryEditTab(
             onDelete = { id ->
                 onDeleteRecord(id)
                 editingRecord = null
-            }
+            },
+            maxFielders = maxFielders
         )
     }
 }
@@ -1086,7 +1197,8 @@ fun PitchRecordEditDialog(
     allPlayers: List<Player>,
     onDismiss: () -> Unit,
     onSave: (PitchRecord) -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    maxFielders: Int = 9
 ) {
     var selectedDetail by remember { mutableStateOf(record.playResultDetail ?: record.pitchResult) }
     var selectedFielder by remember { mutableStateOf(record.fielderInvolved) }
@@ -1149,14 +1261,13 @@ fun PitchRecordEditDialog(
     var pitcherMenuExpanded by remember { mutableStateOf(false) }
 
     val confirmAllowed = outDelta == 0 || outDeltaConfirmed
-
     AppFormBottomSheet(
         title = "${record.inning}回${if (record.isTop) "表" else "裏"} の記録を修正",
         onDismiss = onDismiss,
         confirmText = "保存して再計算",
         confirmEnabled = confirmAllowed,
         onConfirm = {
-            val updated = PitchRecordEditHelper.applyPlayResultEdit(
+            val outcome = PitchRecordEditHelper.applyPlayResultEditWithValidation(
                 record = record,
                 newDetail = selectedDetail,
                 fielderInvolved = selectedFielder,
@@ -1165,11 +1276,17 @@ fun PitchRecordEditDialog(
                 isEarnedRun = isEarnedRun,
                 batterId = batterId,
                 pitcherId = pitcherId
-            ).copy(
-                battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
-                hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
             )
-            onSave(updated)
+            val err = outcome.errorMessage
+            if (err != null) {
+                AppToast.show(err)
+            } else {
+                val finalRecord = outcome.record.copy(
+                    battedBallType = if (!isRunnerEvent) selectedBattedBallType else record.battedBallType,
+                    hitLocation = if (!isRunnerEvent) selectedHitLocation else record.hitLocation
+                )
+                onSave(finalRecord)
+            }
         }
     ) {
         Column(
@@ -1218,7 +1335,23 @@ fun PitchRecordEditDialog(
                     filteredDetailChoices.forEach { detail ->
                         FilterChip(
                             selected = selectedDetail == detail,
-                            onClick = { selectedDetail = detail },
+                            onClick = {
+                            selectedDetail = detail
+                            if (!isRunnerEvent) {
+                                val nextType = PitchRecordEditHelper.resolvePlayResultType(detail)
+                                isEarnedRun = PlayClassification.resolveAtBatIsEarnedRun(
+                                    playResultType = nextType,
+                                    playResultDetail = detail,
+                                    memo = record.memo,
+                                    movementCauses = record.runnerMovements.map { it.cause },
+                                    defaultValue = if (nextType == "エラー" || detail == "打撃妨害") false else true
+                                )
+                                if (detail == "本塁打" || detail == "ランニング本塁打") {
+                                    val runnerCount = record.runnerMovements.count { it.fromBase > 0 && !it.isOut }
+                                    runsScored = maxOf(runsScored, runnerCount + 1)
+                                }
+                            }
+                        },
                             label = { Text(detail) }
                         )
                     }
@@ -1234,8 +1367,8 @@ fun PitchRecordEditDialog(
             }
 
             // 打球方向・関与野手（打撃結果登録と同一のフィールド図UI）
-            val selectedFieldersList = remember(selectedFielder) {
-                listOfNotNull(selectedFielder?.takeIf { it in 1..9 })
+            val selectedFieldersList = remember(selectedFielder, maxFielders) {
+                listOfNotNull(selectedFielder?.takeIf { it in 1..maxFielders })
             }
             FieldDirectionPicker(
                 selectedFielders = selectedFieldersList,
@@ -1253,7 +1386,8 @@ fun PitchRecordEditDialog(
                     "関与野手をタップ（省略可）"
                 } else {
                     "打球方向をタップ（左中間・右中間も1タップ可）"
-                }
+                },
+                maxFielders = maxFielders
             )
 
             // 打球質・落下位置（打撃記録のみ・打撃結果登録と同一コード）

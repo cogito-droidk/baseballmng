@@ -94,7 +94,8 @@ data class Game(
     val pitchLimitWarning: Int = 60, // 投手警告球数
     val pitchLimitMax: Int = 70, // 投手上限球数
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD, // 打順ルール（通常 / DH制 / 全員打ち）
-    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE // タイブレーク既定方式
+    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE, // タイブレーク既定方式
+    val mercyRules: List<MercyRuleCondition> = emptyList() // 点差コールド規定（#129）
 ) {
     val effectiveChangeRuleRunsLimit: Int?
         get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null
@@ -125,10 +126,12 @@ data class GameLineup(
     val gameId: Long,
     val playerId: Long,
     val teamId: Long,
-    val battingOrder: Int, // 1..9, 控えは 0
+    val battingOrder: Int, // 1..9, 控え・守備専任は 0
     val position: String, // "ピッチャー", "キャッチャー", "ファースト", "セカンド", "サード", "ショート", "レフト", "センター", "ライト", "ＤＨ", "控え"
     val isStarter: Boolean,
-    val uniformNumber: Int? = null // 試合当時の背番号スナップショット（未設定時は選手マスタへフォールバック）
+    val uniformNumber: Int? = null, // 試合当時の背番号スナップショット（未設定時は選手マスタへフォールバック）
+    val isDefenseOnly: Boolean = false, // 助っ人守備（守備専任・打席なし）（#127）
+    val guestDisplayName: String = "" // 例: "母（助っ人）", "コーチ（助っ人）"（#127）
 )
 
 @Serializable
@@ -228,6 +231,7 @@ data class LineupPlan(
     val subNotes: String = "", // 途中交代メモ（自由テキスト）
     val isTeeBall: Boolean = false, // Tボール (10人制・外野4人)
     val isTossBall: Boolean = false, // トスボール (10人制・中セン)
+    val useDH: Boolean = false, // DH制（指名打者）
     val seasonId: Long? = null, // 紐づく自チーム年度ID
     val plannedInnings: Int? = null, // 想定イニング数（未設定時はアプリ設定の基本イニング数）
     val divisionId: Long? = null // 紐づく自チーム部門ID（null = 全体・未設定）

@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.attendance
 
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -125,7 +126,7 @@ fun AttendanceChartsShareDialog(
                 secondaryLabel = "PNG保存",
                 secondaryIcon = Icons.Outlined.Download,
                 onSecondaryClick = {
-                    saveImageLauncher.launch(AttendanceChartsImageExporter.buildFileName(forCoach))
+                    saveImageLauncher.safeLaunch(AttendanceChartsImageExporter.buildFileName(forCoach), context)
                 },
                 primaryLabel = "画像を共有",
                 primaryIcon = Icons.Outlined.Share,

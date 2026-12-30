@@ -478,4 +478,39 @@ class DataStoresAndBackupCoordinatorTest {
         assertEquals("local error", restored.autoBackupLastError)
         assertTrue(restored.autoBackupPromptDismissed)
     }
+
+    @Test
+    fun backupCoordinator_runsEnsureMyTeamBeforeOnBeforeFinalize() = runBlocking {
+        val dir = tempFolder.newFolder("backup_order")
+        val jsonStore = JsonFileStore(dir)
+        val io = Dispatchers.Unconfined
+        val dispatchStore = DispatchDataStore(jsonStore, io)
+        val teamStore = TeamDataStore(jsonStore, dispatchStore, io)
+        val gameStore = GameDataStore(jsonStore, io)
+        val practiceStore = PracticeDataStore(jsonStore, InMemoryPracticeMigrationStore(), io)
+        val attendanceStore = AttendanceDataStore(jsonStore, io)
+        val umpireStore = UmpireDataStore(jsonStore, io)
+        val settingsStore = SettingsDataStore(jsonStore, io)
+        val coordinator = BackupCoordinator(
+            teamStore = teamStore,
+            gameStore = gameStore,
+            practiceStore = practiceStore,
+            attendanceStore = attendanceStore,
+            dispatchStore = dispatchStore,
+            umpireStore = umpireStore,
+            settingsStore = settingsStore,
+            ioDispatcher = io
+        )
+        val backup = AppBackupData(
+            formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
+            includedCategories = listOf(BackupCategory.TEAM_ROSTER.name),
+            teams = listOf(Team(1L, "復旧チーム", "復", isMyTeam = true))
+        )
+        var seasonExistsBeforeFinalize = false
+        val ok = coordinator.importAllData(backup) {
+            seasonExistsBeforeFinalize = teamStore.teamSeasons.value.isNotEmpty()
+        }
+        assertTrue(ok)
+        assertTrue(seasonExistsBeforeFinalize)
+    }
 }

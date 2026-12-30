@@ -515,6 +515,9 @@ internal fun StatsImagePreviewDialog(
                 qualifiedPitchers = qualifiedPitchers
             )
         }
+        if (rendered == null) {
+            AppToast.show("画像生成に失敗しました（メモリ不足）")
+        }
         previewBitmap = rendered
         isRendering = false
     }
@@ -682,7 +685,7 @@ internal fun StatsImagePreviewDialog(
                                     contentScale = ContentScale.FillWidth,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat())
+                                        .aspectRatio(bmp.width.coerceAtLeast(1).toFloat() / bmp.height.coerceAtLeast(1).toFloat())
                                         .graphicsLayer(
                                             scaleX = zoomScale,
                                             scaleY = zoomScale,

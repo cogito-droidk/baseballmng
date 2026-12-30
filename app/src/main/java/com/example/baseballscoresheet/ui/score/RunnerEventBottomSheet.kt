@@ -4,6 +4,7 @@ import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.TermHelpIconButton
 import com.example.baseballscoresheet.ui.components.TermHelpTab
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,7 +69,8 @@ fun RunnerEventBottomSheet(
     outs: Int = 0,
     onConfirmAndContinue: ((RunnerEventInput) -> Unit)? = null,
     previousBattingOrder: Int? = null,
-    currentBattingOrder: Int = 0
+    currentBattingOrder: Int = 0,
+    maxFielders: Int = 9
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -289,12 +292,15 @@ fun RunnerEventBottomSheet(
         )
         occupied.size != occupied.distinct().size
     }
-    val isOvertaken = remember(r1Dest, r2Dest, r3Dest) {
+    val isOvertaken = remember(r1Dest, r2Dest, r3Dest, runner1?.id, runner2?.id, runner3?.id) {
         hasRunnerOvertake(
             batterDest = null,
             runner1Dest = r1Dest,
             runner2Dest = r2Dest,
-            runner3Dest = r3Dest
+            runner3Dest = r3Dest,
+            hasRunner1 = runner1 != null,
+            hasRunner2 = runner2 != null,
+            hasRunner3 = runner3 != null
         )
     }
     val newOutsCount = remember(r1Dest, r2Dest, r3Dest, runner1?.id, runner2?.id, runner3?.id) {
@@ -341,9 +347,11 @@ fun RunnerEventBottomSheet(
         RunnerEventContext.GENERAL -> "走塁・盗塁・送球ミス"
     }
 
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -374,8 +382,22 @@ fun RunnerEventBottomSheet(
                             )
                         }
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
+                    } else if (refined) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.DirectionsRun,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text(sheetTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = sheetTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 TermHelpIconButton(initialTab = TermHelpTab.RUNNING)
                 TextButton(onClick = onDismiss) { Text("閉じる") }
@@ -532,6 +554,7 @@ fun RunnerEventBottomSheet(
                             if (isErrorEvent && !isRundownEvent) {
                                 RunnerEventErrorFielderSection(
                                     effectiveEventName = effectiveEventName,
+                                    maxFielders = maxFielders,
                                     errorFielder = errorFielder,
                                     secondaryErrorFielder = secondaryErrorFielder,
                                     showSecondaryErrorPicker = showSecondaryErrorPicker,
@@ -559,6 +582,7 @@ fun RunnerEventBottomSheet(
                             if (isInterferenceEvent) {
                                 RunnerEventInterferenceFielderSection(
                                     selectedEvent = selectedEvent,
+                                    maxFielders = maxFielders,
                                     interferenceFielder = interferenceFielder,
                                     onFielderSelected = { interferenceFielder = it }
                                 )
@@ -567,6 +591,7 @@ fun RunnerEventBottomSheet(
                             if ((isOutEvent || hasAnyOutSelected || isRundownEvent) && !isInterferenceEvent) {
                                 RunnerEventOutChainSection(
                                     selectedEvent = selectedEvent,
+                                    maxFielders = maxFielders,
                                     outFielders = outFielders,
                                     outBaseCoverSuffix = outBaseCoverSuffix,
                                     isForceOut = isForceOut,
@@ -883,6 +908,7 @@ private fun RunnerEventTypeGridSection(
     selectedEvent: String,
     onSelectEvent: (String) -> Unit
 ) {
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     Text(
         text = "イベントを選択（タップで走者確認へ進みます）",
         style = MaterialTheme.typography.labelLarge,
@@ -891,19 +917,53 @@ private fun RunnerEventTypeGridSection(
     Spacer(modifier = Modifier.height(AppSpacing.xs))
     sections.forEachIndexed { index, section ->
         if (index > 0) Spacer(modifier = Modifier.height(AppSpacing.sm))
-        section.title?.let {
+        val isOutSection = section.title == SECTION_OUT
+        val displayTitle = if (refined) {
+            when (section.title) {
+                SECTION_ADVANCE -> "→ 進塁・盗塁"
+                SECTION_OUT -> "× 走者アウト"
+                else -> section.title
+            }
+        } else {
+            section.title
+        }
+        displayTitle?.let {
             Text(
                 text = it,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontWeight = if (refined) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (refined && isOutSection) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(AppSpacing.xs))
         }
-        EventOptionGrid(
-            items = section.buttons,
-            selectedEvent = selectedEvent,
-            onSelectEvent = onSelectEvent
-        )
+        if (refined && isOutSection) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.error, RoundedCornerShape(2.dp))
+                )
+                Spacer(modifier = Modifier.width(AppSpacing.sm))
+                Box(modifier = Modifier.weight(1f)) {
+                    EventOptionGrid(
+                        items = section.buttons,
+                        selectedEvent = selectedEvent,
+                        onSelectEvent = onSelectEvent
+                    )
+                }
+            }
+        } else {
+            EventOptionGrid(
+                items = section.buttons,
+                selectedEvent = selectedEvent,
+                onSelectEvent = onSelectEvent
+            )
+        }
     }
 }
 
@@ -969,7 +1029,8 @@ private fun RunnerEventErrorFielderSection(
     onErrorFielderChanged: (Int?) -> Unit,
     onSecondaryErrorFielderChanged: (Int?) -> Unit,
     onToggleSecondaryErrorPicker: () -> Unit,
-    onPickoffTargetChanged: (Int?) -> Unit
+    onPickoffTargetChanged: (Int?) -> Unit,
+    maxFielders: Int = 9
 ) {
     Spacer(modifier = Modifier.height(8.dp))
     val errorSummary = buildString {
@@ -991,7 +1052,7 @@ private fun RunnerEventErrorFielderSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+        fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
             FilterChip(
                 selected = errorFielder == num,
                 onClick = { onErrorFielderChanged(if (errorFielder == num) null else num) },
@@ -1020,7 +1081,7 @@ private fun RunnerEventErrorFielderSection(
         }
         if (showSecondaryErrorPicker || secondaryErrorFielder != null) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FIELDER_CHIP_OPTIONS.chunked(3).forEach { rowItems ->
+                fielderChipOptions(maxFielders = maxFielders).chunked(3).forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1068,7 +1129,8 @@ private fun RunnerEventErrorFielderSection(
 private fun RunnerEventInterferenceFielderSection(
     selectedEvent: String,
     interferenceFielder: Int?,
-    onFielderSelected: (Int?) -> Unit
+    onFielderSelected: (Int?) -> Unit,
+    maxFielders: Int = 9
 ) {
     val labelPrefix = if (selectedEvent == "走塁妨害") "走塁妨害（OB）に関与した野手" else "守備妨害（IP）の野手"
     val previewCode = if (selectedEvent == "走塁妨害") {
@@ -1090,7 +1152,7 @@ private fun RunnerEventInterferenceFielderSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+        fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
             FilterChip(
                 selected = interferenceFielder == num,
                 onClick = { onFielderSelected(if (interferenceFielder == num) null else num) },
@@ -1114,7 +1176,8 @@ private fun RunnerEventOutChainSection(
     onClear: () -> Unit,
     onSelectRoute: (List<Int>) -> Unit,
     onAppendFielder: (Int) -> Unit,
-    onBaseCoverSuffixChanged: (String?) -> Unit
+    onBaseCoverSuffixChanged: (String?) -> Unit,
+    maxFielders: Int = 9
 ) {
     val symbols = ScorebookConfig.symbols
     Spacer(modifier = Modifier.height(8.dp))
@@ -1242,7 +1305,7 @@ private fun RunnerEventOutChainSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        FIELDER_CHIP_OPTIONS.forEach { (num, label) ->
+        fielderChipOptions(maxFielders = maxFielders).forEach { (num, label) ->
             AssistChip(
                 onClick = { onAppendFielder(num) },
                 enabled = selectedEvent == "オーバーラン死" || outFielders.lastOrNull() != num,

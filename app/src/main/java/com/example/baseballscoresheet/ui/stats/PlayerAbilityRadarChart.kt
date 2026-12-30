@@ -39,22 +39,44 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-internal fun abilityGradeColor(grade: AbilityGrade): Color = when (grade) {
-    AbilityGrade.S -> Color(0xFFD97706) // ゴールド
-    AbilityGrade.A -> Color(0xFFDC2626) // クリムゾン
-    AbilityGrade.B -> Color(0xFFEA580C) // オレンジ
-    AbilityGrade.C -> Color(0xFF2563EB) // ブルー
-    AbilityGrade.D -> Color(0xFF16A34A) // グリーン
-    AbilityGrade.E -> Color(0xFF64748B) // スレート
+internal fun abilityGradeColor(grade: AbilityGrade, isDark: Boolean = false): Color = if (isDark) {
+    when (grade) {
+        AbilityGrade.S -> Color(0xFFFCD34D)
+        AbilityGrade.A -> Color(0xFFFCA5A5)
+        AbilityGrade.B -> Color(0xFFFDBA74)
+        AbilityGrade.C -> Color(0xFF93C5FD)
+        AbilityGrade.D -> Color(0xFF86EFAC)
+        AbilityGrade.E -> Color(0xFFCBD5E1)
+    }
+} else {
+    when (grade) {
+        AbilityGrade.S -> Color(0xFFD97706) // ゴールド
+        AbilityGrade.A -> Color(0xFFDC2626) // クリムゾン
+        AbilityGrade.B -> Color(0xFFEA580C) // オレンジ
+        AbilityGrade.C -> Color(0xFF2563EB) // ブルー
+        AbilityGrade.D -> Color(0xFF16A34A) // グリーン
+        AbilityGrade.E -> Color(0xFF64748B) // スレート
+    }
 }
 
-internal fun abilityGradeBgColor(grade: AbilityGrade): Color = when (grade) {
-    AbilityGrade.S -> Color(0xFFFEF3C7)
-    AbilityGrade.A -> Color(0xFFFEE2E2)
-    AbilityGrade.B -> Color(0xFFFFEDD5)
-    AbilityGrade.C -> Color(0xFFDBEAFE)
-    AbilityGrade.D -> Color(0xFFDCFCE7)
-    AbilityGrade.E -> Color(0xFFF1F5F9)
+internal fun abilityGradeBgColor(grade: AbilityGrade, isDark: Boolean = false): Color = if (isDark) {
+    when (grade) {
+        AbilityGrade.S -> Color(0xFF3B280A)
+        AbilityGrade.A -> Color(0xFF3D161A)
+        AbilityGrade.B -> Color(0xFF3C1E0C)
+        AbilityGrade.C -> Color(0xFF172554)
+        AbilityGrade.D -> Color(0xFF143522)
+        AbilityGrade.E -> Color(0xFF252E38)
+    }
+} else {
+    when (grade) {
+        AbilityGrade.S -> Color(0xFFFEF3C7)
+        AbilityGrade.A -> Color(0xFFFEE2E2)
+        AbilityGrade.B -> Color(0xFFFFEDD5)
+        AbilityGrade.C -> Color(0xFFDBEAFE)
+        AbilityGrade.D -> Color(0xFFDCFCE7)
+        AbilityGrade.E -> Color(0xFFF1F5F9)
+    }
 }
 
 /**
@@ -66,8 +88,9 @@ fun AbilityGradeBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    val fg = abilityGradeColor(grade)
-    val bg = abilityGradeBgColor(grade)
+    val isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    val fg = abilityGradeColor(grade, isDark = isDark)
+    val bg = abilityGradeBgColor(grade, isDark = isDark)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
@@ -175,10 +198,11 @@ fun PlayerAbilityRadarChart(
         }
 
         // 6角形レーダーチャート Canvas
+        val isDarkChart = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(250.dp)
+                .height(272.dp)
         ) {
             val cx = size.width / 2f
             val cy = size.height / 2f
@@ -290,7 +314,7 @@ fun PlayerAbilityRadarChart(
                     adjustedY,
                     labelPaint
                 )
-                valuePaint.color = abilityGradeColor(grades[i]).toArgb()
+                valuePaint.color = abilityGradeColor(grades[i], isDarkChart).toArgb()
                 drawContext.canvas.nativeCanvas.drawText(
                     "${grades[i].label} ${values[i]}",
                     lx,
@@ -335,7 +359,10 @@ private fun RadarAxisStatTile(
     grade: AbilityGrade,
     modifier: Modifier = Modifier
 ) {
-    val gradeColor = abilityGradeColor(grade)
+    val gradeColor = abilityGradeColor(
+        grade,
+        isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    )
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),

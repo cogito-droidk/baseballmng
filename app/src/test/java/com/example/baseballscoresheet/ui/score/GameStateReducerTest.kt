@@ -2134,4 +2134,79 @@ class GameStateReducerTest {
         assertEquals(3, live.pitcherStatsMap[pitcherId]?.outsRecorded)
         assertEquals(3, snapshot.pitchers.find { it.playerId == pitcherId }?.outsRecorded)
     }
+
+    @Test
+    fun reduceGameState_skipsNeutralizedAfterThirdOut_addsRunnerEventRuns_andIgnoresPinchRunnerOnEmptyBase() {
+        val game = Game(id = 910L, date = "2026-09-20", visitorTeamId = 1L, homeTeamId = 2L, location = "G", memo = "")
+        val visitorTeam = Team(id = 1L, name = "先攻", abbreviation = "先", isMyTeam = true)
+        val homeTeam = Team(id = 2L, name = "後攻", abbreviation = "後", isMyTeam = false)
+        val vPlayers = (1..9).map { Player(id = 100L + it, teamId = 1L, name = "V$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打") }
+        val hPlayers = (1..9).map { Player(id = 200L + it, teamId = 2L, name = "H$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打") }
+        val lineups = vPlayers.mapIndexed { i, p -> GameLineup(game.id, p.id, 1L, i + 1, "センター", true) } +
+            hPlayers.mapIndexed { i, p -> GameLineup(game.id, p.id, 2L, i + 1, "ピッチャー", true) }
+
+        val records = listOf(
+            // 1番単打
+            PitchRecord(
+                id = 1L, gameId = game.id, inning = 1, isTop = true,
+                batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 1,
+                runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 0, 1))
+            ),
+            // 2塁は空なので代走配置されないこと
+            PitchRecord(
+                id = 2L, gameId = game.id, inning = 1, isTop = true,
+                batterId = vPlayers[1].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 0,
+                pitchResult = "選手交代", playResultDetail = "代走", subBase = 2, subNewPlayerId = vPlayers[8].id,
+                runnerStatusBefore = "100", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_SUBSTITUTION
+            ),
+            // EVENT_RUNNER で1番が生還 → 個人得点 +1
+            PitchRecord(
+                id = 3L, gameId = game.id, inning = 1, isTop = true,
+                batterId = vPlayers[1].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 0,
+                pitchResult = "走塁イベント", playResultDetail = "暴投",
+                runsScored = 1, outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "100", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_RUNNER,
+                runnerMovements = listOf(RunnerMovement(vPlayers[0].id, 1, 4, cause = "WP"))
+            ),
+            // 3アウト後に無効化されたレコードはスキップされる
+            PitchRecord(
+                id = 4L, gameId = game.id, inning = 1, isTop = true,
+                batterId = vPlayers[2].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = null, playResultDetail = null,
+                outsBefore = 3, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "000",
+                eventType = PitchRecord.EVENT_AT_BAT, battingOrder = 3,
+                runnerMovements = emptyList()
+            )
+        )
+        val live = GameStateReducer.reduceGameState(game, lineups, records)
+        assertNull(live.runner2)
+        assertEquals(1, live.batterStatsMap[vPlayers[0].id]?.runs)
+        assertEquals(0, live.batterStatsMap[vPlayers[2].id]?.plateAppearances ?: 0)
+    }
+
+    @Test
+    fun reduceGameState_tiebreakWithTwoOutsBefore_preservesTwoOuts() {
+        val game = Game(id = 911L, date = "2026-09-21", visitorTeamId = 1L, homeTeamId = 2L, location = "G", memo = "")
+        val vPlayers = (1..9).map { Player(id = 100L + it, teamId = 1L, name = "V$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打") }
+        val hPlayers = (1..9).map { Player(id = 200L + it, teamId = 2L, name = "H$it", kana = "", defaultUniformNumber = it, throwBat = "右投右打") }
+        val lineups = vPlayers.mapIndexed { i, p -> GameLineup(game.id, p.id, 1L, i + 1, "センター", true) } +
+            hPlayers.mapIndexed { i, p -> GameLineup(game.id, p.id, 2L, i + 1, "ピッチャー", true) }
+        val tiebreak = PitchRecord(
+            id = 1L, gameId = game.id, inning = 8, isTop = true,
+            batterId = vPlayers[0].id, pitcherId = hPlayers[0].id, pitchNumberInAtBat = 0,
+            pitchResult = "走塁イベント", playResultType = "走塁", playResultDetail = "タイブレーク配置",
+            outsBefore = 2, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "110",
+            eventType = PitchRecord.EVENT_RUNNER,
+            runnerMovements = listOf(
+                RunnerMovement(vPlayers[7].id, 0, 1),
+                RunnerMovement(vPlayers[6].id, 0, 2)
+            )
+        )
+        val live = GameStateReducer.reduceGameState(game, lineups, listOf(tiebreak))
+        assertEquals(2, live.outs)
+    }
 }

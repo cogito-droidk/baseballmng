@@ -305,14 +305,35 @@ class PracticeUtilsTest {
     @Test
     fun findActivePracticeItem_handlesOvernightWrapPastMidnight() {
         val items = listOf(PracticeItem(id = "1", title = "夜間整理", durationMinutes = 90))
+        // 当日 00:30 は誤ヒットしないこと
+        assertNull(
+            findActivePracticeItem(
+                planDate = "2026-06-01",
+                startTime = "23:30",
+                items = items,
+                currentDateStr = "2026-06-01",
+                currentMinuteOfDay = 30
+            )
+        )
+        // 翌日（planDate + 1日）の 00:30 にヒットすること
         val status = findActivePracticeItem(
             planDate = "2026-06-01",
             startTime = "23:30",
             items = items,
-            currentDateStr = "2026-06-01",
-            currentMinuteOfDay = 30 // 翌日 00:30
+            currentDateStr = "2026-06-02",
+            currentMinuteOfDay = 30
         )
         assertEquals(0, status?.itemIndex)
         assertEquals(30, status?.remainingMinutes)
+    }
+
+    @Test
+    fun extractGradeNumber_offsetsJuniorHighAboveElementary() {
+        val elem6 = Player(id = 1L, teamId = 1L, name = "小6", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", grade = "小6")
+        val jh1 = Player(id = 2L, teamId = 1L, name = "中1", kana = "", defaultUniformNumber = 2, throwBat = "右投右打", grade = "中1")
+        val jh3 = Player(id = 3L, teamId = 1L, name = "中3", kana = "", defaultUniformNumber = 3, throwBat = "右投右打", grade = "中3")
+        assertTrue(jh1.extractGradeNumber() > elem6.extractGradeNumber())
+        assertEquals(7, jh1.extractGradeNumber())
+        assertEquals(9, jh3.extractGradeNumber())
     }
 }

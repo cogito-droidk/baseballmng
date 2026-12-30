@@ -108,19 +108,44 @@ object AttendanceLogic {
     }
 
     /**
+     * 集計対象選手リストを共通ルールで解決する。
+     * - [includeFallbackResponded] が true の場合は、対象外でも既に回答済みの非仮登録選手を末尾へ含める。
+     */
+    fun resolveEffectivePlayers(
+        record: AttendanceRecord,
+        eligiblePlayers: List<Player>,
+        allPlayerMap: Map<Long, Player>,
+        includeFallbackResponded: Boolean
+    ): List<Player> {
+        if (!includeFallbackResponded) return eligiblePlayers
+        val eligibleIds = eligiblePlayers.map { it.id }.toSet()
+        val fallbackPlayers = record.playerStatuses.keys
+            .filter { it !in eligibleIds }
+            .mapNotNull { id -> allPlayerMap[id]?.takeIf { !it.isTemporary } }
+        return eligiblePlayers + fallbackPlayers
+    }
+
+    /**
      * 選手の出欠サマリーを集計する。
      * eligiblePlayers が指定された場合は対象選手ベースで未登録を未定として集計し、
      * 空の場合はレコード内に保存されている playerStatuses のみを集計する。
      */
     fun summarizePlayers(
         record: AttendanceRecord,
-        eligiblePlayers: List<Player> = emptyList()
+        eligiblePlayers: List<Player> = emptyList(),
+        allPlayerMap: Map<Long, Player> = emptyMap(),
+        includeFallbackResponded: Boolean = false
     ): AttendanceSummary {
+        val targetPlayers = if (eligiblePlayers.isNotEmpty() && includeFallbackResponded) {
+            resolveEffectivePlayers(record, eligiblePlayers, allPlayerMap, includeFallbackResponded = true)
+        } else {
+            eligiblePlayers
+        }
         var present = 0
         var absent = 0
         var undecided = 0
-        if (eligiblePlayers.isNotEmpty()) {
-            eligiblePlayers.forEach { player ->
+        if (targetPlayers.isNotEmpty()) {
+            targetPlayers.forEach { player ->
                 when (record.playerStatuses[player.id] ?: AttendanceStatus.UNDECIDED) {
                     AttendanceStatus.PRESENT -> present++
                     AttendanceStatus.ABSENT -> absent++

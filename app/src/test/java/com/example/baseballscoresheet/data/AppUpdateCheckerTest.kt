@@ -60,6 +60,8 @@ class AppUpdateCheckerTest {
             "1.-2.3",
             "1.2.3-",
             "1.2.3-   ",
+            "1.0.0-01",
+            "1.0.0-alpha.01",
             "999999999999.0.0",
             "vv1.2.3",
             "1..2"
@@ -130,5 +132,13 @@ class AppUpdateCheckerTest {
                 fallbackUrl = fallback
             )
         )
+    }
+
+    @Test
+    fun shouldShowWhatsNew_onlyShowsOnFirstLaunchAfterUpdate() {
+        assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "", currentVersion = "1.5.0", hasNotes = true))
+        assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.5.0", currentVersion = "1.5.0", hasNotes = true))
+        assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.4.0", currentVersion = "1.5.0", hasNotes = false))
+        assertTrue(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.4.0", currentVersion = "1.5.0", hasNotes = true))
     }
 }

@@ -2,7 +2,9 @@ package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -243,6 +245,7 @@ internal fun SubstitutionMenuBottomSheet(
     onDismiss: () -> Unit,
     onOpenRetroactiveSub: (() -> Unit)? = null
 ) {
+    val refined = com.example.baseballscoresheet.theme.LocalRefinedUi.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val runners = listOfNotNull(
         runner1?.let { 1 to it },
@@ -253,6 +256,7 @@ internal fun SubstitutionMenuBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = if (refined) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else BottomSheetDefaults.ExpandedShape,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -265,11 +269,24 @@ internal fun SubstitutionMenuBottomSheet(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "選手交代・守備変更",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (refined) {
+                        Icon(
+                            imageVector = Icons.Outlined.SwapHoriz,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = "選手交代・守備変更",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Text(
                     text = "${inning}回${if (isTop) "表" else "裏"}・現在の状況に応じた交代を選択してください",
                     style = MaterialTheme.typography.bodySmall,
@@ -557,37 +574,51 @@ internal fun SubstitutionMenuBottomSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                            .height(IntrinsicSize.Min)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                            ) {
-                                Text(
-                                    text = "交代忘れを一括修正",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                NeutralTag(text = "過去へ遡及")
-                            }
-                            Text(
-                                text = "通常交代とは別操作です。過去の投手・守備記録をまとめて修正します",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (refined) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(com.example.baseballscoresheet.theme.PitchWarningOrange)
                             )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.History,
+                                contentDescription = null,
+                                tint = if (refined) com.example.baseballscoresheet.theme.PitchWarningOrange else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(if (refined) 18.dp else 22.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                ) {
+                                    Text(
+                                        text = "交代忘れを一括修正",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    NeutralTag(text = "過去へ遡及")
+                                }
+                                Text(
+                                    text = "通常交代とは別操作です。過去の投手・守備記録をまとめて修正します",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

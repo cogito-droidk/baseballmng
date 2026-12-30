@@ -8,15 +8,24 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.data.AttendanceLogic
 import com.example.baseballscoresheet.data.DataRepository
@@ -90,7 +101,14 @@ fun LineupSimulatorScreen(
             }
         }
     }
-    val maxBattingOrder = if (isTeeBall || isTossBall) 10 else 9
+    val minBattingOrder = LineupSimulatorViewModel.minBattingOrder(isTeeBall, isTossBall)
+    var customMaxBattingOrder by rememberSaveable(planId) { mutableIntStateOf(minBattingOrder) }
+    val maxBattingOrder = customMaxBattingOrder.coerceIn(minBattingOrder, LineupSimulatorViewModel.MAX_BATTING_ORDER)
+    val battingOrderModeLabel = LineupSimulatorViewModel.resolveBattingOrderModeLabel(
+        orderCount = maxBattingOrder,
+        isTeeBall = isTeeBall,
+        isTossBall = isTossBall
+    )
 
     var selectedTeamId by rememberSaveable { mutableStateOf<Long?>(teamId) }
     val teamDivisions = remember(allDivisions, selectedTeamId) {
@@ -211,7 +229,8 @@ fun LineupSimulatorScreen(
         val notes = currentPlan?.subNotes ?: ""
         if (notes.startsWith("[{")) {
             try {
-                val list = Json.decodeFromString<List<SubStep>>(notes)
+                val simJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+                val list = simJson.decodeFromString<List<SubStep>>(notes)
                 subSteps.clear()
                 subSteps.addAll(list)
                 savedSnapshot = computeCurrentSnapshot()
@@ -221,8 +240,11 @@ fun LineupSimulatorScreen(
         }
     }
 
-    LaunchedEffect(allLineups, selectedTeamId) {
+    var dhRestoredForPlanKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(allLineups, selectedTeamId, currentPlan?.id) {
         selectedTeamId?.let { tid ->
+            val planKey = "${currentPlan?.id ?: simGameId}:$tid"
+            val shouldRestoreDh = dhRestoredForPlanKey != planKey
             syncSimulatorLineupsFromDb(
                 tid = tid,
                 simGameId = simGameId,
@@ -230,7 +252,12 @@ fun LineupSimulatorScreen(
                 allPlayers = allPlayers,
                 positions = positions,
                 simulatorLineups = simulatorLineups,
-                onUseDhDetected = { useDH = it }
+                onUseDhDetected = { detected ->
+                    if (shouldRestoreDh) {
+                        useDH = detected || (currentPlan?.useDH == true)
+                        dhRestoredForPlanKey = planKey
+                    }
+                }
             )
             savedSnapshot = computeCurrentSnapshot()
         }
@@ -410,6 +437,7 @@ fun LineupSimulatorScreen(
             showAddSubStepDialog = showAddSubStepDialog,
             positions = positions,
             simulatorLineups = simulatorLineups,
+            maxInnings = plannedInnings,
             onDismissAddSubStep = { showAddSubStepDialog = false },
             activeIndexForPositionSelect = activeIndexForPositionSelect,
             onCommitInningEdit = ::commitInningEdit,
@@ -461,6 +489,66 @@ fun LineupSimulatorScreen(
                 }
             )
 
+            // 各スタメン検討内から開く「投手リレー自動パズル」導線（#120）
+            OutlinedButton(
+                onClick = {
+                    onItemClick(com.example.baseballscoresheet.PitcherRelay(teamId = selectedTeamId ?: teamId))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("投手リレー＆球数制限パズルを開く")
+            }
+
+            // 9人未満時のみ表示する「助っ人守備（守備専任・打席なし）」バー（#127）
+            var showAddGuestDialog by rememberSaveable { mutableStateOf(false) }
+            val activeBattingCount = simulatorLineups.count { !it.isDefenseOnly && it.battingOrder > 0 }
+            GuestFielderBanner(
+                currentBatterCount = activeBattingCount,
+                onAddGuestFielder = { showAddGuestDialog = true }
+            )
+            if (showAddGuestDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAddGuestDialog = false },
+                    title = { Text("助っ人守備を追加（打席なし）") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.example.baseballscoresheet.data.GuestFielderHelper.PRESET_LABELS.forEach { presetLabel ->
+                                OutlinedButton(
+                                    onClick = {
+                                        val nextGuestId = -((simulatorLineups.count { it.isDefenseOnly } + 1) * 1000L + planId)
+                                        val occupied = simulatorLineups.map { it.position }.toSet()
+                                        val freePos = PositionUtils.standardPositions.firstOrNull { it !in occupied } ?: "ライト"
+                                        simulatorLineups.add(
+                                            GameLineup(
+                                                gameId = planId,
+                                                playerId = nextGuestId,
+                                                teamId = selectedTeamId ?: teamId,
+                                                battingOrder = 0,
+                                                position = freePos,
+                                                isStarter = true,
+                                                isDefenseOnly = true,
+                                                guestDisplayName = presetLabel
+                                            )
+                                        )
+                                        showAddGuestDialog = false
+                                        AppToast.show("$presetLabel（$freePos・打席なし）を追加しました")
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(presetLabel)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { showAddGuestDialog = false }) {
+                            Text("閉じる")
+                        }
+                    }
+                )
+            }
+
             val restingCount = simulatorLineups.count { it.position == "休み" }
             val attendanceCount = simulatorLineups.count { it.position != "休み" }
             currentPlan?.let { plan ->
@@ -502,9 +590,54 @@ fun LineupSimulatorScreen(
                     onToggleHideResting = { hideRestingPlayers = it },
                     onToggleUseDH = { checked ->
                         useDH = checked
-                        applyUseDhChange(checked, simulatorLineups)
+                        applyUseDhChange(checked, simulatorLineups, maxBattingOrder = maxBattingOrder)
                     }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "打順人数",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                        valueText = "${maxBattingOrder}人",
+                        onDecrement = {
+                            customMaxBattingOrder = (maxBattingOrder - 1).coerceAtLeast(minBattingOrder)
+                        },
+                        onIncrement = {
+                            customMaxBattingOrder = (maxBattingOrder + 1).coerceAtMost(LineupSimulatorViewModel.MAX_BATTING_ORDER)
+                        },
+                        canDecrement = maxBattingOrder > minBattingOrder,
+                        canIncrement = maxBattingOrder < LineupSimulatorViewModel.MAX_BATTING_ORDER,
+                        decrementDescription = "打順人数を減らす",
+                        incrementDescription = "打順人数を増やす"
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = battingOrderModeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (maxBattingOrder >= LineupSimulatorViewModel.MAX_BATTING_ORDER) {
+                    Text(
+                        text = "上限15人です（超過分はベンチ控え扱い）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
             }
 
             if (selectedTeamId != null) {
@@ -704,38 +837,33 @@ fun LineupSimulatorScreen(
     }
 
     if (showSimulationSheet) {
-        val currentOrderLineups = effectiveLineupsForPreview
+        val currentOrderLineups = simulatorLineups
             .filter { it.isStarter && it.battingOrder > 0 }
             .sortedBy { it.battingOrder }
-        val (batterProfiles, teamAvgProfile) = remember(
-            currentOrderLineups,
-            teamPlayers,
-            allPitchRecords,
-            allGames,
-            selectedTeamId,
-            batterPresetOverrides
-        ) {
-            val countsMap = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
+        val (countsMap, teamAvgProfile) = remember(allPitchRecords, allGames, selectedTeamId, teamPlayers) {
+            val counts = LineupExpectedRunsSimulator.extractBatterCountsFromRecords(
                 pitchRecords = allPitchRecords,
                 games = allGames,
                 teamId = selectedTeamId
             )
             val playerIds = teamPlayers.map { it.id }.toSet()
             val teamAvg = LineupExpectedRunsSimulator.buildTeamAverageProfile(
-                countsMap = countsMap,
+                countsMap = counts,
                 teamPlayerIds = playerIds
             )
-            val resolved = currentOrderLineups.map { lp ->
+            counts to teamAvg
+        }
+        val batterProfiles = remember(currentOrderLineups, teamPlayers, countsMap, teamAvgProfile, batterPresetOverrides) {
+            currentOrderLineups.map { lp ->
                 val pName = teamPlayers.find { it.id == lp.playerId }?.name ?: "選手"
                 LineupExpectedRunsSimulator.resolveBatterProfile(
                     playerId = lp.playerId,
                     playerName = pName,
                     counts = countsMap[lp.playerId],
-                    teamAverage = teamAvg,
+                    teamAverage = teamAvgProfile,
                     presetOverride = batterPresetOverrides[lp.playerId]
                 )
             }
-            resolved to teamAvg
         }
         LaunchedEffect(batterProfiles, plannedInnings, simulationCount, simulationRules, simulationRerunTrigger) {
             isSimulationRunning = true
@@ -774,20 +902,10 @@ fun LineupSimulatorScreen(
             },
             teamAverage = teamAvgProfile,
             onReorderOrder = { orderedIds ->
-                orderedIds.forEachIndexed { idx, pid ->
-                    val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
-                    if (targetIdx >= 0) {
-                        simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
-                    }
-                }
+                applyOrderedLineupWithSubStepRemap(orderedIds, simulatorLineups, subSteps)
             },
             onApplyOrder = { orderedIds ->
-                orderedIds.forEachIndexed { idx, pid ->
-                    val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
-                    if (targetIdx >= 0) {
-                        simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
-                    }
-                }
+                applyOrderedLineupWithSubStepRemap(orderedIds, simulatorLineups, subSteps)
                 AppToast.success("打順をスタメンへ適用しました（守備位置は固定）")
             },
             onSaveBaseline = {

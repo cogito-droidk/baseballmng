@@ -91,7 +91,7 @@ object AttendanceChartsImageExporter {
         val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
             kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
         } else 1f
-        return minOf(dimScale, pixelScale).coerceIn(0.2f, 1f)
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
     }
 
     fun renderBitmap(
@@ -473,8 +473,14 @@ object AttendanceChartsImageExporter {
                 forCoach = forCoach,
                 anonymizeNames = anonymizeNames
             )
-            val truncatedName = ShareFormatUtils.truncateWithEllipsis(displayName, 14)
-            canvas.drawText(truncatedName, barLeft, y + 32f, namePaint)
+            val fittedNamePaint = Paint(namePaint).apply {
+                val maxNameW = 280f
+                val minSize = textSize * 0.65f
+                while (textSize > minSize && measureText(displayName) > maxNameW) {
+                    textSize -= 1f
+                }
+            }
+            canvas.drawText(displayName, barLeft, y + 32f, fittedNamePaint)
 
             val detailText = buildString {
                 if (!anonymizeNames && stat.subLabel.isNotBlank()) {
@@ -483,14 +489,19 @@ object AttendanceChartsImageExporter {
                 append("参加${stat.presentCount} 欠席${stat.absentCount} 未定${stat.undecidedCount}")
             }
             val maxDetailW = (barRight - 108f) - (barLeft + 290f)
-            val safeDetail = if (subPaint.measureText(detailText) > maxDetailW && maxDetailW > 0f) {
-                var end = detailText.length
-                while (end > 1 && subPaint.measureText(detailText.substring(0, end) + "…") > maxDetailW) {
-                    end--
+            val safeDetail = when {
+                maxDetailW <= 0f -> ""
+                subPaint.measureText(detailText) > maxDetailW -> {
+                    var end = detailText.length
+                    while (end > 1 && subPaint.measureText(detailText.substring(0, end) + "…") > maxDetailW) {
+                        end--
+                    }
+                    if (end > 1 && Character.isHighSurrogate(detailText[end - 1])) {
+                        end--
+                    }
+                    detailText.substring(0, maxOf(1, end)) + "…"
                 }
-                detailText.substring(0, maxOf(1, end)) + "…"
-            } else {
-                detailText
+                else -> detailText
             }
             canvas.drawText(safeDetail, barLeft + 290f, y + 32f, subPaint)
 

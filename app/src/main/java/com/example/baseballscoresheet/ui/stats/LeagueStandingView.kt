@@ -79,7 +79,7 @@ fun LeagueStandingView(
     }
     var highlightedRowId by remember(board.id) { mutableStateOf<String?>(null) }
     var highlightedColId by remember(board.id) { mutableStateOf<String?>(null) }
-    var showFullscreenMatrix by remember { mutableStateOf(false) }
+    var showFullscreenMatrix by remember(board.id) { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -174,7 +174,11 @@ fun LeagueStandingView(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             opponents.forEach { opp ->
                                 val match = LeagueStandingCalculator.findMatchForPair(board, activeTeam.id, opp.id)
-                                val cell = resolveMatrixCell(match, activeTeam.id)
+                                val cell = resolveMatrixCell(
+                                    match = match,
+                                    rowTeamId = activeTeam.id,
+                                    isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                                )
                                 Surface(
                                     onClick = { if (match != null) onMatchClick(match) },
                                     enabled = match != null,
@@ -497,7 +501,11 @@ private fun FrozenLeagueMatrix(
                                 }
                             } else {
                                 val match = LeagueStandingCalculator.findMatchForPair(board, rowTeam.id, colTeam.id)
-                                val cell = resolveMatrixCell(match, rowTeam.id)
+                                val cell = resolveMatrixCell(
+                                    match = match,
+                                    rowTeamId = rowTeam.id,
+                                    isDark = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+                                )
                                 val bg = when {
                                     cell.bgColor != Color.Transparent -> cell.bgColor
                                     isRowHighlighted || isColHighlighted -> crosshairBg
@@ -550,30 +558,41 @@ private data class MatrixCellDisplay(
     val fgColor: Color
 )
 
-private fun resolveMatrixCell(match: BoardMatchResult?, rowTeamId: String): MatrixCellDisplay {
+private fun resolveMatrixCell(
+    match: BoardMatchResult?,
+    rowTeamId: String,
+    isDark: Boolean = false
+): MatrixCellDisplay {
+    val unplayedFg = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
+    val winBg = if (isDark) Color(0xFF143522) else Color(0xFFDCFCE7)
+    val winFg = if (isDark) Color(0xFF86EFAC) else Color(0xFF166534)
+    val lossBg = if (isDark) Color(0xFF3D161A) else Color(0xFFFEE2E2)
+    val lossFg = if (isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+    val drawBg = if (isDark) Color(0xFF3B280A) else Color(0xFFFEF3C7)
+    val drawFg = if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E)
     if (match == null || !match.isPlayed) {
-        return MatrixCellDisplay("・", "", Color.Transparent, Color(0xFF6B7280))
+        return MatrixCellDisplay("・", "", Color.Transparent, unplayedFg)
     }
     val rowIsA = match.teamAId == rowTeamId
     return when (match.status) {
-        BoardMatchStatus.UNPLAYED -> MatrixCellDisplay("・", "", Color.Transparent, Color(0xFF6B7280))
+        BoardMatchStatus.UNPLAYED -> MatrixCellDisplay("・", "", Color.Transparent, unplayedFg)
         BoardMatchStatus.FORFEIT_A -> if (rowIsA) {
-            MatrixCellDisplay("○", "不戦勝", Color(0xFFDCFCE7), Color(0xFF166534))
+            MatrixCellDisplay("○", "不戦勝", winBg, winFg)
         } else {
-            MatrixCellDisplay("●", "不戦敗", Color(0xFFFEE2E2), Color(0xFF991B1B))
+            MatrixCellDisplay("●", "不戦敗", lossBg, lossFg)
         }
         BoardMatchStatus.FORFEIT_B -> if (!rowIsA) {
-            MatrixCellDisplay("○", "不戦勝", Color(0xFFDCFCE7), Color(0xFF166534))
+            MatrixCellDisplay("○", "不戦勝", winBg, winFg)
         } else {
-            MatrixCellDisplay("●", "不戦敗", Color(0xFFFEE2E2), Color(0xFF991B1B))
+            MatrixCellDisplay("●", "不戦敗", lossBg, lossFg)
         }
         BoardMatchStatus.FINAL -> {
             val myScore = if (rowIsA) match.scoreA ?: 0 else match.scoreB ?: 0
             val oppScore = if (rowIsA) match.scoreB ?: 0 else match.scoreA ?: 0
             when {
-                myScore > oppScore -> MatrixCellDisplay("○", "$myScore-$oppScore", Color(0xFFDCFCE7), Color(0xFF166534))
-                myScore < oppScore -> MatrixCellDisplay("●", "$myScore-$oppScore", Color(0xFFFEE2E2), Color(0xFF991B1B))
-                else -> MatrixCellDisplay("△", "$myScore-$oppScore", Color(0xFFFEF3C7), Color(0xFF92400E))
+                myScore > oppScore -> MatrixCellDisplay("○", "$myScore-$oppScore", winBg, winFg)
+                myScore < oppScore -> MatrixCellDisplay("●", "$myScore-$oppScore", lossBg, lossFg)
+                else -> MatrixCellDisplay("△", "$myScore-$oppScore", drawBg, drawFg)
             }
         }
     }
@@ -583,10 +602,23 @@ private fun resolveMatrixCell(match: BoardMatchResult?, rowTeamId: String): Matr
  * リーグ星取表＋順位表を PNG 画像として書き出して共有する。
  */
 object LeagueBoardImageExporter {
+    private const val MAX_BITMAP_DIM = 8192
+    private const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(MAX_BITMAP_DIM.toFloat() / rawWidth, MAX_BITMAP_DIM.toFloat() / rawHeight, 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
+            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else 1f
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
+    }
+
     fun renderBitmap(
         board: TournamentBoard,
         standings: List<LeagueStandingRow>
-    ): Bitmap {
+    ): Bitmap? {
         val teamCount = board.teams.size.coerceAtLeast(1)
         val cellW = 104
         val headerW = 140
@@ -599,8 +631,18 @@ object LeagueBoardImageExporter {
         val standingHeight = 76 + standings.size * 48
         val height = headerH + margin + matrixHeight + 36 + standingHeight + margin + footerH
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = computeSafeBitmapScale(width, height)
+        val bmpW = (width * scale).toInt().coerceAtLeast(1)
+        val bmpH = (height * scale).toInt().coerceAtLeast(1)
+        val bitmap = try {
+            Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            val fallbackW = (bmpW / 2).coerceAtLeast(1)
+            val fallbackH = (bmpH / 2).coerceAtLeast(1)
+            runCatching { Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        }
         val canvas = Canvas(bitmap)
+        canvas.scale(bitmap.width.toFloat() / width.toFloat(), bitmap.height.toFloat() / height.toFloat())
         canvas.drawColor(0xFFF4F6F4.toInt())
 
         val subtitle = buildString {
@@ -664,7 +706,7 @@ object LeagueBoardImageExporter {
                     canvas.drawText("―", x + cellW / 2f, y + rowH / 2f + 7f, textPaint)
                 } else {
                     val match = LeagueStandingCalculator.findMatchForPair(board, rowTeam.id, colTeam.id)
-                    val cell = resolveMatrixCell(match, rowTeam.id)
+                    val cell = resolveMatrixCell(match, rowTeam.id, isDark = false)
                     fillPaint.color = when (cell.symbol) {
                         "○" -> 0xFFDCFCE7.toInt()
                         "●" -> 0xFFFEE2E2.toInt()
@@ -707,11 +749,21 @@ object LeagueBoardImageExporter {
                 row.points
             )
             textPaint.typeface = Typeface.create(Typeface.DEFAULT, if (row.team.isMyTeam) Typeface.BOLD else Typeface.NORMAL)
-            canvas.drawText(line, left, y, textPaint)
+            canvas.drawText(ellipsizeLine(line, textPaint, cardRight - left), left, y, textPaint)
             y += 44f
         }
 
         StatsImageExporter.drawExportFooter(canvas, width, height, summaryText = subtitle)
         return bitmap
+    }
+
+    private fun ellipsizeLine(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
     }
 }

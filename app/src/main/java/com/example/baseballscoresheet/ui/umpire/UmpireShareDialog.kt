@@ -305,7 +305,7 @@ fun UmpireShareDialog(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("テキストコピー", fontWeight = FontWeight.SemiBold)
+                            Text("テキストをコピー", fontWeight = FontWeight.SemiBold)
                         }
 
                         OutlinedButton(

@@ -30,14 +30,16 @@ data class YearMonthSection<T>(
 )
 
 private const val UNKNOWN_YEAR_MONTH_KEY = "0000-00"
-private val YEAR_MONTH_REGEX = Regex("""(\d{4})[-/.年](\d{1,2})""")
-private val FULL_DATE_SORT_REGEX = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})""")
+private val YEAR_MONTH_REGEX = Regex("""(?<!\d)(\d{4})[-/.年](\d{1,2})(?!\d)""")
+private val FULL_DATE_SORT_REGEX = Regex("""(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?!\d)""")
 
 fun extractYearMonthKey(date: String): String {
     val match = YEAR_MONTH_REGEX.find(date.trim()) ?: return UNKNOWN_YEAR_MONTH_KEY
-    val year = match.groupValues[1]
+    val yearInt = match.groupValues[1].toIntOrNull() ?: return UNKNOWN_YEAR_MONTH_KEY
+    if (yearInt !in 1900..2999) return UNKNOWN_YEAR_MONTH_KEY
     val monthInt = match.groupValues[2].toIntOrNull() ?: return UNKNOWN_YEAR_MONTH_KEY
     if (monthInt !in 1..12) return UNKNOWN_YEAR_MONTH_KEY
+    val year = yearInt.toString().padStart(4, '0')
     val month = monthInt.toString().padStart(2, '0')
     return "$year-$month"
 }

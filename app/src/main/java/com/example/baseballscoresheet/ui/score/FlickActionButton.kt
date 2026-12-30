@@ -32,6 +32,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -144,6 +145,9 @@ fun FlickActionButton(
     val currentAllowed by rememberUpdatedState(allowedDirections)
     val currentEnabled by rememberUpdatedState(enabled)
 
+    val refined = LocalRefinedUi.current
+    val btnShape = RoundedCornerShape(if (refined) 10.dp else 14.dp)
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
@@ -153,11 +157,11 @@ fun FlickActionButton(
             else if (isPressed) containerColor.copy(alpha = 0.85f)
             else containerColor,
             contentColor = contentColor,
-            shape = RoundedCornerShape(14.dp),
-            shadowElevation = if (isPressed) 0.dp else 2.dp,
+            shape = btnShape,
+            shadowElevation = if (refined || isPressed) 0.dp else 2.dp,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(btnShape)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -226,15 +230,20 @@ fun FlickActionButton(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = if (refined) 2.dp else 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = label,
-                    fontSize = if (label.length >= 7) 11.5.sp else 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = when {
+                        refined && label.length >= 7 -> 10.5.sp
+                        label.length >= 7 -> 11.5.sp
+                        else -> 14.sp
+                    },
+                    fontWeight = if (refined) FontWeight.Bold else FontWeight.ExtraBold,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subHint.isNotBlank()) {
@@ -243,6 +252,7 @@ fun FlickActionButton(
                         fontSize = 9.sp,
                         color = contentColor.copy(alpha = 0.85f),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = 10.sp
                     )

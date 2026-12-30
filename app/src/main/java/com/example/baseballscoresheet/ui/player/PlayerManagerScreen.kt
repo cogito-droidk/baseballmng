@@ -252,6 +252,7 @@ fun PlayerManagerScreen(
         }
 
         if (showDialog) {
+            var isSaving by remember { mutableStateOf(false) }
             AppFormBottomSheet(
                 title = if (editingPlayer != null) "選手情報の変更" else "選手登録",
                 onDismiss = {
@@ -259,54 +260,62 @@ fun PlayerManagerScreen(
                     editingPlayer = null
                 },
                 confirmText = if (editingPlayer != null) "変更" else "追加",
-                confirmEnabled = playerName.isNotBlank(),
+                confirmEnabled = playerName.isNotBlank() && !isSaving,
                 onConfirm = {
-                    if (playerName.isNotBlank()) {
+                    if (playerName.isNotBlank() && !isSaving) {
+                        isSaving = true
                         scope.launch {
-                            val finalPos = if (selectedPositions.isEmpty()) ""
-                                else selectedPositions.joinToString(",")
-                            val finalUniform = playerNum.trim().toIntOrNull()?.takeIf { it >= 0 } ?: Player.UNIFORM_NUMBER_NONE
-                            val existing = editingPlayer
-                            val playerToSave = if (existing != null) {
-                                existing.copy(
-                                    name = playerName,
-                                    kana = playerKana,
-                                    defaultUniformNumber = finalUniform,
-                                    throwBat = throwBat,
-                                    defaultPosition = finalPos
-                                )
-                            } else {
-                                Player(
-                                    id = System.currentTimeMillis(),
-                                    teamId = teamId,
-                                    name = playerName,
-                                    kana = playerKana,
-                                    defaultUniformNumber = finalUniform,
-                                    throwBat = throwBat,
-                                    defaultPosition = finalPos
-                                )
-                            }
-                            repository.insertPlayer(playerToSave)
-                            val currentSeason = com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(teamSeasons, teamId)
-                            if (currentSeason != null) {
-                                repository.upsertSeasonPlayer(
-                                    com.example.baseballscoresheet.data.SeasonPlayer(
-                                        seasonId = currentSeason.id,
-                                        playerId = playerToSave.id,
-                                        uniformNumber = playerToSave.defaultUniformNumber,
-                                        grade = playerToSave.grade,
-                                        divisionIds = playerToSave.divisionIds,
-                                        isActive = playerToSave.isActive,
-                                        excludeFromDefaultPractice = playerToSave.excludeFromDefaultPractice
+                            try {
+                                val normalizedName = playerName.trim().take(64)
+                                val normalizedKana = playerKana.trim().take(64)
+                                val finalPos = if (selectedPositions.isEmpty()) ""
+                                    else selectedPositions.joinToString(",")
+                                val finalUniform = playerNum.trim().toIntOrNull()?.coerceIn(0, 999)
+                                    ?: Player.UNIFORM_NUMBER_NONE
+                                val existing = editingPlayer
+                                val playerToSave = if (existing != null) {
+                                    existing.copy(
+                                        name = normalizedName,
+                                        kana = normalizedKana,
+                                        defaultUniformNumber = finalUniform,
+                                        throwBat = throwBat,
+                                        defaultPosition = finalPos
                                     )
-                                )
+                                } else {
+                                    Player(
+                                        id = System.currentTimeMillis(),
+                                        teamId = teamId,
+                                        name = normalizedName,
+                                        kana = normalizedKana,
+                                        defaultUniformNumber = finalUniform,
+                                        throwBat = throwBat,
+                                        defaultPosition = finalPos
+                                    )
+                                }
+                                repository.insertPlayer(playerToSave)
+                                val currentSeason = com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(teamSeasons, teamId)
+                                if (currentSeason != null) {
+                                    repository.upsertSeasonPlayer(
+                                        com.example.baseballscoresheet.data.SeasonPlayer(
+                                            seasonId = currentSeason.id,
+                                            playerId = playerToSave.id,
+                                            uniformNumber = playerToSave.defaultUniformNumber,
+                                            grade = playerToSave.grade,
+                                            divisionIds = playerToSave.divisionIds,
+                                            isActive = playerToSave.isActive,
+                                            excludeFromDefaultPractice = playerToSave.excludeFromDefaultPractice
+                                        )
+                                    )
+                                }
+                                showDialog = false
+                                editingPlayer = null
+                                playerName = ""
+                                playerKana = ""
+                                playerNum = ""
+                                throwBat = "右投右打"
+                            } finally {
+                                isSaving = false
                             }
-                            showDialog = false
-                            editingPlayer = null
-                            playerName = ""
-                            playerKana = ""
-                            playerNum = ""
-                            throwBat = "右投右打"
                         }
                     }
                 }
@@ -314,7 +323,7 @@ fun PlayerManagerScreen(
                 Column {
                     OutlinedTextField(
                         value = playerName,
-                        onValueChange = { playerName = it },
+                        onValueChange = { playerName = it.take(64) },
                         label = { Text("選手名 (例: 山田 太郎)") },
                         shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
@@ -322,7 +331,7 @@ fun PlayerManagerScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = playerKana,
-                        onValueChange = { playerKana = it },
+                        onValueChange = { playerKana = it.take(64) },
                         label = { Text("ふりがな (例: やまだ たろう)") },
                         shape = AppInputFieldShape,
                         modifier = Modifier.fillMaxWidth()
@@ -330,7 +339,7 @@ fun PlayerManagerScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = playerNum,
-                        onValueChange = { playerNum = it },
+                        onValueChange = { playerNum = it.filter(Char::isDigit).take(3) },
                         label = { Text("背番号") },
                         shape = AppInputFieldShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

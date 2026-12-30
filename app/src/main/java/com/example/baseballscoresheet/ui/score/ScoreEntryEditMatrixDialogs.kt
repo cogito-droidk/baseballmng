@@ -336,11 +336,12 @@ internal fun EditPlayRecordDialog(
         newRunnerEventDetail: String?,
         newPlayResultDetail: String?
     ) -> Unit,
-    onBattedBallChanged: ((battedBallType: String?, hitLocation: String?) -> Unit)? = null
+    onBattedBallChanged: ((battedBallType: String?, hitLocation: String?) -> Unit)? = null,
+    maxFielders: Int = 9
 ) {
-    val initialFielders = remember(record.id, record.playSequence, record.fielderInvolved) {
-        val parsed = extractFielderNumbers(record.playSequence)
-        if (parsed.isNotEmpty()) parsed else listOfNotNull(record.fielderInvolved?.takeIf { it in 1..9 })
+    val initialFielders = remember(record.id, record.playSequence, record.fielderInvolved, maxFielders) {
+        val parsed = extractFielderNumbers(record.playSequence, maxFielders = maxFielders)
+        if (parsed.isNotEmpty()) parsed else listOfNotNull(record.fielderInvolved?.takeIf { it in 1..maxFielders })
     }
     val selectedFielders = remember(record.id) { mutableStateListOf<Int>().apply { addAll(initialFielders) } }
     val isFieldersUnchanged = selectedFielders.toList() == initialFielders
@@ -539,6 +540,7 @@ internal fun EditPlayRecordDialog(
                     selectedFielders.clear()
                     selectedFielders.addAll(chain)
                 },
+                maxFielders = maxFielders,
                 showOutfieldGapButtons = isAtBatEditable,
                 hitLocation = if (isAtBatEditable) selectedHitLocation else null,
                 onGapTapped = { gap ->

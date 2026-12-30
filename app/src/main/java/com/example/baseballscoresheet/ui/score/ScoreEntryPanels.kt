@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Redo
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
+import com.example.baseballscoresheet.ui.icons.outlined.History
+import com.example.baseballscoresheet.ui.icons.outlined.Schedule
+import com.example.baseballscoresheet.ui.icons.outlined.SportsBaseball
 import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
@@ -67,6 +70,8 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.theme.LocalRefinedUi
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScoreSheetRenderer
 import com.example.baseballscoresheet.ui.toPositionShort
@@ -87,10 +92,11 @@ internal fun ActionCategorySection(
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val refined = LocalRefinedUi.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(if (refined) 12.dp else 14.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (refined) 0.7f else 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -108,7 +114,7 @@ internal fun ActionCategorySection(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = if (refined) FontWeight.Bold else FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     softWrap = false
@@ -138,10 +144,11 @@ internal fun CompactScoreboardCard(
     live: LiveGameState,
     isGameFinished: Boolean
 ) {
+    val refined = LocalRefinedUi.current
     val displayInnings = maxOf(7, live.inning)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(if (refined) 12.dp else 14.dp),
         colors = CardDefaults.cardColors(containerColor = com.example.baseballscoresheet.theme.ScoreboardBg)
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
@@ -296,6 +303,7 @@ internal fun MatchupStatusCard(
     onBatterClick: () -> Unit,
     onPinchHitClick: () -> Unit = {}
 ) {
+    val refined = LocalRefinedUi.current
     val live = state.liveState
     val isDark = isSystemInDarkTheme()
     val ballColor = if (isDark) com.example.baseballscoresheet.theme.BallGreenDark else com.example.baseballscoresheet.theme.BallGreen
@@ -305,8 +313,16 @@ internal fun MatchupStatusCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+        shape = RoundedCornerShape(if (refined) 12.dp else 16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (refined) {
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            }
+        ),
+        border = if (refined) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
@@ -365,11 +381,11 @@ internal fun MatchupStatusCard(
                                 1.dp,
                                 if (isDark) Color(0xFFFB923C).copy(alpha = 0.8f) else Color(0xFFEA580C)
                             ),
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(if (refined) 6.dp else 999.dp),
                             modifier = Modifier.padding(top = 2.dp)
                         ) {
                             Text(
-                                text = "超過 +${live.overCountPitchesInAtBat}球",
+                                text = if (refined) "▲ 超過 +${live.overCountPitchesInAtBat}球" else "超過 +${live.overCountPitchesInAtBat}球",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isDark) Color(0xFFFDBA74) else Color(0xFF9A3412),
@@ -381,17 +397,26 @@ internal fun MatchupStatusCard(
                     }
                 }
 
+                if (refined) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(64.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
+
                 val pStats = state.currentPitcherStats
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(if (refined) 8.dp else 10.dp),
+                    color = if (refined) Color.Transparent else MaterialTheme.colorScheme.surface,
+                    border = if (refined) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
+                            .padding(horizontal = if (refined) 4.dp else 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
                         verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                     ) {
                         // ヘッダー行タップ＝ルール・球数制限設定
@@ -404,13 +429,27 @@ internal fun MatchupStatusCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数・ルール",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                if (refined) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SportsBaseball,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Text(
+                                    text = if (pitchLimitMax > 0) "投球数 (上限$pitchLimitMax)" else "投球数・ルール",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                             Text(
                                 text = "${pStats?.inningsPitchedDisplay ?: "0.0"}回  四死:${(pStats?.walksAllowed ?: 0) + (pStats?.hbpAllowed ?: 0)}  三振:${pStats?.strikeouts ?: 0}",
                                 fontSize = 9.5.sp,
@@ -487,6 +526,9 @@ internal fun MatchupStatusCard(
                 }
             }
 
+            if (refined) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
             // 下段①：カード全幅・現在打者カード（2行タイト）
             val currentBatterQuickStats = remember(state.pitchRecords, state.currentBatter?.id, live.isTop) {
                 state.currentBatter?.let { ScoreStatsUtils.calculateBatterStats(state.pitchRecords, it.id, isTop = live.isTop) }
@@ -496,9 +538,9 @@ internal fun MatchupStatusCard(
                 ?.toPositionShort()
                 .orEmpty()
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(if (refined) 8.dp else 10.dp),
+                color = if (refined) Color.Transparent else MaterialTheme.colorScheme.surface,
+                border = if (refined) null else BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onBatterClick)
@@ -506,7 +548,7 @@ internal fun MatchupStatusCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 5.dp),
+                        .padding(horizontal = if (refined) 2.dp else 8.dp, vertical = if (isCompact) 3.dp else 5.dp),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 3.dp)
                 ) {
                     Row(
@@ -626,6 +668,9 @@ internal fun MatchupStatusCard(
                 }
             }
             if (nextBatters.isNotEmpty()) {
+                if (refined) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -635,9 +680,9 @@ internal fun MatchupStatusCard(
                             ScoreStatsUtils.calculateBatterStats(state.pitchRecords, nextPlayer.id, isTop = live.isTop)
                         }
                         Surface(
-                            shape = RoundedCornerShape(7.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(if (refined) 6.dp else 7.dp),
+                            color = if (refined) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                            border = if (refined) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier.weight(1f)
                         ) {
                             Column(
@@ -1125,17 +1170,32 @@ internal fun InningPlayLogCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${inning}${if (isTop) "表" else "裏"} 履歴",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                val refined = LocalRefinedUi.current
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .clickable(onClick = onOpenFullHistory)
-                )
+                ) {
+                    if (refined) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = "${inning}${if (isTop) "表" else "裏"} 履歴",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1287,6 +1347,7 @@ internal fun GameTimeBannerCard(
                 .padding(horizontal = AppSpacing.md, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            val refined = LocalRefinedUi.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1294,9 +1355,17 @@ internal fun GameTimeBannerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(if (refined) AppSpacing.xs else AppSpacing.sm),
                     modifier = Modifier.weight(1f)
                 ) {
+                    if (refined) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
                         text = "試合時間",
                         style = MaterialTheme.typography.labelMedium,
@@ -1310,7 +1379,11 @@ internal fun GameTimeBannerCard(
                             hasStartOnly -> "$startTime〜（制限なし）"
                             else -> "未設定（タップで設定）"
                         },
-                        style = MaterialTheme.typography.titleSmall,
+                        style = if (refined) {
+                            MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+                        } else {
+                            MaterialTheme.typography.titleSmall
+                        },
                         fontWeight = FontWeight.SemiBold,
                         color = if (hasTimeRange || hasStartOnly) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

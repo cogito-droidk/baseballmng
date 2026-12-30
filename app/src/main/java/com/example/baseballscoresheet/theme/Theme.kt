@@ -2,8 +2,10 @@ package com.example.baseballscoresheet.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -13,9 +15,37 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.AppThemeColor
 
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
+val LocalRefinedUi = staticCompositionLocalOf { false }
+
+private val RefinedShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp),
+)
+
+private val RefinedTypography = Typography.copy(
+    displayLarge = Typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+    displayMedium = Typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+    displaySmall = Typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+    headlineLarge = Typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+    headlineMedium = Typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+    headlineSmall = Typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+    titleLarge = Typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+    titleMedium = Typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+    titleSmall = Typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+    bodyLarge = Typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+    bodyMedium = Typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+    bodySmall = Typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+    labelLarge = Typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+    labelMedium = Typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+    labelSmall = Typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+)
 
 private val DarkGreenColorScheme = darkColorScheme(
     primary = Color(0xFF81C784),           // 明るい緑
@@ -161,6 +191,7 @@ fun BaseballScoreSheetTheme(
     themeColor: AppThemeColor = AppThemeColor.GREEN,
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = false,
+    useRefinedUi: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme =
@@ -172,7 +203,23 @@ fun BaseballScoreSheetTheme(
             else -> resolveColorScheme(darkTheme = darkTheme, themeColor = themeColor)
         }
 
-    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
-        MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides darkTheme,
+        LocalRefinedUi provides useRefinedUi
+    ) {
+        if (useRefinedUi) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = RefinedTypography,
+                shapes = RefinedShapes,
+                content = content
+            )
+        } else {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = Typography,
+                content = content
+            )
+        }
     }
 }

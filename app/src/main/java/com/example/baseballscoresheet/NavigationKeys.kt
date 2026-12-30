@@ -37,3 +37,5 @@ import kotlinx.serialization.Serializable
 @Serializable data object StatsImport : NavKey
 @Serializable data object RuleGuide : NavKey
 @Serializable data class ScoreTraining(val scenarioId: String) : NavKey
+@Serializable data class PracticeToolsHub(val initialTab: Int = 0) : NavKey
+@Serializable data class PitcherRelay(val teamId: Long = 0L) : NavKey

@@ -238,7 +238,11 @@ class PracticePlanEditViewModel(
                         it.groups.any { g -> g.playerIds.isNotEmpty() || g.customPlayerNames.isNotEmpty() }
                 }
                 val groups = if (existingSameCount != null) {
-                    copyRotationGroups(existingSameCount.groups)
+                    copyRotationGroups(
+                        sourceGroups = existingSameCount.groups,
+                        validPlayerIds = participatingPlayerIds.toSet().takeIf { it.isNotEmpty() },
+                        validGuestNames = guestPlayerNames.toSet()
+                    )
                 } else {
                     (1..numStations).map { idx ->
                         RotationGroup(groupName = groupLabelForIndex(idx - 1))

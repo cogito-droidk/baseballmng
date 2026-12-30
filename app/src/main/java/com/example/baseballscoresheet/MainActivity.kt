@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
 
             BaseballScoreSheetTheme(
                 darkTheme = isDarkTheme,
-                themeColor = appSettings.themeColor
+                themeColor = appSettings.themeColor,
+                useRefinedUi = appSettings.useRefinedUi
             ) {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 Surface(

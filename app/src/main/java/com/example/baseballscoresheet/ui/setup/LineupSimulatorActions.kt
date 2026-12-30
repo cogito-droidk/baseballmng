@@ -487,7 +487,8 @@ internal fun handleSimulatorPositionTap(
 
 internal fun applyUseDhChange(
     checked: Boolean,
-    simulatorLineups: SnapshotStateList<GameLineup>
+    simulatorLineups: SnapshotStateList<GameLineup>,
+    maxBattingOrder: Int = 9
 ) {
     if (checked) {
         val pitcherIdx = simulatorLineups.indexOfFirst { it.isStarter && it.position == "ピッチャー" }
@@ -511,12 +512,68 @@ internal fun applyUseDhChange(
         if (pitcherIdx != -1) {
             val pitcher = simulatorLineups[pitcherIdx]
             if (pitcher.battingOrder == 0) {
-                val vacantOrder = (1..9).firstOrNull { o ->
+                val upperOrder = maxOf(9, maxBattingOrder)
+                val vacantOrder = (1..upperOrder).firstOrNull { o ->
                     simulatorLineups.none { it.isStarter && it.battingOrder == o }
                 }
                 if (vacantOrder != null) {
                     simulatorLineups[pitcherIdx] = pitcher.copy(battingOrder = vacantOrder)
                 }
+            }
+        }
+    }
+}
+
+private val trailingOrderTagForRemapRegex = Regex("""([(\uFF08])\d+番([)\uFF09])\s*$""")
+
+/**
+ * 打順変更（orderedIds のインデックス+1が新打順）に合わせて、既存 SubStep の targetBattingOrder と
+ * 末尾の (N番) タグを outPlayerId 基準でリマップする純粋関数。
+ */
+internal fun remapSubStepsForOrder(
+    orderedIds: List<Long>,
+    oldStarterOrderByPlayer: Map<Long, Int>,
+    steps: List<SubStep>
+): List<SubStep> {
+    val newOrderByPlayer = orderedIds.mapIndexed { idx, pid -> pid to (idx + 1) }.toMap()
+    val newOrderByOldOrder = oldStarterOrderByPlayer.mapNotNull { (pid, oldOrder) ->
+        newOrderByPlayer[pid]?.let { newOrder -> oldOrder to newOrder }
+    }.toMap()
+    return steps.map { step ->
+        val outId = step.outPlayerId
+        val resolvedNewOrder = when {
+            outId != null && outId in newOrderByPlayer -> newOrderByPlayer[outId]
+            step.targetBattingOrder != null -> newOrderByOldOrder[step.targetBattingOrder]
+            else -> null
+        } ?: return@map step
+        val updatedDesc = if (trailingOrderTagForRemapRegex.containsMatchIn(step.description)) {
+            trailingOrderTagForRemapRegex.replace(step.description, "$1${resolvedNewOrder}番$2")
+        } else {
+            step.description
+        }
+        step.copy(targetBattingOrder = resolvedNewOrder, description = updatedDesc)
+    }
+}
+
+internal fun applyOrderedLineupWithSubStepRemap(
+    orderedIds: List<Long>,
+    simulatorLineups: SnapshotStateList<GameLineup>,
+    subSteps: SnapshotStateList<SubStep>
+) {
+    val oldStarterOrderByPlayer = simulatorLineups
+        .filter { it.isStarter && it.battingOrder > 0 }
+        .associate { it.playerId to it.battingOrder }
+    orderedIds.forEachIndexed { idx, pid ->
+        val targetIdx = simulatorLineups.indexOfFirst { it.isStarter && it.playerId == pid }
+        if (targetIdx >= 0) {
+            simulatorLineups[targetIdx] = simulatorLineups[targetIdx].copy(battingOrder = idx + 1)
+        }
+    }
+    if (subSteps.isNotEmpty()) {
+        val remapped = remapSubStepsForOrder(orderedIds, oldStarterOrderByPlayer, subSteps.toList())
+        remapped.forEachIndexed { i, updated ->
+            if (subSteps[i] != updated) {
+                subSteps[i] = updated
             }
         }
     }

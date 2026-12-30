@@ -137,17 +137,20 @@ internal fun AddRegisteredVehicleDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddTempVehicleDialog(
-    onAdd: (name: String, driver: String) -> Unit,
+    onAdd: (name: String, driver: String, overrideCapacity: Int?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var tempName by remember { mutableStateOf("") }
     var tempDriver by remember { mutableStateOf("") }
+    var overrideCapacity by remember { mutableStateOf<Int?>(null) }
+    val defaultCapacity = 4
+    val displayCapacity = overrideCapacity ?: defaultCapacity
 
     AppFormBottomSheet(
         title = "臨時車を追加",
         onDismiss = onDismiss,
         confirmText = "追加",
-        onConfirm = { onAdd(tempName, tempDriver) },
+        onConfirm = { onAdd(tempName, tempDriver, overrideCapacity) },
         confirmEnabled = tempName.isNotBlank(),
         dismissText = "キャンセル"
     ) {
@@ -167,6 +170,53 @@ internal fun AddTempVehicleDialog(
             shape = AppInputFieldShape,
             modifier = Modifier.fillMaxWidth()
         )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("乗車定員（1〜8名）", style = MaterialTheme.typography.labelMedium)
+                    if (overrideCapacity != null) {
+                        Text(
+                            text = "手動変更",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (overrideCapacity != null) {
+                    TextButton(onClick = { overrideCapacity = null }) {
+                        Text("戻す")
+                    }
+                }
+            }
+            com.example.baseballscoresheet.ui.components.NumberStepperRow(
+                valueText = "${displayCapacity}名",
+                onDecrement = {
+                    val next = (displayCapacity - 1).coerceIn(
+                        com.example.baseballscoresheet.data.DispatchLogic.MIN_TEMP_CAPACITY,
+                        com.example.baseballscoresheet.data.DispatchLogic.MAX_TEMP_CAPACITY
+                    )
+                    overrideCapacity = if (next == defaultCapacity) null else next
+                },
+                onIncrement = {
+                    val next = (displayCapacity + 1).coerceIn(
+                        com.example.baseballscoresheet.data.DispatchLogic.MIN_TEMP_CAPACITY,
+                        com.example.baseballscoresheet.data.DispatchLogic.MAX_TEMP_CAPACITY
+                    )
+                    overrideCapacity = if (next == defaultCapacity) null else next
+                },
+                canDecrement = displayCapacity > com.example.baseballscoresheet.data.DispatchLogic.MIN_TEMP_CAPACITY,
+                canIncrement = displayCapacity < com.example.baseballscoresheet.data.DispatchLogic.MAX_TEMP_CAPACITY,
+                decrementDescription = "定員を減らす",
+                incrementDescription = "定員を増やす"
+            )
+        }
     }
 }
 

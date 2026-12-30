@@ -47,10 +47,12 @@ class LineupSimulatorViewModel(
         lineups: List<GameLineup>,
         isTeeBall: Boolean,
         isTossBall: Boolean,
-        useDH: Boolean
+        useDH: Boolean,
+        customMaxBattingOrder: Int? = null
     ): LineupValidationResult {
         val starters = lineups.filter { it.isStarter }
-        val maxBattingOrder = if (isTeeBall || isTossBall) 10 else 9
+        val minOrder = minBattingOrder(isTeeBall, isTossBall)
+        val maxBattingOrder = (customMaxBattingOrder ?: minOrder).coerceIn(minOrder, MAX_BATTING_ORDER)
         val requiredPositions = when {
             isTeeBall -> PositionUtils.teeBallPositions
             isTossBall -> PositionUtils.tossBallPositions
@@ -111,13 +113,15 @@ class LineupSimulatorViewModel(
         if (planId != null) {
             repository.insertPlanLineups(planId, lineups)
         }
-        val jsonNotes = Json.encodeToString(subSteps)
+        val simJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        val jsonNotes = simJson.encodeToString(subSteps)
         currentPlan?.let { plan ->
             repository.insertLineupPlan(
                 plan.copy(
                     subNotes = jsonNotes,
                     isTeeBall = isTeeBall,
                     isTossBall = isTossBall,
+                    useDH = useDH,
                     plannedInnings = plannedInnings,
                     divisionId = divisionId
                 )
@@ -131,6 +135,27 @@ class LineupSimulatorViewModel(
     }
 
     companion object {
+        const val MIN_BATTING_ORDER_STANDARD = 9
+        const val MIN_BATTING_ORDER_TEN = 10
+        const val MAX_BATTING_ORDER = 15
+
+        fun minBattingOrder(isTeeBall: Boolean, isTossBall: Boolean): Int =
+            if (isTeeBall || isTossBall) MIN_BATTING_ORDER_TEN else MIN_BATTING_ORDER_STANDARD
+
+        fun maxFieldersFor(isTeeBall: Boolean, isTossBall: Boolean): Int =
+            if (isTeeBall || isTossBall) 10 else 9
+
+        fun resolveBattingOrderModeLabel(
+            orderCount: Int,
+            isTeeBall: Boolean,
+            isTossBall: Boolean
+        ): String = when {
+            isTeeBall || isTossBall -> if (orderCount <= 10) "10人守備" else "全員打ち"
+            orderCount <= 9 -> "標準"
+            orderCount == 10 -> "10人打ち(EP)"
+            else -> "全員打ち"
+        }
+
         fun provideFactory(repository: DataRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

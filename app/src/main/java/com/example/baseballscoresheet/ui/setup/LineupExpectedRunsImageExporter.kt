@@ -33,14 +33,14 @@ object LineupExpectedRunsImageExporter {
         baseline: ExpectedRunsResult? = null,
         lockedSlotIndices: Set<Int> = emptySet(),
         exportDateText: String = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
-    ): Bitmap {
+    ): Bitmap? {
         val width = 1080
         val headerH = 148
         val footerH = 88
         val orderRowsH = (profiles.size.coerceAtLeast(1)) * 54
         val height = (headerH + 420 + orderRowsH + footerH).coerceAtLeast(980)
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = com.example.baseballscoresheet.ui.components.safeCreateBitmap(width, height) ?: return null
         val canvas = Canvas(bitmap)
         canvas.drawColor(COLOR_PAGE_BG)
 
@@ -62,7 +62,7 @@ object LineupExpectedRunsImageExporter {
         }.ifEmpty { listOf("交代上限なし") }.joinToString("・")
         val subtitle = "$ruleLabel ｜ ${innings}回想定 ｜ $changeText ｜ ${result.simulations}試合試算"
         canvas.drawText("期待得点シミュレーション結果", 48f, 66f, titlePaint)
-        canvas.drawText(subtitle, 48f, 112f, subPaint)
+        canvas.drawText(ellipsize(subtitle, subPaint, width - 96f), 48f, 112f, subPaint)
 
         val cardBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -106,7 +106,9 @@ object LineupExpectedRunsImageExporter {
                 textSize = 28f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
-            canvas.drawText("基準案A比: ${LineupExpectedRunsSimulator.formatDiff(diff)}", 680f, y - 10f, diffPaint)
+            val diffText = "基準案A比: ${LineupExpectedRunsSimulator.formatDiff(diff)}"
+            val diffW = diffPaint.measureText(diffText)
+            canvas.drawText(diffText, (width - 68f) - diffW, y - 10f, diffPaint)
         }
 
         // 確率 KPI
@@ -138,11 +140,13 @@ object LineupExpectedRunsImageExporter {
         var cursorX = barLeft
         val segPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         segments.forEach { (ratio, color) ->
-            val w = (barW * ratio.toFloat()).coerceAtLeast(0f)
-            if (w > 0f) {
+            val safeRatio = if (ratio.isFinite()) ratio.coerceIn(0.0, 1.0) else 0.0
+            val w = (barW * safeRatio.toFloat()).coerceAtLeast(0f)
+            if (w > 0f && cursorX < barRight) {
+                val segRight = (cursorX + w).coerceAtMost(barRight)
                 segPaint.color = color
-                canvas.drawRect(cursorX, barTop, cursorX + w, barTop + barH, segPaint)
-                cursorX += w
+                canvas.drawRect(cursorX, barTop, segRight, barTop + barH, segPaint)
+                cursorX = segRight
             }
         }
         canvas.drawRect(barLeft, barTop, barRight, barTop + barH, borderPaint)
@@ -156,16 +160,18 @@ object LineupExpectedRunsImageExporter {
 
         // 打順一覧
         y += 50f
-        canvas.drawText("打順（🔒=固定枠）", barLeft, y, boldPaint)
+        canvas.drawText("打順（[固定]=固定枠）", barLeft, y, boldPaint)
         y += 14f
         canvas.drawLine(barLeft, y, barRight, y, borderPaint)
         y += 34f
         profiles.forEachIndexed { idx, p ->
-            val lockMark = if (idx in lockedSlotIndices) " 🔒" else ""
+            val lockMark = if (idx in lockedSlotIndices) " [固定]" else ""
             val contrib = result.slotContributions.getOrNull(idx)
                 ?.let { "${LineupExpectedRunsSimulator.formatRuns(it)}点" }
                 ?: "-"
-            canvas.drawText("${idx + 1}番  ${p.playerName}$lockMark", barLeft, y, bodyPaint)
+            val nameMaxW = 640f - barLeft - 24f
+            val nameText = ellipsize("${idx + 1}番  ${p.playerName}$lockMark", bodyPaint, nameMaxW)
+            canvas.drawText(nameText, barLeft, y, bodyPaint)
             canvas.drawText(
                 "出塁率 ${LineupExpectedRunsSimulator.formatPercent(p.obpEstimate)}   貢献 $contrib",
                 640f,
@@ -184,5 +190,18 @@ object LineupExpectedRunsImageExporter {
         canvas.drawText(dateText, width - 48f - dateW, footerLineY + 50f, mutedPaint)
 
         return bitmap
+    }
+
+    private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        if (end > 1 && Character.isHighSurrogate(text[end - 1])) {
+            end--
+        }
+        return text.substring(0, end) + "…"
     }
 }

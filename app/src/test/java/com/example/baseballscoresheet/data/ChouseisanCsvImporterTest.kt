@@ -490,4 +490,34 @@ class ChouseisanCsvImporterTest {
         assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加せず"))
         assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加むり"))
     }
+
+    @Test
+    fun parseStatusSymbol_treatsPartialAttendanceAsPresent_andWarnsUnclosedQuote() {
+        assertEquals(AttendanceStatus.PRESENT, ChouseisanCsvImporter.parseStatusSymbol("午前欠席・午後参加"))
+        assertEquals(AttendanceStatus.PRESENT, ChouseisanCsvImporter.parseStatusSymbol("参加（午前欠）"))
+
+        val unclosedCsv = "日程,山田\n5/1,\"○".toByteArray(Charsets.UTF_8)
+        val parsed = ChouseisanCsvImporter.parseCsv(
+            bytes = unclosedCsv,
+            eligiblePlayers = emptyList(),
+            eligibleCoaches = emptyList()
+        )
+        assertTrue(parsed.warnings.any { it.contains("引用符") })
+    }
+
+    @Test
+    fun parseStatusSymbol_prioritizesUndecidedOverPartialParticipation() {
+        assertEquals(AttendanceStatus.UNDECIDED, ChouseisanCsvImporter.parseStatusSymbol("参加予定（午前・午後とも未定）"))
+        assertEquals(AttendanceStatus.UNDECIDED, ChouseisanCsvImporter.parseStatusSymbol("参加（午前・午後・調整中）"))
+    }
+
+    @Test
+    fun parseStatusSymbol_prioritizesExplicitAbsentPrefixOverUndecided() {
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加不可（詳細未定）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席NG（調整中）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加出来ません（調整中）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("参加できない（未定）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席出来ません（未定）"))
+        assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席できない（未定）"))
+    }
 }

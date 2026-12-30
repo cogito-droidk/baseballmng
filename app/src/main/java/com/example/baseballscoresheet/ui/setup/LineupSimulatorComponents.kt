@@ -73,14 +73,26 @@ fun SimPositionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val brush = player?.getMultiColorBrush()
+    val isDarkSlot = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
+    val brush = player?.getMultiColorBrush(isDark = isDarkSlot)
         ?: if (player == null) {
-            Brush.linearGradient(listOf(Color(0xFFFFEBEE), Color(0xFFFFEBEE))) // 薄い赤（未設定）
+            val emptyBg = if (isDarkSlot) Color(0xFF3D161A) else Color(0xFFFFEBEE)
+            Brush.linearGradient(listOf(emptyBg, emptyBg))
         } else {
             Brush.linearGradient(listOf(Color.LightGray.copy(alpha = 0.4f), Color.LightGray.copy(alpha = 0.4f)))
         }
-    val textColor = if (player != null) Color(0xFF0F172A) else Color(0xFFDC2626)
-    val labelColor = if (player != null) Color(0xFF1E293B) else Color(0xFFDC2626)
+    val textColor = when {
+        player != null && isDarkSlot -> Color(0xFFF1F5F9)
+        player != null -> Color(0xFF0F172A)
+        isDarkSlot -> Color(0xFFFCA5A5)
+        else -> Color(0xFFDC2626)
+    }
+    val labelColor = when {
+        player != null && isDarkSlot -> Color(0xFFCBD5E1)
+        player != null -> Color(0xFF1E293B)
+        isDarkSlot -> Color(0xFFFCA5A5)
+        else -> Color(0xFFDC2626)
+    }
 
     val borderColor = when {
         isSelected -> Color(0xFFFF9800)

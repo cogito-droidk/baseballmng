@@ -46,6 +46,7 @@ import com.example.baseballscoresheet.theme.BallGreen
 import com.example.baseballscoresheet.theme.ButtonBall
 import com.example.baseballscoresheet.theme.ButtonFoul
 import com.example.baseballscoresheet.theme.ButtonStrike
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.theme.OutRed
 import com.example.baseballscoresheet.theme.StrikeAmber
 import com.example.baseballscoresheet.ui.components.ClampFontScale
@@ -65,13 +66,16 @@ internal fun UmpireBsoBoardCard(
     onOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val refined = LocalRefinedUi.current
     val buttonHeight = if (isCompactHeight) 38.dp else 46.dp
     // BSOボード (引き締まった適正サイズ固定 + 大きめの打者何人目ラベル)
-    ClampFontScale(maxFontScale = 1.15f) {
+    ClampFontScale(maxFontScale = if (refined) 1.06f else 1.15f) {
         Card(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            colors = CardDefaults.cardColors(
+                containerColor = if (refined) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerLow
+            ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -85,13 +89,13 @@ internal fun UmpireBsoBoardCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = if (refined) Color.Transparent else MaterialTheme.colorScheme.surface,
+                border = if (refined) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AppSpacing.md, vertical = 6.dp),
+                        .padding(horizontal = if (refined) 2.dp else AppSpacing.md, vertical = if (refined) 3.dp else 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -115,7 +119,11 @@ internal fun UmpireBsoBoardCard(
                             )
                             Text(
                                 text = "$batterNumber",
-                                fontSize = 24.sp,
+                                style = if (refined) {
+                                    MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", fontSize = 24.sp)
+                                } else {
+                                    MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp)
+                                },
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -137,12 +145,17 @@ internal fun UmpireBsoBoardCard(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = 2.dp)
                                 )
                             }
                         }
                     }
                 }
+            }
+            if (refined) {
+                androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             // Ball (エメラルドグリーン)
@@ -261,8 +274,10 @@ internal fun UmpireActionButtonRow(
     onUndo: () -> Unit,
     onNextBatter: () -> Unit
 ) {
+    val refined = LocalRefinedUi.current
     val buttonHeight = if (isCompactHeight) 42.dp else 46.dp
-    ClampFontScale(maxFontScale = 1.15f) {
+    val actionShape = RoundedCornerShape(if (refined) 8.dp else 10.dp)
+    ClampFontScale(maxFontScale = if (refined) 1.06f else 1.15f) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
@@ -272,16 +287,16 @@ internal fun UmpireActionButtonRow(
                 onClick = onUndo,
                 contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = 4.dp),
                 modifier = Modifier.weight(1f).heightIn(min = buttonHeight),
-                shape = RoundedCornerShape(10.dp),
+                shape = actionShape,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 )
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "戻す", modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "戻す", modifier = Modifier.size(if (refined) 16.dp else 18.dp))
                 Spacer(modifier = Modifier.width(AppSpacing.xs))
-                Text("1球戻す", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("1球戻す", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
 
             // 出塁 / 次打者（安打・死球で+1球加算して次打者へ）
@@ -289,7 +304,7 @@ internal fun UmpireActionButtonRow(
                 onClick = onNextBatter,
                 contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = 4.dp),
                 modifier = Modifier.weight(1.35f).heightIn(min = buttonHeight),
-                shape = RoundedCornerShape(10.dp),
+                shape = actionShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer

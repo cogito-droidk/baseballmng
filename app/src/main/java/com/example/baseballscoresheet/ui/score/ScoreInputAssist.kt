@@ -61,12 +61,16 @@ internal object ScoreInputAssist {
         }
 
     /**
-     * 安打後の追加エラー候補野手リスト（1..9）を返す。
+     * 安打後の追加エラー候補野手リスト（1..maxFielders）を返す。
      * ステップ2で選択した打球方向の野手（例: 左中間 [7, 8] → [7, 8, ...]）を先頭に優先配置する。
      */
-    fun prioritizeExtraErrorFielders(selectedFielders: List<Int>): List<Int> {
-        val preferred = selectedFielders.filter { it in 1..9 }.distinct()
-        val rest = (1..9).filter { it !in preferred }
+    fun prioritizeExtraErrorFielders(
+        selectedFielders: List<Int>,
+        maxFielders: Int = 9
+    ): List<Int> {
+        val validRange = 1..maxFielders.coerceAtLeast(1)
+        val preferred = selectedFielders.filter { it in validRange }.distinct()
+        val rest = validRange.filter { it !in preferred }
         return preferred + rest
     }
 

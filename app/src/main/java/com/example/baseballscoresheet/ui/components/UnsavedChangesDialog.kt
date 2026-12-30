@@ -41,11 +41,11 @@ fun UnsavedChangesDialog(
         dismissButton = {
             if (onSaveAndExit != null) {
                 androidx.compose.foundation.layout.Row {
-                    TextButton(onClick = onDiscard) {
-                        Text("破棄して戻る", color = MaterialTheme.colorScheme.error)
-                    }
                     TextButton(onClick = onDismiss) {
                         Text("キャンセル")
+                    }
+                    TextButton(onClick = onDiscard) {
+                        Text("破棄して戻る", color = MaterialTheme.colorScheme.error)
                     }
                 }
             } else {

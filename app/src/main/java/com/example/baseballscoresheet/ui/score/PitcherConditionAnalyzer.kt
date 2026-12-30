@@ -125,8 +125,18 @@ fun analyzePitcherCondition(
         .takeLast(10)
         .map { isStrikePitchResult(it) }
 
-    val walks = pitcherRecords.count { it.playResultDetail in PlayClassification.WALK_DETAILS }
-    val hbp = pitcherRecords.count { it.playResultDetail in PlayClassification.HBP_DETAILS }
+    val walks = pitcherRecords.count {
+        it.eventType != PitchRecord.EVENT_RUNNER &&
+            it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+            it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+            it.playResultDetail in PlayClassification.WALK_DETAILS
+    }
+    val hbp = pitcherRecords.count {
+        it.eventType != PitchRecord.EVENT_RUNNER &&
+            it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+            it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+            it.playResultDetail in PlayClassification.HBP_DETAILS
+    }
     val hasConsecutiveWalks = detectConsecutiveWalks(pitcherRecords)
 
     val byInning = pitcherRecords
@@ -186,8 +196,18 @@ fun buildInningChangeBanner(
         .toList()
 
     val countedAll = inningRecords.filter { PlayClassification.isCountedPitch(it) }
-    val walksAll = inningRecords.count { it.playResultDetail in PlayClassification.WALK_DETAILS }
-    val hbpAll = inningRecords.count { it.playResultDetail in PlayClassification.HBP_DETAILS }
+    val walksAll = inningRecords.count {
+        it.eventType != PitchRecord.EVENT_RUNNER &&
+            it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+            it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+            it.playResultDetail in PlayClassification.WALK_DETAILS
+    }
+    val hbpAll = inningRecords.count {
+        it.eventType != PitchRecord.EVENT_RUNNER &&
+            it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
+            it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
+            it.playResultDetail in PlayClassification.HBP_DETAILS
+    }
     if (countedAll.isEmpty() && walksAll == 0 && hbpAll == 0) return null
 
     val nameMap = allPlayers.associate { it.id to it.name }

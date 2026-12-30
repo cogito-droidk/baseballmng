@@ -93,14 +93,14 @@ fun FastTranscribeScreen(
     )
     val state by vm.uiState.collectAsState()
 
-    var selectedDirection by remember { mutableStateOf<FastTranscribeDirection?>(null) }
-    var selectedRunnerBase by remember { mutableStateOf<Int?>(null) }
-    var showSubstitutionSheet by remember { mutableStateOf(false) }
-    var showPitchSupplementSheet by remember { mutableStateOf(false) }
-    var showFinishConfirmDialog by remember { mutableStateOf(false) }
+    var selectedDirection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<FastTranscribeDirection?>(null) }
+    var selectedRunnerBase by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
+    var showSubstitutionSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showPitchSupplementSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showFinishConfirmDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var isFinishing by remember { mutableStateOf(false) }
     var editingRecord by remember { mutableStateOf<PitchRecord?>(null) }
-    var showGridTop by remember { mutableStateOf(true) }
+    var showGridTop by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
 
     val activeBases = remember(state.liveState.runner1, state.liveState.runner2, state.liveState.runner3) {
         FastTranscribeEngine.activeRunnerBases(state.liveState)

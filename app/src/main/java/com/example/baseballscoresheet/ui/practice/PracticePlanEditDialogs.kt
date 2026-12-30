@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import com.example.baseballscoresheet.ui.icons.outlined.Schedule
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.example.baseballscoresheet.ui.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
@@ -419,6 +418,42 @@ fun TwoTeamEditDialog(
     }
 
     var refreshKey by remember { mutableIntStateOf(0) }
+    var strengthBalanceSeed by remember { mutableLongStateOf(0L) }
+    var lastPowerDiff by remember { mutableStateOf<Double?>(null) }
+
+    val balanceEntries = remember(targetPlayers) {
+        com.example.baseballscoresheet.data.TeamBalancerLogic.buildEntries(
+            players = targetPlayers,
+            abilityProfiles = emptyMap()
+        )
+    }
+
+    fun shuffleByStrength() {
+        if (targetPlayers.isEmpty() && guestPlayerNames.isEmpty()) {
+            AppToast.show("対象の選手がいません")
+            return
+        }
+        val nextSeed = strengthBalanceSeed + 1L
+        strengthBalanceSeed = nextSeed
+        val result = com.example.baseballscoresheet.data.TeamBalancerLogic.balanceTeams(
+            players = balanceEntries,
+            seed = System.currentTimeMillis() + nextSeed * 31L,
+            balanceBattery = true
+        )
+        val shuffledGuests = guestPlayerNames.shuffled(kotlin.random.Random(nextSeed))
+        val guestHalf = (shuffledGuests.size + 1) / 2
+        groups[0] = groups[0].copy(
+            playerIds = result.redTeam.map { it.playerId },
+            customPlayerNames = shuffledGuests.take(guestHalf)
+        )
+        groups[1] = groups[1].copy(
+            playerIds = result.whiteTeam.map { it.playerId },
+            customPlayerNames = shuffledGuests.drop(guestHalf)
+        )
+        lastPowerDiff = result.powerDiff
+        refreshKey++
+        AppToast.show("戦力均等に2チーム分けしました")
+    }
 
     fun shuffleByGrade() {
         if (targetPlayers.isEmpty() && guestPlayerNames.isEmpty()) {
@@ -433,6 +468,7 @@ fun TwoTeamEditDialog(
         )
         groups[0] = groups[0].copy(playerIds = distributed[0].playerIds, customPlayerNames = distributed[0].customPlayerNames)
         groups[1] = groups[1].copy(playerIds = distributed[1].playerIds, customPlayerNames = distributed[1].customPlayerNames)
+        lastPowerDiff = null
         refreshKey++
         AppToast.show("学年均等に2チーム分けしました")
     }
@@ -450,6 +486,7 @@ fun TwoTeamEditDialog(
         )
         groups[0] = groups[0].copy(playerIds = distributed[0].playerIds, customPlayerNames = distributed[0].customPlayerNames)
         groups[1] = groups[1].copy(playerIds = distributed[1].playerIds, customPlayerNames = distributed[1].customPlayerNames)
+        lastPowerDiff = null
         refreshKey++
         AppToast.show("ランダムに2チーム分けしました")
     }
@@ -466,7 +503,7 @@ fun TwoTeamEditDialog(
                 type = PracticeItemType.TWO_TEAM,
                 title = title.trim().ifBlank { "2班分けメニュー" },
                 category = category,
-                durationMinutes = (durationMinutes.toIntOrNull() ?: 60).coerceAtLeast(0),
+                durationMinutes = (durationMinutes.toIntOrNull() ?: 60).coerceIn(1, 600),
                 rounds = 1,
                 location = location.trim(),
                 notes = notes.trim(),
@@ -511,7 +548,7 @@ fun TwoTeamEditDialog(
             ) {
                 OutlinedTextField(
                     value = durationMinutes,
-                    onValueChange = { durationMinutes = it.filter(Char::isDigit) },
+                    onValueChange = { durationMinutes = it.filter(Char::isDigit).take(3) },
                     label = { Text("時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = AppInputFieldShape,
@@ -537,23 +574,75 @@ fun TwoTeamEditDialog(
 
             HorizontalDivider()
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = { shuffleByGrade() },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("学年均等分け", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "自動チーム分け（${targetPlayers.size + guestPlayerNames.size}名）",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    lastPowerDiff?.let { diff ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = String.format(java.util.Locale.US, "戦力差 %.1f", diff),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
-                OutlinedButton(
-                    onClick = { shuffleRandomly() },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("ランダム分け", style = MaterialTheme.typography.labelMedium)
+                    Button(
+                        onClick = { shuffleByStrength() },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "戦力均等",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { shuffleByGrade() },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "学年均等",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { shuffleRandomly() },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "ランダム",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -958,11 +1047,11 @@ fun PresetManagerDialog(
                         id = editingPreset?.id ?: System.currentTimeMillis(),
                         title = formTitle.trim(),
                         displayLabel = formLabel.trim(),
-                        durationMinutes = (formDuration.toIntOrNull() ?: 15).coerceAtLeast(1),
+                        durationMinutes = (formDuration.toIntOrNull() ?: 15).coerceIn(1, 600),
                         category = formCategory,
                         type = formType,
                         rounds = if (formType == PracticeItemType.ROTATION) (formRounds.toIntOrNull() ?: 3).coerceIn(2, 6) else 1,
-                        restBetweenRoundsMinutes = if (formType == PracticeItemType.ROTATION) (formRest.toIntOrNull() ?: 0).coerceAtLeast(0) else 0,
+                        restBetweenRoundsMinutes = if (formType == PracticeItemType.ROTATION) (formRest.toIntOrNull() ?: 0).coerceIn(0, 60) else 0,
                         notes = formNotes.trim()
                     )
                     onSavePreset(newPreset)
@@ -1018,7 +1107,7 @@ fun PresetManagerDialog(
                 }
                 OutlinedTextField(
                     value = formDuration,
-                    onValueChange = { formDuration = it },
+                    onValueChange = { formDuration = it.filter(Char::isDigit).take(3) },
                     label = { Text(if (formType == PracticeItemType.ROTATION) "1セット時間 (分)" else "所要時間 (分)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = AppInputFieldShape,
@@ -1028,7 +1117,7 @@ fun PresetManagerDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = formRounds,
-                            onValueChange = { formRounds = it },
+                            onValueChange = { formRounds = it.filter(Char::isDigit).take(2) },
                             label = { Text("箇所・セット数") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = AppInputFieldShape,
@@ -1036,7 +1125,7 @@ fun PresetManagerDialog(
                         )
                         OutlinedTextField(
                             value = formRest,
-                            onValueChange = { formRest = it },
+                            onValueChange = { formRest = it.filter(Char::isDigit).take(3) },
                             label = { Text("給水休憩 (分)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = AppInputFieldShape,

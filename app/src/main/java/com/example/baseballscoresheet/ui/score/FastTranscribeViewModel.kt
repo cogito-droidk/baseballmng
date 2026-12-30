@@ -100,6 +100,32 @@ class FastTranscribeViewModel(
         val game = games.find { it.id == gameId }
             ?: return@combine FastTranscribeUiState(isLoading = false, game = null)
 
+        buildSnapshot(
+            game = game,
+            teams = teams,
+            players = players,
+            allLineups = allLineups,
+            allSubs = allSubs,
+            allRecords = allRecords,
+            undoStack = undoStack,
+            lastLog = lastLog
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = FastTranscribeUiState(isLoading = true)
+    )
+
+    private fun buildSnapshot(
+        game: Game,
+        teams: List<Team>,
+        players: List<Player>,
+        allLineups: List<GameLineup>,
+        allSubs: List<GameSubstitution>,
+        allRecords: List<PitchRecord>,
+        undoStack: List<FastTranscribeUndoEntry>,
+        lastLog: String
+    ): FastTranscribeUiState {
         val gameLineups = allLineups.filter { it.gameId == gameId }
         val gameSubs = allSubs.filter { it.gameId == gameId }
         val gameRecords = allRecords.filter { it.gameId == gameId }.sortedBy { it.id }
@@ -112,7 +138,7 @@ class FastTranscribeViewModel(
         val activeIndex = if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex
         val batterLineup = activeOrder.getOrNull(activeIndex)
         val currentBatter = players.find { it.id == batterLineup?.playerId }
-        val orderNum = batterLineup?.battingOrder ?: ((activeIndex) + 1)
+        val orderNum = batterLineup?.battingOrder ?: (activeIndex + 1)
 
         val defenseTeamId = if (live.isTop) game.homeTeamId else game.visitorTeamId
         val defenseOrder = if (live.isTop) homeOrder else visitorOrder
@@ -132,7 +158,7 @@ class FastTranscribeViewModel(
             lastRealRecord?.let { formatRecordSummary(it, players, includeInning = true) }.orEmpty()
         }
 
-        FastTranscribeUiState(
+        return FastTranscribeUiState(
             isLoading = false,
             game = game,
             visitorTeam = teams.find { it.id == game.visitorTeamId },
@@ -149,13 +175,24 @@ class FastTranscribeViewModel(
             currentPitcher = currentPitcher,
             lastAtBatRecord = lastAtBat,
             lastLogSummary = computedLog,
-            canUndo = undoStack.isNotEmpty()
+            canUndo = undoStack.isNotEmpty() || gameRecords.isNotEmpty()
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = FastTranscribeUiState(isLoading = true)
-    )
+    }
+
+    private fun currentSnapshot(): FastTranscribeUiState {
+        val game = repository.games.value.find { it.id == gameId }
+            ?: return FastTranscribeUiState(isLoading = false, game = null)
+        return buildSnapshot(
+            game = game,
+            teams = repository.teams.value,
+            players = repository.players.value,
+            allLineups = repository.lineups.value,
+            allSubs = repository.substitutions.value,
+            allRecords = repository.pitchRecords.value,
+            undoStack = _undoStack.value,
+            lastLog = _lastLog.value
+        )
+    }
 
     fun recordAtBat(
         kind: FastTranscribeAtBatKind,
@@ -163,7 +200,7 @@ class FastTranscribeViewModel(
     ) {
         viewModelScope.launch {
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 if (game.isFinished) return@withLock
                 val batterId = state.currentBatter?.id ?: -1L
@@ -192,7 +229,7 @@ class FastTranscribeViewModel(
     ) {
         viewModelScope.launch {
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 if (game.isFinished) return@withLock
                 val pitcherId = state.currentPitcher?.id ?: -1L
@@ -215,8 +252,8 @@ class FastTranscribeViewModel(
     fun adjustPreviousAtBat(adjustKind: FastTranscribeAdvanceAdjustKind) {
         viewModelScope.launch {
             recordMutex.withLock {
-                if (uiState.value.game?.isFinished == true) return@withLock
-                val state = uiState.value
+                val state = currentSnapshot()
+                if (state.game?.isFinished == true) return@withLock
                 val prev = state.lastAtBatRecord ?: return@withLock
                 val updated = FastTranscribeEngine.adjustPreviousAtBatRecord(prev, adjustKind) ?: return@withLock
                 repository.insertPitchRecord(updated)
@@ -240,7 +277,7 @@ class FastTranscribeViewModel(
         viewModelScope.launch {
             var applied = false
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 if (game.isFinished) return@withLock
                 val beforeLineups = state.lineups
@@ -295,7 +332,7 @@ class FastTranscribeViewModel(
         viewModelScope.launch {
             var addedCount = 0
             recordMutex.withLock {
-                val state = uiState.value
+                val state = currentSnapshot()
                 val game = state.game ?: return@withLock
                 if (game.isFinished) return@withLock
                 val existingCounted = state.pitchRecords.count { rec ->
@@ -336,7 +373,8 @@ class FastTranscribeViewModel(
     ) {
         viewModelScope.launch {
             recordMutex.withLock {
-                if (uiState.value.game?.isFinished == true) return@withLock
+                val state = currentSnapshot()
+                if (state.game?.isFinished == true) return@withLock
                 val updated = applyPlayRecordEdit(
                     record = record,
                     selectedFielders = selectedFielders,
@@ -358,7 +396,7 @@ class FastTranscribeViewModel(
                 normalized.filter { it.id != finalAfter.id }.forEach { repository.insertPitchRecord(it) }
                 // 過去セル編集後は直前 Undo スナップショットとの不整合を防ぐため Undo スタックをリセット
                 _undoStack.value = emptyList()
-                _lastLog.value = "修正保存: ${formatRecordSummary(finalAfter, uiState.value.allPlayers, includeInning = true)}"
+                _lastLog.value = "修正保存: ${formatRecordSummary(finalAfter, state.allPlayers, includeInning = true)}"
             }
         }
     }
@@ -366,8 +404,15 @@ class FastTranscribeViewModel(
     fun undo() {
         viewModelScope.launch {
             recordMutex.withLock {
-                if (uiState.value.game?.isFinished == true) return@withLock
-                val entry = _undoStack.value.lastOrNull() ?: return@withLock
+                val state = currentSnapshot()
+                if (state.game?.isFinished == true) return@withLock
+                val entry = _undoStack.value.lastOrNull()
+                if (entry == null) {
+                    val lastRecord = state.pitchRecords.lastOrNull() ?: return@withLock
+                    repository.deletePitchRecord(lastRecord.id)
+                    _lastLog.value = "直前の記録を取り消しました"
+                    return@withLock
+                }
                 _undoStack.update { it.dropLast(1) }
 
                 entry.previousRecord?.let { prev ->
@@ -380,7 +425,7 @@ class FastTranscribeViewModel(
                     repository.deleteSubstitutions(listOf(sub.id))
                 }
                 entry.lineupsBefore?.let { prevLineups ->
-                    val game = uiState.value.game
+                    val game = state.game
                     if (game != null) {
                         repository.insertTeamLineups(
                             gameId = game.id,
@@ -406,7 +451,7 @@ class FastTranscribeViewModel(
             var finishedId: Long? = null
             recordMutex.withLock {
                 if (isFinishingGame) return@withLock
-                val game = uiState.value.game ?: return@withLock
+                val game = repository.games.value.find { it.id == gameId } ?: return@withLock
                 if (game.isFinished) {
                     finishedId = game.id
                     return@withLock

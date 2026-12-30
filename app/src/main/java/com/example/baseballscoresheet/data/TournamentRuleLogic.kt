@@ -14,7 +14,8 @@ data class GameSetupRuleState(
     val batterAroundChangeEnabled: Boolean = false,
     val battingOrderRule: TournamentBattingOrderRule = TournamentBattingOrderRule.STANDARD,
     val ballFormat: TournamentBallFormat = TournamentBallFormat.STANDARD,
-    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE
+    val tieBreakerDefault: TournamentTieBreakerDefault = TournamentTieBreakerDefault.NONE,
+    val mercyRules: List<MercyRuleCondition> = emptyList()
 ) {
     val effectiveChangeRuleRunsLimit: Int?
         get() = changeRuleRunsLimit?.takeIf { it > 0 } ?: if (changeRule5RunsEnabled) 5 else null
@@ -33,7 +34,8 @@ data class GameSetupRuleState(
             batterAroundChangeEnabled = batterAroundChangeEnabled,
             battingOrderRule = battingOrderRule,
             ballFormat = ballFormat,
-            tieBreakerDefault = tieBreakerDefault
+            tieBreakerDefault = tieBreakerDefault,
+            mercyRules = mercyRules
         )
     }
 }
@@ -124,7 +126,8 @@ object TournamentRuleLogic {
             batterAroundChangeEnabled = safe.batterAroundChangeEnabled,
             battingOrderRule = safe.battingOrderRule,
             ballFormat = safe.ballFormat,
-            tieBreakerDefault = safe.tieBreakerDefault
+            tieBreakerDefault = safe.tieBreakerDefault,
+            mercyRules = safe.mercyRules
         )
     }
 
@@ -300,6 +303,12 @@ object TournamentRuleLogic {
         if (safe.tieBreakerDefault != TournamentTieBreakerDefault.NONE) {
             parts.add("TB:${safe.tieBreakerDefault.shortLabel}")
         }
+        if (safe.mercyRules.isNotEmpty()) {
+            val mercyText = safe.mercyRules
+                .sortedBy { it.inning }
+                .joinToString("/") { "${it.inning}回${it.runDiff}差" }
+            parts.add("コールド:$mercyText")
+        }
         return parts.joinToString(" ・ ")
     }
 
@@ -323,4 +332,122 @@ object TournamentRuleLogic {
      */
     fun formatRuleSummary(state: GameSetupRuleState): String =
         formatRuleSummary(state.toRuleConfig())
+
+    /**
+     * 現在のイニング・表裏・スコア・規定イニング・コールド規定からコールド状態を判定する（#129）。
+     * 最終回以降や未設定時は null を返す。
+     */
+    fun evaluateMercyRule(
+        inning: Int,
+        isTop: Boolean,
+        outs: Int,
+        visitorScore: Int,
+        homeScore: Int,
+        myTeamIsHome: Boolean,
+        maxInnings: Int,
+        mercyRules: List<MercyRuleCondition>
+    ): MercyRuleEvaluation? {
+        if (mercyRules.isEmpty() || inning >= maxInnings) return null
+        val sortedRules = mercyRules
+            .filter { it.inning in 1 until maxInnings && it.runDiff > 0 }
+            .sortedBy { it.inning }
+        if (sortedRules.isEmpty()) return null
+
+        val arrivedRule = sortedRules
+            .filter { it.inning <= inning }
+            .minByOrNull { it.runDiff }
+        val activeRule = arrivedRule ?: sortedRules.firstOrNull { it.inning > inning } ?: return null
+        val targetInning = activeRule.inning
+        val targetDiff = activeRule.runDiff
+
+        val visitorLead = visitorScore - homeScore
+        val homeLead = homeScore - visitorScore
+        val myLead = if (myTeamIsHome) homeLead else visitorLead
+
+        val isTopEnded = isTop && outs >= 3
+        val isBottomEnded = !isTop && outs >= 3
+
+        val isCalledNow = arrivedRule != null && when {
+            isTop && homeLead >= arrivedRule.runDiff && isTopEnded -> true
+            !isTop && homeLead >= arrivedRule.runDiff -> true // サヨナラコールド成立
+            !isTop && visitorLead >= arrivedRule.runDiff && isBottomEnded -> true
+            else -> false
+        }
+        if (isCalledNow) {
+            return MercyRuleEvaluation(
+                state = MercyRuleState.CALLED,
+                targetInning = arrivedRule.inning,
+                targetRunDiff = arrivedRule.runDiff,
+                runsNeeded = 0,
+                label = "点差コールド成立"
+            )
+        }
+
+        val isPendingEnd = arrivedRule != null &&
+            (isTop || outs < 3) &&
+            visitorLead >= arrivedRule.runDiff
+        if (isPendingEnd) {
+            val runsToAvoid = (visitorLead - arrivedRule.runDiff + 1).coerceAtLeast(1)
+            val label = if (myTeamIsHome) {
+                "${inning}回裏で${runsToAvoid}点返さないとコールド"
+            } else {
+                "${inning}回裏終了でコールド圏内"
+            }
+            return MercyRuleEvaluation(
+                state = MercyRuleState.PENDING_HALF_END,
+                targetInning = arrivedRule.inning,
+                targetRunDiff = arrivedRule.runDiff,
+                runsNeeded = if (myTeamIsHome) runsToAvoid else 0,
+                label = label
+            )
+        }
+
+        return if (myLead >= 0) {
+            val label = if (myLead >= targetDiff) {
+                "コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
+            } else {
+                val needed = (targetDiff - myLead).coerceAtLeast(1)
+                "あと${needed}点で${targetInning}回コールド"
+            }
+            val needed = (targetDiff - myLead).coerceAtLeast(0)
+            MercyRuleEvaluation(
+                state = MercyRuleState.LEADING_APPROACHING,
+                targetInning = targetInning,
+                targetRunDiff = targetDiff,
+                runsNeeded = needed,
+                label = label
+            )
+        } else {
+            val oppLead = -myLead
+            val label = if (oppLead >= targetDiff) {
+                "コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
+            } else {
+                val allowed = (targetDiff - oppLead).coerceAtLeast(1)
+                "あと${allowed}点失うと${targetInning}回コールド"
+            }
+            val allowed = (targetDiff - oppLead).coerceAtLeast(0)
+            MercyRuleEvaluation(
+                state = MercyRuleState.TRAILING_DANGER,
+                targetInning = targetInning,
+                targetRunDiff = targetDiff,
+                runsNeeded = allowed,
+                label = label
+            )
+        }
+    }
 }
+
+enum class MercyRuleState {
+    LEADING_APPROACHING,
+    PENDING_HALF_END,
+    TRAILING_DANGER,
+    CALLED
+}
+
+data class MercyRuleEvaluation(
+    val state: MercyRuleState,
+    val targetInning: Int,
+    val targetRunDiff: Int,
+    val runsNeeded: Int,
+    val label: String
+)

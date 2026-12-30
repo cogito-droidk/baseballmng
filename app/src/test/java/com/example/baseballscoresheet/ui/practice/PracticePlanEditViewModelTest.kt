@@ -196,4 +196,39 @@ class PracticePlanEditViewModelTest {
         assertEquals(1, zeroRoundRot.stations.size)
         assertEquals(1, zeroRoundRot.groups.size)
     }
+
+    @Test
+    fun buildPresetItem_rotationFiltersExcludedPlayersAndGuests() = runBlocking {
+        val repo = createRepo()
+        val vm = PracticePlanEditViewModel(repo)
+        val existingRot = PracticeItem(
+            id = "rot-existing",
+            type = PracticeItemType.ROTATION,
+            title = "前回ローテ",
+            category = "打撃",
+            durationMinutes = 10,
+            rounds = 2,
+            groups = listOf(
+                RotationGroup("A班", playerIds = listOf(1L, 2L), customPlayerNames = listOf("ゲストA", "除外ゲスト")),
+                RotationGroup("B班", playerIds = listOf(3L, 4L), customPlayerNames = emptyList())
+            )
+        )
+        val added = vm.buildPresetItem(
+            title = "ローテ",
+            category = "打撃",
+            duration = 10,
+            type = PracticeItemType.ROTATION,
+            rounds = 2,
+            restMinutes = 0,
+            notes = "",
+            participatingCoaches = emptyList(),
+            participatingPlayerIds = listOf(1L, 3L),
+            guestPlayerNames = listOf("ゲストA"),
+            rotationStationTemplates = emptyList(),
+            existingItems = listOf(existingRot)
+        )
+        assertEquals(listOf(1L), added.groups[0].playerIds)
+        assertEquals(listOf("ゲストA"), added.groups[0].customPlayerNames)
+        assertEquals(listOf(3L), added.groups[1].playerIds)
+    }
 }

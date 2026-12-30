@@ -94,7 +94,7 @@ object StatsExporter {
             )
             batterCustom.forEach { m ->
                 val v = CustomMetricEvaluator.evaluateBatter(m.formula, b)
-                cols.add(CustomMetricEvaluator.formatValue(v, m.format))
+                cols.add(csvEscape(CustomMetricEvaluator.formatValue(v, m.format)))
             }
             sb.appendLine(cols.joinToString(","))
         }
@@ -150,7 +150,7 @@ object StatsExporter {
             )
             pitcherCustom.forEach { m ->
                 val v = CustomMetricEvaluator.evaluatePitcher(m.formula, p)
-                cols.add(CustomMetricEvaluator.formatValue(v, m.format))
+                cols.add(csvEscape(CustomMetricEvaluator.formatValue(v, m.format)))
             }
             sb.appendLine(cols.joinToString(","))
         }
@@ -237,7 +237,8 @@ object StatsExporter {
 
     internal fun csvEscape(value: String): String {
         val firstMeaningful = value.firstOrNull { ch ->
-            !(ch.isWhitespace() || Character.isSpaceChar(ch) || ch.isISOControl() || ch == '\u200B' || ch == '\uFEFF')
+            !(ch.isWhitespace() || Character.isSpaceChar(ch) || ch.isISOControl() ||
+                Character.getType(ch) == Character.FORMAT.toInt())
         }
         val isDangerous = (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) ||
             (firstMeaningful != null && firstMeaningful in charArrayOf('=', '+', '-', '@'))

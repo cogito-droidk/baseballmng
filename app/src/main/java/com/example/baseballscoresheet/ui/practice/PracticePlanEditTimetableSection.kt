@@ -164,23 +164,35 @@ internal fun LazyListScope.practiceTimetableItems(
         val showPeriodHeader = effectivePeriodFilter == 0 && period != PracticeSessionPeriod.LUNCH && period != prevPeriod
         val isBreak = isBreakCategory(item.category) && item.type == PracticeItemType.GENERAL
 
-        val onDuplicate: () -> Unit = { onDuplicateItem(index, item) }
+        val onDuplicate: () -> Unit = {
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx in items.indices) {
+                onDuplicateItem(currentIdx, item)
+            }
+        }
         val onEdit: () -> Unit = { onEditItem(item) }
         val onMoveUp: () -> Unit = {
-            if (index > 0) {
-                val temp = items[index]
-                items[index] = items[index - 1]
-                items[index - 1] = temp
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx > 0) {
+                val temp = items[currentIdx]
+                items[currentIdx] = items[currentIdx - 1]
+                items[currentIdx - 1] = temp
             }
         }
         val onMoveDown: () -> Unit = {
-            if (index < items.size - 1) {
-                val temp = items[index]
-                items[index] = items[index + 1]
-                items[index + 1] = temp
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx in 0 until items.lastIndex) {
+                val temp = items[currentIdx]
+                items[currentIdx] = items[currentIdx + 1]
+                items[currentIdx + 1] = temp
             }
         }
-        val onDelete: () -> Unit = { items.removeAt(index) }
+        val onDelete: () -> Unit = {
+            val currentIdx = items.indexOfFirst { it.id == item.id }
+            if (currentIdx in items.indices) {
+                items.removeAt(currentIdx)
+            }
+        }
 
         if (showPeriodHeader) {
             PracticePeriodSectionBanner(period = period, isDark = isDark)
@@ -433,16 +445,29 @@ internal fun PracticeMenuItemCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val isDarkCat = com.example.baseballscoresheet.theme.LocalIsDarkTheme.current
                             parsedCats.forEach { cat ->
                                 Surface(
-                                    color = when (cat) {
-                                        "守備" -> Color(0xFFE0F2FE)
-                                        "攻撃" -> Color(0xFFFFE4E6)
-                                        "走塁" -> Color(0xFFDCFCE7)
-                                        "パート" -> Color(0xFFE0E7FF)
-                                        "試合" -> Color(0xFFFEF3C7)
-                                        "休憩" -> Color(0xFFF3F4F6)
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    color = if (isDarkCat) {
+                                        when (cat) {
+                                            "守備" -> Color(0xFF0C2D48)
+                                            "攻撃" -> Color(0xFF4C0F1D)
+                                            "走塁" -> Color(0xFF143522)
+                                            "パート" -> Color(0xFF1E1B4B)
+                                            "試合" -> Color(0xFF3B280A)
+                                            "休憩" -> Color(0xFF252E38)
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                    } else {
+                                        when (cat) {
+                                            "守備" -> Color(0xFFE0F2FE)
+                                            "攻撃" -> Color(0xFFFFE4E6)
+                                            "走塁" -> Color(0xFFDCFCE7)
+                                            "パート" -> Color(0xFFE0E7FF)
+                                            "試合" -> Color(0xFFFEF3C7)
+                                            "休憩" -> Color(0xFFF3F4F6)
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
+                                        }
                                     },
                                     shape = RoundedCornerShape(4.dp)
                                 ) {
@@ -458,14 +483,26 @@ internal fun PracticeMenuItemCard(
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = when (cat) {
-                                            "守備" -> Color(0xFF0369A1)
-                                            "攻撃" -> Color(0xFFBE123C)
-                                            "走塁" -> Color(0xFF15803D)
-                                            "パート" -> Color(0xFF3730A3)
-                                            "試合" -> Color(0xFFB45309)
-                                            "休憩" -> Color(0xFF4B5563)
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isDarkCat) {
+                                            when (cat) {
+                                                "守備" -> Color(0xFF7DD3FC)
+                                                "攻撃" -> Color(0xFFFDA4AF)
+                                                "走塁" -> Color(0xFF86EFAC)
+                                                "パート" -> Color(0xFFA5B4FC)
+                                                "試合" -> Color(0xFFFCD34D)
+                                                "休憩" -> Color(0xFFCBD5E1)
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        } else {
+                                            when (cat) {
+                                                "守備" -> Color(0xFF0369A1)
+                                                "攻撃" -> Color(0xFFBE123C)
+                                                "走塁" -> Color(0xFF15803D)
+                                                "パート" -> Color(0xFF3730A3)
+                                                "試合" -> Color(0xFFB45309)
+                                                "休憩" -> Color(0xFF4B5563)
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         },
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )

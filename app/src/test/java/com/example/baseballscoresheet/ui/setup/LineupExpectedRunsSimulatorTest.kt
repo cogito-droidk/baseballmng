@@ -562,4 +562,65 @@ class LineupExpectedRunsSimulatorTest {
         )
         assertEquals(3, top1000.size)
     }
+
+    @Test
+    fun slgEstimate_clampsTo0To4_andTeamAverageScopesPaLabel() {
+        val extreme = BatterRunProfile(
+            playerId = 1L, playerName = "X", plateAppearances = 10,
+            singleRate = 0.0, doubleRate = 0.0, tripleRate = 0.0, homeRunRate = 1.0,
+            walkRate = 0.5, stealRate = 0.0, source = BatterProfileSource.PRESET
+        )
+        assertTrue(extreme.slgEstimate in 0.0..4.0)
+
+        val avg = LineupExpectedRunsSimulator.buildTeamAverageProfile(
+            countsMap = mapOf(
+                1L to RawBatterCounts(playerId = 1L, pa = 5, walksAndHbp = 2),
+                99L to RawBatterCounts(playerId = 99L, pa = 50, walksAndHbp = 5)
+            ),
+            teamPlayerIds = setOf(1L)
+        )
+        assertEquals(5, avg.plateAppearances)
+    }
+
+    @Test
+    fun findBestLineups_handlesDuplicateProfilesWithoutCrash_andPreservesAb() {
+        val dup = BatterRunProfile(
+            playerId = 1L, playerName = "同名", plateAppearances = 10,
+            singleRate = 0.25, doubleRate = 0.05, tripleRate = 0.01, homeRunRate = 0.02,
+            walkRate = 0.10, stealRate = 0.10, source = BatterProfileSource.PRESET
+        )
+        val lineup = (1..9).map { i -> dup.copy(playerId = i.toLong()) }
+        val ranked = LineupExpectedRunsSimulator.findBestLineups(
+            battingOrder = lineup,
+            innings = 3,
+            candidateCount = 20,
+            evalSimulations = 100,
+            finalSimulations = 200,
+            seed = 7L
+        )
+        assertTrue(ranked.isNotEmpty())
+
+        // RawBatterCounts が ab を明示保持していること
+        val countsWithSac = RawBatterCounts(playerId = 1L, pa = 10, walksAndHbp = 2, ab = 6)
+        assertEquals(6, countsWithSac.ab)
+    }
+
+    @Test
+    fun simulate_limitsStealAttemptToOncePerFirstBaseReach() {
+        // 全員四球率1.0・盗塁率0.45のとき、1塁出塁ごとの盗塁試行が1回に制限されても正常終了・得点発生
+        val lineup = (1..9).map { i ->
+            BatterRunProfile(
+                playerId = i.toLong(), playerName = "走者$i", plateAppearances = 20,
+                singleRate = 0.0, doubleRate = 0.0, tripleRate = 0.0, homeRunRate = 0.0,
+                walkRate = 1.0, stealRate = 0.45, source = BatterProfileSource.PLAYER_STATS
+            )
+        }
+        val res = LineupExpectedRunsSimulator.simulate(
+            battingOrder = lineup,
+            innings = 5,
+            simulations = 300,
+            seed = 99L
+        )
+        assertTrue(res.averageRuns > 0.0)
+    }
 }

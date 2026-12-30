@@ -116,6 +116,7 @@ enum class ScoreInputMode(val label: String, val description: String) {
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeColor: AppThemeColor = AppThemeColor.GREEN,
+    val useRefinedUi: Boolean = false,
     val defaultSheetInnings: Int = DEFAULT_SHEET_INNINGS,
     val scorebookSymbols: ScorebookSymbols = ScorebookSymbols(),
     val defaultStatsPeriod: String = "THIS_FISCAL_YEAR",

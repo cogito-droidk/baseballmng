@@ -38,7 +38,8 @@ class ReleaseQualityGuardTest {
         val declaredPermissions = permissionRegex.findAll(m).map { it.groupValues[1] }.toSet()
         val allowedPermissions = setOf(
             "android.permission.VIBRATE",
-            "android.permission.INTERNET"
+            "android.permission.INTERNET",
+            "android.permission.RECORD_AUDIO"
         )
         val unexpectedPermissions = declaredPermissions - allowedPermissions
         assertTrue(
@@ -653,6 +654,58 @@ class ReleaseQualityGuardTest {
             }
         assertTrue(
             "pointerInput keys must not contain callback lambdas (use rememberUpdatedState instead): $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun uiCode_usesOutlinedArrowBackInsteadOfFilled() {
+        val hits = productionKotlinFiles()
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { it.contains("Icons.AutoMirrored.Filled.ArrowBack") }
+            }
+            .map { it.name }
+        assertTrue(
+            "Use Icons.AutoMirrored.Outlined.ArrowBack instead of Filled: $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun uiCode_textButtonDoesNotOverridePrimaryTextColor() {
+        val textButtonBlockRegex = Regex("""TextButton\s*\([^)]*\)\s*\{[^}]*Text\([^)]*color\s*=\s*MaterialTheme\.colorScheme\.primary[^)]*\)""")
+        val hits = productionKotlinFiles()
+            .filter { file -> textButtonBlockRegex.containsMatchIn(file.readText()) }
+            .map { it.name }
+        assertTrue(
+            "Do not force color = MaterialTheme.colorScheme.primary inside TextButton Text (breaks disabled state): $hits",
+            hits.isEmpty()
+        )
+    }
+
+    @Test
+    fun uiCode_unifiesDuplicateAndCopyWording() {
+        val forbiddenPhrases = listOf(
+            "\"コピーして新規作成\"",
+            "\"コピーを作成\"",
+            "\"このプランをコピーして新規作成\"",
+            "\"テキストコピー\""
+        )
+        val hits = mutableListOf<String>()
+        productionKotlinFiles().forEach { file ->
+            file.readLines().forEachIndexed { idx, line ->
+                val code = line.substringBefore("//")
+                forbiddenPhrases.forEach { phrase ->
+                    if (code.contains(phrase)) {
+                        hits.add("${file.name}:${idx + 1}: $phrase")
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Use unified wording (複製 / テキストをコピー): $hits",
             hits.isEmpty()
         )
     }

@@ -28,6 +28,9 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import com.example.baseballscoresheet.ui.components.rememberPitchHaptics
+import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Assignment
+import com.example.baseballscoresheet.ui.icons.outlined.ReportProblem
+import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import com.example.baseballscoresheet.ui.icons.outlined.Vibration
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,6 +69,7 @@ import com.example.baseballscoresheet.data.ScoreInputMode
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
@@ -106,6 +110,29 @@ fun ScoreEntryScreen(
 
     // ローカルUI状態（ダイアログ・シート表示フラグを状態ホルダーへ集約）
     val dialogState = remember { ScoreEntryDialogHostState() }
+    var savedWalkoffDismissed by rememberSaveable(gameId) { mutableStateOf(false) }
+    var savedPromptedTieBreaker by rememberSaveable(gameId) { mutableStateOf("") }
+    var restoredDialogFlags by remember(gameId) { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (savedWalkoffDismissed) dialogState.walkoffDismissed = true
+        if (savedPromptedTieBreaker.isNotBlank()) {
+            dialogState.promptedTieBreakerInnings = savedPromptedTieBreaker
+                .split(',')
+                .mapNotNull { it.toIntOrNull() }
+                .toSet()
+        }
+        restoredDialogFlags = true
+    }
+    LaunchedEffect(dialogState.walkoffDismissed, restoredDialogFlags) {
+        if (restoredDialogFlags) {
+            savedWalkoffDismissed = dialogState.walkoffDismissed
+        }
+    }
+    LaunchedEffect(dialogState.promptedTieBreakerInnings, restoredDialogFlags) {
+        if (restoredDialogFlags) {
+            savedPromptedTieBreaker = dialogState.promptedTieBreakerInnings.sorted().joinToString(",")
+        }
+    }
     val haptics = rememberPitchHaptics(isEnabled = { appSettings.scoreVibrationEnabled })
 
     // 試合ローカルルール・時間制限設定（Gameへ永続化・再開時も保持）
@@ -277,6 +304,8 @@ fun ScoreEntryScreen(
         return
     }
 
+    val refined = LocalRefinedUi.current
+    val maxDeckFontScale = if (refined) 1.06f else 1.15f
     val game = state.game!!
     val visitorAbbr = state.visitorTeam?.abbreviation?.take(5) ?: state.visitorTeam?.name?.take(5) ?: "先攻"
     val homeAbbr = state.homeTeam?.abbreviation?.take(5) ?: state.homeTeam?.name?.take(5) ?: "後攻"
@@ -294,7 +323,11 @@ fun ScoreEntryScreen(
                 title = {
                     Text(
                         text = "$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (refined) {
+                            MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -318,25 +351,41 @@ fun ScoreEntryScreen(
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                             ),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(if (refined) 8.dp else 12.dp),
                             modifier = Modifier
                                 .padding(end = 4.dp)
                                 .height(34.dp)
                         ) {
                             Text(
-                                text = "要確認 ${state.pendingRecords.size}",
+                                text = if (refined) "? 要確認 ${state.pendingRecords.size}" else "要確認 ${state.pendingRecords.size}",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
                     FilledTonalButton(
                         onClick = { dialogState.showLiveSheetDialog = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(if (refined) 8.dp else 12.dp),
                         modifier = Modifier.height(34.dp)
                     ) {
-                        Text("シート", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        if (refined) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Assignment,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = "シート",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     IconButton(onClick = { dialogState.showAssistSettingsSheet = true }) {
                         Icon(
@@ -456,7 +505,7 @@ fun ScoreEntryScreen(
         modifier = modifier
     ) { innerPadding ->
         val topScoreboardSection: @Composable () -> Unit = {
-            ClampFontScale(maxFontScale = 1.15f) {
+            ClampFontScale(maxFontScale = maxDeckFontScale) {
                 // 1. 試合時間バー（開始〜終了時刻＋残り時間＋経過ゲージ）
                 GameTimeBannerCard(
                     startTime = game.startTime,
@@ -473,6 +522,37 @@ fun ScoreEntryScreen(
                     live = live,
                     isGameFinished = game.isFinished
                 )
+
+                // 3. 点差コールド規定リアルタイムチップ（#129・未設定時は非表示）
+                val mercyEval = remember(
+                    game.mercyRules, game.maxInnings, game.isFinished,
+                    live.inning, live.isTop, live.outs,
+                    live.visitorInningScores, live.homeInningScores,
+                    state.homeTeam?.isMyTeam, state.visitorTeam?.isMyTeam
+                ) {
+                    if (game.isFinished || game.mercyRules.isEmpty()) {
+                        null
+                    } else {
+                        com.example.baseballscoresheet.data.TournamentRuleLogic.evaluateMercyRule(
+                            inning = live.inning,
+                            isTop = live.isTop,
+                            outs = live.outs,
+                            visitorScore = live.visitorInningScores.sum(),
+                            homeScore = live.homeInningScores.sum(),
+                            myTeamIsHome = state.homeTeam?.isMyTeam == true && state.visitorTeam?.isMyTeam != true,
+                            maxInnings = game.maxInnings,
+                            mercyRules = game.mercyRules
+                        )
+                    }
+                }
+                mercyEval?.let { eval ->
+                    MercyRuleStatusChip(
+                        evaluation = eval,
+                        onClickCalled = {
+                            dialogState.showFinishGameConfirm = true
+                        }
+                    )
+                }
             }
         }
 
@@ -494,7 +574,7 @@ fun ScoreEntryScreen(
             val isBottomPitcherActive = if (putHomeFirst) !live.isTop else live.isTop
 
             // 対戦ステータスカード（BSO ＋ 投球数両チーム2本/打者/次打者3人：入力ボタンの直上で視認性確保）
-            ClampFontScale(maxFontScale = 1.15f) {
+            ClampFontScale(maxFontScale = maxDeckFontScale) {
                 MatchupStatusCard(
                     state = state,
                     topPitcherLabel = topPitcherLabel,
@@ -522,7 +602,7 @@ fun ScoreEntryScreen(
 
         val centerMainPanel: @Composable (Modifier) -> Unit = { panelModifier ->
             // 中段パネル（左：ランナー表示、右：記録履歴）
-            ClampFontScale(maxFontScale = 1.15f) {
+            ClampFontScale(maxFontScale = maxDeckFontScale) {
                 Row(
                     modifier = panelModifier,
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
@@ -582,7 +662,7 @@ fun ScoreEntryScreen(
         val actionDeck: @Composable (Boolean) -> Unit = { isCompact ->
             val mainBtnH = if (isCompact) 44.dp else 54.dp
             // 4. 下部：カテゴライズされた操作デッキ（投球グループ / 打撃結果グループ / 試合操作バー）
-            ClampFontScale(maxFontScale = 1.15f) {
+            ClampFontScale(maxFontScale = maxDeckFontScale) {
                 Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)
@@ -601,14 +681,14 @@ fun ScoreEntryScreen(
                             val chipFg = if (isDark) Color(0xFF86EFAC) else Color(0xFF166534)
                             Surface(
                                 onClick = { dialogState.showPickoffDialog = true },
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(if (refined) 8.dp else 999.dp),
                                 color = chipBg,
                                 border = BorderStroke(1.dp, chipBorder),
-                                modifier = Modifier.heightIn(min = 36.dp)
+                                modifier = Modifier.heightIn(min = if (refined) 30.dp else 36.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (refined) 3.dp else 6.dp)
                                 ) {
                                     Text(
                                         text = "牽制 ▸",
@@ -638,15 +718,17 @@ fun ScoreEntryScreen(
                                 containerColor = com.example.baseballscoresheet.theme.ButtonBall,
                                 contentColor = Color.White
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(if (refined) 10.dp else 12.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp),
                             modifier = Modifier.weight(1f).height(mainBtnH)
                         ) {
                             Text(
                                 text = if (live.balls == 3) "ボール (四球)" else "● ボール",
-                                fontSize = if (live.balls == 3) 12.sp else 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
+                                fontSize = if (live.balls == 3) 11.5.sp else 14.sp,
+                                fontWeight = if (refined) FontWeight.Bold else FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -861,30 +943,47 @@ fun ScoreEntryScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
+                    val subBtnShape = RoundedCornerShape(if (refined) 8.dp else 12.dp)
                     Button(
                         onClick = { dialogState.showYouthQuickPlaySheet = true },
                         colors = neutralSubButtonColors,
                         border = neutralSubButtonBorder,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = subBtnShape,
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(subBarHeight)
                     ) {
-                        Text("特殊・少年", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (refined) {
+                            Icon(
+                                imageVector = Icons.Outlined.ReportProblem,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                        }
+                        Text("特殊・少年", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
 
                     Button(
                         onClick = { dialogState.showSubstitutionMenuSheet = true },
                         colors = neutralSubButtonColors,
                         border = neutralSubButtonBorder,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = subBtnShape,
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
                             .weight(0.75f)
                             .height(subBarHeight)
                     ) {
-                        Text("交代", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (refined) {
+                            Icon(
+                                imageVector = Icons.Outlined.SwapHoriz,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                        }
+                        Text("交代", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
 
                     Button(
@@ -898,17 +997,26 @@ fun ScoreEntryScreen(
                             neutralSubButtonColors
                         },
                         border = if (isRunLimitReached) null else neutralSubButtonBorder,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = subBtnShape,
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(subBarHeight)
                     ) {
+                        if (refined) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                        }
                         Text(
                             text = if (isRunLimitReached && changeRuleRunsLimit != null) "${changeRuleRunsLimit}点交代" else "攻守交代",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

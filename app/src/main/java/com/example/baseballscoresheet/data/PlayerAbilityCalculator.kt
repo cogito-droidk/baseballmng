@@ -20,13 +20,15 @@ object PlayerAbilityCalculator {
         "ショート" to 6, "遊" to 6, "遊撃手" to 6,
         "レフト" to 7, "左" to 7, "左翼手" to 7,
         "センター" to 8, "中" to 8, "中堅手" to 8,
-        "ライト" to 9, "右" to 9, "右翼手" to 9
+        "ライト" to 9, "右" to 9, "右翼手" to 9,
+        "中セン" to 10, "中セ" to 10
     )
 
     private val POSITION_NUMBER_TO_CANONICAL: Map<Int, String> = mapOf(
         1 to "ピッチャー", 2 to "キャッチャー", 3 to "ファースト",
         4 to "セカンド", 5 to "サード", 6 to "ショート",
-        7 to "レフト", 8 to "センター", 9 to "ライト"
+        7 to "レフト", 8 to "センター", 9 to "ライト",
+        10 to "中セン"
     )
 
     private data class MutableExtraAcc(
@@ -194,6 +196,7 @@ object PlayerAbilityCalculator {
                 caughtStealingAssists = acc.caughtStealingAssists, catcherPassedBalls = acc.catcherPassedBalls, attendanceCount = presentCount,
                 attendanceTotalEvents = totalEvents, attendanceRate = attendanceRate,
                 isRisingTrend = player.id in risingPlayerIds, seasonGamesTotal = seasonGamesTotal,
+                baseInnings = filter.baseInnings,
                 weightedCounts = weightedCountsMap[player.id],
                 lowerOrderPrior = lowerOrderPrior
             )
@@ -247,6 +250,7 @@ object PlayerAbilityCalculator {
         val finalInningPitchers = mutableSetOf<Long>()
 
         var currentDefHalfKey: Pair<Int, Boolean>? = null
+        val pitchingTracker = PitchingResponsibilityTracker()
         val halfInningPinchPitchers = mutableSetOf<Long>()
         val halfInningScoredPitchers = mutableSetOf<Long>()
         val halfInningFacedPitchers = mutableSetOf<Long>()
@@ -260,6 +264,7 @@ object PlayerAbilityCalculator {
             halfInningPinchPitchers.clear()
             halfInningScoredPitchers.clear()
             halfInningFacedPitchers.clear()
+            pitchingTracker.reset()
         }
 
         val lastMyHitId = records.lastOrNull { rec ->
@@ -300,11 +305,21 @@ object PlayerAbilityCalculator {
                     if (rec.batterId in pinchHittersPending) bAcc.pinchHits++
                     if (rec.isBuntHit || (rec.playResultDetail == "単打" && rec.fielderInvolved in 1..6)) bAcc.infieldHits++
                     rec.fielderInvolved?.let { fielder ->
-                        val isLeftBat = playerMap[rec.batterId]?.throwBat?.contains("左打") == true
+                        val throwBat = playerMap[rec.batterId]?.throwBat.orEmpty()
+                        val isSwitchBat = throwBat.contains("両打")
+                        val isLeftBat = throwBat.contains("左打")
                         when (fielder) {
                             1, 2, 8 -> bAcc.centerHits++
-                            5, 6, 7 -> if (isLeftBat) bAcc.oppositeHits++ else bAcc.pullHits++
-                            3, 4, 9 -> if (isLeftBat) bAcc.pullHits++ else bAcc.oppositeHits++
+                            5, 6, 7 -> when {
+                                isSwitchBat -> Unit
+                                isLeftBat -> bAcc.oppositeHits++
+                                else -> bAcc.pullHits++
+                            }
+                            3, 4, 9 -> when {
+                                isSwitchBat -> Unit
+                                isLeftBat -> bAcc.pullHits++
+                                else -> bAcc.oppositeHits++
+                            }
                         }
                     }
                 }
@@ -318,24 +333,44 @@ object PlayerAbilityCalculator {
                     finalInningPitchers.clear()
                 }
 
-                val pId = rec.pitcherId
-                accMap[pId]?.let { pAcc ->
-                    pAcc.participatedGameIds.add(game.id)
-                    registerPosition(pAcc, game.id, 1)
-                    fielders[1] = pId
-                    if (pId !in pitcherOrder) pitcherOrder.add(pId)
-                    if (rec.inning == maxDefensiveInning) finalInningPitchers.add(pId)
-                    val outs = PlayClassification.computeOutsRecorded(rec)
-                    pitcherOuts[pId] = (pitcherOuts[pId] ?: 0) + outs
-                    totalDefensiveOuts += outs
-                    pitcherRuns[pId] = (pitcherRuns[pId] ?: 0) + rec.runsScored.coerceAtLeast(0)
-                    if (PlayClassification.isPlateAppearance(rec)) halfInningFacedPitchers.add(pId)
-                    if (isRisp(rec.runnerStatusBefore)) halfInningPinchPitchers.add(pId)
-                    if (rec.runsScored > 0) halfInningScoredPitchers.add(pId)
-                }
+                val isInningChange = rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ"
+                val isSubstitution = rec.eventType == PitchRecord.EVENT_SUBSTITUTION || rec.pitchResult == "選手交代"
+                when {
+                    isInningChange -> {
+                        flushDefensiveHalfInning()
+                        currentDefHalfKey = null
+                    }
+                    isSubstitution -> applySubstitutionToTracker(pitchingTracker, rec)
+                    else -> {
+                        val resp = pitchingTracker.processPlay(rec)
+                        val pId = rec.pitcherId
+                        accMap[pId]?.let { pAcc ->
+                            pAcc.participatedGameIds.add(game.id)
+                            registerPosition(pAcc, game.id, 1)
+                            fielders[1] = pId
+                            if (pId !in pitcherOrder) pitcherOrder.add(pId)
+                            if (rec.inning == maxDefensiveInning) finalInningPitchers.add(pId)
+                            pitcherOuts[pId] = (pitcherOuts[pId] ?: 0) + resp.outsAdded
+                            totalDefensiveOuts += resp.outsAdded
+                            if (PlayClassification.isPlateAppearance(rec)) halfInningFacedPitchers.add(pId)
+                            if (isRisp(rec.runnerStatusBefore)) halfInningPinchPitchers.add(pId)
+                        }
+                        for (attr in resp.runAttributions.filter { it.runsAllowed > 0 && it.pitcherId in accMap }) {
+                            pitcherRuns[attr.pitcherId] = (pitcherRuns[attr.pitcherId] ?: 0) + attr.runsAllowed
+                            halfInningScoredPitchers.add(attr.pitcherId)
+                        }
 
-                recordDefensivePlayExtras(game.id, rec, fielders, accMap)
-                oppScore += rec.runsScored.coerceAtLeast(0)
+                        recordDefensivePlayExtras(
+                            gameId = game.id,
+                            rec = rec,
+                            fielders = fielders,
+                            accMap = accMap,
+                            isTeeBall = game.isTeeBall,
+                            isTossBall = game.isTossBall
+                        )
+                        oppScore += rec.runsScored.coerceAtLeast(0)
+                    }
+                }
             }
         }
 
@@ -365,14 +400,27 @@ object PlayerAbilityCalculator {
         }
     }
 
+    private fun applySubstitutionToTracker(tracker: PitchingResponsibilityTracker, rec: PitchRecord) {
+        val subBase = rec.subBase
+        val subNewId = rec.subNewPlayerId ?: return
+        if (subBase != null && subBase in 1..3 && subNewId > 0L) {
+            tracker.onPinchRunner(subBase, subNewId)
+        } else if (rec.batterId > 0L) {
+            tracker.onPinchHitter(rec.batterId, subNewId)
+        }
+    }
+
     private fun recordDefensivePlayExtras(
         gameId: Long,
         rec: PitchRecord,
         fielders: Map<Int, Long>,
-        accMap: Map<Long, MutableExtraAcc>
+        accMap: Map<Long, MutableExtraAcc>,
+        isTeeBall: Boolean = false,
+        isTossBall: Boolean = false
     ) {
+        val validFielders = PlayClassification.validFielderRange(isTeeBall = isTeeBall, isTossBall = isTossBall)
         listOfNotNull(rec.errorFielder, rec.secondaryErrorFielder)
-            .filter { it in 1..9 }
+            .filter { it in validFielders }
             .forEach { errPos ->
                 val fAcc = fielders[errPos]?.let { accMap[it] } ?: return@forEach
                 fAcc.defensiveErrors++
@@ -382,20 +430,29 @@ object PlayerAbilityCalculator {
         val isDoublePlay = PlayClassification.computeOutsRecorded(rec) >= 2 || rec.playResultDetail == "併殺打"
         val dpCredited = mutableSetOf<Long>()
         val assistCredited = mutableSetOf<Long>()
+        var hasParsedSequence = false
         listOfNotNull(rec.playSequence, rec.runnerOutSequence).forEach { seq ->
-            val nums = parseFielderSequence(seq)
+            val nums = parseFielderSequence(seq, validFielders)
+            if (nums.isNotEmpty()) hasParsedSequence = true
             if (nums.size >= 2) {
                 nums.dropLast(1).distinct().forEach { pos ->
                     val fId = fielders[pos] ?: return@forEach
                     if (!assistCredited.add(fId)) return@forEach
                     val fAcc = accMap[fId] ?: return@forEach
                     fAcc.assists++
-                    if (pos in 7..9) fAcc.outfieldAssists++
+                    if (pos in 7..10) fAcc.outfieldAssists++
                 }
             }
             if (isDoublePlay) {
                 nums.distinct().forEach { pos ->
                     val fId = fielders[pos] ?: return@forEach
+                    if (dpCredited.add(fId)) accMap[fId]?.let { it.doublePlays++ }
+                }
+            }
+        }
+        if (!hasParsedSequence && isDoublePlay) {
+            rec.fielderInvolved?.takeIf { it in validFielders }?.let { pos ->
+                fielders[pos]?.let { fId ->
                     if (dpCredited.add(fId)) accMap[fId]?.let { it.doublePlays++ }
                 }
             }
@@ -473,7 +530,7 @@ object PlayerAbilityCalculator {
             (18.0 + slgScore + isoScore + hrBonus).roundToInt().coerceIn(0, 99)
         } else 28
 
-        val speed = if (b != null && (b.games > 0 || input.gamesPlayed > 0)) {
+        val baseSpeed = if (b != null && (b.games > 0 || input.gamesPlayed > 0)) {
             val games = maxOf(b.games, input.gamesPlayed, 1)
             val effectiveSbRate = BattingSkillEstimator.smoothRate(
                 weightedSuccesses = wSteals,
@@ -493,6 +550,7 @@ object PlayerAbilityCalculator {
             val extraSpeed = (b.triples * 5.0 + input.infieldHits * 3.0 + b.runs * 0.45).coerceAtMost(21.0)
             (20.0 + sbScore + sbTotalBonus + extraSpeed).roundToInt().coerceIn(0, 99)
         } else 30
+        val speed = baseSpeed.coerceIn(0, 99)
 
         val eye = if (wPa > 0.0 || (b != null && b.pa > 0)) {
             val effectiveObp = BattingSkillEstimator.smoothRate(
@@ -666,7 +724,7 @@ object PlayerAbilityCalculator {
         when (posNum) {
             2 -> acc.catcherGameIds.add(gameId)
             in 3..6 -> acc.infieldGameIds.add(gameId)
-            in 7..9 -> acc.outfieldGameIds.add(gameId)
+            in 7..10 -> acc.outfieldGameIds.add(gameId)
         }
     }
 
@@ -712,8 +770,8 @@ object PlayerAbilityCalculator {
         return errorless to maxStreak
     }
 
-    private fun parseFielderSequence(seq: String): List<Int> =
-        seq.split("-", "・", " ", "→").mapNotNull { it.trim().toIntOrNull()?.takeIf { n -> n in 1..9 } }
+    private fun parseFielderSequence(seq: String, validFielders: IntRange = 1..10): List<Int> =
+        seq.split("-", "・", ".", " ", "→").mapNotNull { it.trim().toIntOrNull()?.takeIf { n -> n in validFielders } }
 
     private fun isRisp(runnerStatusBefore: String): Boolean =
         runnerStatusBefore.length >= 3 && (runnerStatusBefore[1] == '1' || runnerStatusBefore[2] == '1')

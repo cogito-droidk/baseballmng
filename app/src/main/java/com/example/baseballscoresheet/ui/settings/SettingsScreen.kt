@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.BuildConfig
 import com.example.baseballscoresheet.data.AppBackupData
@@ -167,6 +169,7 @@ fun SettingsScreen(
     SettingsScreenContent(
         themeMode = appSettings.themeMode,
         themeColor = appSettings.themeColor,
+        useRefinedUi = appSettings.useRefinedUi,
         defaultSheetInnings = appSettings.defaultSheetInnings,
         scoreInputMode = appSettings.scoreInputMode,
         scorebookSymbols = appSettings.scorebookSymbols,
@@ -187,6 +190,7 @@ fun SettingsScreen(
         onBack = onBack,
         onSelectThemeMode = { viewModel.updateThemeMode(it) },
         onSelectThemeColor = { viewModel.updateThemeColor(it) },
+        onToggleUseRefinedUi = { viewModel.updateUseRefinedUi(it) },
         onSelectDefaultSheetInnings = { viewModel.updateDefaultSheetInnings(it) },
         onSelectScoreInputMode = { viewModel.updateScoreInputMode(it) },
         onToggleAutoCheckAppUpdate = { viewModel.updateAutoCheckAppUpdate(it) },
@@ -224,7 +228,7 @@ fun SettingsScreen(
             pendingExportMode = PendingExportMode.SHARE
         },
         onImportClick = {
-            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            importLauncher.safeLaunch(arrayOf("application/json", "text/plain", "*/*"), context)
         },
         onCopyVersionInfo = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -250,7 +254,7 @@ fun SettingsScreen(
                 pendingExportMode = null
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.JAPAN).format(Date())
                 if (mode == PendingExportMode.SAVE_FILE) {
-                    exportLauncher.launch("bebomane_backup_$timestamp.json")
+                    exportLauncher.safeLaunch("bebomane_backup_$timestamp.json", context)
                 } else {
                     scope.launch {
                         isProcessing = true
@@ -484,6 +488,7 @@ private enum class MasterListType(
 private fun SettingsScreenContent(
     themeMode: ThemeMode,
     themeColor: AppThemeColor,
+    useRefinedUi: Boolean = false,
     defaultSheetInnings: Int,
     scoreInputMode: com.example.baseballscoresheet.data.ScoreInputMode = com.example.baseballscoresheet.data.ScoreInputMode.STANDARD,
     scorebookSymbols: ScorebookSymbols,
@@ -498,6 +503,7 @@ private fun SettingsScreenContent(
     onBack: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemeColor: (AppThemeColor) -> Unit,
+    onToggleUseRefinedUi: (Boolean) -> Unit = {},
     onSelectDefaultSheetInnings: (Int) -> Unit,
     onSelectScoreInputMode: (com.example.baseballscoresheet.data.ScoreInputMode) -> Unit = {},
     onToggleAutoCheckAppUpdate: (Boolean) -> Unit = {},
@@ -532,12 +538,13 @@ private fun SettingsScreenContent(
             maxWidth = ResponsiveMaxWidth.Form,
             modifier = Modifier.padding(innerPadding)
         ) {
+            val refined = LocalRefinedUi.current
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = if (refined) 12.dp else 16.dp, vertical = if (refined) 10.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (refined) 10.dp else 16.dp)
             ) {
             // テーマ設定カード
             // カラーテーマ＆テーマカラー設定カード（省スペース構成）
@@ -658,6 +665,35 @@ private fun SettingsScreenContent(
                                 }
                             }
                         }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // 新デザインUI（プレビュー）切替
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "新デザインUI（プレビュー）",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "角丸・余白・ボトムシート・文字拡大対応の新UIを試せます（いつでも元に戻せます）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = useRefinedUi,
+                            onCheckedChange = onToggleUseRefinedUi
+                        )
                     }
                 }
             }
@@ -929,40 +965,6 @@ private fun SettingsScreenContent(
                         Switch(
                             checked = autoCheckAppUpdate,
                             onCheckedChange = onToggleAutoCheckAppUpdate
-                        )
-                    }
-                    val context = LocalContext.current
-                    var changeSummaryEnabled by remember {
-                        mutableStateOf(
-                            com.example.baseballscoresheet.ui.score.PitcherConditionPrefs.isChangeSummaryEnabled(context)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "攻守交代時に投手サマリーを表示",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "3アウトの攻守交代時に、その回の投球数・ストライク率・四球数を1行で控えめに表示します。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = changeSummaryEnabled,
-                            onCheckedChange = { enabled ->
-                                changeSummaryEnabled = enabled
-                                com.example.baseballscoresheet.ui.score.PitcherConditionPrefs.setChangeSummaryEnabled(context, enabled)
-                            }
                         )
                     }
                     OutlinedButton(

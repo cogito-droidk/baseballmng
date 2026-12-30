@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
@@ -15,6 +16,7 @@ import com.example.baseballscoresheet.ui.player.PlayerManagerScreen
 import com.example.baseballscoresheet.ui.setup.GameSetupScreen
 import com.example.baseballscoresheet.ui.setup.LineupPlanListScreen
 import com.example.baseballscoresheet.ui.setup.LineupSimulatorScreen
+import com.example.baseballscoresheet.ui.setup.PitcherRelayScreen
 import com.example.baseballscoresheet.ui.score.FastTranscribeScreen
 import com.example.baseballscoresheet.ui.score.ScoreEntryScreen
 import com.example.baseballscoresheet.ui.score.ScoreModeScreen
@@ -38,6 +40,7 @@ import com.example.baseballscoresheet.ui.settings.SettingsScreen
 import com.example.baseballscoresheet.ui.stats.ManualGameEntryScreen
 import com.example.baseballscoresheet.ui.stats.StatsImportScreen
 import com.example.baseballscoresheet.ui.stats.TeamStatsScreen
+import com.example.baseballscoresheet.ui.practicetools.PracticeToolsHubScreen
 
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -90,17 +93,20 @@ fun MainNavigation(repository: DataRepository) {
     },
     entryProvider =
       entryProvider {
+        fun pushUnique(key: NavKey) {
+          if (backStack.lastOrNull() != key) backStack.add(key)
+        }
         entry<Home> {
           HomeScreen(
             repository = repository,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
         }
         entry<ScoreMode> {
           ScoreModeScreen(
             repository = repository,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -108,7 +114,7 @@ fun MainNavigation(repository: DataRepository) {
         entry<TeamManager> {
           TeamManagerScreen(
             repository = repository,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -125,22 +131,22 @@ fun MainNavigation(repository: DataRepository) {
           GameSetupScreen(
             repository = repository,
             onNavigateToSimulator = { planId, teamId ->
-              backStack.add(LineupSimulator(planId, teamId))
+              pushUnique(LineupSimulator(planId, teamId))
             },
             onNavigateToPlayerManager = { teamId ->
-              backStack.add(PlayerManager(teamId))
+              pushUnique(PlayerManager(teamId))
             },
             onStartGame = { gameId ->
               if (backStack.lastOrNull() is GameSetup) {
                 backStack.removeLastOrNull()
               }
-              backStack.add(ScoreEntry(gameId))
+              pushUnique(ScoreEntry(gameId))
             },
             onStartFastTranscribe = { gameId ->
               if (backStack.lastOrNull() is GameSetup) {
                 backStack.removeLastOrNull()
               }
-              backStack.add(FastTranscribe(gameId))
+              pushUnique(FastTranscribe(gameId))
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -151,13 +157,13 @@ fun MainNavigation(repository: DataRepository) {
             repository = repository,
             gameId = key.gameId,
             onNavigateToPositionEdit = { isTop ->
-              backStack.add(PositionEdit(key.gameId, isTop))
+              pushUnique(PositionEdit(key.gameId, isTop))
             },
             onGameFinished = { gameId ->
               if (backStack.lastOrNull() is ScoreEntry) {
                 backStack.removeLastOrNull()
               }
-              backStack.add(GameDetail(gameId, fromGameFinished = true))
+              pushUnique(GameDetail(gameId, fromGameFinished = true))
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -171,7 +177,7 @@ fun MainNavigation(repository: DataRepository) {
               if (backStack.lastOrNull() is FastTranscribe) {
                 backStack.removeLastOrNull()
               }
-              backStack.add(GameDetail(gameId, fromGameFinished = true))
+              pushUnique(GameDetail(gameId, fromGameFinished = true))
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -196,7 +202,7 @@ fun MainNavigation(repository: DataRepository) {
               if (backStack.lastOrNull() is GameDetail) {
                 backStack.removeLastOrNull()
               }
-              backStack.add(ScoreEntry(resumeGameId))
+              pushUnique(ScoreEntry(resumeGameId))
             },
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -206,7 +212,7 @@ fun MainNavigation(repository: DataRepository) {
           LineupPlanListScreen(
             repository = repository,
             onNavigateToSimulator = { planId, teamId ->
-              backStack.add(LineupSimulator(planId, teamId))
+              pushUnique(LineupSimulator(planId, teamId))
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -218,7 +224,7 @@ fun MainNavigation(repository: DataRepository) {
             repository = repository,
             planId = key.planId,
             teamId = key.teamId,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -245,13 +251,13 @@ fun MainNavigation(repository: DataRepository) {
           PracticePlanListScreen(
             repository = repository,
             onNavigateToView = { planId, teamId ->
-              backStack.add(PracticePlanEdit(planId = planId, teamId = teamId, isCopy = false, isReadOnly = true))
+              pushUnique(PracticePlanEdit(planId = planId, teamId = teamId, isCopy = false, isReadOnly = true))
             },
             onNavigateToEdit = { planId, teamId, isCopy ->
-              backStack.add(PracticePlanEdit(planId, teamId, isCopy))
+              pushUnique(PracticePlanEdit(planId, teamId, isCopy))
             },
             onNavigateToAnalytics = {
-              backStack.add(PracticeAnalytics)
+              pushUnique(PracticeAnalytics)
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -282,7 +288,7 @@ fun MainNavigation(repository: DataRepository) {
           AttendanceListScreen(
             repository = repository,
             onNavigateToEdit = { recordId, teamId, isCopy ->
-              backStack.add(AttendanceEdit(recordId, teamId, isCopy))
+              pushUnique(AttendanceEdit(recordId, teamId, isCopy))
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -304,10 +310,10 @@ fun MainNavigation(repository: DataRepository) {
           DispatchPlanListScreen(
             repository = repository,
             onNavigateToEdit = { planId, teamId, isCopy ->
-              backStack.add(DispatchPlanEdit(planId, teamId, isCopy))
+              pushUnique(DispatchPlanEdit(planId, teamId, isCopy))
             },
             onNavigateToVehicleManager = {
-              backStack.add(VehicleManager)
+              pushUnique(VehicleManager)
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -321,7 +327,7 @@ fun MainNavigation(repository: DataRepository) {
             teamId = key.teamId,
             isCopy = key.isCopy,
             onNavigateToVehicleManager = {
-              backStack.add(VehicleManager)
+              pushUnique(VehicleManager)
             },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
@@ -339,7 +345,7 @@ fun MainNavigation(repository: DataRepository) {
         entry<DrillNoteList> {
           DrillNoteListScreen(
             repository = repository,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -349,7 +355,7 @@ fun MainNavigation(repository: DataRepository) {
           DrillNoteDetailScreen(
             noteId = key.noteId,
             repository = repository,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -359,7 +365,7 @@ fun MainNavigation(repository: DataRepository) {
           DrillNoteEditScreen(
             noteId = key.noteId,
             repository = repository,
-            onItemClick = { navKey -> backStack.add(navKey) },
+            onItemClick = { navKey -> pushUnique(navKey) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -376,10 +382,10 @@ fun MainNavigation(repository: DataRepository) {
         entry<TeamStats> {
           TeamStatsScreen(
             repository = repository,
-            onNavigateToManualEntry = { backStack.add(ManualGameEntry()) },
-            onNavigateToManualEdit = { gameId -> backStack.add(ManualGameEntry(editGameId = gameId)) },
-            onNavigateToGameDetail = { gameId -> backStack.add(GameDetail(gameId)) },
-            onNavigateToImport = { backStack.add(StatsImport) },
+            onNavigateToManualEntry = { pushUnique(ManualGameEntry()) },
+            onNavigateToManualEdit = { gameId -> pushUnique(ManualGameEntry(editGameId = gameId)) },
+            onNavigateToGameDetail = { gameId -> pushUnique(GameDetail(gameId)) },
+            onNavigateToImport = { pushUnique(StatsImport) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
@@ -414,13 +420,31 @@ fun MainNavigation(repository: DataRepository) {
         entry<ScoreTraining> { key ->
           ScoreTrainingScreen(
             scenarioId = key.scenarioId,
-            onNavigateToRuleGuide = { backStack.add(RuleGuide) },
+            onNavigateToRuleGuide = { pushUnique(RuleGuide) },
             onSwitchScenario = { nextScenarioId ->
               if (backStack.lastOrNull() is ScoreTraining) {
                 backStack.removeLastOrNull()
               }
-              backStack.add(ScoreTraining(nextScenarioId))
+              pushUnique(ScoreTraining(nextScenarioId))
             },
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // 練習ツール（#123 簡易スピードガン・#124 走塁ストップウォッチ・#125 声出しデシベル計）
+        entry<PracticeToolsHub> { key ->
+          PracticeToolsHubScreen(
+            repository = repository,
+            initialTab = key.initialTab,
+            onBack = handleBack,
+            modifier = Modifier.safeDrawingPadding().padding(16.dp)
+          )
+        }
+        // 投手リレー＆球数制限「自動パズル」シミュレーター（#120）
+        entry<PitcherRelay> { key ->
+          PitcherRelayScreen(
+            repository = repository,
+            teamId = key.teamId,
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )

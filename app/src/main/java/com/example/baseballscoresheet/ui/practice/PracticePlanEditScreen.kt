@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +99,10 @@ fun PracticePlanEditScreen(
         allAttendanceRecords.filter { it.teamId == activeTeamId }
     }
     val allDivisions by repository.teamDivisions.collectAsState()
+    val teamSeasons by repository.teamSeasons.collectAsState()
+    val currentSeasonId = remember(teamSeasons, activeTeamId) {
+        teamSeasons.firstOrNull { it.teamId == activeTeamId && it.isCurrent }?.id
+    }
     val teamDivisions = remember(allDivisions, activeTeamId) {
         allDivisions
             .filter { it.teamId == activeTeamId && it.isActive }
@@ -367,7 +373,7 @@ fun PracticePlanEditScreen(
             playerAttendances = playerAttendances.toMap(),
             guestPlayerNames = guestPlayerNames.toList(),
             createdAt = System.currentTimeMillis(),
-            seasonId = if (isCopy || planId == 0L) null else existingPlan?.seasonId,
+            seasonId = if (isCopy || planId == 0L) currentSeasonId else existingPlan?.seasonId,
             isCancelled = isCancelled,
             divisionIds = selectedDivisionIds.distinct()
         )
@@ -673,7 +679,15 @@ private fun PracticePlanEditTopBar(
     isSaving: Boolean = false
 ) {
     TopAppBar(
-        title = { Text(if (isNewOrCopy) "練習計画の新規作成" else "練習計画の編集") },
+        title = {
+            Text(
+                text = if (isNewOrCopy) "練習計画の新規作成" else "練習計画の編集",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         navigationIcon = {
             IconButton(onClick = onBackClick) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")

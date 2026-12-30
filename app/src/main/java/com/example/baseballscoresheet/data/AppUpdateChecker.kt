@@ -41,11 +41,52 @@ object AppUpdateChecker {
     private const val KEY_CACHED_RELEASE_URL = "cached_release_url"
     private const val KEY_CACHED_SUMMARY = "cached_summary"
     private const val KEY_DISMISSED_VERSION = "dismissed_version"
+    private const val KEY_LAST_SEEN_VERSION = "last_seen_app_version"
 
     private const val CONNECT_TIMEOUT_MS = 4_000
     private const val READ_TIMEOUT_MS = 4_000
     private const val MAX_RESPONSE_BYTES = 16 * 1024
     private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+
+    private val releaseNotesByVersion: Map<String, List<String>> = mapOf(
+        "1.5.0" to listOf(
+            "練習メニューの「2班分け」からワンタップで戦力均等分けができるようになりました。",
+            "走塁計測の自己ベストを選手の走力能力値へ反映する連携を接続しました。",
+            "更新通知バナーを1行表示に簡素化し、更新後の初回起動時のみ更新内容を表示します。",
+            "画面回転時の入力・計測状態保持やダークモード表示、UI表記の統一を改善しました。"
+        )
+    )
+
+    fun currentReleaseNotes(versionName: String): List<String> {
+        val normalized = versionName.trim().removePrefix("v").removePrefix("V")
+        return releaseNotesByVersion[normalized].orEmpty()
+    }
+
+    /**
+     * 更新後の初回起動のみ更新内容ダイアログを表示する判定（純粋関数）。
+     * 初回新規インストール（lastSeenVersion が空）ではダイアログを出さず記録のみ行う。
+     */
+    fun shouldShowWhatsNew(
+        lastSeenVersion: String,
+        currentVersion: String,
+        hasNotes: Boolean
+    ): Boolean {
+        val last = lastSeenVersion.trim()
+        val cur = currentVersion.trim()
+        return hasNotes && last.isNotEmpty() && cur.isNotEmpty() && last != cur
+    }
+
+    fun getLastSeenVersion(context: Context): String =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_SEEN_VERSION, "")
+            .orEmpty()
+
+    fun markVersionSeen(context: Context, versionName: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_SEEN_VERSION, versionName.trim())
+            .apply()
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -288,7 +329,11 @@ object AppUpdateChecker {
         }
         val corePart = withoutBuild.substringBefore('-')
         val preRelease = if (withoutBuild.contains('-')) {
-            withoutBuild.substringAfter('-').takeIf { it.isNotBlank() && preReleaseRegex.matches(it) } ?: return null
+            val candidate = withoutBuild.substringAfter('-')
+            val partsValid = candidate.isNotBlank() &&
+                preReleaseRegex.matches(candidate) &&
+                candidate.split('.').none { seg -> seg.length > 1 && seg.startsWith('0') && seg.all { it in '0'..'9' } }
+            candidate.takeIf { partsValid } ?: return null
         } else {
             null
         }

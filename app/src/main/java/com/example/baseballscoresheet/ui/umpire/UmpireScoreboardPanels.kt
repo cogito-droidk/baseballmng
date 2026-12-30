@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.theme.AppSpacing
+import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.theme.PitchWarningOrange
 import com.example.baseballscoresheet.ui.components.ClampFontScale
 
@@ -57,12 +58,15 @@ internal fun UmpireScoreboardCard(
     onEditHomePitcher: (pitcherIndex: Int, uniformNumber: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val refined = LocalRefinedUi.current
     // 得点ボード ＆ 球数
-    ClampFontScale(minFontScale = 0.95f, maxFontScale = 1.15f) {
+    ClampFontScale(minFontScale = 0.95f, maxFontScale = if (refined) 1.06f else 1.15f) {
         Card(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            colors = CardDefaults.cardColors(
+                containerColor = if (refined) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerLow
+            ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -613,21 +617,28 @@ private fun RowScope.UmpireTeamScorePitchCard(
             )
 
             // 投手球数エリア（2段スリム構成）
+            val refined = LocalRefinedUi.current
             val pitcherBg = if (isPitching) {
                 MaterialTheme.colorScheme.surfaceContainerLow
             } else {
                 MaterialTheme.colorScheme.surface
             }
+            if (refined) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                )
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
-                color = pitcherBg,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = if (refined) Color.Transparent else pitcherBg,
+                border = if (refined) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (refined) 2.dp else 4.dp, vertical = 2.dp)
                 ) {
                     val countColor = when {
                         pitchLimit2 > 0 && pitchCount >= pitchLimit2 -> MaterialTheme.colorScheme.error
@@ -646,7 +657,7 @@ private fun RowScope.UmpireTeamScorePitchCard(
                             IconButton(
                                 enabled = pitcherIndex > 0,
                                 onClick = onPrevPitcher,
-                                modifier = Modifier.size(width = 24.dp, height = 22.dp)
+                                modifier = Modifier.size(width = if (refined) 20.dp else 24.dp, height = 22.dp)
                             ) {
                                 Text("<", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -654,20 +665,25 @@ private fun RowScope.UmpireTeamScorePitchCard(
                                 if (pitcherUniformNumber.isNotEmpty()) "#$pitcherUniformNumber" else ""
                             Text(
                                 text = pitcherLabel,
-                                fontSize = 11.sp,
+                                style = if (refined) {
+                                    MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 10.5.sp)
+                                } else {
+                                    MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
+                                },
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .clickable(onClick = onEditPitcher)
-                                    .padding(horizontal = 2.dp)
+                                    .padding(horizontal = 1.dp)
                             )
                             IconButton(
                                 enabled = true,
                                 onClick = onNextPitcher,
-                                modifier = Modifier.size(width = 24.dp, height = 22.dp)
+                                modifier = Modifier.size(width = if (refined) 20.dp else 24.dp, height = 22.dp)
                             ) {
                                 Text(
                                     text = if (isLastPitcher) "+" else ">",
@@ -679,9 +695,15 @@ private fun RowScope.UmpireTeamScorePitchCard(
                         }
                         Text(
                             text = if (pitchLimit2 > 0) "$pitchCount/$pitchLimit2" else "${pitchCount}球",
+                            style = if (refined) {
+                                MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontSize = 11.sp)
+                            } else {
+                                MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)
+                            },
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
                             maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.End,
                             color = countColor
                         )
                     }

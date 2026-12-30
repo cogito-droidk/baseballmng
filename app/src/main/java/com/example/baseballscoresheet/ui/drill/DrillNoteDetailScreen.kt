@@ -459,12 +459,15 @@ fun DrillNoteDetailScreen(
 
     // 削除確認ダイアログ
     if (showDeleteConfirm) {
+        var isDeleting by remember { mutableStateOf(false) }
         DeleteConfirmDialog(
             content = DeleteConfirmFormatter.forDrillNote(title = note.title),
             onConfirm = {
+                if (isDeleting) return@DeleteConfirmDialog
+                isDeleting = true
+                showDeleteConfirm = false
                 scope.launch {
                     repository.deleteDrillNote(note.id)
-                    showDeleteConfirm = false
                     AppToast.show("削除しました")
                     onBack()
                 }
@@ -475,33 +478,42 @@ fun DrillNoteDetailScreen(
 
     // 練習計画に追加ダイアログ
     if (showAddToPlanDialog) {
-        val newItem = PracticeItem(
-            id = UUID.randomUUID().toString(),
-            type = PracticeItemType.GENERAL,
-            title = note.title,
-            category = PracticeCategories.normalizeDrillCategoryToPractice(note.category),
-            durationMinutes = if (note.estimatedMinutes > 0) note.estimatedMinutes else 15,
-            notes = PracticeCategories.formatDrillNotesForPractice(note.keyPoints, note.description)
-        )
+        var isSubmitting by remember { mutableStateOf(false) }
+        val createNewItem = {
+            PracticeItem(
+                id = UUID.randomUUID().toString(),
+                type = PracticeItemType.GENERAL,
+                title = note.title,
+                category = PracticeCategories.normalizeDrillCategoryToPractice(note.category),
+                durationMinutes = if (note.estimatedMinutes > 0) note.estimatedMinutes else 15,
+                notes = PracticeCategories.formatDrillNotesForPractice(note.keyPoints, note.description)
+            )
+        }
 
         AppFormBottomSheet(
             title = "練習メニューに追加",
             onDismiss = { showAddToPlanDialog = false },
             confirmText = "新規練習計画を作成して追加",
             onConfirm = {
+                if (isSubmitting) return@AppFormBottomSheet
+                isSubmitting = true
                 scope.launch {
-                    val newPlan = PracticePlan(
-                        id = System.currentTimeMillis(),
-                        teamId = myTeamId,
-                        seasonId = currentSeasonId,
-                        date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()),
-                        title = "新規練習計画",
-                        items = listOf(newItem)
-                    )
-                    repository.insertPracticePlan(newPlan)
-                    showAddToPlanDialog = false
-                    AppToast.show("新しい練習計画を作成して追加しました")
-                    onItemClick(PracticePlanEdit(newPlan.id, newPlan.teamId))
+                    try {
+                        val newPlan = PracticePlan(
+                            id = System.currentTimeMillis(),
+                            teamId = myTeamId,
+                            seasonId = currentSeasonId,
+                            date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()),
+                            title = "新規練習計画",
+                            items = listOf(createNewItem())
+                        )
+                        repository.insertPracticePlan(newPlan)
+                        showAddToPlanDialog = false
+                        AppToast.show("新しい練習計画を作成して追加しました")
+                        onItemClick(PracticePlanEdit(newPlan.id, newPlan.teamId))
+                    } finally {
+                        isSubmitting = false
+                    }
                 }
             },
             dismissText = "キャンセル",
@@ -528,12 +540,18 @@ fun DrillNoteDetailScreen(
                                 .padding(vertical = 4.dp),
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             onClick = {
+                                if (isSubmitting) return@FlatSectionCard
+                                isSubmitting = true
                                 scope.launch {
-                                    val updatedPlan = plan.copy(items = plan.items + newItem)
-                                    repository.insertPracticePlan(updatedPlan)
-                                    showAddToPlanDialog = false
-                                    AppToast.show("「${plan.title}」に追加しました")
-                                    onItemClick(PracticePlanEdit(plan.id, plan.teamId))
+                                    try {
+                                        val updatedPlan = plan.copy(items = plan.items + createNewItem())
+                                        repository.insertPracticePlan(updatedPlan)
+                                        showAddToPlanDialog = false
+                                        AppToast.show("「${plan.title}」に追加しました")
+                                        onItemClick(PracticePlanEdit(plan.id, plan.teamId))
+                                    } finally {
+                                        isSubmitting = false
+                                    }
                                 }
                             }
                         ) {

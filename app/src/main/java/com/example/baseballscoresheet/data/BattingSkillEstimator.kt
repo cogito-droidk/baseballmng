@@ -77,7 +77,9 @@ data class WeightedBatterCounts(
     val lowerOrderWeightedStrikeouts: Double = 0.0,
     val lowerOrderWeightedStolenBases: Double = 0.0,
     val lowerOrderWeightedRispAb: Double = 0.0,
-    val lowerOrderWeightedRispHits: Double = 0.0
+    val lowerOrderWeightedRispHits: Double = 0.0,
+    val weightedObpDenom: Double = weightedAb + weightedWalksAndHbp,
+    val lowerOrderWeightedObpDenom: Double = lowerOrderWeightedAb + lowerOrderWeightedWalksAndHbp
 ) {
     val weightedHits: Double
         get() = weightedSingles + weightedDoubles + weightedTriples + weightedHomeRuns
@@ -90,7 +92,7 @@ data class WeightedBatterCounts(
 
     val weightedOps: Double
         get() {
-            val obp = if (weightedPa > 0.0) (weightedHits + weightedWalksAndHbp) / weightedPa else 0.0
+            val obp = if (weightedObpDenom > 0.0) (weightedHits + weightedWalksAndHbp) / weightedObpDenom else 0.0
             val slg = if (weightedAb > 0.0) weightedTotalBases / weightedAb else 0.0
             return obp + slg
         }
@@ -196,6 +198,7 @@ object BattingSkillEstimator {
             return buildPriorFromGroup(
                 pa = lowerPa,
                 ab = target.sumOf { it.lowerOrderWeightedAb },
+                obpDenom = target.sumOf { it.lowerOrderWeightedObpDenom },
                 singles = target.sumOf { it.lowerOrderWeightedSingles },
                 doubles = target.sumOf { it.lowerOrderWeightedDoubles },
                 triples = target.sumOf { it.lowerOrderWeightedTriples },
@@ -218,6 +221,7 @@ object BattingSkillEstimator {
         return buildPriorFromGroup(
             pa = bottomHalf.sumOf { it.weightedPa },
             ab = bottomHalf.sumOf { it.weightedAb },
+            obpDenom = bottomHalf.sumOf { it.weightedObpDenom },
             singles = bottomHalf.sumOf { it.weightedSingles },
             doubles = bottomHalf.sumOf { it.weightedDoubles },
             triples = bottomHalf.sumOf { it.weightedTriples },
@@ -235,6 +239,7 @@ object BattingSkillEstimator {
     private fun buildPriorFromGroup(
         pa: Double,
         ab: Double,
+        obpDenom: Double = ab,
         singles: Double,
         doubles: Double,
         triples: Double,
@@ -248,17 +253,16 @@ object BattingSkillEstimator {
         sourceLabel: String
     ): LowerOrderPrior {
         val safePa = pa.coerceAtLeast(1e-6)
-        val safeAb = ab.coerceAtLeast(safePa * 0.85).coerceAtLeast(1e-6)
         val hits = singles + doubles + triples + homeRuns
         val tb = singles + doubles * 2.0 + triples * 3.0 + homeRuns * 4.0
-        val avg = (hits / safeAb).coerceIn(0.0, 1.0)
-        val slg = (tb / safeAb).coerceIn(0.0, 4.0)
+        val avg = if (ab > 0.0) (hits / ab).coerceIn(0.0, 1.0) else 0.0
+        val slg = if (ab > 0.0) (tb / ab).coerceIn(0.0, 4.0) else 0.0
         val iso = (slg - avg).coerceAtLeast(0.0)
-        val obp = ((hits + walks) / safePa).coerceIn(0.0, 1.0)
+        val obp = if (obpDenom > 0.0) ((hits + walks) / obpDenom).coerceIn(0.0, 1.0) else 0.0
         val bbRate = (walks / safePa).coerceIn(0.0, 1.0)
         val kRate = (strikeouts / safePa).coerceIn(0.0, 1.0)
-        val reach = (singles + walks).coerceAtLeast(1.0)
-        val stealRate = (stolenBases / reach).coerceIn(0.0, 0.45)
+        val reach = singles + walks
+        val stealRate = if (reach > 0.0) (stolenBases / reach).coerceIn(0.0, 0.45) else LowerOrderPrior.DEFAULT.stealRate
         val rispAvg = if (rispAb > 0.0) (rispHits / rispAb).coerceIn(0.0, 1.0) else avg
         return LowerOrderPrior(
             avg = avg,
@@ -350,7 +354,8 @@ object BattingSkillEstimator {
         val isRisp = record.runnerStatusBefore.getOrNull(1) == '1' || record.runnerStatusBefore.getOrNull(2) == '1'
         val detail = record.playResultDetail
 
-        acc.addPa(weight, isAb, isLower)
+        val isObpDenom = isAb || PlayClassification.isWalkOrHbp(record) || PlayClassification.isSacFly(record)
+        acc.addPa(weight, isAb, isLower, isObpDenom)
         if (isAb && isRisp) {
             acc.weightedRispAb += weight
             if (isLower) acc.lowerOrderWeightedRispAb += weight
@@ -406,7 +411,8 @@ object BattingSkillEstimator {
                 val bb = line.walks.coerceAtLeast(0) + line.hbp.coerceAtLeast(0)
                 val so = line.strikeouts.coerceAtLeast(0)
                 val sb = line.stolenBases.coerceAtLeast(0)
-                val ab = (effectivePa - bb - line.sacHits.coerceAtLeast(0) - line.sacFlies.coerceAtLeast(0)).coerceAtLeast(0)
+                val sf = line.sacFlies.coerceAtLeast(0)
+                val ab = (effectivePa - bb - line.sacHits.coerceAtLeast(0) - sf).coerceAtLeast(0)
                 acc.rawPa += effectivePa
                 acc.rawAb += ab
                 acc.rawSingles += s
@@ -418,6 +424,7 @@ object BattingSkillEstimator {
                 acc.rawStolenBases += sb
                 acc.weightedPa += effectivePa * weight
                 acc.weightedAb += ab * weight
+                acc.weightedObpDenom += (ab + bb + sf) * weight
                 acc.weightedSingles += s * weight
                 acc.weightedDoubles += d * weight
                 acc.weightedTriples += t * weight
@@ -461,8 +468,10 @@ object BattingSkillEstimator {
         var lowerOrderWeightedStolenBases: Double = 0.0
         var lowerOrderWeightedRispAb: Double = 0.0
         var lowerOrderWeightedRispHits: Double = 0.0
+        var weightedObpDenom: Double = 0.0
+        var lowerOrderWeightedObpDenom: Double = 0.0
 
-        fun addPa(weight: Double, isAb: Boolean, isLower: Boolean) {
+        fun addPa(weight: Double, isAb: Boolean, isLower: Boolean, isObpDenom: Boolean = isAb) {
             rawPa++
             weightedPa += weight
             if (isLower) lowerOrderWeightedPa += weight
@@ -470,6 +479,10 @@ object BattingSkillEstimator {
                 rawAb++
                 weightedAb += weight
                 if (isLower) lowerOrderWeightedAb += weight
+            }
+            if (isObpDenom) {
+                weightedObpDenom += weight
+                if (isLower) lowerOrderWeightedObpDenom += weight
             }
         }
 
@@ -548,7 +561,9 @@ object BattingSkillEstimator {
             lowerOrderWeightedStrikeouts = lowerOrderWeightedStrikeouts,
             lowerOrderWeightedStolenBases = lowerOrderWeightedStolenBases,
             lowerOrderWeightedRispAb = lowerOrderWeightedRispAb,
-            lowerOrderWeightedRispHits = lowerOrderWeightedRispHits
+            lowerOrderWeightedRispHits = lowerOrderWeightedRispHits,
+            weightedObpDenom = weightedObpDenom,
+            lowerOrderWeightedObpDenom = lowerOrderWeightedObpDenom
         )
     }
 }

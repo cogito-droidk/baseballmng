@@ -33,7 +33,8 @@ import kotlin.random.Random
  */
 fun Player.extractGradeNumber(): Int {
     if (grade == Player.GRADE_PRE_ENROLLED) return 0
-    return Regex("\\d+").find(grade)?.value?.toIntOrNull() ?: -1
+    val num = Regex("\\d+").find(grade)?.value?.toIntOrNull() ?: return -1
+    return if (grade.trimStart().startsWith("中")) num + 6 else num
 }
 
 /**
@@ -556,9 +557,20 @@ internal fun calculatePracticeItemDurationMinutes(item: PracticeItem): Int {
     }
 }
 
+private fun nextDayDateStringOrNull(dateStr: String): String? {
+    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val parsed = runCatching { sdf.parse(dateStr) }.getOrNull() ?: return null
+    val cal = Calendar.getInstance().apply {
+        time = parsed
+        add(Calendar.DAY_OF_MONTH, 1)
+    }
+    return sdf.format(cal.time)
+}
+
 /**
  * 計画日付と現在日時・現在時刻（分）を照合し、現在実施中の練習項目と残り分数を返す。
  * 対象日が今日でない場合、または予定時間帯外の場合は null を返す。
+ * 日跨ぎ（24:00以降）の項目は `planDate + 1日` の時刻として判定する。
  */
 fun findActivePracticeItem(
     planDate: String,
@@ -567,14 +579,18 @@ fun findActivePracticeItem(
     currentDateStr: String,
     currentMinuteOfDay: Int
 ): ActivePracticeItemStatus? {
-    if (planDate.trim() != currentDateStr.trim() || items.isEmpty()) return null
+    val trimmedPlanDate = planDate.trim()
+    val trimmedCurrentDate = currentDateStr.trim()
+    val isSameDay = trimmedPlanDate == trimmedCurrentDate
+    val isNextDay = !isSameDay && nextDayDateStringOrNull(trimmedPlanDate) == trimmedCurrentDate
+    if ((!isSameDay && !isNextDay) || items.isEmpty()) return null
     var cursorMinute = parseTimeToMinutesOrNull(startTime) ?: return null
     items.forEachIndexed { index, item ->
         val duration = calculatePracticeItemDurationMinutes(item)
         val itemEndMinute = cursorMinute + duration
         if (duration > 0) {
-            val matchesSameDay = currentMinuteOfDay in cursorMinute until itemEndMinute
-            val matchesWrappedNextDay = itemEndMinute >= 1440 && (currentMinuteOfDay + 1440) in cursorMinute until itemEndMinute
+            val matchesSameDay = isSameDay && currentMinuteOfDay in cursorMinute until itemEndMinute
+            val matchesWrappedNextDay = isNextDay && itemEndMinute >= 1440 && (currentMinuteOfDay + 1440) in cursorMinute until itemEndMinute
             if (matchesSameDay || matchesWrappedNextDay) {
                 val effectiveNow = if (matchesWrappedNextDay) currentMinuteOfDay + 1440 else currentMinuteOfDay
                 return ActivePracticeItemStatus(

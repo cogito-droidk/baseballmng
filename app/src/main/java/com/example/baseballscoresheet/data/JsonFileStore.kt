@@ -29,11 +29,13 @@ internal class JsonFileStore(
     val storageJson = Json {
         prettyPrint = false
         ignoreUnknownKeys = true
+        coerceInputValues = true
     }
 
     val exportJson = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
+        coerceInputValues = true
     }
 
     private val fileLocks = ConcurrentHashMap<String, Any>()
@@ -82,7 +84,7 @@ internal class JsonFileStore(
         return synchronized(lockFor(file)) {
             if (!file.exists()) return emptyList()
             try {
-                val content = file.readText()
+                val content = file.readText().removePrefix("\uFEFF")
                 if (content.isBlank()) return emptyList()
                 storageJson.decodeFromString<List<T>>(content)
             } catch (_: Exception) {
@@ -116,7 +118,7 @@ internal class JsonFileStore(
         return synchronized(lockFor(file)) {
             if (!file.exists()) return null
             try {
-                val content = file.readText()
+                val content = file.readText().removePrefix("\uFEFF")
                 storageJson.decodeFromString<T>(content)
             } catch (_: Exception) {
                 corruptedFiles.add(file.absolutePath)
