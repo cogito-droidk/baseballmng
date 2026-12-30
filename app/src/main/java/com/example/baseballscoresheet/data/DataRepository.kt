@@ -638,7 +638,7 @@ class DefaultDataRepository(
                 val incomingTeams = listOf(data.homeTeam, data.visitorTeam).distinctBy { it.id }
                 val usedTeamIds = existingTeamIds.toMutableSet()
                 val mappedMyTeamIds = mutableSetOf<Long>()
-                var nextTeamId = maxOf(existingTeamIds.maxOrNull() ?: 0L, incomingTeams.maxOrNull { it.id } ?: 0L)
+                var nextTeamId = maxOf(existingTeamIds.maxOrNull() ?: 0L, incomingTeams.maxOfOrNull { it.id } ?: 0L)
                 val teamIdMap = mutableMapOf<Long, Long>()
                 val newTeams = mutableListOf<Team>()
                 for (incomingTeam in incomingTeams) {
@@ -673,7 +673,7 @@ class DefaultDataRepository(
                 val incomingPlayers = (data.homePlayers + data.visitorPlayers).distinctBy { it.id }
                 val usedPlayerIds = existingPlayerIds.toMutableSet()
                 val mappedLocalPlayerIds = mutableSetOf<Long>()
-                var nextPlayerId = maxOf(existingPlayerIds.maxOrNull() ?: 0L, incomingPlayers.maxOrNull { it.id } ?: 0L)
+                var nextPlayerId = maxOf(existingPlayerIds.maxOrNull() ?: 0L, incomingPlayers.maxOfOrNull { it.id } ?: 0L)
                 val playerIdMap = mutableMapOf<Long, Long>()
                 val newPlayers = mutableListOf<Player>()
                 for (incomingPlayer in incomingPlayers) {
