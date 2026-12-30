@@ -28,6 +28,10 @@ object PracticeToolsLogic {
     private const val RUBBER_BALL_DRAG_K = 0.0075
     private const val HARD_BALL_DRAG_K = 0.006
 
+    const val DECIBEL_SUSTAIN_THRESHOLD_DB = 55
+    const val DECIBEL_MIN_SUSTAIN_MILLIS = 500L
+    const val DECIBEL_GRACE_MILLIS = 300L
+
     /** Issue #125 準拠の8段階の身近な音量たとえ区分。 */
     val decibelLevels: List<DecibelLevel> = listOf(
         DecibelLevel(0, 49, "〜49dB", "図書館・ささやき声"),
@@ -200,7 +204,8 @@ object PracticeToolsLogic {
         playerId: Long,
         distanceMeters: Double,
         sessionSpeedsKmh: List<Double>,
-        measuredAt: Long
+        measuredAt: Long,
+        isRubberBall: Boolean = true
     ): List<SpeedGunSummary> {
         if (playerId <= 0L || !distanceMeters.isFinite() || distanceMeters <= 0.0) return existing
         val valid = sessionSpeedsKmh.filter { it.isFinite() && it > 0.0 }
@@ -211,6 +216,12 @@ object PracticeToolsLogic {
         val prevPb = prev?.pbMaxKmh ?: 0.0
         val newPb = maxOf(prevPb, max)
         val newPreviousPb = if (prevPb > 0.0 && max > prevPb) prevPb else (prev?.previousPbMaxKmh ?: 0.0)
+        val latestInitialEst = estimateInitialPitchSpeedKmh(max, distanceMeters, isRubberBall) ?: 0.0
+        val pbInitialEst = if (max >= prevPb || (prev?.pbInitialEstKmh ?: 0.0) <= 0.0) {
+            estimateInitialPitchSpeedKmh(newPb, distanceMeters, isRubberBall) ?: 0.0
+        } else {
+            prev?.pbInitialEstKmh ?: 0.0
+        }
         val updatedEntry = SpeedGunSummary(
             playerId = playerId,
             distanceMeters = distanceMeters,
@@ -219,7 +230,10 @@ object PracticeToolsLogic {
             latestDate = measuredAt,
             pbMaxKmh = newPb,
             sampleCount = valid.size,
-            previousPbMaxKmh = newPreviousPb
+            previousPbMaxKmh = newPreviousPb,
+            isRubberBall = isRubberBall,
+            latestInitialEstKmh = latestInitialEst,
+            pbInitialEstKmh = pbInitialEst
         )
         val filtered = existing.filterNot {
             it.playerId == playerId && abs(it.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON
@@ -321,8 +335,28 @@ object PracticeToolsLogic {
             .values
             .map { group ->
                 val newest = group.maxBy { it.latestDate }
-                val bestPb = group.maxOf { maxOf(it.pbMaxKmh, it.latestMaxKmh) }
-                newest.copy(pbMaxKmh = bestPb)
+                val candidatesDesc = group
+                    .flatMap { listOf(it.pbMaxKmh, it.latestMaxKmh) }
+                    .filter { it.isFinite() && it > 0.0 }
+                    .distinct()
+                    .sortedDescending()
+                val bestPb = candidatesDesc.firstOrNull() ?: 0.0
+                val fallbackPrevPb = candidatesDesc.getOrNull(1) ?: 0.0
+                val prevPb = newest.previousPbMaxKmh.takeIf { it > 0.0 && it < bestPb } ?: fallbackPrevPb
+                val bestEntry = group.firstOrNull {
+                    abs(it.pbMaxKmh - bestPb) < BASE_LENGTH_MATCH_EPSILON && it.pbInitialEstKmh > 0.0
+                }
+                val pbInitialEst = bestEntry?.pbInitialEstKmh
+                    ?: newest.pbInitialEstKmh.takeIf { it > 0.0 }
+                    ?: (estimateInitialPitchSpeedKmh(bestPb, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
+                val latestInitialEst = newest.latestInitialEstKmh.takeIf { it > 0.0 }
+                    ?: (estimateInitialPitchSpeedKmh(newest.latestMaxKmh, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
+                newest.copy(
+                    pbMaxKmh = bestPb,
+                    previousPbMaxKmh = prevPb,
+                    latestInitialEstKmh = latestInitialEst,
+                    pbInitialEstKmh = pbInitialEst
+                )
             }
 
     /**
@@ -423,6 +457,57 @@ object PracticeToolsLogic {
     fun resolveDecibelLevel(db: Int): DecibelLevel =
         decibelLevels.firstOrNull { db in it.minDb..it.maxDb }
             ?: if (db < 50) decibelLevels.first() else decibelLevels.last()
+
+    /**
+     * 声出しの持続判定（純粋ロジック）。
+     * - 有効閾値: 55dB 以上
+     * - 最小持続時間: 0.5秒以上継続した区間のみスコア対象（0.5秒未満の単発ピークは無効）
+     * - 息継ぎグレース: 0.3秒以内の閾値割れは継続扱い
+     * 入力は (timestampMillis, db) の昇順リスト。
+     */
+    fun evaluateSustainedDecibelSamples(samples: List<Pair<Long, Int>>): DecibelSustainedResult {
+        if (samples.isEmpty()) return DecibelSustainedResult()
+        val sorted = samples.sortedBy { it.first }
+        var segStartMs: Long? = null
+        var lastAboveMs = 0L
+        var aboveDbs = mutableListOf<Int>()
+        var best = DecibelSustainedResult()
+
+        fun flushSegment() {
+            val start = segStartMs ?: return
+            val durationMs = (lastAboveMs - start).coerceAtLeast(0L)
+            if (durationMs >= DECIBEL_MIN_SUSTAIN_MILLIS && aboveDbs.isNotEmpty()) {
+                val avgDb = aboveDbs.average().roundToInt()
+                val durationSec = durationMs / MILLIS_PER_SECOND
+                val better = !best.isValid ||
+                    avgDb > best.sustainedAvgDb ||
+                    (avgDb == best.sustainedAvgDb && durationSec > best.sustainedSeconds)
+                if (better) {
+                    best = DecibelSustainedResult(
+                        sustainedAvgDb = avgDb,
+                        sustainedSeconds = durationSec,
+                        isValid = true
+                    )
+                }
+            }
+            segStartMs = null
+            aboveDbs = mutableListOf()
+        }
+
+        for ((ts, db) in sorted) {
+            if (db >= DECIBEL_SUSTAIN_THRESHOLD_DB) {
+                if (segStartMs == null) {
+                    segStartMs = ts
+                }
+                lastAboveMs = ts
+                aboveDbs.add(db)
+            } else if (segStartMs != null && ts - lastAboveMs > DECIBEL_GRACE_MILLIS) {
+                flushSegment()
+            }
+        }
+        flushSegment()
+        return best
+    }
 
     /**
      * AudioRecord の瞬間PCMサンプルから目安dBと音割れ有無を算出する。

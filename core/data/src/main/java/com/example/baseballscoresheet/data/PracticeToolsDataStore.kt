@@ -32,7 +32,8 @@ class PracticeToolsDataStore(
         playerId: Long,
         distanceMeters: Double,
         sessionSpeedsKmh: List<Double>,
-        measuredAt: Long = System.currentTimeMillis()
+        measuredAt: Long = System.currentTimeMillis(),
+        isRubberBall: Boolean = true
     ): Boolean = withContext(ioDispatcher) {
         if (playerId <= 0L || sessionSpeedsKmh.isEmpty()) return@withContext false
         mutex.withLock {
@@ -42,7 +43,8 @@ class PracticeToolsDataStore(
                 playerId = playerId,
                 distanceMeters = distanceMeters,
                 sessionSpeedsKmh = sessionSpeedsKmh,
-                measuredAt = measuredAt
+                measuredAt = measuredAt,
+                isRubberBall = isRubberBall
             )
             if (updatedSummaries === current.speedGunSummaries) return@withLock false
             val updated = current.copy(speedGunSummaries = updatedSummaries)

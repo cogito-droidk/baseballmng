@@ -36,7 +36,10 @@ data class SpeedGunSummary(
     val latestDate: Long = 0L,
     val pbMaxKmh: Double = 0.0,
     val sampleCount: Int = 0,
-    val previousPbMaxKmh: Double = 0.0
+    val previousPbMaxKmh: Double = 0.0,
+    val isRubberBall: Boolean = true,
+    val latestInitialEstKmh: Double = 0.0,
+    val pbInitialEstKmh: Double = 0.0
 )
 
 /** 走塁ストップウォッチ 1選手×条件ごとの最新＋自己ベストサマリー（Batch 21軽量化）。 */
@@ -87,6 +90,18 @@ enum class DecibelMode(val label: String, val distanceGuide: String, val default
     SOLO("1人で測る", "約1m（バット約1本半）", 80),
     GROUP("みんなで測る", "約2〜3m（バット3〜4本）", 85)
 }
+
+enum class DecibelGameMode(val label: String, val durationSeconds: Int?) {
+    KEEP_3S("3秒キープ", 3),
+    CHALLENGE_10S("10秒勝負", 10),
+    FREE("フリー", null)
+}
+
+data class DecibelSustainedResult(
+    val sustainedAvgDb: Int = 0,
+    val sustainedSeconds: Double = 0.0,
+    val isValid: Boolean = false
+)
 
 data class DecibelLevel(
     val minDb: Int,

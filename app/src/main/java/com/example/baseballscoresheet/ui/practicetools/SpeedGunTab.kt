@@ -59,7 +59,12 @@ private const val PB_JUMP_CONFIRM_THRESHOLD_KMH = 15.0
 internal fun SpeedGunTab(
     players: List<Player>,
     summaries: List<SpeedGunSummary>,
-    onSaveSession: suspend (playerId: Long, distanceMeters: Double, sessionSpeedsKmh: List<Double>) -> Boolean,
+    onSaveSession: suspend (
+        playerId: Long,
+        distanceMeters: Double,
+        sessionSpeedsKmh: List<Double>,
+        isRubberBall: Boolean
+    ) -> Boolean,
     onDeleteSummary: suspend (playerId: Long, distanceMeters: Double) -> Boolean,
     onUpdatePb: suspend (
         playerId: Long,
@@ -157,7 +162,7 @@ internal fun SpeedGunTab(
     ) { granted ->
         soundStopEnabled = granted
         AppToast.show(
-            if (granted) "捕球音オートストップを有効にしました（実験的）" else "マイク権限が未許可のため手動2タップで計測します"
+            if (granted) "グラブ音で停止を有効にしました" else "マイク権限が未許可のため手動2タップで計測します"
         )
     }
 
@@ -191,7 +196,7 @@ internal fun SpeedGunTab(
                 setSessionSpeeds(sessionSpeeds + speed)
                 invalidHint = if (fromSound) {
                     val note = if (isPitcherSide) "音速遅延補正あり" else "補正なし"
-                    String.format(Locale.US, "捕球音検知で停止（%.1f km/h ・ %s）", speed, note)
+                    String.format(Locale.US, "グラブ音で停止（%.1f km/h ・ %s）", speed, note)
                 } else null
                 if (ttsEnabled && ttsReady) {
                     runCatching { tts?.speak("${speed.roundToInt()}キロ", TextToSpeech.QUEUE_FLUSH, null, "speed_gun_tts") }
@@ -223,7 +228,7 @@ internal fun SpeedGunTab(
                         if (isMeasuring && pressStartNanos == now) finalizeMeasurement(impactNanos, true)
                     },
                     onFallbackError = {
-                        invalidHint = "捕球音監視を開始できませんでした。手動タップで停止できます"
+                        invalidHint = "グラブ音監視を開始できませんでした。手動タップで停止できます"
                     }
                 )
             }
@@ -287,10 +292,11 @@ internal fun SpeedGunTab(
         val canSave = !isSaving && target != null && isDistanceValid
         if (canSave && speedsToSave.isNotEmpty()) {
             val savedDist = distanceMeters
+            val savedBall = isRubberBall
             isSaving = true
             scope.launch {
                 try {
-                    val ok = onSaveSession(target.id, savedDist, speedsToSave)
+                    val ok = onSaveSession(target.id, savedDist, speedsToSave, savedBall)
                     if (ok) {
                         if (selectedPlayerId == target.id &&
                             distanceMeters == savedDist &&

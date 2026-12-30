@@ -163,11 +163,11 @@ internal fun SpeedGunOptionsCard(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
-                    FilterChip(
-                        selected = soundStopEnabled,
-                        onClick = onToggleSoundStop,
-                        label = { Text("捕球音ストップ(実験)") }
-                    )
+                FilterChip(
+                    selected = soundStopEnabled,
+                    onClick = onToggleSoundStop,
+                    label = { Text("グラブ音で停止") }
+                )
                     if (soundStopEnabled) {
                         SpeedGunSoundSensitivity.entries.forEach { sens ->
                             FilterChip(
@@ -388,8 +388,11 @@ internal fun SpeedGunMeasurePad(
     Surface(
         modifier = Modifier.fillMaxWidth().height(160.dp).then(padModifier),
         shape = RoundedCornerShape(16.dp),
-        color = if (isMeasuring) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        color = if (isMeasuring) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (isMeasuring) 1.5.dp else 1.dp,
+            color = if (isMeasuring) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
     ) {
         Box(modifier = Modifier.padding(AppSpacing.md), contentAlignment = Alignment.Center) {
             Column(
@@ -405,7 +408,7 @@ internal fun SpeedGunMeasurePad(
                     },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isMeasuring) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = if (isMeasuring) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 Text(
@@ -413,7 +416,7 @@ internal fun SpeedGunMeasurePad(
                     style = MaterialTheme.typography.headlineSmall,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    color = if (isMeasuring) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                    color = if (isMeasuring) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 )
                 if (isMeasuring) {
                     LinearProgressIndicator(
@@ -430,7 +433,7 @@ internal fun SpeedGunMeasurePad(
                             "対象: $selectedPlayerName ・ まとめ保存で上書き"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -456,8 +459,14 @@ internal fun SpeedGunSavedSummaryCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val ballLabel = if (summary.isRubberBall) "軟式" else "硬式"
+                val estNote = if (summary.pbInitialEstKmh > 0.0) {
+                    String.format(Locale.US, " ・ 初速約%.1f", summary.pbInitialEstKmh)
+                } else {
+                    ""
+                }
                 Text(
-                    text = String.format(Locale.US, "前回の保存記録（%.2fm）", summary.distanceMeters),
+                    text = String.format(Locale.US, "前回の保存記録（%.2fm・%s）", summary.distanceMeters, ballLabel),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -465,10 +474,11 @@ internal fun SpeedGunSavedSummaryCard(
                 Text(
                     text = String.format(
                         Locale.US,
-                        "中央値 %.1f km/h ・ 最速 %.1f km/h（%d球）",
+                        "中央値 %.1f km/h ・ 最速 %.1f km/h（%d球）%s",
                         summary.latestAvgKmh,
                         summary.latestMaxKmh,
-                        summary.sampleCount
+                        summary.sampleCount,
+                        estNote
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace

@@ -26,12 +26,10 @@ fun GuestFielderBanner(
     onAddGuestFielder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (currentBatterCount !in 1..8) return
-
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
@@ -42,20 +40,21 @@ fun GuestFielderBanner(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val countNote = if (currentBatterCount in 1..8) "（9人未満）" else ""
                 Text(
-                    text = "スタメン ${currentBatterCount}名（9人未満）",
+                    text = "打席あり ${currentBatterCount}名$countNote",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "空き守備に助っ人（母・コーチ／打席なし）を追加可能",
+                    text = "助っ人選手（母・コーチ等／打席あり・なし）を追加可能",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TextButton(onClick = onAddGuestFielder) {
-                Text("追加")
+                Text("助っ人を追加")
             }
         }
     }

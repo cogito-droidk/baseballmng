@@ -174,7 +174,8 @@ interface DataRepository {
         playerId: Long,
         distanceMeters: Double,
         sessionSpeedsKmh: List<Double>,
-        measuredAt: Long = System.currentTimeMillis()
+        measuredAt: Long = System.currentTimeMillis(),
+        isRubberBall: Boolean = true
     ): Boolean = false
     suspend fun updateSpeedGunPersonalBest(
         playerId: Long,
@@ -824,9 +825,10 @@ class DefaultDataRepository(
         playerId: Long,
         distanceMeters: Double,
         sessionSpeedsKmh: List<Double>,
-        measuredAt: Long
+        measuredAt: Long,
+        isRubberBall: Boolean
     ): Boolean = afterInit {
-        practiceToolsStore.saveSpeedGunSession(playerId, distanceMeters, sessionSpeedsKmh, measuredAt)
+        practiceToolsStore.saveSpeedGunSession(playerId, distanceMeters, sessionSpeedsKmh, measuredAt, isRubberBall)
     }
     override suspend fun updateSpeedGunPersonalBest(
         playerId: Long,

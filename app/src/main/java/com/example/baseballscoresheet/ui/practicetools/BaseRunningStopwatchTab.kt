@@ -329,8 +329,16 @@ internal fun BaseRunningStopwatchTab(
             }
         }
 
-        // ライブタイマー表示
-        FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+        // ライブタイマー表示（待機時 surfaceContainerLow + outlineVariant / 計測中のみ primary 反転）
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = if (isRunning) 1.5.dp else 1.dp,
+                color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            )
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -343,20 +351,24 @@ internal fun BaseRunningStopwatchTab(
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    color = if (isRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = liveMetrics?.let {
                         String.format(Locale.US, "距離 %.1fm ・ 推定 %.2f m/s", it.distanceMeters, it.speedMps)
                     } ?: String.format(Locale.US, "距離 %.1fm", totalDistance),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isRunning) {
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
                 hintMessage?.let { msg ->
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = if (isRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.error
                     )
                 }
             }

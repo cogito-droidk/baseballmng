@@ -849,9 +849,11 @@ fun GameSetupScreen(
             }
 
             if (showVisitorLineupTab) {
+                val isVisitorMyTeam = visitorTeamId != null && allTeams.find { it.id == visitorTeamId }?.isMyTeam == true
                 TeamLineupSetupCard(
                     sideLabel = "先攻",
                     teamName = visitorTeamName.ifBlank { "先攻チーム" },
+                    isMyTeam = isVisitorMyTeam,
                     lineup = visitorLineup,
                     allPlayers = allPlayers,
                     onLoadFromPastGame = { showPastGamePickerForTop = true },
@@ -875,9 +877,11 @@ fun GameSetupScreen(
                     }
                 )
             } else {
+                val isHomeMyTeam = homeTeamId != null && allTeams.find { it.id == homeTeamId }?.isMyTeam == true
                 TeamLineupSetupCard(
                     sideLabel = "後攻",
                     teamName = homeTeamName.ifBlank { "後攻チーム" },
+                    isMyTeam = isHomeMyTeam,
                     lineup = homeLineup,
                     allPlayers = allPlayers,
                     onLoadFromPastGame = { showPastGamePickerForTop = false },
@@ -1168,6 +1172,7 @@ fun GameSetupScreen(
 private fun TeamLineupSetupCard(
     sideLabel: String,
     teamName: String,
+    isMyTeam: Boolean,
     lineup: List<GameLineup>,
     allPlayers: List<Player>,
     onLoadFromPastGame: () -> Unit,
@@ -1228,13 +1233,15 @@ private fun TeamLineupSetupCard(
                 ) {
                     Text("過去試合から読込", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
-                FilledTonalButton(
-                    onClick = onLoadFromPlan,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.heightIn(min = 38.dp)
-                ) {
-                    Text("プランから読込", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                if (isMyTeam) {
+                    FilledTonalButton(
+                        onClick = onLoadFromPlan,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 38.dp)
+                    ) {
+                        Text("プランから読込", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
                 OutlinedButton(
                     onClick = onOpenSimulator,
@@ -1261,16 +1268,27 @@ private fun TeamLineupSetupCard(
                 }
             }
 
-            if (lineup.size in 1..8) {
-                TextButton(
-                    onClick = onOpenSimulator,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.heightIn(min = 32.dp)
+            if (lineup.isNotEmpty()) {
+                val defenseCount = lineup.count { it.position.isNotBlank() && it.position != "控え" }
+                val batterCount = lineup.count { !it.isDefenseOnly && it.battingOrder > 0 }
+                val guestCount = lineup.count { it.isDefenseOnly || !it.guestDisplayName.isNullOrBlank() }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "人数不足（${lineup.size}名）→ スタメン編集で助っ人守備（打席なし）を追加できます",
-                        style = MaterialTheme.typography.labelSmall
+                        text = "守備登録 ${defenseCount}名 / 打席あり ${batterCount}名 / うち助っ人 ${guestCount}名",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    TextButton(
+                        onClick = onOpenSimulator,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
+                    ) {
+                        Text("助っ人編集", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
 
@@ -1302,7 +1320,7 @@ private fun TeamLineupSetupCard(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = "${item.battingOrder}",
+                                        text = if (item.isDefenseOnly || item.battingOrder <= 0) "—" else "${item.battingOrder}",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.primary

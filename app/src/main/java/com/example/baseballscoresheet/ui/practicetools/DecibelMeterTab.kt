@@ -17,11 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +47,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.baseballscoresheet.data.DecibelGameMode
 import com.example.baseballscoresheet.data.DecibelMode
 import com.example.baseballscoresheet.data.PracticeToolsLogic
 import com.example.baseballscoresheet.theme.AppSpacing
@@ -53,6 +59,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
 internal fun DecibelMeterTab(
     modifier: Modifier = Modifier
@@ -65,12 +72,20 @@ internal fun DecibelMeterTab(
     val mode = remember(modeName) {
         DecibelMode.entries.find { it.name == modeName } ?: DecibelMode.SOLO
     }
+    var gameModeName by rememberSaveable { mutableStateOf(DecibelGameMode.KEEP_3S.name) }
+    val gameMode = remember(gameModeName) {
+        DecibelGameMode.entries.find { it.name == gameModeName } ?: DecibelGameMode.KEEP_3S
+    }
+    var settingsExpanded by rememberSaveable { mutableStateOf(false) }
     var targetDb by rememberSaveable(modeName) { mutableIntStateOf(mode.defaultTargetDb) }
 
     var isMeasuring by remember { mutableStateOf(false) }
     var isStarting by remember { mutableStateOf(false) }
     var currentDb by remember { mutableIntStateOf(40) }
     var peakDb by remember { mutableIntStateOf(0) }
+    var sustainedSeconds by remember { mutableStateOf(0.0) }
+    var isInGrace by remember { mutableStateOf(false) }
+    var shortNoiseHint by remember { mutableStateOf<String?>(null) }
     var isClipping by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -81,6 +96,8 @@ internal fun DecibelMeterTab(
     fun stopMeasuring() {
         isMeasuring = false
         isClipping = false
+        isInGrace = false
+        sustainedSeconds = 0.0
         val jobToStop = captureJob
         captureJob = null
         val rec = audioRecordRef
@@ -193,8 +210,18 @@ internal fun DecibelMeterTab(
                 return@launch
             }
             val buffer = ShortArray(1024)
+            var segStartMs: Long? = null
+            var lastAboveMs = 0L
+            val segDbs = mutableListOf<Int>()
+            val sessionStartMs = android.os.SystemClock.elapsedRealtime()
+            val maxDurationMs = gameMode.durationSeconds?.let { it * 1000L }
             try {
                 while (isActive && isMeasuring) {
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    if (maxDurationMs != null && nowMs - sessionStartMs >= maxDurationMs) {
+                        withContext(Dispatchers.Main) { stopMeasuring() }
+                        break
+                    }
                     val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
                     if (read < 0) {
                         withContext(Dispatchers.Main) {
@@ -207,12 +234,43 @@ internal fun DecibelMeterTab(
                     }
                     if (read > 0) {
                         val reading = PracticeToolsLogic.calculateApproxDecibel(buffer, read)
+                        var updatedSustainSec = 0.0
+                        var updatedGrace = false
+                        var commitAvgDb: Int? = null
+                        var showShortHint = false
+                        if (reading.db >= PracticeToolsLogic.DECIBEL_SUSTAIN_THRESHOLD_DB) {
+                            if (segStartMs == null) segStartMs = nowMs
+                            lastAboveMs = nowMs
+                            segDbs.add(reading.db)
+                            updatedSustainSec = ((nowMs - (segStartMs ?: nowMs)).coerceAtLeast(0L)) / 1000.0
+                            if (nowMs - (segStartMs ?: nowMs) >= PracticeToolsLogic.DECIBEL_MIN_SUSTAIN_MILLIS) {
+                                commitAvgDb = segDbs.average().toInt()
+                            }
+                        } else if (segStartMs != null) {
+                            val gap = nowMs - lastAboveMs
+                            if (gap <= PracticeToolsLogic.DECIBEL_GRACE_MILLIS) {
+                                updatedGrace = true
+                                updatedSustainSec = ((lastAboveMs - (segStartMs ?: lastAboveMs)).coerceAtLeast(0L)) / 1000.0
+                            } else {
+                                val totalMs = (lastAboveMs - (segStartMs ?: lastAboveMs)).coerceAtLeast(0L)
+                                if (totalMs < PracticeToolsLogic.DECIBEL_MIN_SUSTAIN_MILLIS) {
+                                    showShortHint = true
+                                }
+                                segStartMs = null
+                                segDbs.clear()
+                            }
+                        }
                         withContext(Dispatchers.Main) {
                             if (isActive && isMeasuring) {
                                 currentDb = reading.db
                                 isClipping = reading.isClipping
-                                if (reading.db > peakDb) {
-                                    peakDb = reading.db
+                                sustainedSeconds = updatedSustainSec
+                                isInGrace = updatedGrace
+                                if (commitAvgDb != null && commitAvgDb > peakDb) {
+                                    peakDb = commitAvgDb
+                                    shortNoiseHint = null
+                                } else if (showShortHint) {
+                                    shortNoiseHint = "短いため無効（0.5秒以上キープしよう）"
                                 }
                             }
                         }
@@ -262,57 +320,82 @@ internal fun DecibelMeterTab(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            DecibelGameMode.entries.forEachIndexed { idx, gm ->
+                SegmentedButton(
+                    selected = gameMode == gm,
+                    onClick = {
+                        if (isMeasuring) stopMeasuring()
+                        gameModeName = gm.name
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(idx, DecibelGameMode.entries.size),
+                    label = { Text(gm.label, maxLines = 1) }
+                )
+            }
+        }
+
         FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.md),
+                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DecibelMode.entries.forEach { m ->
-                        FilterChip(
-                            selected = mode == m,
-                            onClick = {
-                                modeName = m.name
-                                targetDb = m.defaultTargetDb
-                            },
-                            label = { Text("${m.label}（${m.defaultTargetDb}dB）") },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Text(
+                        text = "${mode.label}・目標 ${targetDb}dB（${mode.distanceGuide}）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { settingsExpanded = !settingsExpanded }) {
+                        Text(if (settingsExpanded) "設定を閉じる" else "設定")
                     }
                 }
-                Text(
-                    text = "推奨距離：${mode.distanceGuide}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Column {
+                if (settingsExpanded) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                     ) {
-                        Text(
-                            text = "目標音量",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${targetDb} dB",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary
+                        DecibelMode.entries.forEach { m ->
+                            FilterChip(
+                                selected = mode == m,
+                                onClick = {
+                                    modeName = m.name
+                                    targetDb = m.defaultTargetDb
+                                },
+                                label = { Text("${m.label}（${m.defaultTargetDb}dB）") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "目標音量",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${targetDb} dB",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = targetDb.toFloat(),
+                            onValueChange = { targetDb = it.toInt() },
+                            valueRange = 60f..95f
                         )
                     }
-                    Slider(
-                        value = targetDb.toFloat(),
-                        onValueChange = { targetDb = it.toInt() },
-                        valueRange = 60f..95f
-                    )
                 }
             }
         }
@@ -378,6 +461,50 @@ internal fun DecibelMeterTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+                // 2本バー表示：瞬間音量 ＋ 持続ゲージ
+                val instantProgress = ((currentDb - 30) / 75f).coerceIn(0f, 1f)
+                val sustainGoalSec = (gameMode.durationSeconds ?: 1).toFloat()
+                val sustainProgress = (sustainedSeconds.toFloat() / sustainGoalSec).coerceIn(0f, 1f)
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "瞬間音量 ${currentDb}dB",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(
+                        progress = { instantProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                    val graceSuffix = if (isInGrace) "（息継ぎ許容中）" else ""
+                    Text(
+                        text = String.format(java.util.Locale.US, "持続ゲージ %.1fs%s", sustainedSeconds, graceSuffix),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(
+                        progress = { sustainProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (sustainedSeconds >= 0.5) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                }
+                shortNoiseHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 errorMessage?.let { err ->
                     Text(
                         text = err,

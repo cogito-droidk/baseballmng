@@ -291,4 +291,46 @@ class PracticeToolsLogicTest {
         assertEquals(0.0, cleared.first().pbMaxKmh, 0.01)
         assertEquals(81.0, cleared.first().latestAvgKmh, 0.01)
     }
+
+    @Test
+    fun decibelLevels_remainsEightStages() {
+        assertEquals(8, PracticeToolsLogic.decibelLevels.size)
+        assertEquals("〜49dB", PracticeToolsLogic.decibelLevels.first().rangeLabel)
+        assertEquals("90dB〜", PracticeToolsLogic.decibelLevels.last().rangeLabel)
+    }
+
+    @Test
+    fun evaluateSustainedDecibelSamples_filtersShortPeaksAndAllowsGrace() {
+        // 0.3s の単発叫びは無効
+        val shortSpike = listOf(0L to 88, 150L to 90, 300L to 85, 800L to 40)
+        assertFalse(PracticeToolsLogic.evaluateSustainedDecibelSamples(shortSpike).isValid)
+
+        // 0.2s の息継ぎ（<= 0.3s グレース）を挟んだ 0.8s 継続は有効
+        val sustainedWithBreath = listOf(
+            0L to 75,
+            200L to 80,
+            400L to 45, // 0.2s breath
+            600L to 85,
+            800L to 80
+        )
+        val res = PracticeToolsLogic.evaluateSustainedDecibelSamples(sustainedWithBreath)
+        assertTrue(res.isValid)
+        assertEquals(80, res.sustainedAvgDb)
+        assertEquals(0.8, res.sustainedSeconds, 0.05)
+    }
+
+    @Test
+    fun mergeSpeedGunSummaries_tracksPreviousPbAndInitialEstimate() {
+        val merged = PracticeToolsLogic.mergeSpeedGunSummaries(
+            listOf(
+                SpeedGunSummary(1L, 16.0, latestAvgKmh = 80.0, latestMaxKmh = 82.0, latestDate = 10L, pbMaxKmh = 82.0, sampleCount = 3, isRubberBall = true),
+                SpeedGunSummary(1L, 16.0, latestAvgKmh = 85.0, latestMaxKmh = 90.0, latestDate = 20L, pbMaxKmh = 90.0, sampleCount = 3, isRubberBall = false)
+            )
+        )
+        val s = merged.single()
+        assertEquals(90.0, s.pbMaxKmh, 0.01)
+        assertEquals(82.0, s.previousPbMaxKmh, 0.01)
+        assertFalse(s.isRubberBall)
+        assertTrue(s.pbInitialEstKmh > 90.0)
+    }
 }
