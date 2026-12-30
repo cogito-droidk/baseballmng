@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 
 private const val RUNNING_SESSION_TARGET = 2
 
-@Suppress("CyclomaticComplexMethod")
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BaseRunningStopwatchTab(
