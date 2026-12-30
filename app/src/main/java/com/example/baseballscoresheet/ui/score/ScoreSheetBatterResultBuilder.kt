@@ -112,7 +112,7 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                         if (mv.fromBase < 2 && rCell.dest2Cause == null) rCell.dest2Cause = PASS_THROUGH_2ND
                         if (mv.fromBase < 3 && rCell.dest3Cause == null) rCell.dest3Cause = PASS_THROUGH_3RD
                         val isRbiScore = record.rbi > 0 && !mv.scoredByError &&
-                            detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)")
+                            detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ")
                         val homeLabel = if (isRbiScore && (mv.cause.isBlank() || mv.cause == "$order")) {
                             circledOrderNumber(order)
                         } else {
@@ -120,7 +120,9 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                         }
                         rCell.destHCause = appendAdvanceCause(rCell.destHCause, homeLabel)
                         rCell.scored = true
-                        if (!record.isEarnedRun || mv.scoredByError || ctx.currentRecordAllUnearned) rCell.isEarnedRun = false
+                        if (!record.isEarnedRun || mv.scoredByError || !ctx.isCurrentRunEarned(mv.playerId)) {
+                            rCell.isEarnedRun = false
+                        }
                     }
                 }
             }
@@ -150,7 +152,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
     val a3 = record.runnerStatusAfter.getOrNull(2) == '1'
     val legacyHomeCause = if (
         record.rbi > 0 &&
-        detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)")
+        detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ")
     ) {
         circledOrderNumber(order)
     } else {
@@ -167,7 +169,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
                 ctx.cellMap[it]?.apply {
                     destHCause = legacyHomeCause
                     scored = true
-                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
+                    if (!record.isEarnedRun || !ctx.isCurrentRunEarned(batterId)) isEarnedRun = false
                 }
             }
             step.next3 = b2k?.also { ctx.cellMap[it]?.dest3Cause = orderStr }
@@ -192,7 +194,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
                 ctx.cellMap[b3k]?.apply {
                     destHCause = legacyHomeCause
                     scored = true
-                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
+                    if (!record.isEarnedRun || !ctx.isCurrentRunEarned(batterId)) isEarnedRun = false
                 }
                 remainingRuns--
             } else {
@@ -218,7 +220,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
                     if (dest3Cause == null) dest3Cause = PASS_THROUGH_3RD
                     destHCause = legacyHomeCause
                     scored = true
-                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
+                    if (!record.isEarnedRun || !ctx.isCurrentRunEarned(batterId)) isEarnedRun = false
                 }
                 remainingRuns--
             } else {
@@ -249,7 +251,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
             if (remainingRuns > 0) {
                 ctx.cellMap[b1k]?.apply {
                     dest2Cause = PASS_THROUGH_2ND; dest3Cause = PASS_THROUGH_3RD; destHCause = legacyHomeCause; scored = true
-                    if (!record.isEarnedRun || ctx.currentRecordAllUnearned) isEarnedRun = false
+                    if (!record.isEarnedRun || !ctx.isCurrentRunEarned(batterId)) isEarnedRun = false
                 }
                 remainingRuns--
             } else if (detail == "併殺打" || detail == "三重殺") {
@@ -362,7 +364,9 @@ internal fun ScoreSheetModelBuilder.applyBatterHitResult(
     val isInfield = record.isBuntHit || (bases == 1 && (record.fielderInvolved in 1..6) && !isOutfieldGap)
     cell.isInfieldHit = isInfield
     cell.hitLocation = if (record.hitLocation == "TEXAS") null else record.hitLocation
-    if (!record.isEarnedRun || batterMovement?.scoredByError == true || ctx.currentRecordAllUnearned) cell.isEarnedRun = false
+    if (!record.isEarnedRun || batterMovement?.scoredByError == true || !ctx.isCurrentRunEarned(record.batterId)) {
+        cell.isEarnedRun = false
+    }
     val ballPrefix = when (record.battedBallType) {
         "フライ" -> "⌒"
         "ライナー" -> "¯"
@@ -397,7 +401,7 @@ internal fun ScoreSheetModelBuilder.applyBatterHitResult(
         ?: batterMovement?.cause?.takeIf { it == "E" || it.contains(symbols.error) }?.let { symbols.error }
     if (batterIsOut) {
         if (bases >= 2) {
-            cell.dest2Cause = ""
+            cell.dest2Cause = if (detail == "エンタイトル二塁打") symbols.ballDead else ""
             cell.dest2IsHit = true
         }
         if (bases >= 3) {
@@ -458,9 +462,21 @@ internal fun ScoreSheetModelBuilder.applyBatterErrorResult(
         "送球" -> {
             val parts = splitPlaySequenceParts(seq)
             if (parts.size >= 2) {
-                "${parts.first()}$errSym-${parts.drop(1).joinToString("-")}"
+                val efIdx = if (ef != null) {
+                    parts.indexOfFirst { part -> ef in extractFielderNumbers(part) }
+                } else {
+                    -1
+                }
+                val baseLabel = if (efIdx >= 0) {
+                    parts.mapIndexed { idx, p -> if (idx == efIdx) "$p$errSym" else p }.joinToString("-")
+                } else {
+                    "${parts.first()}$errSym-${parts.drop(1).joinToString("-")}"
+                }
+                val secSuffix = record.secondaryErrorFielder?.let { "+$errSym$it" }.orEmpty()
+                "$baseLabel$secSuffix"
             } else {
-                "${ef ?: ""}$errSym"
+                val secSuffix = record.secondaryErrorFielder?.let { "+$errSym$it" }.orEmpty()
+                "${ef ?: ""}$errSym$secSuffix"
             }
         }
         "捕球" -> if (!seq.isNullOrBlank()) "$seq$errSym" else "${ef ?: ""}$errSym"
@@ -505,7 +521,7 @@ internal fun ScoreSheetModelBuilder.applyBatterOtherSafeResult(
             }
             "${symbols.droppedThirdStrike}'$suffix"
         }
-        "打撃妨害" -> "${record.fielderInvolved ?: ""}${symbols.interference}"
+        "打撃妨害" -> "${record.fielderInvolved ?: record.errorFielder ?: 2}${symbols.interference}"
         "走塁妨害" -> "${record.fielderInvolved ?: ""}${symbols.obstruction}"
         "バント失敗" -> symbols.sacrificeBuntFail + (pSeq ?: record.fielderInvolved?.toString() ?: "")
         else -> "出"
@@ -538,10 +554,10 @@ internal fun ScoreSheetModelBuilder.applyBatterOutResult(
         cell.doublePlayGroupId = eventDpGroupId
     }
     cell.outText = when (detail) {
-        "ゴロ" -> pSeq ?: record.fielderInvolved?.let { "$it-3" } ?: "ゴロ"
+        "ゴロ" -> pSeq ?: record.fielderInvolved?.let { if (it == 3) "3A" else "$it-3" } ?: "ゴロ"
         "フライ" -> "⌒" + (pSeq ?: record.fielderInvolved?.toString() ?: "飛")
-        "ファウルフライ" -> "⌒" + (record.fielderInvolved?.toString() ?: "") + "F"
-        "インフィールドフライ" -> "⌒IF" + (record.fielderInvolved?.let { "($it)" } ?: "")
+        "ファウルフライ" -> "⌒" + (pSeq ?: record.fielderInvolved?.toString() ?: "飛") + "F"
+        "インフィールドフライ" -> "⌒IF" + ((pSeq ?: record.fielderInvolved?.toString())?.let { "($it)" } ?: "")
         "ライナー" -> "¯" + (pSeq ?: record.fielderInvolved?.toString() ?: "直")
         "反則打球" -> "×"
         "三振", "空振り三振" -> symbols.strikeoutSwinging
@@ -550,16 +566,18 @@ internal fun ScoreSheetModelBuilder.applyBatterOutResult(
         "振り逃げ(アウト)" -> {
             if (isDroppedThirdStrikeTagOut(pSeq, record.runnerOutSequence)) {
                 "${symbols.droppedThirdStrike} 2 ${symbols.touchOut}"
+            } else if (!pSeq.isNullOrBlank()) {
+                "${symbols.droppedThirdStrike} $pSeq"
             } else {
-                "${symbols.droppedThirdStrike} ${pSeq ?: "2-3"}"
+                symbols.droppedThirdStrike
             }
         }
-        "犠打" -> symbols.sacrificeBunt + (pSeq ?: record.fielderInvolved?.let { "$it-3" } ?: "犠")
-        "バント失敗" -> symbols.sacrificeBuntFail + (pSeq ?: record.fielderInvolved?.let { "$it-3" } ?: "バ")
+        "犠打", "送りバント" -> symbols.sacrificeBunt + (pSeq ?: record.fielderInvolved?.let { if (it == 3) "3A" else "$it-3" } ?: "犠")
+        "バント失敗" -> symbols.sacrificeBuntFail + (pSeq ?: record.fielderInvolved?.let { if (it == 3) "3A" else "$it-3" } ?: "バ")
         "犠飛" -> "${symbols.sacrificeFly}⌒" + (pSeq ?: record.fielderInvolved?.toString() ?: "飛")
         "併殺打" -> "${pSeq ?: ""} ${symbols.doublePlay}".trim()
         "三重殺" -> "${pSeq ?: ""} ${symbols.triplePlay}".trim()
-        "守備妨害" -> "${symbols.illegalPlay}${record.fielderInvolved?.let { "-$it" } ?: ""}"
+        "守備妨害" -> "${symbols.illegalPlay}${(pSeq ?: record.fielderInvolved?.toString())?.let { "-$it" } ?: ""}"
         "走塁死" -> symbols.touchOut
         else -> pSeq ?: "OUT"
     }

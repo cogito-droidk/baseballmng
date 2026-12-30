@@ -14,10 +14,12 @@ data class PitcherRunAttribution(
  *
  * @property runAttributions 責任投手ごとの失点・自責点増分
  * @property outsAdded このプレーで半イニング3アウト上限内に収まった実アウト加算数
+ * @property scoredRunnerEarnedMap 生還走者IDごとの自責点判定（true=自責, false=非自責）
  */
 data class PlayResponsibilityResult(
     val runAttributions: List<PitcherRunAttribution>,
-    val outsAdded: Int
+    val outsAdded: Int,
+    val scoredRunnerEarnedMap: Map<Long, Boolean> = emptyMap()
 )
 
 /**
@@ -157,7 +159,7 @@ class PitchingResponsibilityTracker {
         val isErrorReach = effType == "エラー" || detail == "打撃妨害" || isDtsPassedBall
 
         // 4. 得点（生還走者）の責任投手・自責点帰属計算
-        val attributions = if (record.runsScored > 0) {
+        val (attributions, runnerEarnedMap) = if (record.runsScored > 0) {
             computeRunAttributions(
                 record = record,
                 effType = effType,
@@ -166,7 +168,7 @@ class PitchingResponsibilityTracker {
                 legacyScoredIds = legacyScoredIds
             )
         } else {
-            emptyList()
+            emptyList<PitcherRunAttribution>() to emptyMap()
         }
 
         // 5. プレー後の責任投手・非自責フラグ・塁上走者更新
@@ -234,7 +236,8 @@ class PitchingResponsibilityTracker {
 
         return PlayResponsibilityResult(
             runAttributions = attributions,
-            outsAdded = outsAdded
+            outsAdded = outsAdded,
+            scoredRunnerEarnedMap = runnerEarnedMap
         )
     }
 
@@ -265,7 +268,7 @@ class PitchingResponsibilityTracker {
         detail: String?,
         isDtsPassedBall: Boolean,
         legacyScoredIds: List<Long>
-    ): List<PitcherRunAttribution> {
+    ): Pair<List<PitcherRunAttribution>, Map<Long, Boolean>> {
         val isRecordBaseUnearned = !record.isEarnedRun ||
             effType == "エラー" ||
             detail == "エラー" ||
@@ -275,6 +278,7 @@ class PitchingResponsibilityTracker {
             (record.runnerMovements.isEmpty() && PlayClassification.isPassedBallRecord(record))
 
         val runsByPitcher = linkedMapOf<Long, Pair<Int, Int>>() // pitcherId -> (runs, earnedRuns)
+        val runnerEarnedMap = linkedMapOf<Long, Boolean>()
         fun addAttribution(pitcherId: Long, isEarned: Boolean) {
             val prev = runsByPitcher[pitcherId] ?: (0 to 0)
             runsByPitcher[pitcherId] = (prev.first + 1) to (prev.second + if (isEarned) 1 else 0)
@@ -303,6 +307,9 @@ class PitchingResponsibilityTracker {
                     mv.playerId !in unearnedRunnerIds &&
                     (isHomeRun || mv.playerId !in unearnedAdvanceRunnerIds)
                 addAttribution(respPitcherId, isEarned)
+                if (mv.playerId > 0L) {
+                    runnerEarnedMap[mv.playerId] = isEarned
+                }
             }
             val remaining = (record.runsScored - scoredMovements.size).coerceAtLeast(0)
             repeat(remaining) {
@@ -321,6 +328,9 @@ class PitchingResponsibilityTracker {
                     scoredId !in unearnedRunnerIds &&
                     (isHomeRun || scoredId !in unearnedAdvanceRunnerIds)
                 addAttribution(respPitcherId, isEarned)
+                if (scoredId > 0L) {
+                    runnerEarnedMap[scoredId] = isEarned
+                }
             }
             val remaining = (record.runsScored - scoredList.size).coerceAtLeast(0)
             repeat(remaining) {
@@ -328,13 +338,14 @@ class PitchingResponsibilityTracker {
             }
         }
 
-        return runsByPitcher.map { (pid, pair) ->
+        val attrs = runsByPitcher.map { (pid, pair) ->
             PitcherRunAttribution(
                 pitcherId = pid,
                 runsAllowed = pair.first,
                 earnedRuns = pair.second
             )
         }
+        return attrs to runnerEarnedMap
     }
 
     private fun updateBaseRunners(

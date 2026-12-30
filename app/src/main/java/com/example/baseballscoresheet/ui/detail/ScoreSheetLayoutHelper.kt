@@ -301,13 +301,14 @@ internal object ScoreSheetLayoutHelper {
         val maxColsByWidth = if (colWidth.isFinite()) (colWidth / 2.2f).toInt().coerceIn(1, 4) else 4
         val columns = minOf(rawColumns, maxColsByWidth)
         val rowsPerCol = maxOf(1, (count + columns - 1) / columns)
-        val rowPitch = minOf(5.4f, safeH / rowsPerCol).coerceAtLeast(2.0f)
+        val rowPitch = minOf(5.4f, safeH / rowsPerCol).coerceAtLeast(3.5f)
         val maxRowsFit = maxOf(1, (safeH / rowPitch).toInt())
         val effectiveRows = minOf(rowsPerCol, maxRowsFit)
         val maxVisible = effectiveRows * columns
         val maxByHeight = minOf(5.0f, rowPitch * 0.92f)
         val maxByWidth = if (colWidth.isFinite()) (colWidth / columns) * 0.92f else maxByHeight
-        val textSize = minOf(maxByHeight, maxByWidth).coerceAtLeast(2.0f)
+        // Q14: 投球記号の可読性下限（3.5pt）を確保し、超過分は +N 表示へ退避
+        val textSize = minOf(maxByHeight, maxByWidth).coerceAtLeast(3.5f)
         return PitchSymbolGridSpec(
             columns = columns,
             rowsPerColumn = effectiveRows,

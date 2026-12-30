@@ -310,7 +310,7 @@ internal fun BaseRunningStopwatchTab(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = AppSpacing.sm),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.sm, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
@@ -596,7 +596,7 @@ private fun BaseRunningHistoryStrip(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(start = AppSpacing.xs, end = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.xs, end = 2.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {

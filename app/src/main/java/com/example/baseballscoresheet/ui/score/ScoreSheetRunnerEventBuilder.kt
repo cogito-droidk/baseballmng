@@ -77,7 +77,7 @@ internal fun ScoreSheetModelBuilder.applyTieBreakerPlacement(ctx: ScoreSheetBuil
     ctx.colToInning.putIfAbsent(ctx.currentCol, ctx.currentInning)
     if (record.outsBefore >= 1) {
         ctx.outsInHalf = maxOf(ctx.outsInHalf, record.outsBefore.coerceIn(1, 2))
-    } else if (record.memo.contains("一死")) {
+    } else if (record.runnerStatusAfter.contains("一死") || record.memo.contains("一死")) {
         ctx.outsInHalf = maxOf(ctx.outsInHalf, 1)
     }
     for (mv in record.runnerMovements) {
@@ -97,8 +97,6 @@ internal fun ScoreSheetModelBuilder.applyTieBreakerPlacement(ctx: ScoreSheetBuil
                 isSubstitutionBoundary = false
             )
         }
-        ctx.ordersSeenInCol.add(order)
-        cell.isEarnedRun = false
         when (mv.toBase) {
             1 -> {
                 cell.dest1Cause = "TB"
@@ -130,7 +128,7 @@ internal fun ScoreSheetModelBuilder.resolveRunnerEventBaseCode(detail: String, s
     "ボールデッド" -> symbols.ballDead
     "牽制死" -> symbols.pickoff
     "盗塁死" -> symbols.caughtStealing
-    "挟殺死", "オーバーラン死", "走塁死" -> symbols.touchOut
+    "挟殺死", "挟殺(アウト)", "挟殺", "オーバーラン死", "走塁死" -> symbols.touchOut
     "離塁アウト" -> "AP"
     "守備妨害" -> symbols.illegalPlay
     "走塁妨害" -> symbols.obstruction
@@ -181,17 +179,11 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
         } ?: continue
         val cell = ctx.cellMap[key] ?: continue
         if (record.isPending) cell.isPending = true
-        val needsOrderPrefix = if (mv.isOut) {
-            detail in GameStateReducer.RUNNER_OUT_DETAILS
-        } else {
-            detail in setOf(
-                "盗塁", "ディレードスチール", "盗塁+送球エラー",
-                "暴投", "捕逸", "けん制悪送球", "送球エラー進塁"
-            )
-        }
+        // Q8: 「重盗・ボーク・ボールデッド」のみ (n) 省略、それ以外は統一して (n) 付与
+        val needsOrderPrefix = detail !in setOf("重盗", "ボーク", "ボールデッド")
         val mvCause = when {
             mv.cause.isBlank() && mv.isOut && runnerOutSeq != null ->
-                if (detail in GameStateReducer.RUNNER_OUT_DETAILS) "($runnerBatterOrder)$runnerOutSeq" else runnerOutSeq
+                if (needsOrderPrefix) "($runnerBatterOrder)$runnerOutSeq" else runnerOutSeq
             mv.cause.isBlank() -> causeText
             needsOrderPrefix && !mv.cause.startsWith("(") -> "($runnerBatterOrder)${mv.cause}"
             else -> mv.cause
@@ -201,9 +193,22 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
             localOuts++
             cell.isOut = true
             cell.outCount = mv.outCount ?: localOuts
-            cell.outOnBase = if (mv.toBase in 2..4) mv.toBase else (mv.fromBase + 1).coerceIn(2, 4)
+            if (detail == "重盗") {
+                val gid = eventDsGroupId ?: (ctx.nextDoubleStealGroupId++).also { eventDsGroupId = it }
+                cell.isDoubleStealPart = true
+                cell.doubleStealGroupId = gid
+            }
+            // Q7: 牽制死は帰塁先の元の塁（fromBase）の小部屋へ記入する
+            cell.outOnBase = if (detail == "牽制死") {
+                mv.fromBase.coerceIn(1, 3)
+            } else if (mv.toBase in 2..4) {
+                mv.toBase
+            } else {
+                (mv.fromBase + 1).coerceIn(2, 4)
+            }
             if (cell.outText.isNullOrBlank()) cell.outText = mvCause
             when (cell.outOnBase) {
+                1 -> cell.dest1Cause = appendAdvanceCause(cell.dest1Cause, mvCause)
                 2 -> cell.dest2Cause = appendAdvanceCause(cell.dest2Cause, mvCause)
                 3 -> cell.dest3Cause = appendAdvanceCause(cell.dest3Cause, mvCause)
                 4 -> cell.destHCause = appendAdvanceCause(cell.destHCause, mvCause)
@@ -238,7 +243,7 @@ internal fun ScoreSheetModelBuilder.applyRunnerEventMovements(
                     if (mv.fromBase < 3 && cell.dest3Cause == null) cell.dest3Cause = PASS_THROUGH_3RD
                     cell.destHCause = appendAdvanceCause(cell.destHCause, mvCause)
                     cell.scored = true
-                    if (isRunnerUnearnedEvent || ctx.currentRecordAllUnearned) cell.isEarnedRun = false
+                    if (isRunnerUnearnedEvent || !ctx.isCurrentRunEarned(mv.playerId)) cell.isEarnedRun = false
                 }
             }
         }
@@ -307,7 +312,7 @@ internal fun ScoreSheetModelBuilder.applyLegacyRunnerEvent(
             ctx.cellMap[b3k]?.apply {
                 destHCause = causeText
                 scored = true
-                if (isRunnerUnearnedEvent || ctx.currentRecordAllUnearned) isEarnedRun = false
+                if (isRunnerUnearnedEvent || !ctx.isCurrentRunEarned(batterId)) isEarnedRun = false
                 if (record.isPending) isPending = true
             }
             ctx.base3Key = null
