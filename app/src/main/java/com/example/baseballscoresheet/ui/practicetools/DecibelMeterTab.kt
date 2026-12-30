@@ -75,6 +75,7 @@ internal fun DecibelMeterTab(
 
     var audioRecordRef by remember { mutableStateOf<AudioRecord?>(null) }
     var captureJob by remember { mutableStateOf<Job?>(null) }
+    var releaseJob by remember { mutableStateOf<Job?>(null) }
 
     fun stopMeasuring() {
         isMeasuring = false
@@ -83,10 +84,12 @@ internal fun DecibelMeterTab(
         captureJob = null
         val rec = audioRecordRef
         audioRecordRef = null
+        val prevRelease = releaseJob
         if (jobToStop != null || rec != null) {
-            kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
+            releaseJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
                 jobToStop?.cancel()
                 runCatching { jobToStop?.join() }
+                runCatching { prevRelease?.join() }
                 if (rec != null) {
                     runCatching {
                         if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -103,43 +106,63 @@ internal fun DecibelMeterTab(
     fun startMeasuring() {
         stopMeasuring()
         errorMessage = null
-        val sampleRate = 16000
-        val minBuf = AudioRecord.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minBuf <= 0) {
-            errorMessage = "この端末ではマイク計測を開始できませんでした"
-            return
-        }
-        val bufferSize = maxOf(minBuf, 2048)
-        val recorder = runCatching {
-            AudioRecord(
-                MediaRecorder.AudioSource.MIC,
+        val pendingRelease = releaseJob
+        captureJob = scope.launch(Dispatchers.Default) {
+            runCatching { pendingRelease?.join() }
+            if (!isActive) return@launch
+            val sampleRate = 16000
+            val minBuf = AudioRecord.getMinBufferSize(
                 sampleRate,
                 AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufferSize
+                AudioFormat.ENCODING_PCM_16BIT
             )
-        }.getOrNull()
+            if (minBuf <= 0) {
+                withContext(Dispatchers.Main) {
+                    errorMessage = "この端末ではマイク計測を開始できませんでした"
+                }
+                return@launch
+            }
+            val bufferSize = maxOf(minBuf, 2048)
+            val recorder = runCatching {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize
+                )
+            }.getOrNull()
 
-        if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
-            runCatching { recorder?.release() }
-            errorMessage = "マイクの初期化に失敗しました"
-            return
-        }
+            if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
+                runCatching { recorder?.release() }
+                withContext(Dispatchers.Main) {
+                    errorMessage = "マイクの初期化に失敗しました"
+                }
+                return@launch
+            }
 
-        val started = runCatching { recorder.startRecording() }.isSuccess
-        if (!started) {
-            runCatching { recorder.release() }
-            errorMessage = "マイク入力の開始に失敗しました"
-            return
-        }
+            val started = runCatching { recorder.startRecording() }.isSuccess
+            if (!started) {
+                runCatching { recorder.release() }
+                withContext(Dispatchers.Main) {
+                    errorMessage = "マイク入力の開始に失敗しました"
+                }
+                return@launch
+            }
 
-        audioRecordRef = recorder
-        isMeasuring = true
-        captureJob = scope.launch(Dispatchers.Default) {
+            withContext(Dispatchers.Main) {
+                if (!isActive) {
+                    runCatching {
+                        if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                            recorder.stop()
+                        }
+                    }
+                    runCatching { recorder.release() }
+                    return@withContext
+                }
+                audioRecordRef = recorder
+                isMeasuring = true
+            }
             val buffer = ShortArray(1024)
             try {
                 while (isActive && isMeasuring) {

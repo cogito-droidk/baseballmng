@@ -43,10 +43,17 @@ internal object BaseballRuleWebConfig {
         val host = uri.host?.lowercase(Locale.ROOT)
         if (host.isNullOrBlank()) return UrlAction.BLOCK
 
+        val rawPath = uri.rawPath.orEmpty()
+        val decodedPath = uri.path.orEmpty()
+        val hasEncodedTraversal = listOf("%2e", "%2f", "%5c", "\\").any { token ->
+            rawPath.contains(token, ignoreCase = true) || decodedPath.contains(token, ignoreCase = true)
+        }
         val normalizedPath = uri.normalize().path.orEmpty()
+        val isValidAssetPath = !hasEncodedTraversal && normalizedPath.startsWith("/assets/bebomane-rules/")
+        val normalizedPathOk = uri.port == -1 && uri.userInfo == null && isValidAssetPath
         return when {
             scheme == "https" && host == ASSET_HOST -> {
-                if (uri.port == -1 && uri.userInfo == null && normalizedPath.startsWith("/assets/bebomane-rules/")) {
+                if (normalizedPathOk) {
                     UrlAction.LOAD_IN_WEBVIEW
                 } else {
                     UrlAction.BLOCK
