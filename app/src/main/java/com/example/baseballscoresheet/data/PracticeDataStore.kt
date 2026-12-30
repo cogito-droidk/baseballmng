@@ -323,8 +323,7 @@ internal class PracticeDataStore(
             }
             var nextPresetId = (newDefaults.maxOfOrNull { it.id } ?: 0L) + 1L
             val mergedPresets = newDefaults + customPresets.map { it.copy(id = nextPresetId++) }
-            _practicePresets.value = mergedPresets
-            store.writeList(practicePresetsFile, mergedPresets)
+            if (!store.commitList(practicePresetsFile, _practicePresets, mergedPresets)) return
         }
 
         // v4: ローテーション用ステーションテンプレートから単体・パート練習および旧デフォルトを除外し、純粋なローテーション種目11件へ整理（ユーザー独自カスタムは保持）
@@ -345,8 +344,7 @@ internal class PracticeDataStore(
         }
         var nextTemplateId = (newDefaultTemplates.maxOfOrNull { it.id } ?: 0L) + 1L
         val mergedTemplates = newDefaultTemplates + customTemplates.map { it.copy(id = nextTemplateId++) }
-        _rotationStationTemplates.value = mergedTemplates
-        store.writeList(rotationStationTemplatesFile, mergedTemplates)
+        if (!store.commitList(rotationStationTemplatesFile, _rotationStationTemplates, mergedTemplates)) return
 
         migrationStore.setVersion(targetVersion)
     }

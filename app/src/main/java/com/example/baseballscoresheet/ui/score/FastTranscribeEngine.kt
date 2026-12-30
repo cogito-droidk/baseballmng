@@ -615,6 +615,7 @@ object FastTranscribeEngine {
 
             FastTranscribeAdvanceAdjustKind.EXTRA_BASE,
             FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE -> {
+                if (record.outsBefore + movements.count { it.isOut } >= 3) return null
                 // 塁上の最も進んでいる走者を+1塁（衝突する場合は先行走者優先）
                 val occupied = movements.filter { !it.isOut && it.toBase in 1..3 }.map { it.toBase }.toSet()
                 val idx = movements.indices
@@ -699,7 +700,12 @@ object FastTranscribeEngine {
         } else {
             record.errorFielder
         }
-        val nextSecondaryErrorFielder = if (isErrorAdjust && record.errorFielder != null && record.secondaryErrorFielder == null) {
+        val nextSecondaryErrorFielder = if (
+            isErrorAdjust &&
+            record.errorFielder != null &&
+            record.secondaryErrorFielder == null &&
+            record.fielderInvolved != record.errorFielder
+        ) {
             record.fielderInvolved?.takeIf { it > 0 }
         } else {
             record.secondaryErrorFielder
@@ -769,8 +775,7 @@ object FastTranscribeEngine {
                         outPlayerId -> item.copy(
                             battingOrder = 0,
                             position = "控え",
-                            isDefenseOnly = false,
-                            guestDisplayName = ""
+                            isDefenseOnly = false
                         )
                         inPlayerId -> item.copy(
                             battingOrder = if (outLineup.isDefenseOnly) 0 else outLineup.battingOrder,
@@ -1055,12 +1060,26 @@ object FastTranscribeEngine {
                 )
             }
 
-            FastTranscribeAtBatKind.TRIPLE_PLAY -> StandardDestinations(
-                batterDest = 0,
-                r1Dest = if (r1) 0 else null,
-                r2Dest = if (r2 && (!r1 || !r3)) 0 else if (r2) 2 else null,
-                r3Dest = if (r3 && (r2 || r1)) 0 else if (r3) 3 else null
-            )
+            FastTranscribeAtBatKind.TRIPLE_PLAY -> when {
+                liveState.outs >= 2 -> StandardDestinations(
+                    batterDest = 0,
+                    r1Dest = if (r1) 1 else null,
+                    r2Dest = if (r2) 2 else null,
+                    r3Dest = if (r3) 3 else null
+                )
+                liveState.outs == 1 -> StandardDestinations(
+                    batterDest = 0,
+                    r1Dest = if (r1) 0 else null,
+                    r2Dest = if (r2) 2 else null,
+                    r3Dest = if (r3) 3 else null
+                )
+                else -> StandardDestinations(
+                    batterDest = 0,
+                    r1Dest = if (r1) 0 else null,
+                    r2Dest = if (r2 && (!r1 || !r3)) 0 else if (r2) 2 else null,
+                    r3Dest = if (r3 && (r2 || r1)) 0 else if (r3) 3 else null
+                )
+            }
 
             FastTranscribeAtBatKind.SAC_HIT -> StandardDestinations(
                 batterDest = 0,

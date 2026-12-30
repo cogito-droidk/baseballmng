@@ -597,8 +597,8 @@ internal fun resolveRunnerEventCauseCode(
         }
     }
     return when (eventName) {
-        "盗塁", "重盗" -> symbols.stolenBase
-        "ディレードスチール" -> symbols.doubleSteal
+        "盗塁", "ディレードスチール" -> symbols.stolenBase
+        "重盗" -> symbols.doubleSteal
         "盗塁+送球エラー" -> {
             val base = if (errorFielder != null) "${symbols.stolenBase}+${symbols.error}$errorFielder" else "${symbols.stolenBase}+${symbols.error}"
             if (secondaryErrorFielder != null) "$base+${symbols.error}$secondaryErrorFielder" else base

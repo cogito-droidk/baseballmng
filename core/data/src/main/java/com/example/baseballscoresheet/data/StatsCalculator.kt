@@ -295,7 +295,7 @@ object StatsCalculator {
                             newBatterId != 0L && newBatterId != -1L &&
                             activeKey != null &&
                             (rec.playResultDetail == "代打" ||
-                                (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") &&
+                                (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走") &&
                                     activeKey.third == rec.batterId))
                         if (isPinchHitterSub) {
                             currentAtBatKey = Triple(activeKey.first, activeKey.second, newBatterId)
@@ -914,7 +914,7 @@ object StatsCalculator {
                         pAcc.pitchCount += line.pitchCount
                         pAcc.hitsAllowed += line.hitsAllowed
                         pAcc.runsAllowed += line.runsAllowed
-                        pAcc.earnedRuns += line.earnedRuns ?: line.runsAllowed
+                        pAcc.earnedRuns += (line.earnedRuns ?: line.runsAllowed).coerceIn(0, line.runsAllowed.coerceAtLeast(0))
                         pAcc.strikeouts += line.strikeouts
                         pAcc.walks += line.walks
                         pAcc.hbp += line.hbp

@@ -753,6 +753,13 @@ class ScoreEntryViewModelFuzzTest {
 
             assertEquals("$ctx Pitcher($pid) runsAllowed (Reducer vs Calc)", rP?.runsAllowed ?: 0, cP?.runsAllowed ?: 0)
             assertEquals("$ctx Pitcher($pid) runsAllowed (Reducer vs Utils)", rP?.runsAllowed ?: 0, uP.runsAllowed)
+
+            assertEquals("$ctx Pitcher($pid) earnedRuns (Reducer vs Calc)", rP?.earnedRuns ?: 0, cP?.earnedRuns ?: 0)
+            assertEquals("$ctx Pitcher($pid) earnedRuns (Reducer vs Utils)", rP?.earnedRuns ?: 0, uP.earnedRuns)
+            val er = rP?.earnedRuns ?: 0
+            val ra = rP?.runsAllowed ?: 0
+            assertTrue("$ctx Pitcher($pid) 0 <= ER($er) <= RA($ra)", er in 0..ra)
+            assertTrue("$ctx Pitcher($pid) outsRecorded >= 0", (rP?.outsRecorded ?: 0) >= 0)
         }
 
         // 野球の保存則
@@ -777,6 +784,18 @@ class ScoreEntryViewModelFuzzTest {
 
         assertEquals("$ctx [表] イニング投球数合計 == 投手投球数合計", sheetTop.inningColumnStats.values.sumOf { it.pitches }, hPitchers.sumOf { it.pitchCount })
         assertEquals("$ctx [裏] イニング投球数合計 == 投手投球数合計", sheetBottom.inningColumnStats.values.sumOf { it.pitches }, vPitchers.sumOf { it.pitchCount })
+
+        val topTotalOuts = records.filter { it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.sumOf { it.outsRecorded }
+        val bottomTotalOuts = records.filter { !it.isTop && !PlayClassification.isNeutralizedAfterThirdOut(it) }.sumOf { it.outsRecorded }
+        assertEquals("$ctx [表] 相手投手アウト合計 == 表総アウト数", topTotalOuts, hPitchers.sumOf { it.outsRecorded })
+        assertEquals("$ctx [裏] 相手投手アウト合計 == 裏総アウト数", bottomTotalOuts, vPitchers.sumOf { it.outsRecorded })
+
+        assertEquals("$ctx [表] シート安打合計 == 個人安打合計", vBatters.sumOf { it.hits }, sheetTop.rows.sumOf { it.stats.hits })
+        assertEquals("$ctx [裏] シート安打合計 == 個人安打合計", hBatters.sumOf { it.hits }, sheetBottom.rows.sumOf { it.stats.hits })
+        assertEquals("$ctx [表] シート四死球合計 == 個人四死球合計", vBatters.sumOf { it.walks }, sheetTop.rows.sumOf { it.stats.walks + it.stats.hbp })
+        assertEquals("$ctx [裏] シート四死球合計 == 個人四死球合計", hBatters.sumOf { it.walks }, sheetBottom.rows.sumOf { it.stats.walks + it.stats.hbp })
+        assertEquals("$ctx [表] シート残塁合計 == チーム残塁", live.visitorStats.leftOnBase, sheetTop.inningColumnStats.values.sumOf { it.leftOnBase })
+        assertEquals("$ctx [裏] シート残塁合計 == チーム残塁", live.homeStats.leftOnBase, sheetBottom.inningColumnStats.values.sumOf { it.leftOnBase })
 
         for ((pid, bStats) in live.batterStatsMap) {
             val interferences = records.count {
@@ -914,10 +933,14 @@ class ScoreEntryViewModelFuzzTest {
             _players.value = _players.value.filterNot { it.id == player.id } + player
         }
         override suspend fun deletePlayer(playerId: Long) {}
-        override suspend fun insertGame(game: Game) {}
+        override suspend fun insertGame(game: Game) {
+            _games.value = _games.value.filterNot { it.id == game.id } + game
+        }
         override suspend fun deleteGame(gameId: Long) {}
         override suspend fun insertLineups(lineups: List<GameLineup>) { _lineups.value = lineups }
-        override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) {}
+        override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) {
+            _lineups.value = _lineups.value.filterNot { it.gameId == gameId && it.teamId == teamId } + teamLineups
+        }
         override suspend fun insertSubstitution(substitution: GameSubstitution) {
             _substitutions.value = _substitutions.value.filterNot { it.id == substitution.id } + substitution
         }

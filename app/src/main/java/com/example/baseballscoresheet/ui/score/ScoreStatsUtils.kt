@@ -347,7 +347,7 @@ object ScoreStatsUtils {
                 val subBase = rec.subBase
                 val hasValidNew = newId != null && GameStateReducer.isValidPlayerId(newId)
                 val isPinchHitter = rec.playResultDetail == "代打" ||
-                    rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更")
+                    rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走")
                 if (subBase != null && hasValidNew) {
                     tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
                 } else if (subBase == null && hasValidNew && isPinchHitter) {

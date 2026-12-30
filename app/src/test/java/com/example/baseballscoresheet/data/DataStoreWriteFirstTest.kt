@@ -207,4 +207,23 @@ class DataStoreWriteFirstTest {
             assertEquals(listOf(10L), store.readList<Player>(File(dir, "players.json")).map { it.id })
         }
     }
+
+    @Test
+    fun practiceDataStore_migrationDoesNotAdvanceVersionOnWriteFailure() = runBlocking {
+        withTempDir { dir ->
+            val store = JsonFileStore(dir)
+            val migrationStore = InMemoryPracticeMigrationStore(version = 2)
+            blockFileWriteWithDirectory(dir, "practice_presets.json")
+
+            val practiceStore = PracticeDataStore(
+                store = store,
+                ioDispatcher = Dispatchers.Unconfined,
+                migrationStore = migrationStore
+            )
+            practiceStore.loadAll()
+
+            assertEquals(2, migrationStore.getVersion())
+            assertTrue(practiceStore.practicePresets.value.isEmpty())
+        }
+    }
 }

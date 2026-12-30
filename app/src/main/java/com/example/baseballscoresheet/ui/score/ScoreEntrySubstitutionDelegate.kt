@@ -58,17 +58,26 @@ internal fun ScoreEntryViewModel.substitutePitcherImpl(candidatePlayerId: Long) 
                 }
             } else {
                 val newOrder = currentPitcherLineup?.battingOrder ?: 0
+                val inheritedDefenseOnly = currentPitcherLineup?.isDefenseOnly ?: false
                 val mapped = lineups.map { l ->
                     when {
                         l.playerId == currentPitcherLineup?.playerId && l.teamId == defenseTeamId ->
-                            l.copy(battingOrder = 0, position = "控え")
+                            l.copy(battingOrder = 0, position = "控え", isDefenseOnly = false)
                         l.playerId == candidatePlayerId && l.teamId == defenseTeamId ->
-                            l.copy(battingOrder = newOrder, position = "ピッチャー")
+                            l.copy(battingOrder = newOrder, position = "ピッチャー", isDefenseOnly = inheritedDefenseOnly)
                         else -> l
                     }
                 }
                 if (candidateLineup == null) {
-                    mapped + GameLineup(gameId, candidatePlayerId, defenseTeamId, newOrder, "ピッチャー", false)
+                    mapped + GameLineup(
+                        gameId = gameId,
+                        playerId = candidatePlayerId,
+                        teamId = defenseTeamId,
+                        battingOrder = newOrder,
+                        position = "ピッチャー",
+                        isStarter = false,
+                        isDefenseOnly = inheritedDefenseOnly
+                    )
                 } else mapped
             }
             repository.insertLineups(updated)
