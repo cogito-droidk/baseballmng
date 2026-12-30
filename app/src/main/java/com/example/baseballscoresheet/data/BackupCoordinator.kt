@@ -376,16 +376,10 @@ internal class BackupCoordinator(
                 val importedTools = backup.practiceToolsData
                 if (importedTools != null && practiceToolsStore != null) {
                     val sanitizedTools = importedTools.copy(
-                        speedGunRecords = importedTools.speedGunRecords.distinctBy { it.id },
-                        baseRunningRecords = importedTools.baseRunningRecords.distinctBy { it.id },
-                        speedGunSummaries = importedTools.speedGunSummaries.distinctBy {
-                            it.playerId to String.format(java.util.Locale.US, "%.2f", it.distanceMeters)
-                        },
-                        baseRunningSummaries = importedTools.baseRunningSummaries.distinctBy {
-                            it.playerId to (it.drillType.ifBlank {
-                                PracticeToolsLogic.buildBaseRunningDrillType(it.baseLengthMeters, it.baseCount)
-                            })
-                        }
+                        speedGunRecords = dedupeLegacyByNonZeroId(importedTools.speedGunRecords) { it.id },
+                        baseRunningRecords = dedupeLegacyByNonZeroId(importedTools.baseRunningRecords) { it.id },
+                        speedGunSummaries = PracticeToolsLogic.mergeSpeedGunSummaries(importedTools.speedGunSummaries),
+                        baseRunningSummaries = PracticeToolsLogic.mergeBaseRunningSummaries(importedTools.baseRunningSummaries)
                     )
                     val okTools = practiceToolsStore.replaceFromBackup(sanitizedTools)
                     if (!okTools) {
@@ -456,6 +450,14 @@ internal class BackupCoordinator(
             val rollbackFailures = restoreSnapshot(snapshot)
             failWithRollback(e.message ?: "バックアップ復元に失敗しました", rollbackFailures)
         }
+        }
+    }
+
+    private fun <T> dedupeLegacyByNonZeroId(items: List<T>, idSelector: (T) -> Long): List<T> {
+        val seenIds = mutableSetOf<Long>()
+        return items.filter { item ->
+            val id = idSelector(item)
+            if (id == 0L) true else seenIds.add(id)
         }
     }
 }

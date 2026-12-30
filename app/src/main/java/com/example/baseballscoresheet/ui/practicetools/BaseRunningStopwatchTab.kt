@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,12 +26,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.BaseCourse
 import com.example.baseballscoresheet.data.BaseLengthPreset
@@ -38,9 +42,11 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolsLogic
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppToast
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val RUNNING_SESSION_TARGET = 2
 
@@ -49,13 +55,16 @@ private const val RUNNING_SESSION_TARGET = 2
 internal fun BaseRunningStopwatchTab(
     players: List<Player>,
     summaries: List<BaseRunningSummary>,
-    onSaveSession: (playerId: Long, baseLengthMeters: Double, baseCount: Int, sessionMillis: List<Long>) -> Unit,
+    onSaveSession: suspend (playerId: Long, baseLengthMeters: Double, baseCount: Int, sessionMillis: List<Long>) -> Boolean,
+    onDeleteSummary: suspend (playerId: Long, baseLengthMeters: Double, baseCount: Int) -> Boolean,
     modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var basePresetName by rememberSaveable { mutableStateOf(BaseLengthPreset.ELEMENTARY.name) }
     var courseName by rememberSaveable { mutableStateOf(BaseCourse.TO_FIRST.name) }
     var sessionMillisCsv by rememberSaveable { mutableStateOf("") }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val basePreset = remember(basePresetName) {
         BaseLengthPreset.entries.find { it.name == basePresetName } ?: BaseLengthPreset.ELEMENTARY
@@ -112,6 +121,27 @@ internal fun BaseRunningStopwatchTab(
         )
     }
 
+    if (showDeleteConfirm && selectedPlayer != null && savedSummary != null) {
+        DeleteConfirmDialog(
+            content = com.example.baseballscoresheet.ui.components.DeleteConfirmContent(
+                title = "走塁記録を削除",
+                message = "${selectedPlayer.name}の ${course.label}（${basePreset.shortLabel}）自己ベスト・最新サマリーを削除しますか？"
+            ),
+            onConfirm = {
+                showDeleteConfirm = false
+                scope.launch {
+                    val ok = onDeleteSummary(selectedPlayer.id, savedSummary.baseLengthMeters, savedSummary.baseCount)
+                    if (ok) {
+                        AppToast.show("${selectedPlayer.name}の走塁記録を削除しました")
+                    } else {
+                        AppToast.show("削除に失敗しました")
+                    }
+                }
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
@@ -126,7 +156,16 @@ internal fun BaseRunningStopwatchTab(
                 OptionalPlayerSelector(
                     players = players,
                     selectedPlayerId = selectedPlayerId,
-                    onSelectPlayer = { selectedPlayerId = it }
+                    onSelectPlayer = { nextId ->
+                        if (nextId != selectedPlayerId && sessionMillis.isNotEmpty()) {
+                            setSessionMillis(emptyList())
+                            elapsedMillis = 0L
+                            isRunning = false
+                            hintMessage = null
+                            AppToast.show("選手を切り替えたため未保存計測をクリアしました")
+                        }
+                        selectedPlayerId = nextId
+                    }
                 )
                 Text(
                     text = "塁間距離",
@@ -372,10 +411,17 @@ internal fun BaseRunningStopwatchTab(
                 onClick = {
                     val target = selectedPlayer ?: return@Button
                     if (sessionMillis.isEmpty()) return@Button
-                    onSaveSession(target.id, basePreset.meters, course.baseCount, sessionMillis)
-                    setSessionMillis(emptyList())
-                    elapsedMillis = 0L
-                    AppToast.show("${target.name}の走塁サマリーを保存しました")
+                    val timesToSave = sessionMillis
+                    scope.launch {
+                        val ok = onSaveSession(target.id, basePreset.meters, course.baseCount, timesToSave)
+                        if (ok) {
+                            setSessionMillis(emptyList())
+                            elapsedMillis = 0L
+                            AppToast.show("${target.name}の走塁サマリーを保存しました")
+                        } else {
+                            AppToast.show("保存に失敗しました。もう一度お試しください")
+                        }
+                    }
                 },
                 enabled = selectedPlayer != null && sessionMillis.isNotEmpty() && !isRunning,
                 modifier = Modifier.weight(1.6f)
@@ -386,42 +432,55 @@ internal fun BaseRunningStopwatchTab(
                     } else {
                         "選手を選ぶと保存可"
                     },
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         savedSummary?.let { sum ->
             FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(AppSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(start = AppSpacing.md, top = AppSpacing.sm, bottom = AppSpacing.sm, end = AppSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "前回の保存記録（${course.label} / ${basePreset.shortLabel}）",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = String.format(
-                            Locale.US,
-                            "前回平均 %.2f秒 ・ 前回最速 %.2f秒（%d本）",
-                            sum.latestAvgMillis / 1000.0,
-                            sum.latestBestMillis / 1000.0,
-                            sum.sampleCount
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text(
-                        text = String.format(Locale.US, "自己ベスト: %.2f秒", sum.pbBestMillis / 1000.0),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "前回の保存記録（${course.label} / ${basePreset.shortLabel}）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "前回平均 %.2f秒 ・ 前回最速 %.2f秒（%d本）",
+                                sum.latestAvgMillis / 1000.0,
+                                sum.latestBestMillis / 1000.0,
+                                sum.sampleCount
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = String.format(Locale.US, "自己ベスト: %.2f秒", sum.pbBestMillis / 1000.0),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "走塁記録を削除",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }

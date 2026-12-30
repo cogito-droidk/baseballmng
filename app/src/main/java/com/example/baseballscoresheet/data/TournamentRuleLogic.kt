@@ -379,33 +379,35 @@ object TournamentRuleLogic {
                 targetInning = arrivedRule.inning,
                 targetRunDiff = arrivedRule.runDiff,
                 runsNeeded = 0,
-                label = "🏁 点差コールド成立"
+                label = "点差コールド成立"
             )
         }
 
-        val isPendingEnd = arrivedRule != null && isTop && visitorLead >= arrivedRule.runDiff
+        val isPendingEnd = arrivedRule != null &&
+            (isTop || outs < 3) &&
+            visitorLead >= arrivedRule.runDiff
         if (isPendingEnd) {
             val runsToAvoid = (visitorLead - arrivedRule.runDiff + 1).coerceAtLeast(1)
             val label = if (myTeamIsHome) {
-                "🛡️ ${inning}回裏で${runsToAvoid}点返さないとコールド"
+                "${inning}回裏で${runsToAvoid}点返さないとコールド"
             } else {
-                "✅ ${inning}回裏終了でコールド圏内"
+                "${inning}回裏終了でコールド圏内"
             }
             return MercyRuleEvaluation(
                 state = MercyRuleState.PENDING_HALF_END,
                 targetInning = arrivedRule.inning,
                 targetRunDiff = arrivedRule.runDiff,
-                runsNeeded = 0,
+                runsNeeded = if (myTeamIsHome) runsToAvoid else 0,
                 label = label
             )
         }
 
         return if (myLead >= 0) {
             val label = if (myLead >= targetDiff) {
-                "✅ コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
+                "コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
             } else {
                 val needed = (targetDiff - myLead).coerceAtLeast(1)
-                "⚡ あと${needed}点で${targetInning}回コールド"
+                "あと${needed}点で${targetInning}回コールド"
             }
             val needed = (targetDiff - myLead).coerceAtLeast(0)
             MercyRuleEvaluation(
@@ -418,10 +420,10 @@ object TournamentRuleLogic {
         } else {
             val oppLead = -myLead
             val label = if (oppLead >= targetDiff) {
-                "🛡️ コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
+                "コールド圏内（${targetInning}回〜 ${targetDiff}点差）"
             } else {
                 val allowed = (targetDiff - oppLead).coerceAtLeast(1)
-                "🛡️ あと${allowed}点失うと${targetInning}回コールド"
+                "あと${allowed}点失うと${targetInning}回コールド"
             }
             val allowed = (targetDiff - oppLead).coerceAtLeast(0)
             MercyRuleEvaluation(

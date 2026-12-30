@@ -85,4 +85,34 @@ class GameFlowAnalyzerTest {
         assertEquals(1, summary.points.size)
         assertEquals(3L, summary.points.first().recordId)
     }
+
+    @Test
+    fun analyze_preservesScoringRunnerEventAndUpdatesScores() {
+        val game = Game(
+            id = 1L, date = "2026-05-01", homeTeamId = 1L, visitorTeamId = 2L,
+            location = "A球場", memo = "", isFinished = false, maxInnings = 5
+        )
+        val records = listOf(
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 3, isTop = false,
+                batterId = 2L, pitcherId = 20L, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", eventType = PitchRecord.EVENT_RUNNER,
+                playResultDetail = "暴投", outsBefore = 1, outsRecorded = 0, runsScored = 1,
+                runnerStatusBefore = "001", runnerStatusAfter = "000"
+            ),
+            PitchRecord(
+                id = 2L, gameId = 1L, inning = 3, isTop = false,
+                batterId = 2L, pitcherId = 20L, pitchNumberInAtBat = 4,
+                pitchResult = "ボール", playResultType = "四死球", playResultDetail = "四球",
+                outsBefore = 1, outsRecorded = 0, runsScored = 0,
+                runnerStatusBefore = "000", runnerStatusAfter = "100"
+            )
+        )
+        val summary = GameFlowAnalyzer.analyze(game, records, myTeamId = 1L)
+        assertEquals(2, summary.points.size)
+        assertEquals(1, summary.points[0].myScore)
+        assertEquals(0, summary.points[0].oppScore)
+        assertEquals(1, summary.points[1].myScore)
+        assertTrue(summary.points[1].winProbability > 0.5)
+    }
 }

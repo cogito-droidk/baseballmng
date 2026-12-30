@@ -73,7 +73,6 @@ fun LineupPlanListScreen(
     repository: DataRepository,
     onNavigateToSimulator: (planId: Long, teamId: Long) -> Unit,
     onBack: () -> Unit,
-    onNavigateToPitcherRelay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()

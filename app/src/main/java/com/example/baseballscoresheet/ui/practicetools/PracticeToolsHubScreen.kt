@@ -61,7 +61,6 @@ fun PracticeToolsHubScreen(
     val teams by repository.teams.collectAsState()
     val players by repository.players.collectAsState()
     val toolsData by repository.practiceToolsData.collectAsState()
-    val scope = rememberCoroutineScope()
 
     val myTeamId = remember(teams) {
         (teams.find { it.isMyTeam } ?: teams.firstOrNull())?.id
@@ -140,13 +139,14 @@ fun PracticeToolsHubScreen(
                             players = myPlayers,
                             summaries = toolsData.speedGunSummaries,
                             onSaveSession = { playerId, distanceMeters, sessionSpeedsKmh ->
-                                scope.launch {
-                                    repository.saveSpeedGunSession(
-                                        playerId = playerId,
-                                        distanceMeters = distanceMeters,
-                                        sessionSpeedsKmh = sessionSpeedsKmh
-                                    )
-                                }
+                                repository.saveSpeedGunSession(
+                                    playerId = playerId,
+                                    distanceMeters = distanceMeters,
+                                    sessionSpeedsKmh = sessionSpeedsKmh
+                                )
+                            },
+                            onDeleteSummary = { playerId, distanceMeters ->
+                                repository.deleteSpeedGunSummary(playerId, distanceMeters)
                             }
                         )
                     }
@@ -156,14 +156,15 @@ fun PracticeToolsHubScreen(
                             players = myPlayers,
                             summaries = toolsData.baseRunningSummaries,
                             onSaveSession = { playerId, baseLengthMeters, baseCount, sessionMillis ->
-                                scope.launch {
-                                    repository.saveBaseRunningSession(
-                                        playerId = playerId,
-                                        baseLengthMeters = baseLengthMeters,
-                                        baseCount = baseCount,
-                                        sessionMillis = sessionMillis
-                                    )
-                                }
+                                repository.saveBaseRunningSession(
+                                    playerId = playerId,
+                                    baseLengthMeters = baseLengthMeters,
+                                    baseCount = baseCount,
+                                    sessionMillis = sessionMillis
+                                )
+                            },
+                            onDeleteSummary = { playerId, baseLengthMeters, baseCount ->
+                                repository.deleteBaseRunningSummary(playerId, baseLengthMeters, baseCount)
                             }
                         )
                     }

@@ -102,14 +102,15 @@ object GameFlowAnalyzer {
         val myTeamIsHome = game.homeTeamId == myTeamId
         val plays = pitchRecords
             .filter {
-                it.gameId == game.id &&
-                    it.eventType != PitchRecord.EVENT_SUBSTITUTION &&
-                    it.eventType != PitchRecord.EVENT_INNING_CHANGE &&
-                    !PlayClassification.isNonAtBatPitchResult(it.pitchResult) &&
-                    !PlayClassification.isPitchSupplementRecord(it) &&
-                    it.pitchResult != "ボール" &&
-                    it.pitchResult != "ストライク" &&
-                    it.pitchResult != "ファウル"
+                val isNonPlay = it.eventType == PitchRecord.EVENT_SUBSTITUTION ||
+                    it.eventType == PitchRecord.EVENT_INNING_CHANGE ||
+                    it.pitchResult == "選手交代" ||
+                    it.pitchResult == "チェンジ" ||
+                    it.pitchResult == "牽制" ||
+                    PlayClassification.isPitchSupplementRecord(it)
+                val isNonPaPitch = (it.pitchResult == "ボール" || it.pitchResult == "ストライク" || it.pitchResult == "ファウル") &&
+                    !PlayClassification.isPlateAppearance(it)
+                it.gameId == game.id && !isNonPlay && !isNonPaPitch
             }
             .sortedBy { it.id }
 

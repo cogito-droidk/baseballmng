@@ -85,7 +85,23 @@ fun GameSetupScreen(
         TournamentBattingOrderRule.entries.find { it.name == battingOrderRuleName }
             ?: TournamentBattingOrderRule.STANDARD
     }
-    var mercyRules by remember { mutableStateOf<List<MercyRuleCondition>>(emptyList()) }
+    var mercyRules by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver(
+            save = { list -> list.joinToString(",") { "${it.inning}:${it.runDiff}" } },
+            restore = { encoded ->
+                if (encoded.isBlank()) {
+                    emptyList()
+                } else {
+                    encoded.split(',').mapNotNull { part ->
+                        val kv = part.split(':')
+                        val inn = kv.getOrNull(0)?.toIntOrNull()
+                        val diff = kv.getOrNull(1)?.toIntOrNull()
+                        if (inn != null && diff != null) MercyRuleCondition(inn, diff) else null
+                    }
+                }
+            }
+        )
+    ) { mutableStateOf<List<MercyRuleCondition>>(emptyList()) }
     val tieBreakerDefault = remember(tieBreakerDefaultName) {
         TournamentTieBreakerDefault.entries.find { it.name == tieBreakerDefaultName }
             ?: TournamentTieBreakerDefault.NONE

@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.data
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 /**
@@ -109,7 +110,7 @@ object PracticeToolsLogic {
     fun calculateSessionAverageMillis(values: List<Long>): Long? {
         val valid = values.filter { it > 0L }
         if (valid.isEmpty()) return null
-        return valid.average().roundToInt().toLong()
+        return valid.average().roundToLong()
     }
 
     fun calculateSessionBestMillis(values: List<Long>): Long? =
@@ -190,7 +191,7 @@ object PracticeToolsLogic {
         }
         val valid = sessionMillis.filter { it > 0L }
         if (valid.isEmpty()) return existing
-        val avgMillis = valid.average().roundToInt().toLong()
+        val avgMillis = valid.average().roundToLong()
         val bestMillis = valid.min()
         val bestMetrics = calculateBaseRunningMetrics(baseLengthMeters, baseCount, bestMillis)
         val bestMps = bestMetrics?.speedMps ?: 0.0
@@ -222,63 +223,116 @@ object PracticeToolsLogic {
         return listOf(updatedEntry) + filtered
     }
 
+    private fun normalizedDistanceKey(distanceMeters: Double): String =
+        String.format(java.util.Locale.US, "%.2f", distanceMeters)
+
     /**
-     * 旧 JSON（speedGunRecords / baseRunningRecords）を読み込んだ際にサマリー形式へ安全に集約移行する。
+     * 同一 (playerId, distanceMeters) の球速サマリーをマージする。
+     * 最新値は latestDate が新しい方、pbMaxKmh は最大値を採用する。
+     */
+    fun mergeSpeedGunSummaries(summaries: List<SpeedGunSummary>): List<SpeedGunSummary> =
+        summaries
+            .filter { it.playerId > 0L && it.distanceMeters.isFinite() && it.distanceMeters > 0.0 }
+            .groupBy { it.playerId to normalizedDistanceKey(it.distanceMeters) }
+            .values
+            .map { group ->
+                val newest = group.maxBy { it.latestDate }
+                val bestPb = group.maxOf { maxOf(it.pbMaxKmh, it.latestMaxKmh) }
+                newest.copy(pbMaxKmh = bestPb)
+            }
+
+    /**
+     * 同一 (playerId, drillType) の走塁サマリーをマージする。
+     * 最新値は latestDate が新しい方、pbBestMillis は >0L の最小値を採用する。
+     */
+    fun mergeBaseRunningSummaries(summaries: List<BaseRunningSummary>): List<BaseRunningSummary> =
+        summaries
+            .filter { it.playerId > 0L && it.baseLengthMeters.isFinite() && it.baseLengthMeters > 0.0 && it.baseCount > 0 }
+            .groupBy {
+                val drill = it.drillType.ifBlank { buildBaseRunningDrillType(it.baseLengthMeters, it.baseCount) }
+                it.playerId to drill
+            }
+            .values
+            .map { group ->
+                val newest = group.maxBy { it.latestDate }
+                val bestPbMillis = group
+                    .flatMap { listOf(it.pbBestMillis, it.latestBestMillis) }
+                    .filter { it > 0L }
+                    .minOrNull() ?: 0L
+                val bestPbMps = group
+                    .flatMap { listOf(it.pbBestMps, it.latestBestMps) }
+                    .filter { it.isFinite() && it > 0.0 }
+                    .maxOrNull() ?: 0.0
+                val drill = newest.drillType.ifBlank {
+                    buildBaseRunningDrillType(newest.baseLengthMeters, newest.baseCount)
+                }
+                newest.copy(
+                    drillType = drill,
+                    pbBestMillis = bestPbMillis,
+                    pbBestMps = bestPbMps
+                )
+            }
+
+    /**
+     * 旧 JSON（speedGunRecords / baseRunningRecords）を読み込んだ際に既存サマリーへマージ移行し、
+     * 移行後は旧配列を解放する。
      */
     fun migrateLegacyRecordsIfNeeded(data: PracticeToolsData): PracticeToolsData {
-        var speedSummaries = data.speedGunSummaries
-        if (speedSummaries.isEmpty() && data.speedGunRecords.isNotEmpty()) {
+        val hasLegacySpeed = data.speedGunRecords.isNotEmpty()
+        val hasLegacyRun = data.baseRunningRecords.isNotEmpty()
+        val speedCandidates = mutableListOf<SpeedGunSummary>()
+        speedCandidates.addAll(data.speedGunSummaries)
+        if (hasLegacySpeed) {
             data.speedGunRecords
-                .filter { it.playerId != null && it.playerId > 0L && it.speedKmh > 0.0 }
-                .groupBy { (it.playerId ?: 0L) to it.distanceMeters }
+                .filter { it.playerId != null && it.playerId > 0L && it.speedKmh > 0.0 && it.distanceMeters > 0.0 }
+                .groupBy { (it.playerId ?: 0L) to normalizedDistanceKey(it.distanceMeters) }
                 .forEach { (key, recs) ->
-                    val (pid, dist) = key
-                    val latest = recs.maxByOrNull { it.measuredAt }
-                    val pbMax = recs.maxOfOrNull { it.speedKmh } ?: 0.0
-                    speedSummaries = upsertSpeedGunSummary(
-                        existing = speedSummaries,
-                        playerId = pid,
-                        distanceMeters = dist,
-                        sessionSpeedsKmh = listOfNotNull(latest?.speedKmh),
-                        measuredAt = latest?.measuredAt ?: 0L
-                    ).map { s ->
-                        if (s.playerId == pid && abs(s.distanceMeters - dist) < BASE_LENGTH_MATCH_EPSILON) {
-                            s.copy(pbMaxKmh = maxOf(s.pbMaxKmh, pbMax))
-                        } else {
-                            s
-                        }
-                    }
+                    val latest = recs.maxBy { it.measuredAt }
+                    val pbMax = recs.maxOf { it.speedKmh }
+                    speedCandidates.add(
+                        SpeedGunSummary(
+                            playerId = key.first,
+                            distanceMeters = latest.distanceMeters,
+                            latestAvgKmh = latest.speedKmh,
+                            latestMaxKmh = latest.speedKmh,
+                            latestDate = latest.measuredAt,
+                            pbMaxKmh = pbMax,
+                            sampleCount = recs.size
+                        )
+                    )
                 }
         }
-        var runSummaries = data.baseRunningSummaries
-        if (runSummaries.isEmpty() && data.baseRunningRecords.isNotEmpty()) {
+        val runCandidates = mutableListOf<BaseRunningSummary>()
+        runCandidates.addAll(data.baseRunningSummaries)
+        if (hasLegacyRun) {
             data.baseRunningRecords
-                .filter { it.playerId != null && it.playerId > 0L && it.elapsedMillis > 0L }
-                .groupBy { Triple(it.playerId ?: 0L, it.baseLengthMeters, it.baseCount) }
+                .filter { it.playerId != null && it.playerId > 0L && it.elapsedMillis > 0L && it.baseLengthMeters > 0.0 && it.baseCount > 0 }
+                .groupBy { (it.playerId ?: 0L) to buildBaseRunningDrillType(it.baseLengthMeters, it.baseCount) }
                 .forEach { (key, recs) ->
-                    val (pid, len, count) = key
-                    val latest = recs.maxByOrNull { it.measuredAt }
-                    val bestRec = recs.minByOrNull { it.elapsedMillis }
-                    runSummaries = upsertBaseRunningSummary(
-                        existing = runSummaries,
-                        playerId = pid,
-                        baseLengthMeters = len,
-                        baseCount = count,
-                        sessionMillis = listOfNotNull(latest?.elapsedMillis),
-                        measuredAt = latest?.measuredAt ?: 0L
-                    ).map { s ->
-                        if (s.playerId == pid && s.drillType == buildBaseRunningDrillType(len, count) && bestRec != null) {
-                            val pbMs = if (s.pbBestMillis <= 0L) bestRec.elapsedMillis else minOf(s.pbBestMillis, bestRec.elapsedMillis)
-                            s.copy(pbBestMillis = pbMs, pbBestMps = maxOf(s.pbBestMps, bestRec.speedMps))
-                        } else {
-                            s
-                        }
-                    }
+                    val latest = recs.maxBy { it.measuredAt }
+                    val bestRec = recs.minBy { it.elapsedMillis }
+                    runCandidates.add(
+                        BaseRunningSummary(
+                            playerId = key.first,
+                            drillType = key.second,
+                            baseLengthMeters = latest.baseLengthMeters,
+                            baseCount = latest.baseCount,
+                            latestAvgMillis = latest.elapsedMillis,
+                            latestBestMillis = latest.elapsedMillis,
+                            latestBestMps = latest.speedMps,
+                            latestDate = latest.measuredAt,
+                            pbBestMillis = bestRec.elapsedMillis,
+                            pbBestMps = bestRec.speedMps,
+                            sampleCount = recs.size
+                        )
+                    )
                 }
         }
         return data.copy(
-            speedGunSummaries = speedSummaries,
-            baseRunningSummaries = runSummaries
+            speedGunRecords = emptyList(),
+            baseRunningRecords = emptyList(),
+            speedGunSummaries = mergeSpeedGunSummaries(speedCandidates),
+            baseRunningSummaries = mergeBaseRunningSummaries(runCandidates)
         )
     }
 
@@ -321,7 +375,7 @@ object PracticeToolsLogic {
 
     /** 任意距離テキストを安全な Double(m) に変換（1.0〜50.0m）。 */
     fun parseCustomDistanceMeters(input: String): Double? {
-        val parsed = input.trim().toDoubleOrNull() ?: return null
+        val parsed = input.trim().replace(',', '.').toDoubleOrNull() ?: return null
         return parsed.takeIf { it.isFinite() && it in 1.0..50.0 }
     }
 }
