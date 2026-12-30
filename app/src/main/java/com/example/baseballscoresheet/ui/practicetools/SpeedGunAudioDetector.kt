@@ -77,15 +77,15 @@ internal class SpeedGunAudioDetector {
                 var baselineSamples = 0
                 val maskNanos = 250_000_000L
 
-                while (isActive) {
+                var shouldContinue = true
+                while (isActive && shouldContinue) {
                     val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrElse { -1 }
                     if (read <= 0) {
                         withContext(Dispatchers.Main) {
                             onFallbackError()
                         }
-                        break
-                    }
-                    run {
+                        shouldContinue = false
+                    } else {
                         val now = SystemClock.elapsedRealtimeNanos()
                         val elapsed = now - startNanos
                         var sumSq = 0.0
@@ -104,10 +104,11 @@ internal class SpeedGunAudioDetector {
                                 withContext(Dispatchers.Main) {
                                     onImpactDetected(now)
                                 }
-                                break
+                                shouldContinue = false
+                            } else {
+                                baselineRms = baselineRms * 0.92 + rms * 0.08
+                                baselineSamples++
                             }
-                            baselineRms = baselineRms * 0.92 + rms * 0.08
-                            baselineSamples++
                         }
                     }
                 }
