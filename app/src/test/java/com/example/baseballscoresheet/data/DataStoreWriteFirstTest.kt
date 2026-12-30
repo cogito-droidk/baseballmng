@@ -188,7 +188,7 @@ class DataStoreWriteFirstTest {
         withTempDir { dir ->
             val store = JsonFileStore(dir)
             val dispatchStore = DispatchDataStore(store, Dispatchers.Unconfined)
-            val teamStore = TeamDataStore(store, Dispatchers.Unconfined, dispatchStore)
+            val teamStore = TeamDataStore(store, dispatchStore, Dispatchers.Unconfined)
             val team = Team(id = 1L, name = "テスト", abbreviation = "テ", isMyTeam = true)
             val player = Player(id = 10L, teamId = 1L, name = "山田", kana = "", defaultUniformNumber = 1, throwBat = "右投右打")
             teamStore.insertTeam(team)
