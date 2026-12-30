@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
