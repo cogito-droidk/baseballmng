@@ -1,8 +1,6 @@
 package com.example.baseballscoresheet.ui.umpire
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
-import com.example.baseballscoresheet.data.TournamentRuleConfig
-import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 
