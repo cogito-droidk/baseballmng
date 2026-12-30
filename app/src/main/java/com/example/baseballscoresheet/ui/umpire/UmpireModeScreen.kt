@@ -764,7 +764,11 @@ private fun UmpireVolumeKeyEffect(
 
     // 物理音量キーイベントリスナー (通常モードかつ消音ミュートモード時のみ有効。表裏変更検知のためにviewModel.isHomePitchingもキーに設定)
     DisposableEffect(mainActivity, viewModel.isMuted, viewModel.isHomePitching, viewModel.isSimpleScoreMode, viewModel.isLocked) {
-        if (mainActivity != null && viewModel.isMuted && !viewModel.isSimpleScoreMode && !viewModel.isLocked) {
+        val volumeKeysEnabled = mainActivity != null &&
+            viewModel.isMuted &&
+            !viewModel.isSimpleScoreMode &&
+            !viewModel.isLocked
+        if (volumeKeysEnabled) {
             mainActivity.volumeKeyListener = { event ->
                 val keyCode = event.keyCode
                 val action = event.action

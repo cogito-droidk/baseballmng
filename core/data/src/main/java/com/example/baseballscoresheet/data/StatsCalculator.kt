@@ -270,7 +270,8 @@ object StatsCalculator {
                     // 選手交代は打席カウントを維持したまま集計スキップ（打席途中代打時は打者IDを引き継ぐ）
                     if (rec.pitchResult == "選手交代" || rec.eventType == PitchRecord.EVENT_SUBSTITUTION) {
                         val newBatterId = rec.subNewPlayerId
-                        if (rec.subBase != null && newBatterId != null && newBatterId != 0L && newBatterId != -1L) {
+                        val validNewBatter = newBatterId != null && newBatterId != 0L && newBatterId != -1L
+                        if (rec.subBase != null && validNewBatter) {
                             val replacedId = when (rec.subBase) {
                                 1 -> runner1.also { runner1 = newBatterId }
                                 2 -> runner2.also { runner2 = newBatterId }

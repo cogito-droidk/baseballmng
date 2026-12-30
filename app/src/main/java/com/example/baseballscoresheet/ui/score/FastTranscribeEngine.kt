@@ -825,11 +825,11 @@ object FastTranscribeEngine {
         )
         val memoText = when (subType) {
             FastTranscribeSubstitutionType.PITCHER -> {
-                if (inLineup != null && inLineup.battingOrder > 0 && inLineup.position != "控え" && inLineup.position != "ピッチャー") {
-                    "${inLineup.position}→投"
-                } else {
-                    "投手交代"
-                }
+                val isActiveFielder = inLineup != null &&
+                    inLineup.battingOrder > 0 &&
+                    inLineup.position != "控え" &&
+                    inLineup.position != "ピッチャー"
+                if (isActiveFielder) "${inLineup.position}→投" else "投手交代"
             }
             FastTranscribeSubstitutionType.DEFENSE -> "${outLineup.position}→$resolvedNewPos"
             FastTranscribeSubstitutionType.PINCH_HITTER -> "PH"

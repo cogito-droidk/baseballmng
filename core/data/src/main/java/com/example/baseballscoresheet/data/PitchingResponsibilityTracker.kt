@@ -181,13 +181,15 @@ class PitchingResponsibilityTracker {
 
         if (record.runnerMovements.isNotEmpty()) {
             val batterMv = record.runnerMovements.firstOrNull { it.fromBase == 0 }
-            if (batterMv != null && !batterMv.isOut && batterMv.toBase in 1..3 && isValidId(batterMv.playerId)) {
-                assignBatterRunnerResponsibility(
-                    batterId = batterMv.playerId,
-                    currentPitcherId = record.pitcherId,
-                    fcInheritedOutRunnerId = fcInheritedOutRunnerId,
-                    preserveUnearned = isFoulDropSurvived
-                )
+            if (batterMv != null && !batterMv.isOut) {
+                if (batterMv.toBase in 1..3 && isValidId(batterMv.playerId)) {
+                    assignBatterRunnerResponsibility(
+                        batterId = batterMv.playerId,
+                        currentPitcherId = record.pitcherId,
+                        fcInheritedOutRunnerId = fcInheritedOutRunnerId,
+                        preserveUnearned = isFoulDropSurvived
+                    )
+                }
             }
         } else if (isPa && isValidId(record.batterId) && runnersAfter != null) {
             val batterOnBase = runnersAfter.first == record.batterId ||
@@ -212,7 +214,8 @@ class PitchingResponsibilityTracker {
             PlayClassification.isPassedBallRecord(record)
         if (isUnearnedAdvanceEvent && record.runnerMovements.isNotEmpty()) {
             for (mv in record.runnerMovements) {
-                if (mv.fromBase in 1..3 && !mv.isOut && mv.toBase > mv.fromBase && mv.toBase in 1..3 && isValidId(mv.playerId)) {
+                val advancedBase = mv.fromBase in 1..3 && !mv.isOut && mv.toBase > mv.fromBase
+                if (advancedBase && mv.toBase in 1..3 && isValidId(mv.playerId)) {
                     unearnedAdvanceRunnerIds.add(mv.playerId)
                 }
             }
@@ -265,6 +268,7 @@ class PitchingResponsibilityTracker {
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun computeRunAttributions(
         record: PitchRecord,
         effType: String?,

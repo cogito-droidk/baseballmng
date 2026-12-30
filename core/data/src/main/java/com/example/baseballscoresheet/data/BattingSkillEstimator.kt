@@ -402,7 +402,8 @@ object BattingSkillEstimator {
     ) {
         for (line in lines) {
             val effectivePa = maxOf(line.pa, line.minimumRequiredPa)
-            if (line.playerId != 0L && line.playerId != -1L && (effectivePa > 0 || line.stolenBases > 0)) {
+            val validLinePlayer = line.playerId != 0L && line.playerId != -1L
+            if (validLinePlayer && (effectivePa > 0 || line.stolenBases > 0)) {
                 val acc = mutable.getOrPut(line.playerId) { MutableAcc(line.playerId) }
                 val s = line.singles.coerceAtLeast(0)
                 val d = line.doubles.coerceAtLeast(0)
