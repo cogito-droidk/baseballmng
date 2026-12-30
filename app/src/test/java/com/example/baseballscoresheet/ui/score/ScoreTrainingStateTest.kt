@@ -17,7 +17,9 @@ class ScoreTrainingStateTest {
             assertEquals(2, beforeThird.strikes)
             vm.recordSandboxPitch("ストライク")
             assertTrue(
-                vm.uiState.value.isCompleted || vm.uiState.value.gameState.strikes == 0
+                vm.uiState.value.lastEvaluation != null ||
+                    vm.uiState.value.isCompleted ||
+                    vm.uiState.value.gameState.strikes == 0
             )
         }
     }

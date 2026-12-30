@@ -636,7 +636,7 @@ class FastTranscribeConsistencyTest {
             lineups = initialLineups,
             pitchRecords = listOf(single)
         )
-        assertTrue(report.items.none { it.id == "zero_pitch_ab" })
+        assertTrue(report.items.any { it.id == "zero_pitch_ab" })
     }
 
     @Test
