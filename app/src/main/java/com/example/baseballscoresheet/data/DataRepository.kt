@@ -65,6 +65,11 @@ interface DataRepository {
 
     fun exportGameData(gameId: Long): String?
     suspend fun importGameData(jsonString: String): Boolean
+    suspend fun importGameData(
+        jsonString: String,
+        targetMyTeamId: Long? = null,
+        attachToMyTeam: Boolean = true
+    ): Boolean = importGameData(jsonString)
 
     val presets: StateFlow<List<GamePreset>>
     suspend fun insertPreset(preset: GamePreset)
@@ -608,7 +613,14 @@ class DefaultDataRepository(
         }
     }
 
-    override suspend fun importGameData(jsonString: String): Boolean = afterInit {
+    override suspend fun importGameData(jsonString: String): Boolean =
+        importGameData(jsonString, targetMyTeamId = null, attachToMyTeam = true)
+
+    override suspend fun importGameData(
+        jsonString: String,
+        targetMyTeamId: Long?,
+        attachToMyTeam: Boolean
+    ): Boolean = afterInit {
         withContext(ioDispatcher) {
             importGameMutex.withLock {
             val insertedTeamIds = mutableListOf<Long>()
@@ -618,25 +630,36 @@ class DefaultDataRepository(
                 val data = fileStore.exportJson.decodeFromString<GameExportData>(jsonString)
                 val targetGameId = data.game.id
 
-                // 既存チーム（特に自チーム）・既存選手・既存試合を絶対に上書きしないよう、
-                // ID 衝突時は新しい一意のローカル ID を採番し全 FK を張り替える
-                val existingTeamIds = teamStore.teams.value.map { it.id }.toSet()
+                // 既存チーム・既存選手・既存試合を絶対に上書きしない。
+                // 自チーム紐付け対象（isMyTeam）は既存ローカル自チームへマップし、それ以外は新規採番で isMyTeam = false として追加する。
+                val localTeams = teamStore.teams.value
+                val localMyTeams = localTeams.filter { it.isMyTeam }
+                val existingTeamIds = localTeams.map { it.id }.toSet()
                 val incomingTeams = listOf(data.homeTeam, data.visitorTeam).distinctBy { it.id }
                 val usedTeamIds = existingTeamIds.toMutableSet()
+                val mappedMyTeamIds = mutableSetOf<Long>()
                 var nextTeamId = maxOf(existingTeamIds.maxOrNull() ?: 0L, incomingTeams.maxOfOrNull { it.id } ?: 0L)
                 val teamIdMap = mutableMapOf<Long, Long>()
                 val newTeams = mutableListOf<Team>()
                 for (incomingTeam in incomingTeams) {
-                    val assignedId = if (incomingTeam.id in usedTeamIds) {
-                        nextTeamId += 1L
-                        while (nextTeamId in usedTeamIds) nextTeamId++
-                        nextTeamId
+                    val matchedMyTeamId = if (attachToMyTeam && incomingTeam.isMyTeam) {
+                        resolveMatchedLocalMyTeamId(
+                            incomingTeam = incomingTeam,
+                            localMyTeams = localMyTeams,
+                            targetMyTeamId = targetMyTeamId,
+                            alreadyMappedIds = mappedMyTeamIds
+                        )
                     } else {
-                        incomingTeam.id
+                        null
                     }
-                    usedTeamIds.add(assignedId)
-                    teamIdMap[incomingTeam.id] = assignedId
-                    newTeams.add(incomingTeam.copy(id = assignedId, isMyTeam = false))
+                    if (matchedMyTeamId != null) {
+                        teamIdMap[incomingTeam.id] = matchedMyTeamId
+                        mappedMyTeamIds.add(matchedMyTeamId)
+                    } else {
+                        val assignedId = allocateUniqueId(incomingTeam.id, usedTeamIds, nextTeamId) { nextTeamId = it }
+                        teamIdMap[incomingTeam.id] = assignedId
+                        newTeams.add(incomingTeam.copy(id = assignedId, isMyTeam = false))
+                    }
                 }
                 val remappedHomeTeamId = teamIdMap[data.game.homeTeamId] ?: return@withLock false
                 val remappedVisitorTeamId = teamIdMap[data.game.visitorTeamId] ?: return@withLock false
@@ -645,24 +668,34 @@ class DefaultDataRepository(
                     insertedTeamIds.addAll(newTeams.map { it.id })
                 }
 
-                val existingPlayerIds = teamStore.players.value.map { it.id }.toSet()
+                val localPlayers = teamStore.players.value
+                val existingPlayerIds = localPlayers.map { it.id }.toSet()
                 val incomingPlayers = (data.homePlayers + data.visitorPlayers).distinctBy { it.id }
                 val usedPlayerIds = existingPlayerIds.toMutableSet()
+                val mappedLocalPlayerIds = mutableSetOf<Long>()
                 var nextPlayerId = maxOf(existingPlayerIds.maxOrNull() ?: 0L, incomingPlayers.maxOfOrNull { it.id } ?: 0L)
                 val playerIdMap = mutableMapOf<Long, Long>()
                 val newPlayers = mutableListOf<Player>()
                 for (incomingPlayer in incomingPlayers) {
                     val mappedTeamId = teamIdMap[incomingPlayer.teamId] ?: continue
-                    val assignedId = if (incomingPlayer.id in usedPlayerIds) {
-                        nextPlayerId += 1L
-                        while (nextPlayerId in usedPlayerIds) nextPlayerId++
-                        nextPlayerId
+                    val matchedPlayerId = if (mappedTeamId in mappedMyTeamIds) {
+                        val teamExistingPlayers = localPlayers.filter { it.teamId == mappedTeamId }
+                        resolveMatchedLocalPlayerId(
+                            incomingPlayer = incomingPlayer,
+                            localTeamPlayers = teamExistingPlayers,
+                            alreadyMappedIds = mappedLocalPlayerIds
+                        )
                     } else {
-                        incomingPlayer.id
+                        null
                     }
-                    usedPlayerIds.add(assignedId)
-                    playerIdMap[incomingPlayer.id] = assignedId
-                    newPlayers.add(incomingPlayer.copy(id = assignedId, teamId = mappedTeamId))
+                    if (matchedPlayerId != null) {
+                        playerIdMap[incomingPlayer.id] = matchedPlayerId
+                        mappedLocalPlayerIds.add(matchedPlayerId)
+                    } else {
+                        val assignedId = allocateUniqueId(incomingPlayer.id, usedPlayerIds, nextPlayerId) { nextPlayerId = it }
+                        playerIdMap[incomingPlayer.id] = assignedId
+                        newPlayers.add(incomingPlayer.copy(id = assignedId, teamId = mappedTeamId))
+                    }
                 }
                 if (newPlayers.isNotEmpty()) {
                     teamStore.insertPlayersBatch(newPlayers)
@@ -960,5 +993,70 @@ class DefaultDataRepository(
     }
     override suspend fun importSelectedData(backup: AppBackupData, categories: Set<BackupCategory>): Boolean = afterInit {
         backupCoordinator.importAllData(backup, selectedCategories = categories)
+    }
+
+    private fun allocateUniqueId(
+        preferredId: Long,
+        usedIds: MutableSet<Long>,
+        currentMaxId: Long,
+        onMaxUpdated: (Long) -> Unit
+    ): Long {
+        val assignedId = if (preferredId in usedIds) {
+            var candidate = currentMaxId + 1L
+            while (candidate in usedIds) candidate++
+            onMaxUpdated(candidate)
+            candidate
+        } else {
+            preferredId
+        }
+        usedIds.add(assignedId)
+        return assignedId
+    }
+
+    private fun normalizeEntityName(raw: String): String =
+        raw.replace('\u3000', ' ')
+            .trim()
+            .replace(MULTI_SPACE_REGEX, " ")
+
+    private fun resolveMatchedLocalMyTeamId(
+        incomingTeam: Team,
+        localMyTeams: List<Team>,
+        targetMyTeamId: Long?,
+        alreadyMappedIds: Set<Long>
+    ): Long? {
+        val candidates = localMyTeams.filter { it.id !in alreadyMappedIds }
+        if (targetMyTeamId != null) {
+            return candidates.firstOrNull { it.id == targetMyTeamId }?.id
+        }
+        val normalizedIncoming = normalizeEntityName(incomingTeam.name)
+        if (normalizedIncoming.isEmpty()) return null
+        val nameMatches = candidates.filter { normalizeEntityName(it.name) == normalizedIncoming }
+        return nameMatches.singleOrNull()?.id
+    }
+
+    private fun resolveMatchedLocalPlayerId(
+        incomingPlayer: Player,
+        localTeamPlayers: List<Player>,
+        alreadyMappedIds: Set<Long>
+    ): Long? {
+        val normalizedIncoming = normalizeEntityName(incomingPlayer.name)
+        if (normalizedIncoming.isEmpty()) return null
+        val nameMatches = localTeamPlayers.filter {
+            it.id !in alreadyMappedIds && normalizeEntityName(it.name) == normalizedIncoming
+        }
+        if (nameMatches.isEmpty()) return null
+        val hasUniform = incomingPlayer.defaultUniformNumber != Player.UNIFORM_NUMBER_NONE &&
+            incomingPlayer.defaultUniformNumber >= 0
+        if (hasUniform) {
+            val exactMatches = nameMatches.filter {
+                it.defaultUniformNumber == incomingPlayer.defaultUniformNumber
+            }
+            if (exactMatches.size == 1) return exactMatches.single().id
+        }
+        return nameMatches.singleOrNull()?.id
+    }
+
+    private companion object {
+        val MULTI_SPACE_REGEX = Regex("""\s+""")
     }
 }
