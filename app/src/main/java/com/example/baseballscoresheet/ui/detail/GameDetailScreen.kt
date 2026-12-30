@@ -207,6 +207,7 @@ fun GameDetailScreen(
     var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
     var pendingPlayEditImpact by remember { mutableStateOf<Triple<PitchRecord, List<PitchRecord>, Int>?>(null) }
+    var isMutatingHistory by remember(gameId) { mutableStateOf(false) }
     var showPendingCheckSheet by rememberSaveable { mutableStateOf(false) }
     var editingPendingRecord by remember { mutableStateOf<PitchRecord?>(null) }
     val pendingPlayCount = remember(pitchRecords) { countPendingPlays(pitchRecords) }
@@ -1229,7 +1230,6 @@ fun GameDetailScreen(
                         }
                     }
                     4 -> {
-                        var isMutatingHistory by remember(game.id) { mutableStateOf(false) }
                         PlayHistoryEditTab(
                             pitchRecords = pitchRecords,
                             maxFielders = com.example.baseballscoresheet.data.PlayClassification.maxFieldersFor(
