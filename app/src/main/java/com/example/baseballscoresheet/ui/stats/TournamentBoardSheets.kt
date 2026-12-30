@@ -106,7 +106,7 @@ fun TournamentBoardCreateSheet(
     val initialBoardId = initialBoard?.id
     val initialBoardUpdatedAt = initialBoard?.updatedAt
 
-    var boardType by remember(initialBoardId) {
+    var boardType by remember(initialBoardId, initialBoardUpdatedAt) {
         mutableStateOf(initialBoard?.type ?: TournamentBoardType.LEAGUE)
     }
     var selectedSeasonId by remember(initialBoardId, initialBoardUpdatedAt, defaultSeasonId) {

@@ -217,18 +217,24 @@ fun PlayerAbilitySheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         playerSpeedList.forEach { s ->
-                            val estInit = com.example.baseballscoresheet.data.PracticeToolsLogic
-                                .estimateInitialPitchSpeedKmh(s.pbMaxKmh, s.distanceMeters, isRubberBall = true)
+                            val estInit = s.pbInitialEstKmh.takeIf { it > 0.0 }
+                                ?: com.example.baseballscoresheet.data.PracticeToolsLogic
+                                    .estimateInitialPitchSpeedKmh(s.pbMaxKmh, s.distanceMeters, isRubberBall = s.isRubberBall)
                             val estSuffix = estInit?.let {
                                 String.format(java.util.Locale.US, " / 初速約%.1f", it)
                             }.orEmpty()
+                            val avgPart = if (s.latestAvgKmh > 0.0) {
+                                String.format(java.util.Locale.US, " ・ 安定 %.1f", s.latestAvgKmh)
+                            } else {
+                                ""
+                            }
                             Text(
                                 text = String.format(
                                     java.util.Locale.US,
-                                    "%.1fm: 最速 %.1f ・ 安定 %.1f%s km/h",
+                                    "%.1fm: 最速 %.1f%s%s km/h",
                                     s.distanceMeters,
                                     s.pbMaxKmh,
-                                    s.latestAvgKmh,
+                                    avgPart,
                                     estSuffix
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -823,7 +829,7 @@ private fun BadgeDetailDialog(
                         text = if (def.isNegative) "ステータス: 改善ポイント（該当中）" else "ステータス: 獲得済み",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (def.isNegative) Color(0xFFB91C1C) else MaterialTheme.colorScheme.primary
+                        color = if (def.isNegative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 } else {
                     badge.nextHint?.let { hint ->

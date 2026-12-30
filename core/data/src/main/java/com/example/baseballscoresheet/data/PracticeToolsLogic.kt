@@ -258,9 +258,15 @@ object PracticeToolsLogic {
         } else {
             0.0
         }
+        val recalculatedInitialEst = if (sanitizedPb > 0.0) {
+            estimateInitialPitchSpeedKmh(sanitizedPb, distanceMeters, prev.isRubberBall) ?: 0.0
+        } else {
+            0.0
+        }
         val updatedEntry = prev.copy(
             pbMaxKmh = sanitizedPb,
-            previousPbMaxKmh = if (clearPreviousPb) 0.0 else prev.previousPbMaxKmh
+            previousPbMaxKmh = if (clearPreviousPb) 0.0 else prev.previousPbMaxKmh,
+            pbInitialEstKmh = recalculatedInitialEst
         )
         return existing.map { item ->
             if (item.playerId == playerId && abs(item.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON) {
@@ -336,19 +342,25 @@ object PracticeToolsLogic {
             .map { group ->
                 val newest = group.maxBy { it.latestDate }
                 val candidatesDesc = group
-                    .flatMap { listOf(it.pbMaxKmh, it.latestMaxKmh) }
+                    .flatMap { item ->
+                        if (item.pbMaxKmh > 0.0) listOf(item.pbMaxKmh, item.latestMaxKmh) else emptyList()
+                    }
                     .filter { it.isFinite() && it > 0.0 }
                     .distinct()
                     .sortedDescending()
-                val bestPb = candidatesDesc.firstOrNull() ?: 0.0
+                val bestPb = if (newest.pbMaxKmh <= 0.0 && group.size == 1) 0.0 else (candidatesDesc.firstOrNull() ?: 0.0)
                 val fallbackPrevPb = candidatesDesc.getOrNull(1) ?: 0.0
                 val prevPb = newest.previousPbMaxKmh.takeIf { it > 0.0 && it < bestPb } ?: fallbackPrevPb
                 val bestEntry = group.firstOrNull {
                     abs(it.pbMaxKmh - bestPb) < BASE_LENGTH_MATCH_EPSILON && it.pbInitialEstKmh > 0.0
                 }
-                val pbInitialEst = bestEntry?.pbInitialEstKmh
-                    ?: newest.pbInitialEstKmh.takeIf { it > 0.0 }
-                    ?: (estimateInitialPitchSpeedKmh(bestPb, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
+                val pbInitialEst = if (bestPb <= 0.0) {
+                    0.0
+                } else {
+                    bestEntry?.pbInitialEstKmh
+                        ?: newest.pbInitialEstKmh.takeIf { it > 0.0 }
+                        ?: (estimateInitialPitchSpeedKmh(bestPb, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
+                }
                 val latestInitialEst = newest.latestInitialEstKmh.takeIf { it > 0.0 }
                     ?: (estimateInitialPitchSpeedKmh(newest.latestMaxKmh, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
                 newest.copy(

@@ -131,25 +131,47 @@ internal fun SpeedGunTab(
     var pressStartNanos by remember { mutableLongStateOf(0L) }
     var liveElapsedNanos by remember { mutableLongStateOf(0L) }
     var invalidHint by remember { mutableStateOf<String?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val audioDetector = remember { SpeedGunAudioDetector() }
     val toneGenerator = remember {
         runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }.getOrNull()
     }
     var ttsReady by remember { mutableStateOf(false) }
+    val isDisposedRef = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val tts = remember {
         var instance: TextToSpeech? = null
         instance = runCatching {
             TextToSpeech(context.applicationContext) { status ->
-                ttsReady = (status == TextToSpeech.SUCCESS)
-                if (ttsReady) runCatching { instance?.setLanguage(Locale.JAPAN) }
+                mainHandler.post {
+                    if (isDisposedRef.get()) return@post
+                    ttsReady = (status == TextToSpeech.SUCCESS)
+                    if (ttsReady) runCatching { instance?.setLanguage(Locale.JAPAN) }
+                }
             }
         }.getOrNull()
         instance
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE || event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                audioDetector.stop()
+                isMeasuring = false
+                liveElapsedNanos = 0L
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            isDisposedRef.set(true)
             audioDetector.stop()
             runCatching { toneGenerator?.release() }
             runCatching { tts?.stop() }
@@ -184,17 +206,25 @@ internal fun SpeedGunTab(
         when {
             seconds > PracticeToolsLogic.MAX_VALID_PITCH_SECONDS -> {
                 playBeep(ToneGenerator.TONE_PROP_NACK)
+                statusMessage = null
                 invalidHint = "2.5秒を超えたため自動キャンセルしました"
+            }
+            fromSound && seconds < 0.05 -> {
+                playBeep(ToneGenerator.TONE_PROP_NACK)
+                statusMessage = null
+                invalidHint = "早すぎる停止（雑音の可能性）のため除外しました"
             }
             speed == null -> {
                 playBeep(ToneGenerator.TONE_PROP_NACK)
+                statusMessage = null
                 invalidHint = "現実的な球速範囲（25〜170 km/h）外のため除外しました"
             }
             else -> {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 playBeep(ToneGenerator.TONE_PROP_BEEP2)
                 setSessionSpeeds(sessionSpeeds + speed)
-                invalidHint = if (fromSound) {
+                invalidHint = null
+                statusMessage = if (fromSound) {
                     val note = if (isPitcherSide) "音速遅延補正あり" else "補正なし"
                     String.format(Locale.US, "グラブ音で停止（%.1f km/h ・ %s）", speed, note)
                 } else null
@@ -219,6 +249,9 @@ internal fun SpeedGunTab(
             val hasMicPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
+            if (measureMode == SpeedMeasureMode.TWO_TAP && soundStopEnabled && !hasMicPermission) {
+                statusMessage = "マイク権限が未許可のため手動2タップで計測中です"
+            }
             if (measureMode == SpeedMeasureMode.TWO_TAP && soundStopEnabled && hasMicPermission) {
                 audioDetector.start(
                     scope = scope,
@@ -261,8 +294,10 @@ internal fun SpeedGunTab(
     DisposableEffect(activity) {
         val listener: (KeyEvent) -> Boolean = listener@{ event ->
             if (!currentVolumeEnabled) return@listener false
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                if (currentIsMeasuring) currentStopFn(SystemClock.elapsedRealtimeNanos(), false) else currentStartFn()
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) {
+                    if (currentIsMeasuring) currentStopFn(SystemClock.elapsedRealtimeNanos(), false) else currentStartFn()
+                }
                 return@listener true
             }
             event.action == KeyEvent.ACTION_UP
@@ -448,6 +483,15 @@ internal fun SpeedGunTab(
             onStop = { endNanos -> finalizeMeasurement(endNanos, false) },
             onCancel = { audioDetector.stop(); isMeasuring = false; liveElapsedNanos = 0L }
         )
+        statusMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         invalidHint?.let { hint ->
             Text(
                 text = hint,

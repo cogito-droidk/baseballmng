@@ -108,8 +108,8 @@ internal fun SpeedGunPbEditSheet(
                 }
             }
 
-            // 2. 前回の最速値に合わせる
-            if (summary.latestMaxKmh > 0.0) {
+            // 2. 前回の最速値に合わせる（現在のPBと異なる場合のみ）
+            if (summary.latestMaxKmh > 0.0 && kotlin.math.abs(summary.latestMaxKmh - summary.pbMaxKmh) >= 0.05) {
                 OutlinedButton(
                     onClick = { onApplyPb(summary.latestMaxKmh, false) },
                     modifier = Modifier.fillMaxWidth()

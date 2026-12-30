@@ -95,6 +95,7 @@ internal fun DecibelMeterTab(
 
     fun stopMeasuring() {
         isMeasuring = false
+        isStarting = false
         isClipping = false
         isInGrace = false
         sustainedSeconds = 0.0
@@ -327,10 +328,12 @@ internal fun DecibelMeterTab(
                     selected = gameMode == gm,
                     onClick = {
                         if (isMeasuring) stopMeasuring()
+                        shortNoiseHint = null
+                        errorMessage = null
                         gameModeName = gm.name
                     },
                     shape = SegmentedButtonDefaults.itemShape(idx, DecibelGameMode.entries.size),
-                    label = { Text(gm.label, maxLines = 1) }
+                    label = { Text(gm.label, maxLines = 1, softWrap = false) }
                 )
             }
         }

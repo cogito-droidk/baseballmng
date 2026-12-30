@@ -516,10 +516,15 @@ fun LineupSimulatorScreen(
                             com.example.baseballscoresheet.data.GuestFielderHelper.PRESET_LABELS.forEach { presetLabel ->
                                 OutlinedButton(
                                     onClick = {
-                                        val existingGuestCount = simulatorLineups
+                                        val existingIds = simulatorLineups.map { it.playerId }.toSet()
+                                        var candidateIdx = (simulatorLineups
                                             .filter { it.isDefenseOnly && it.playerId < 0L }
-                                            .maxOfOrNull { (-it.playerId - planId) / 1000L } ?: 0L
-                                        val nextGuestId = -((existingGuestCount + 1L) * 1000L + planId)
+                                            .maxOfOrNull { (-it.playerId - planId) / 1000L } ?: 0L) + 1L
+                                        var nextGuestId = -(candidateIdx * 1000L + planId)
+                                        while (nextGuestId in existingIds) {
+                                            candidateIdx++
+                                            nextGuestId = -(candidateIdx * 1000L + planId)
+                                        }
                                         val occupied = simulatorLineups.map { it.position }.toSet()
                                         val freePos = PositionUtils.standardPositions.firstOrNull { it !in occupied } ?: "ライト"
                                         simulatorLineups.add(

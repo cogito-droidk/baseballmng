@@ -741,11 +741,19 @@ object FastTranscribeEngine {
                     when (item.playerId) {
                         outPlayerId -> item.copy(
                             battingOrder = 0,
-                            position = "控え"
+                            position = "控え",
+                            isDefenseOnly = false,
+                            guestDisplayName = ""
                         )
                         inPlayerId -> item.copy(
-                            battingOrder = outLineup.battingOrder,
-                            position = resolvedNewPos
+                            battingOrder = if (outLineup.isDefenseOnly) 0 else outLineup.battingOrder,
+                            position = resolvedNewPos,
+                            isDefenseOnly = outLineup.isDefenseOnly,
+                            guestDisplayName = if (outLineup.isDefenseOnly) {
+                                item.guestDisplayName.ifBlank { outLineup.guestDisplayName }
+                            } else {
+                                ""
+                            }
                         )
                         else -> item
                     }

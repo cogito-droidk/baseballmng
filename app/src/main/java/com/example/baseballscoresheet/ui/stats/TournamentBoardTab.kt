@@ -263,6 +263,8 @@ fun TournamentBoardTab(
                                                     TournamentBoardStore.upsertBoard(context, synced)
                                                 }
                                                 AppToast.show("${count}件の試合結果を反映しました")
+                                            } catch (_: Exception) {
+                                                AppToast.show("試合結果の反映に失敗しました")
                                             } finally {
                                                 isSyncing = false
                                             }
