@@ -92,11 +92,30 @@ internal fun ScoreSheetModelBuilder.applyTieBreakerPlacement(ctx: ScoreSheetBuil
     } else if (record.runnerStatusAfter.contains("一死") || record.memo.contains("一死")) {
         ctx.outsInHalf = maxOf(ctx.outsInHalf, 1)
     }
-    for (mv in record.runnerMovements) {
-        val order = ctx.currentLineups.find { it.playerId == mv.playerId }?.battingOrder
+    val usedOrders = mutableSetOf<Int>()
+    val sortedMovements = record.runnerMovements.sortedBy { it.toBase }
+    sortedMovements.forEachIndexed { offset, mv ->
+        // 試合終了後の currentLineups は代走・リエントリーで打順が変わっていることがあるため、
+        // まず再生済みの過去打席セル（直近列優先）から配置時点の実打順を解決し、同一TB内の打順衝突も防ぐ。
+        val recentCellOrder = ctx.cellMap.values
+            .filter { it.batterId == mv.playerId && it.battingOrder in 1..ctx.orderCount && it.battingOrder !in usedOrders }
+            .maxByOrNull { it.column }
+            ?.battingOrder
+        val historyOrder = ctx.orderToPlayerIds.entries
+            .firstOrNull { (ord, ids) -> ord in 1..ctx.orderCount && ord !in usedOrders && mv.playerId in ids }
+            ?.key
+        val lineupOrder = ctx.currentLineups
+            .find { it.playerId == mv.playerId }
+            ?.battingOrder
+            ?.takeIf { it in 1..ctx.orderCount && it !in usedOrders }
+        val fallbackOrder = record.battingOrder
             ?.takeIf { it in 1..ctx.orderCount }
-            ?: ctx.orderToPlayerIds.entries.firstOrNull { mv.playerId in it.value }?.key
-            ?: continue
+            ?.let { baseOrder ->
+                val computed = ((baseOrder - 2 - offset) % ctx.orderCount + ctx.orderCount) % ctx.orderCount + 1
+                computed.takeIf { it !in usedOrders }
+            }
+        val order = recentCellOrder ?: historyOrder ?: lineupOrder ?: fallbackOrder ?: return@forEachIndexed
+        usedOrders.add(order)
         ctx.ensurePlayerInOrder(order, mv.playerId)
         val key = ctx.currentCol to order
         val cell = ctx.cellMap.getOrPut(key) {
