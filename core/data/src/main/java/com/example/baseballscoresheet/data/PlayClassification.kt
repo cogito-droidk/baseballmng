@@ -342,7 +342,7 @@ object PlayClassification {
         return if (isNonRbiPlay(isRunnerEvent, playResultType, playResultDetail)) 0 else runsScored
     }
 
-    private val NON_RBI_DETAILS: Set<String> = setOf("併殺打", "三重殺", "守備妨害", "反則打球", "打撃妨害")
+    val NON_RBI_DETAILS: Set<String> = setOf("併殺打", "三重殺", "守備妨害", "反則打球", "打撃妨害")
 
     /**
      * 安打として計上すべき打席結果かどうか。

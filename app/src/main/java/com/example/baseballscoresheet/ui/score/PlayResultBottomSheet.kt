@@ -310,7 +310,10 @@ fun PlayResultBottomSheet(
 
     LaunchedEffect(expectedRuns, detail, isInvalidThirdOutRun, activeErrorScoredCount) {
         if (!isRbiManuallyEdited) {
-            manualRbi = if (detail in listOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "打撃妨害") || isInvalidThirdOutRun) {
+            val isNonRbiDetail = detail == "エラー" ||
+                detail in PlayClassification.NON_RBI_DETAILS ||
+                detail in PlayClassification.STRIKEOUT_DETAILS
+            manualRbi = if (isNonRbiDetail || isInvalidThirdOutRun) {
                 0
             } else {
                 (expectedRuns - activeErrorScoredCount).coerceAtLeast(0)
