@@ -2,8 +2,10 @@ package com.example.baseballscoresheet.ui.score
 
 import com.example.baseballscoresheet.data.BattingSkillEstimator
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PitchingResponsibilityTracker
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PlayerAbilityCalculator
 import com.example.baseballscoresheet.data.RunnerMovement
@@ -12,6 +14,7 @@ import com.example.baseballscoresheet.data.StatsFilterConfig
 import com.example.baseballscoresheet.data.StatsPeriodFilter
 import com.example.baseballscoresheet.data.Team
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -437,5 +440,52 @@ class R28Phase1RegressionTest {
         val pStat = live.pitcherStatsMap[20L]
         assertEquals(1, pStat?.pitchCount)
         assertEquals(0, pStat?.balls)
+    }
+
+    @Test
+    fun playClassification_nonRbiDetailsIncludesInterference() {
+        assertTrue("打撃妨害" in PlayClassification.NON_RBI_DETAILS)
+        assertTrue("併殺打" in PlayClassification.NON_RBI_DETAILS)
+        assertTrue("三重殺" in PlayClassification.NON_RBI_DETAILS)
+    }
+
+    @Test
+    fun scoreSheetRunnerEvent_doesNotSplitColWhenDifferentOrderInSameInning() {
+        val visitor = Team(id = 1L, name = "先攻", abbreviation = "先", isMyTeam = true)
+        val home = Team(id = 2L, name = "後攻", abbreviation = "後", isMyTeam = false)
+        val game = Game(id = 1L, date = "2026-08-01", homeTeamId = 2L, visitorTeamId = 1L, location = "G", memo = "")
+        val vPlayers = (1..9).map { Player(it.toLong(), 1L, "先$it", "", it, "右投右打") }
+        val hPlayers = (1..9).map { Player(100L + it, 2L, "後$it", "", it, "右投右打") }
+        val lineups = vPlayers.mapIndexed { i, p ->
+            GameLineup(1L, p.id, 1L, i + 1, "センター", isStarter = true, uniformNumber = i + 1)
+        } + hPlayers.mapIndexed { i, p ->
+            GameLineup(1L, p.id, 2L, i + 1, "ピッチャー", isStarter = true, uniformNumber = i + 1)
+        }
+        val records = listOf(
+            // 1番打者が単打で出塁
+            PitchRecord(
+                id = 1L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 1L, pitcherId = 101L, battingOrder = 1, pitchNumberInAtBat = 1,
+                pitchResult = "インプレイ", playResultType = "安打", playResultDetail = "単打",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "000", runnerStatusAfter = "100",
+                eventType = PitchRecord.EVENT_AT_BAT,
+                runnerMovements = listOf(RunnerMovement(1L, 0, 1, isOut = false))
+            ),
+            // 2番打者の打席中に1番走者が盗塁（battingOrder=1 のまま記録されたケースでも誤って打者一巡扱いしない）
+            PitchRecord(
+                id = 2L, gameId = 1L, inning = 1, isTop = true,
+                batterId = 1L, pitcherId = 101L, battingOrder = 1, pitchNumberInAtBat = 1,
+                pitchResult = "走塁イベント", playResultType = "その他", playResultDetail = "盗塁",
+                outsBefore = 0, outsRecorded = 0, runnerStatusBefore = "100", runnerStatusAfter = "010",
+                eventType = PitchRecord.EVENT_RUNNER, isPitchCounted = true,
+                runnerMovements = listOf(RunnerMovement(1L, 1, 2, isOut = false, cause = "S"))
+            )
+        )
+        val sheet = GameStateReducer.buildScoreSheetModel(
+            isTop = true, game = game, visitorTeam = visitor, homeTeam = home,
+            lineups = lineups, allPlayers = vPlayers + hPlayers, pitchRecords = records
+        )
+        assertEquals(1, sheet.colToInning.count { it.value == 1 })
+        assertEquals(1, sheet.colToInning[0])
     }
 }

@@ -332,6 +332,37 @@ class ScoreEntryViewModelActionsTest {
     }
 
     @Test
+    fun recordRunnerEvent_blockedAccompanyingPitchAtFullCount_doesNotCountPitch() = runTest(testDispatcher) {
+        val (_, vm) = createSeededVm()
+        val job = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+
+        // 1番を四球で出塁
+        vm.recordQuickWalkOrHbp("四球")
+        val runnerId = vm.uiState.value.liveState.runner1 ?: error("runner1 should exist")
+
+        // 2番に3ボール2ストライクを記録
+        repeat(3) { vm.recordPitch("ボール") }
+        repeat(2) { vm.recordPitch("ストライク") }
+        val pitchesBefore = vm.uiState.value.liveState.pitcherStatsMap[5209L]?.pitchCount ?: 0
+
+        // 3B/2S 状態で同時投球(ボール)付き盗塁を記録 → ブロックされ投球数が増えないこと
+        vm.recordRunnerEvent(
+            RunnerEventInput(
+                eventName = "盗塁",
+                targetPlayerId = runnerId,
+                runner1Dest = 2,
+                accompanyingPitch = "ボール",
+                addPitchCount = true
+            )
+        )
+        val lastRec = vm.uiState.value.pitchRecords.last()
+        assertFalse(lastRec.isPitchCounted)
+        assertEquals(pitchesBefore, vm.uiState.value.liveState.pitcherStatsMap[5209L]?.pitchCount)
+
+        job.cancel()
+    }
+
+    @Test
     fun updateLocalRules_updatesDurationAndScheduledEndTimeAtomically_andPersistsChangeRules() = runTest(testDispatcher) {
         val (repo, vm) = createSeededVm()
         val job = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }

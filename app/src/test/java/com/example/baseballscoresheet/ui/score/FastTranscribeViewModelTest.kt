@@ -297,6 +297,74 @@ class FastTranscribeViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun applyTieBreaker_blocksDuplicateOrWhenRunnersOrOutsExist() = runTest(testDispatcher) {
+        val game = Game(
+            id = 6L, date = "2026-10-01",
+            homeTeamId = 2L, visitorTeamId = 1L, location = "球場", memo = ""
+        )
+        val visitor = Team(1L, "先攻", "先", isMyTeam = true)
+        val home = Team(2L, "後攻", "後", isMyTeam = false)
+        val players = listOf(
+            Player(101L, 1L, "打1", "", 1, "右投右打"),
+            Player(102L, 1L, "打2", "", 2, "右投右打"),
+            Player(103L, 1L, "打3", "", 3, "右投右打"),
+            Player(201L, 2L, "投1", "", 1, "右投右打")
+        )
+        val lineups = listOf(
+            GameLineup(6L, 101L, 1L, 1, "センター", isStarter = true),
+            GameLineup(6L, 102L, 1L, 2, "レフト", isStarter = true),
+            GameLineup(6L, 103L, 1L, 3, "ライト", isStarter = true),
+            GameLineup(6L, 201L, 2L, 1, "ピッチャー", isStarter = true)
+        )
+        val repo = MinimalFakeRepository(
+            teams = listOf(visitor, home),
+            players = players,
+            games = listOf(game),
+            lineups = lineups,
+            pitchRecords = emptyList()
+        )
+        val vm = FastTranscribeViewModel(repo, gameId = 6L)
+        val collectJob = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+
+        var blockedMsg: String? = null
+        // 1回目は無死・無走者のため成功
+        vm.applyTieBreaker(FastTranscribeTieBreakerMode.NO_OUT_12, onBlocked = { blockedMsg = it })
+        assertEquals(1, repo.pitchRecords.value.size)
+        assertEquals(null, blockedMsg)
+
+        // 2回目は走者存在または重複でブロック
+        vm.applyTieBreaker(FastTranscribeTieBreakerMode.NO_OUT_12, onBlocked = { blockedMsg = it })
+        assertEquals(1, repo.pitchRecords.value.size)
+        assertEquals(true, blockedMsg != null)
+
+        // アウトがある状態もブロック
+        val outRec = PitchRecord(
+            id = 99L, gameId = 6L, inning = 2, isTop = true,
+            batterId = 101L, pitcherId = 201L, pitchNumberInAtBat = 1,
+            pitchResult = "インプレイ", playResultType = "アウト", playResultDetail = "ゴロ",
+            outsBefore = 0, outsRecorded = 1, runnerStatusBefore = "000", runnerStatusAfter = "000",
+            battingOrder = 1, eventType = PitchRecord.EVENT_AT_BAT,
+            runnerMovements = listOf(RunnerMovement(101L, 0, 0, isOut = true))
+        )
+        val repo2 = MinimalFakeRepository(
+            teams = listOf(visitor, home),
+            players = players,
+            games = listOf(game),
+            lineups = lineups,
+            pitchRecords = listOf(outRec)
+        )
+        val vm2 = FastTranscribeViewModel(repo2, gameId = 6L)
+        val collectJob2 = backgroundScope.launch(testDispatcher) { vm2.uiState.collect() }
+        var outBlockedMsg: String? = null
+        vm2.applyTieBreaker(FastTranscribeTieBreakerMode.NO_OUT_12, onBlocked = { outBlockedMsg = it })
+        assertEquals(1, repo2.pitchRecords.value.size)
+        assertEquals("タイブレーク配置は無死のときのみ適用できます", outBlockedMsg)
+
+        collectJob.cancel()
+        collectJob2.cancel()
+    }
+
     private class MinimalFakeRepository(
         teams: List<Team>,
         players: List<Player>,
