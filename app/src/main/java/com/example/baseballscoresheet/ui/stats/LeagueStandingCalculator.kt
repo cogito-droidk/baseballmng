@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
+import com.example.baseballscoresheet.data.GameOutcomeLogic
+
 /**
  * リーグ星取表の順位計算・既存試合一括反映エンジン（純粋関数）。
  * 順位優先度:
@@ -308,9 +310,9 @@ object LeagueStandingCalculator {
             syncedCount += 1
             val aIsMy = a?.isMyTeam == true
             val isTieLottery = latest.myScore == latest.opponentScore &&
-                (latest.endReason == "抽選勝ち" || latest.endReason == "抽選負け")
+                GameOutcomeLogic.isLottery(latest.endReason)
             val resolvedStatus = if (isTieLottery) {
-                val myWon = latest.endReason == "抽選勝ち"
+                val myWon = GameOutcomeLogic.isLotteryWin(latest.endReason)
                 if (aIsMy == myWon) BoardMatchStatus.FORFEIT_A else BoardMatchStatus.FORFEIT_B
             } else {
                 BoardMatchStatus.FINAL

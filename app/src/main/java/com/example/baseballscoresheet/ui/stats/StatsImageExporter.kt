@@ -296,24 +296,8 @@ object StatsImageExporter {
         return renderTableBitmap("$teamLabel 個人投球成績", sub, headers, rows)
     }
 
-    private const val MAX_BITMAP_DIM = 8192
-    private const val MAX_BITMAP_PIXELS = 8_000_000L // ARGB_8888 で約 32MB 上限
-
-    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float {
-        if (rawWidth <= 0 || rawHeight <= 0) return 1f
-        val dimScale = minOf(
-            MAX_BITMAP_DIM.toFloat() / rawWidth.toFloat(),
-            MAX_BITMAP_DIM.toFloat() / rawHeight.toFloat(),
-            1f
-        )
-        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
-        val pixelScale = if (totalPixels > MAX_BITMAP_PIXELS) {
-            kotlin.math.sqrt(MAX_BITMAP_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
-        } else {
-            1f
-        }
-        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
-    }
+    internal fun computeSafeBitmapScale(rawWidth: Int, rawHeight: Int): Float =
+        ShareFileHelper.computeSafeBitmapScale(rawWidth, rawHeight)
 
     private fun drawFittedText(
         canvas: Canvas,

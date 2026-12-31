@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.stats
 
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameOutcomeLogic
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.ui.components.GameOutcomeBadgeLogic
@@ -225,9 +226,9 @@ object TournamentBoardHelpers {
         aIsMyTeam: Boolean
     ): BoardMatchStatus {
         val isTieLottery = candidate.myScore == candidate.opponentScore &&
-            (candidate.endReason == "抽選勝ち" || candidate.endReason == "抽選負け")
+            GameOutcomeLogic.isLottery(candidate.endReason)
         return if (isTieLottery) {
-            val myWon = candidate.endReason == "抽選勝ち"
+            val myWon = GameOutcomeLogic.isLotteryWin(candidate.endReason)
             if (aIsMyTeam == myWon) BoardMatchStatus.FORFEIT_A else BoardMatchStatus.FORFEIT_B
         } else {
             BoardMatchStatus.FINAL

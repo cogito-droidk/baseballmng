@@ -422,4 +422,17 @@ object PlayClassification {
 
     fun validFielderRange(isTeeBall: Boolean = false, isTossBall: Boolean = false): IntRange =
         1..maxFieldersFor(isTeeBall, isTossBall)
+
+    private val FIELDER_NUM_REGEX = Regex("\\d+")
+
+    /**
+     * プレー経路文字列（例: "6-4-3", "7・8", "1→2"）から有効な守備番号リストを抽出する。
+     */
+    fun parseFielderSequence(sequence: String?, maxFielders: Int = 10): List<Int> {
+        if (sequence.isNullOrBlank()) return emptyList()
+        return FIELDER_NUM_REGEX.findAll(sequence)
+            .mapNotNull { it.value.toIntOrNull() }
+            .filter { it in 1..maxFielders }
+            .toList()
+    }
 }

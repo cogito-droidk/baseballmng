@@ -840,7 +840,7 @@ internal object ScoreSheetModelBuilder {
         contains("-") || contains("・") || contains(".") || contains("→")
 
     private fun parseFielderSequence(seq: String?, maxFielders: Int = 10): List<Int> =
-        extractFielderNumbers(seq, maxFielders = maxFielders)
+        PlayClassification.parseFielderSequence(seq, maxFielders = maxFielders)
 
     internal fun splitPlaySequenceParts(seq: String?): List<String> =
         ScoreSheetFieldingBuilder.splitPlaySequenceParts(seq)
