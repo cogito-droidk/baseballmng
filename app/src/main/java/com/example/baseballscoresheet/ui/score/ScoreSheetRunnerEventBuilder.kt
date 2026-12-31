@@ -40,13 +40,6 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
     }
     val expectedBatterOrder = (ctx.simulatedBatterIndex % ctx.orderCount) + 1
     val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount } ?: expectedBatterOrder
-    val isBattedAroundOnRunnerEvent = expectedBatterOrder in ctx.ordersSeenInCol &&
-        (record.battingOrder == null || record.battingOrder == expectedBatterOrder)
-    if (isBattedAroundOnRunnerEvent) {
-        ctx.currentCol++
-        ctx.ordersSeenInCol.clear()
-        ctx.colToInning[ctx.currentCol] = ctx.currentInning
-    }
     val runnerEffType = GameStateReducer.effectivePlayResultType(record)
     if (runnerEffType == "エラー" || record.errorFielder != null) {
         ctx.colToInning.putIfAbsent(ctx.currentCol, ctx.currentInning)

@@ -540,7 +540,9 @@ class StandardGameDifferentialFuzzTest {
             pitchRecords = records, filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
         )
 
-        // チーム得点・イニング別得点
+        // チーム得点・イニング別得点・イニング列数
+        assertEquals("先攻イニング列数 seed=$seed", expectedTopCols, topSheet.inningColumnStats.size)
+        assertEquals("後攻イニング列数 seed=$seed", expectedBotCols, botSheet.inningColumnStats.size)
         assertEquals("先攻得点 Live vs Sheet seed=$seed", live.visitorTotalRuns, topSheet.inningColumnStats.values.sumOf { it.runs })
         assertEquals("後攻得点 Live vs Sheet seed=$seed", live.homeTotalRuns, botSheet.inningColumnStats.values.sumOf { it.runs })
         assertEquals("先攻得点 Live vs expected seed=$seed", vRuns, live.visitorTotalRuns)
