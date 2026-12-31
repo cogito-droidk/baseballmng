@@ -295,7 +295,7 @@ object StatsCalculator {
                             newBatterId != 0L && newBatterId != -1L &&
                             activeKey != null &&
                             (rec.playResultDetail == "代打" ||
-                                (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走") &&
+                                (rec.playResultDetail !in PlayClassification.NON_PINCH_HITTER_SUB_DETAILS &&
                                     activeKey.third == rec.batterId))
                         if (isPinchHitterSub) {
                             currentAtBatKey = Triple(activeKey.first, activeKey.second, newBatterId)

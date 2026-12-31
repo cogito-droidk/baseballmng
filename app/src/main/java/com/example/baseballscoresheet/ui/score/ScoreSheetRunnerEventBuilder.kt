@@ -57,7 +57,7 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
         ctx.errorsByCol[ctx.currentCol] = (ctx.errorsByCol[ctx.currentCol] ?: 0) + 1
     }
     val detail = record.playResultDetail ?: ""
-    val isRunnerUnearnedEvent = detail in setOf("送球エラー進塁", "けん制悪送球", "盗塁+送球エラー", "挟殺エラー", "捕逸") ||
+    val isRunnerUnearnedEvent = detail in PlayClassification.RUNNER_UNEARNED_ADVANCE_DETAILS ||
         !record.isEarnedRun
     val baseCode = resolveRunnerEventBaseCode(detail, ctx.symbols)
     if (record.runsScored > 0) {

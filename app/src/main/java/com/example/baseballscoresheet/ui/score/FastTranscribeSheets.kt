@@ -240,7 +240,7 @@ internal fun FastTranscribeSubstitutionSheet(
                     }
                 }
 
-                if (selectedType == FastTranscribeSubstitutionType.DEFENSE || selectedType == FastTranscribeSubstitutionType.PITCHER) {
+                if (selectedType == FastTranscribeSubstitutionType.DEFENSE) {
                     Text(
                         text = "3. 交代後の守備位置",
                         style = MaterialTheme.typography.labelLarge,

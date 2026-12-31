@@ -274,7 +274,7 @@ object GameStateReducer {
                         }
                     } else if (isValidPlayerId(record.batterId) &&
                         (record.playResultDetail == "代打" ||
-                            record.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走"))
+                            record.playResultDetail !in PlayClassification.NON_PINCH_HITTER_SUB_DETAILS)
                     ) {
                         responsibilityTracker.onPinchHitter(record.batterId, newId)
                     }

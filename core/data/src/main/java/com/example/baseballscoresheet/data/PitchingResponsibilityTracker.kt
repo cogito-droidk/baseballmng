@@ -212,7 +212,7 @@ class PitchingResponsibilityTracker {
         }
 
         // 捕逸・送球エラー進塁等で進塁した走者を非自責進塁としてマーク（複合プレー内の mv.cause / scoredByError も検知）
-        val isUnearnedAdvanceEvent = detail in UNEARNED_RUNNER_ADVANCE_DETAILS ||
+        val isUnearnedAdvanceEvent = detail in PlayClassification.RUNNER_UNEARNED_ADVANCE_DETAILS ||
             PlayClassification.isPassedBallRecord(record)
         if (record.runnerMovements.isNotEmpty()) {
             for (mv in record.runnerMovements) {
@@ -257,10 +257,12 @@ class PitchingResponsibilityTracker {
     private fun isUnearnedAdvanceBlocking(
         playerId: Long,
         isHomeRun: Boolean,
-        isExtraBaseHit: Boolean
+        isExtraBaseHit: Boolean,
+        isTriple: Boolean = false
     ): Boolean {
         val advBase = unearnedAdvanceRunnerBase[playerId] ?: return false
         if (isHomeRun) return false
+        if (isTriple && advBase <= 3) return false
         return !(isExtraBaseHit && advBase == 2)
     }
 
@@ -302,10 +304,10 @@ class PitchingResponsibilityTracker {
         val isBatterErrorPlay = effType == "エラー" || detail == "エラー"
         val isRecordBaseUnearned = !record.isEarnedRun ||
             isDtsPassedBall ||
-            (record.runnerMovements.isEmpty() && detail in UNEARNED_RUNNER_ADVANCE_DETAILS)
+            (record.runnerMovements.isEmpty() && detail in PlayClassification.RUNNER_UNEARNED_ADVANCE_DETAILS)
         val isPlayUnearned = isRecordBaseUnearned ||
             isBatterErrorPlay ||
-            detail in UNEARNED_RUNNER_ADVANCE_DETAILS ||
+            detail in PlayClassification.RUNNER_UNEARNED_ADVANCE_DETAILS ||
             (record.runnerMovements.isEmpty() && PlayClassification.isPassedBallRecord(record))
 
         val runsByPitcher = linkedMapOf<Long, Pair<Int, Int>>() // pitcherId -> (runs, earnedRuns)
@@ -316,6 +318,7 @@ class PitchingResponsibilityTracker {
         }
 
         val isHomeRun = detail == "本塁打" || detail == "ランニング本塁打"
+        val isTriple = detail == "三塁打"
         val isExtraBaseHit = detail in setOf("二塁打", "エンタイトル二塁打", "三塁打")
         if (record.runnerMovements.isNotEmpty()) {
             val scoredMovements = record.runnerMovements
@@ -332,7 +335,7 @@ class PitchingResponsibilityTracker {
                 val isMvPbOrErr = mv.scoredByError || isErrorOrPbCause(mv.cause)
                 // 2アウト時の打者エラー出塁は「エラーがなければ3アウトでイニング終了」のため既存走者生還も非自責
                 val isBlockedByBatterError = isBatterErrorPlay && (mv.fromBase == 0 || virtualOuts >= 2)
-                val isBlockedByUnearnedAdv = isUnearnedAdvanceBlocking(mv.playerId, isHomeRun, isExtraBaseHit)
+                val isBlockedByUnearnedAdv = isUnearnedAdvanceBlocking(mv.playerId, isHomeRun, isExtraBaseHit, isTriple)
                 val isEarned = !isRecordBaseUnearned &&
                     !isBlockedByBatterError &&
                     !recordLevelPbUnearned &&
@@ -357,7 +360,7 @@ class PitchingResponsibilityTracker {
                 } else {
                     runnerPitcherId[scoredId] ?: record.pitcherId
                 }
-                val isBlockedByUnearnedAdv = isUnearnedAdvanceBlocking(scoredId, isHomeRun, isExtraBaseHit)
+                val isBlockedByUnearnedAdv = isUnearnedAdvanceBlocking(scoredId, isHomeRun, isExtraBaseHit, isTriple)
                 val isEarned = !isPlayUnearned &&
                     virtualOuts < 3 &&
                     scoredId !in unearnedRunnerIds &&
@@ -428,14 +431,6 @@ class PitchingResponsibilityTracker {
     }
 
     companion object {
-        private val UNEARNED_RUNNER_ADVANCE_DETAILS: Set<String> = setOf(
-            "捕逸",
-            "送球エラー進塁",
-            "けん制悪送球",
-            "盗塁+送球エラー",
-            "挟殺エラー"
-        )
-
         /**
          * 振り逃げ等が捕逸（パスボール）由来かどうかを判定する。
          */

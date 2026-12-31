@@ -281,7 +281,7 @@ internal fun applyPlayRecordEdit(
             PitchRecordEditHelper.resolvePlayResultType(newPlayResultDetail)
         else -> record.playResultType
     }
-    val isRunnerErrorEvent = updatedDetail in setOf("けん制悪送球", "盗塁+送球エラー", "送球エラー進塁", "挟殺エラー")
+    val isRunnerErrorEvent = updatedDetail in PlayClassification.RUNNER_ERROR_EVENT_DETAILS
     val newErrorFielder = when {
         updatedPlayResultType == "エラー" -> {
             if (record.battedBallType == "捕球") cleanedFielders.lastOrNull() ?: newFielder ?: record.errorFielder

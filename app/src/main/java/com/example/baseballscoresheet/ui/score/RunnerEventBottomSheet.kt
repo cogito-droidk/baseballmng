@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.baseballscoresheet.data.PlayClassification
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.ButtonBall
@@ -664,7 +665,7 @@ fun RunnerEventBottomSheet(
         isRundownEvent -> "挟殺死"
         else -> selectedEvent
     }
-    val isErrorEvent = effectiveEventName in listOf("けん制悪送球", "盗塁+送球エラー", "送球エラー進塁", "挟殺エラー")
+    val isErrorEvent = effectiveEventName in PlayClassification.RUNNER_ERROR_EVENT_DETAILS
     val isOutEvent = selectedEvent in listOf("盗塁死", "牽制死", "走塁死", "守備妨害", "オーバーラン死", "離塁アウト") ||
         (isRundownEvent && !isRundownErrorSafe)
     val isInterferenceEvent = selectedEvent in listOf("走塁妨害", "守備妨害")
