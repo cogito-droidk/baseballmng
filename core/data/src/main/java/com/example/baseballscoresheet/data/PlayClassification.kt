@@ -68,6 +68,22 @@ object PlayClassification {
         "盗塁+送球エラー"
     )
 
+    val NON_PINCH_HITTER_SUB_DETAILS: Set<String> = setOf(
+        "投手交代",
+        "守備交代",
+        "守備変更",
+        "代走"
+    )
+
+    val RUNNER_ERROR_EVENT_DETAILS: Set<String> = setOf(
+        "けん制悪送球",
+        "盗塁+送球エラー",
+        "送球エラー進塁",
+        "挟殺エラー"
+    )
+
+    val RUNNER_UNEARNED_ADVANCE_DETAILS: Set<String> = RUNNER_ERROR_EVENT_DETAILS + "捕逸"
+
     private val NON_AT_BAT_PITCH_RESULTS: Set<String> = setOf(
         "走塁イベント",
         "選手交代",

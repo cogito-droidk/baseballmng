@@ -222,7 +222,7 @@ object ScoreStatsUtils {
                 val newBatterId = rec.subNewPlayerId
                 val hasValidNewBatter = newBatterId != null && GameStateReducer.isValidPlayerId(newBatterId)
                 val isPinchHitterSub = rec.playResultDetail == "代打" ||
-                    (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走") && active?.third == rec.batterId)
+                    (rec.playResultDetail !in PlayClassification.NON_PINCH_HITTER_SUB_DETAILS && active?.third == rec.batterId)
                 val isBatterSub = rec.subBase == null && hasValidNewBatter
                 if (isBatterSub && active != null && isPinchHitterSub) {
                     currentKey = Triple(active.first, active.second, newBatterId)
@@ -347,7 +347,7 @@ object ScoreStatsUtils {
                 val subBase = rec.subBase
                 val hasValidNew = newId != null && GameStateReducer.isValidPlayerId(newId)
                 val isPinchHitter = rec.playResultDetail == "代打" ||
-                    rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走")
+                    rec.playResultDetail !in PlayClassification.NON_PINCH_HITTER_SUB_DETAILS
                 if (subBase != null && hasValidNew) {
                     tracker.onPinchRunner(subBase, newId, rec.batterId.takeIf { GameStateReducer.isValidPlayerId(it) })
                 } else if (subBase == null && hasValidNew && isPinchHitter) {

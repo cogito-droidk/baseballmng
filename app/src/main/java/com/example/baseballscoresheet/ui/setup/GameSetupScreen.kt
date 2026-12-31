@@ -226,6 +226,8 @@ fun GameSetupScreen(
     var visitorPlanId by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var homePlanId by rememberSaveable { mutableLongStateOf(System.currentTimeMillis() + 1) }
 
+    fun nextPlanId(): Long = maxOf(System.currentTimeMillis(), maxOf(visitorPlanId, homePlanId) + 1L)
+
     val visitorLineup = remember { mutableStateListOf<GameLineup>() }
     val homeLineup = remember { mutableStateListOf<GameLineup>() }
 
@@ -781,13 +783,13 @@ fun GameSetupScreen(
                             visitorTeamName = it
                             if (visitorTeamId != null) {
                                 visitorTeamId = null
-                                visitorPlanId = -1L
+                                visitorPlanId = nextPlanId()
                             }
                         },
                         teams = selectableTeams.filter { it.id != homeTeamId },
                         onSelectTeam = { team ->
                             if (visitorTeamId != team.id) {
-                                visitorPlanId = -1L
+                                visitorPlanId = nextPlanId()
                             }
                             visitorTeamId = team.id
                             visitorTeamName = team.name
@@ -815,13 +817,13 @@ fun GameSetupScreen(
                             homeTeamName = it
                             if (homeTeamId != null) {
                                 homeTeamId = null
-                                homePlanId = -1L
+                                homePlanId = nextPlanId()
                             }
                         },
                         teams = selectableTeams.filter { it.id != visitorTeamId },
                         onSelectTeam = { team ->
                             if (homeTeamId != team.id) {
-                                homePlanId = -1L
+                                homePlanId = nextPlanId()
                             }
                             homeTeamId = team.id
                             homeTeamName = team.name

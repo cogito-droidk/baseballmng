@@ -172,15 +172,34 @@ class StandardFullGameWalkthroughTest {
         assertEquals("通常イニングの走塁イベントで列分割されない", 2, topSheet.inningColumnStats.size)
         assertEquals("通常イニングの走塁イベントで列分割されない", 2, botSheet.inningColumnStats.size)
 
-        // 安打・失策・投手成績の整合
+        // 安打・失策・四死球・残塁・投手成績（4経路: Live / Sheet / StatsCalculator / ScoreStatsUtils）の整合
         assertEquals(live.visitorTeamStats.hits, topSheet.rows.sumOf { it.stats.hits })
         assertEquals(live.homeTeamStats.hits, botSheet.rows.sumOf { it.stats.hits })
+        assertEquals(live.visitorTeamStats.walks, topSheet.rows.sumOf { it.stats.walks + it.stats.hbp })
+        assertEquals(live.homeTeamStats.walks, botSheet.rows.sumOf { it.stats.walks + it.stats.hbp })
+        assertEquals(live.visitorTeamStats.leftOnBase, topSheet.rows.sumOf { it.stats.leftOnBase })
+        assertEquals(live.homeTeamStats.leftOnBase, botSheet.rows.sumOf { it.stats.leftOnBase })
         assertEquals(1, live.homeTeamStats.errors)
-        val hStarterSnap = snap.pitchers.firstOrNull { it.playerId == hPs[0].id }
+
+        // 先発・リリーフ双方で4経路一致を検証
+        for (pid in listOf(hPs[0].id, hPs[10].id, vPs[0].id)) {
+            val isTopDef = pid == hPs[0].id || pid == hPs[10].id
+            val pLive = live.pitcherStatsMap[pid]
+            val pUtils = ScoreStatsUtils.calculatePitcherStats(recs, pid, isTop = isTopDef)
+            assertEquals("失点 Live vs Utils pid=$pid", pLive?.runsAllowed ?: 0, pUtils.runsAllowed)
+            assertEquals("自責 Live vs Utils pid=$pid", pLive?.earnedRuns ?: 0, pUtils.earnedRuns)
+            assertEquals("アウト Live vs Utils pid=$pid", pLive?.outsRecorded ?: 0, pUtils.outsRecorded)
+            assertEquals("投球数 Live vs Utils pid=$pid", pLive?.pitchCount ?: 0, pUtils.totalPitches)
+            if (isTopDef) {
+                val pSnap = snap.pitchers.firstOrNull { it.playerId == pid }
+                assertEquals("失点 Live vs Stats pid=$pid", pLive?.runsAllowed ?: 0, pSnap?.runsAllowed ?: 0)
+                assertEquals("自責 Live vs Stats pid=$pid", pLive?.earnedRuns ?: 0, pSnap?.earnedRuns ?: 0)
+                assertEquals("アウト Live vs Stats pid=$pid", pLive?.outsRecorded ?: 0, pSnap?.outsRecorded ?: 0)
+            }
+        }
         val hStarterLive = live.pitcherStatsMap[hPs[0].id]
-        assertEquals(hStarterLive?.runsAllowed ?: 0, hStarterSnap?.runsAllowed ?: 0)
-        assertEquals(hStarterLive?.earnedRuns ?: 0, hStarterSnap?.earnedRuns ?: 0)
-        assertEquals(hStarterLive?.outsRecorded ?: 0, hStarterSnap?.outsRecorded ?: 0)
         assertTrue((hStarterLive?.earnedRuns ?: 0) == 3)
+        val hReliefLive = live.pitcherStatsMap[hPs[10].id]
+        assertEquals(1, hReliefLive?.outsRecorded ?: 0)
     }
 }

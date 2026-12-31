@@ -116,7 +116,9 @@ internal fun ScoreSheetModelBuilder.applyExistingRunnerMovements(
                         if (mv.fromBase < 2 && rCell.dest2Cause == null) rCell.dest2Cause = PASS_THROUGH_2ND
                         if (mv.fromBase < 3 && rCell.dest3Cause == null) rCell.dest3Cause = PASS_THROUGH_3RD
                         val isRbiScore = record.rbi > 0 && !mv.scoredByError &&
-                            detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ")
+                            detail != "エラー" &&
+                            detail !in PlayClassification.NON_RBI_DETAILS &&
+                            detail !in PlayClassification.STRIKEOUT_DETAILS
                         val homeLabel = when {
                             mv.scoredByError && mv.cause.isBlank() ->
                                 record.errorFielder?.let { "${ctx.symbols.error}$it" } ?: ctx.symbols.error
@@ -156,10 +158,10 @@ internal fun ScoreSheetModelBuilder.applyLegacyExistingRunnerMovements(
     val a1 = record.runnerStatusAfter.getOrNull(0) == '1'
     val a2 = record.runnerStatusAfter.getOrNull(1) == '1'
     val a3 = record.runnerStatusAfter.getOrNull(2) == '1'
-    val legacyHomeCause = if (
-        record.rbi > 0 &&
-        detail !in setOf("エラー", "併殺打", "三重殺", "振り逃げ(セーフ)", "振り逃げ(アウト)", "振り逃げ")
-    ) {
+    val isRbiEligibleDetail = detail != "エラー" &&
+        detail !in PlayClassification.NON_RBI_DETAILS &&
+        detail !in PlayClassification.STRIKEOUT_DETAILS
+    val legacyHomeCause = if (record.rbi > 0 && isRbiEligibleDetail) {
         circledOrderNumber(order)
     } else {
         orderStr

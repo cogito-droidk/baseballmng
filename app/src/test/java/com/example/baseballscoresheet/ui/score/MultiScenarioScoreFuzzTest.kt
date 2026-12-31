@@ -207,7 +207,27 @@ class MultiScenarioScoreFuzzTest {
         assertEquals("得点一致 (size=$size, seed=$seed)", live.visitorTotalRuns, sheetRuns)
         assertEquals("安打一致 (size=$size, seed=$seed)", live.visitorTeamStats.hits, sheet.rows.sumOf { it.stats.hits })
         val liveOuts = live.pitcherStatsMap.values.sumOf { it.outsRecorded }
-        assertTrue("アウト数妥当 (size=$size, seed=$seed): $liveOuts", liveOuts >= 0)
+        val liveRosterOuts = live.pitcherStatsMap.filterKeys { it > 0L }.values.sumOf { it.outsRecorded }
+        val snapOuts = snap.pitchers.sumOf { it.outsRecorded }
+        val utilsOuts = live.pitcherStatsMap.keys.sumOf { pid ->
+            ScoreStatsUtils.calculatePitcherStats(records, pid, isTop = true).outsRecorded
+        }
+        assertEquals("アウト数一致 Live(登録選手) vs Stats (size=$size, seed=$seed)", liveRosterOuts, snapOuts)
+        assertEquals("アウト数一致 Live(全投手・負IDゲスト含む) vs Utils (size=$size, seed=$seed)", liveOuts, utilsOuts)
+        for (pid in live.pitcherStatsMap.keys) {
+            val lp = live.pitcherStatsMap[pid]
+            val up = ScoreStatsUtils.calculatePitcherStats(records, pid, isTop = true)
+            assertEquals("投手失点一致 Live vs Utils pid=$pid (size=$size, seed=$seed)", lp?.runsAllowed ?: 0, up.runsAllowed)
+            assertEquals("投手自責一致 Live vs Utils pid=$pid (size=$size, seed=$seed)", lp?.earnedRuns ?: 0, up.earnedRuns)
+            assertEquals("投手アウト一致 Live vs Utils pid=$pid (size=$size, seed=$seed)", lp?.outsRecorded ?: 0, up.outsRecorded)
+            assertEquals("投手投球数一致 Live vs Utils pid=$pid (size=$size, seed=$seed)", lp?.pitchCount ?: 0, up.totalPitches)
+            if (pid > 0L) {
+                val sp = snap.pitchers.firstOrNull { it.playerId == pid }
+                assertEquals("投手失点一致 Live vs Stats pid=$pid (size=$size, seed=$seed)", lp?.runsAllowed ?: 0, sp?.runsAllowed ?: 0)
+                assertEquals("投手自責一致 Live vs Stats pid=$pid (size=$size, seed=$seed)", lp?.earnedRuns ?: 0, sp?.earnedRuns ?: 0)
+                assertEquals("投手アウト一致 Live vs Stats pid=$pid (size=$size, seed=$seed)", lp?.outsRecorded ?: 0, sp?.outsRecorded ?: 0)
+            }
+        }
         val snapStarter = snap.pitchers.firstOrNull { it.playerId == hPlayers[0].id }
         val liveStarter = live.pitcherStatsMap[hPlayers[0].id]
         assertEquals("先発失点一致 (size=$size, seed=$seed)", liveStarter?.runsAllowed ?: 0, snapStarter?.runsAllowed ?: 0)

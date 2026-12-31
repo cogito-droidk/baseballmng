@@ -983,7 +983,7 @@ class ScoreEntryViewModel(
             isPitchCounted = countPitchDirectly,
             errorFielder = resolvedErrorFielder,
             secondaryErrorFielder = resolvedSecondaryErrorFielder,
-            isEarnedRun = if (normalizedEventName in setOf("送球エラー進塁", "けん制悪送球", "盗塁+送球エラー", "挟殺エラー", "捕逸")) {
+            isEarnedRun = if (normalizedEventName in PlayClassification.RUNNER_UNEARNED_ADVANCE_DETAILS) {
                 false
             } else {
                 input.isEarnedRun

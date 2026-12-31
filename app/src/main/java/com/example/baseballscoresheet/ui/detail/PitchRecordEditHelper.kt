@@ -424,7 +424,7 @@ object PitchRecordEditHelper {
         val resolvedType = resolvePlayResultType(newDetail)
         val isError = resolvedType == "エラー"
         val isRunnerEvent = record.eventType == PitchRecord.EVENT_RUNNER || record.pitchResult == "走塁イベント"
-        val runnerErrorDetails = setOf("盗塁+送球エラー", "送球エラー進塁", "けん制悪送球", "挟殺エラー", "ファウル落球エラー")
+        val runnerErrorDetails = PlayClassification.RUNNER_ERROR_EVENT_DETAILS + "ファウル落球エラー"
         val updatedErrorFielder = when {
             isError -> fielderInvolved
             newDetail == "打撃妨害" -> fielderInvolved ?: record.errorFielder ?: 2

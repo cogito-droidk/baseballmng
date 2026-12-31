@@ -691,9 +691,10 @@ object FastTranscribeEngine {
         }
         val outsRecorded = movements.count { it.isOut }
         val isErrorAdjust = adjustKind == FastTranscribeAdvanceAdjustKind.ERROR_EXTRA_BASE
-        val isNonRbiDetail = record.playResultDetail in setOf("打撃妨害", "振り逃げ(セーフ)", "振り逃げ")
+        val isNonRbiDetail = record.playResultDetail in PlayClassification.NON_RBI_DETAILS ||
+            record.playResultDetail in PlayClassification.STRIKEOUT_DETAILS
         val rbi = when {
-            isNonRbiDetail || record.playResultDetail == "併殺打" || record.playResultDetail == "三重殺" -> 0
+            isNonRbiDetail -> 0
             record.playResultType == "エラー" || record.playResultDetail == "エラー" -> 0
             isErrorAdjust -> record.rbi.coerceAtMost(nonErrorRunsScored)
             adjustKind in setOf(
