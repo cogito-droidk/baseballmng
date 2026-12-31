@@ -387,11 +387,9 @@ object BattingSkillEstimator {
     ) {
         if (record.runnerMovements.isNotEmpty()) {
             for (mv in record.runnerMovements) {
-                val isSb = mv.playerId != 0L && mv.playerId != -1L && !mv.isOut && (
-                    mv.cause in PlayClassification.STEAL_EVENT_DETAILS ||
-                        mv.cause.contains("盗塁") ||
-                        mv.cause == "SB"
-                    )
+                val isSb = mv.playerId != 0L &&
+                    mv.playerId != -1L &&
+                    PlayClassification.isStolenBaseMovement(record, mv)
                 if (isSb) {
                     val acc = mutable.getOrPut(mv.playerId) { MutableAcc(mv.playerId) }
                     acc.addSb(weight, isLower)

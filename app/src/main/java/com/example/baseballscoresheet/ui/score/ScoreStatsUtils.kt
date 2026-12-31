@@ -222,7 +222,7 @@ object ScoreStatsUtils {
                 val newBatterId = rec.subNewPlayerId
                 val hasValidNewBatter = newBatterId != null && GameStateReducer.isValidPlayerId(newBatterId)
                 val isPinchHitterSub = rec.playResultDetail == "代打" ||
-                    (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") && active?.third == rec.batterId)
+                    (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更", "代走") && active?.third == rec.batterId)
                 val isBatterSub = rec.subBase == null && hasValidNewBatter
                 if (isBatterSub && active != null && isPinchHitterSub) {
                     currentKey = Triple(active.first, active.second, newBatterId)

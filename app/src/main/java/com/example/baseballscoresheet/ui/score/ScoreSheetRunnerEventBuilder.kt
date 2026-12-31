@@ -24,7 +24,10 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
         applyTieBreakerPlacement(ctx, record)
         return
     }
-    if (record.pitchResult == "牽制") {
+    val isSimplePickoff = record.pitchResult == "牽制" &&
+        record.playResultType != "アウト" &&
+        record.playResultDetail !in setOf("牽制死", "けん制悪送球")
+    if (isSimplePickoff) {
         ctx.pendingPitchSymbols.add(ctx.symbols.pickoff)
         return
     }
@@ -35,9 +38,11 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
             ctx.pendingPitchSymbols.add(ctx.symbols.foul)
         }
     }
-    val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount }
-        ?: ((ctx.simulatedBatterIndex % ctx.orderCount) + 1)
-    if (runnerBatterOrder in ctx.ordersSeenInCol) {
+    val expectedBatterOrder = (ctx.simulatedBatterIndex % ctx.orderCount) + 1
+    val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount } ?: expectedBatterOrder
+    val isBattedAroundOnRunnerEvent = expectedBatterOrder in ctx.ordersSeenInCol &&
+        (record.battingOrder == null || record.battingOrder == expectedBatterOrder)
+    if (isBattedAroundOnRunnerEvent) {
         ctx.currentCol++
         ctx.ordersSeenInCol.clear()
         ctx.colToInning[ctx.currentCol] = ctx.currentInning

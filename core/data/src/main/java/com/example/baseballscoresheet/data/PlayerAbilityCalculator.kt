@@ -247,7 +247,7 @@ object PlayerAbilityCalculator {
         val pitcherRuns = mutableMapOf<Long, Int>()
         var totalDefensiveOuts = 0
         var maxDefensiveInning = 0
-        val finalInningPitchers = mutableSetOf<Long>()
+        var lastDefensivePitcherId: Long? = null
 
         var currentDefHalfKey: Pair<Int, Boolean>? = null
         val pitchingTracker = PitchingResponsibilityTracker()
@@ -330,7 +330,7 @@ object PlayerAbilityCalculator {
                 currentDefHalfKey = halfKey
                 if (rec.inning > maxDefensiveInning) {
                     maxDefensiveInning = rec.inning
-                    finalInningPitchers.clear()
+                    lastDefensivePitcherId = null
                 }
 
                 val isInningChange = rec.eventType == PitchRecord.EVENT_INNING_CHANGE || rec.pitchResult == "チェンジ"
@@ -349,7 +349,7 @@ object PlayerAbilityCalculator {
                             registerPosition(pAcc, game.id, 1)
                             fielders[1] = pId
                             if (pId !in pitcherOrder) pitcherOrder.add(pId)
-                            if (rec.inning == maxDefensiveInning) finalInningPitchers.add(pId)
+                            if (rec.inning == maxDefensiveInning) lastDefensivePitcherId = pId
                             pitcherOuts[pId] = (pitcherOuts[pId] ?: 0) + resp.outsAdded
                             totalDefensiveOuts += resp.outsAdded
                             if (PlayClassification.isPlateAppearance(rec)) halfInningFacedPitchers.add(pId)
@@ -393,7 +393,7 @@ object PlayerAbilityCalculator {
             val runs = pitcherRuns[pid] ?: 0
             val outs = pitcherOuts[pid] ?: 0
             if (outs >= 3 && runs == 0) accMap[pid]?.let { it.scorelessReliefGames++ }
-            val finishedScoreless = pid in finalInningPitchers && runs == 0 && outs >= 1
+            val finishedScoreless = pid == lastDefensivePitcherId && runs == 0 && outs >= 1
             if (finishedScoreless && teamWon) {
                 accMap[pid]?.let { it.saveLikeGames++ }
             }

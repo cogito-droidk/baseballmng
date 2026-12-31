@@ -362,7 +362,7 @@ internal object ScoreSheetModelBuilder {
                 3 -> ctx.base3Key
                 else -> null
             }
-            if (newId != null && oldKey != null) {
+            if (newId != null && GameStateReducer.isValidPlayerId(newId) && oldKey != null) {
                 if (record.batterId != 0L && record.batterId != -1L) {
                     ctx.runnerPlayerToKey.remove(record.batterId)
                 }

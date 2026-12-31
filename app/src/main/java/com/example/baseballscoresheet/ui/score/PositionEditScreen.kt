@@ -397,7 +397,11 @@ fun PositionEditScreen(
                 .associateBy { it.battingOrder }
             val newSubs = mutableListOf<GameSubstitution>()
             val newSubRecords = mutableListOf<PitchRecord>()
-            var seq = System.currentTimeMillis()
+            val maxExistingId = maxOf(
+                repository.pitchRecords.value.maxOfOrNull { it.id } ?: 0L,
+                repository.substitutions.value.maxOfOrNull { it.id } ?: 0L
+            )
+            var seq = maxOf(System.currentTimeMillis(), maxExistingId + 1L)
             val curRunnerBits = liveState?.let {
                 "${if (it.runner1 != null) '1' else '0'}${if (it.runner2 != null) '1' else '0'}${if (it.runner3 != null) '1' else '0'}"
             } ?: "000"
@@ -527,7 +531,7 @@ fun PositionEditScreen(
             }
 
             // DH制の投手（battingOrder == 0 && position == "ピッチャー"）交代履歴も記録
-            val origDhPitcher = lineups.find { it.gameId == gameId && it.teamId == teamId && it.battingOrder == 0 && it.position == "ピッチャー" }
+            val origDhPitcher = latestLineups.find { it.gameId == gameId && it.teamId == teamId && it.battingOrder == 0 && it.position == "ピッチャー" }
             val updDhPitcher = currentLineups.find { it.battingOrder == 0 && it.position == "ピッチャー" }
             if (origDhPitcher?.playerId != updDhPitcher?.playerId && updDhPitcher != null) {
                 val outId = origDhPitcher?.playerId ?: -1L
@@ -572,7 +576,7 @@ fun PositionEditScreen(
             }
 
             // 他チームのラインナップを保持したまま保存する
-            val otherTeamLineups = lineups.filter { it.gameId == gameId && it.teamId != teamId }
+            val otherTeamLineups = latestLineups.filter { it.gameId == gameId && it.teamId != teamId }
             repository.insertLineups(otherTeamLineups + currentLineups.toList())
             if (newSubs.isNotEmpty()) {
                 repository.insertSubstitutions(newSubs)

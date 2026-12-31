@@ -946,7 +946,10 @@ object StatsCalculator {
                 val myAttackIsTop = game.homeTeamId != myTeam.id
                 for (rec in gRecords) {
                     val isMyAttack = rec.isTop == myAttackIsTop
-                    if (!isMyAttack && rec.pitcherId > 0 && myPlayerMap.containsKey(rec.pitcherId) &&
+                    val isValidPitch = !isMyAttack &&
+                        rec.pitcherId > 0 &&
+                        !PlayClassification.isNeutralizedAfterThirdOut(rec)
+                    if (isValidPitch && myPlayerMap.containsKey(rec.pitcherId) &&
                         PlayClassification.isCountedPitch(rec)
                     ) {
                         perPitcherPitches[rec.pitcherId] = (perPitcherPitches[rec.pitcherId] ?: 0) + 1

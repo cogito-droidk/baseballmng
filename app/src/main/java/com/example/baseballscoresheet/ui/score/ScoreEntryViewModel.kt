@@ -955,7 +955,8 @@ class ScoreEntryViewModel(
             )
         } else null
 
-        val countPitchDirectly = !hasAccompanyingPitch && input.addPitchCount
+        val isAccompanyingPitchBlocked = isAccompanyingBallBlocked || isAccompanyingStrikeBlocked
+        val countPitchDirectly = !hasAccompanyingPitch && !isAccompanyingPitchBlocked && input.addPitchCount
         val firstSeqFielder = extractFielderNumbers(input.playSequence).firstOrNull()
         val record = PitchRecord(
             id = nextUniqueId(),

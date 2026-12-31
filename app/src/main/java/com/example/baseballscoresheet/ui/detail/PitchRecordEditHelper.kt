@@ -305,16 +305,16 @@ object PitchRecordEditHelper {
         if (currentOuts >= requiredOuts) return movements
         val mutable = movements.toMutableList()
         var outsAssigned = currentOuts
-        val leadRunnerIndices = mutable.indices
+        val forceRunnerIndices = mutable.indices
             .filter { mutable[it].fromBase > 0 && !mutable[it].isOut }
-            .sortedByDescending { mutable[it].fromBase }
-        for (idx in leadRunnerIndices) {
+            .sortedBy { mutable[it].fromBase }
+        for (idx in forceRunnerIndices) {
             if (outsAssigned >= requiredOuts) break
             outsAssigned++
             val r = mutable[idx]
             mutable[idx] = r.copy(
                 isOut = true,
-                toBase = r.fromBase,
+                toBase = 0,
                 outCount = (outsBefore + outsAssigned).coerceAtMost(3)
             )
         }
@@ -669,7 +669,7 @@ object PitchRecordEditHelper {
             else -> record.isPitchCounted
         }
         val updatedPlaySequence = when {
-            resolvedType in setOf("安打", "四死球") -> null
+            resolvedType == "四死球" -> null
             newDetail in setOf("空振り三振", "見逃し三振", "三振", "スリーバント失敗", "振り逃げ(セーフ)", "打撃妨害", "走塁妨害") -> null
             fielderInvolved != record.fielderInvolved -> fielderInvolved?.toString()
             else -> record.playSequence

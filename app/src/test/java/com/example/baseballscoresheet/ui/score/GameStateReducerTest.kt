@@ -1900,7 +1900,8 @@ class GameStateReducerTest {
         val live = GameStateReducer.reduceGameState(f.game, f.lineups, listOf(r1, runnerEvent))
         val pStats = live.pitcherStatsMap[f.hPlayers[0].id]!!
         assertEquals(2, pStats.pitchCount)
-        assertEquals(pStats.pitchCount, pStats.balls + pStats.strikes)
+        assertEquals(0, pStats.balls)
+        assertEquals(1, pStats.strikes)
     }
 
     @Test
