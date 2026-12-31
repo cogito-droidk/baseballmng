@@ -83,45 +83,10 @@ internal fun FastTranscribeSubstitutionSheet(
         state.lineups.filter { it.teamId == targetTeamId }
     }
     val activePlayers = remember(teamLineups, state.allPlayers, selectedType, state.liveState) {
-        val baseList = teamLineups
-            .filter { l ->
-                l.battingOrder > 0 ||
-                    (selectedType == FastTranscribeSubstitutionType.DEFENSE && l.position.isNotBlank() && l.position != "控え") ||
-                    (selectedType == FastTranscribeSubstitutionType.PITCHER && l.isDefenseOnly && l.position == "ピッチャー")
-            }
-            .sortedWith(compareBy({ if (it.battingOrder > 0) it.battingOrder else 99 }, { it.playerId }))
-            .mapNotNull { l -> state.allPlayers.find { it.id == l.playerId }?.let { l to it } }
-        if (selectedType == FastTranscribeSubstitutionType.PINCH_RUNNER) {
-            val runnerIds = setOfNotNull(
-                state.liveState.runner1,
-                state.liveState.runner2,
-                state.liveState.runner3
-            )
-            baseList.filter { (_, p) -> p.id in runnerIds }
-        } else {
-            baseList
-        }
+        resolveFastTranscribeActivePlayers(teamLineups, state.allPlayers, selectedType, state.liveState)
     }
     val benchPlayers = remember(teamLineups, state.allPlayers, targetTeamId, selectedType, selectedOutPlayerId) {
-        val activeIds = teamLineups
-            .filter { l ->
-                l.battingOrder > 0 ||
-                    l.isDefenseOnly ||
-                    (l.position.isNotBlank() && l.position != "控え")
-            }
-            .map { it.playerId }
-            .toSet()
-        val bench = state.allPlayers
-            .filter { it.teamId == targetTeamId && it.id !in activeIds }
-            .sortedBy { it.defaultUniformNumber }
-        if (selectedType == FastTranscribeSubstitutionType.DEFENSE || selectedType == FastTranscribeSubstitutionType.PITCHER) {
-            val swapStarters = state.allPlayers
-                .filter { it.teamId == targetTeamId && it.id in activeIds && it.id != selectedOutPlayerId }
-                .sortedBy { it.defaultUniformNumber }
-            bench + swapStarters
-        } else {
-            bench
-        }
+        resolveFastTranscribeBenchPlayers(teamLineups, state.allPlayers, targetTeamId, selectedType, selectedOutPlayerId)
     }
 
     AppFormBottomSheet(
@@ -542,4 +507,48 @@ internal fun FastTranscribePitchSupplementSheet(
             }
         }
     }
+}
+
+internal fun resolveFastTranscribeActivePlayers(
+    teamLineups: List<GameLineup>,
+    allPlayers: List<Player>,
+    selectedType: FastTranscribeSubstitutionType?,
+    liveState: LiveGameState
+): List<Pair<GameLineup, Player>> {
+    val baseList = teamLineups
+        .filter { l ->
+            val isDefenseSubActive = selectedType == FastTranscribeSubstitutionType.DEFENSE &&
+                l.position.isNotBlank() && l.position != "控え"
+            val isDhPitcher = selectedType == FastTranscribeSubstitutionType.PITCHER &&
+                l.isDefenseOnly && l.position == "ピッチャー"
+            l.battingOrder > 0 || isDefenseSubActive || isDhPitcher
+        }
+        .sortedWith(compareBy({ if (it.battingOrder > 0) it.battingOrder else 99 }, { it.playerId }))
+        .mapNotNull { l -> allPlayers.find { it.id == l.playerId }?.let { l to it } }
+    if (selectedType != FastTranscribeSubstitutionType.PINCH_RUNNER) return baseList
+    val runnerIds = setOfNotNull(liveState.runner1, liveState.runner2, liveState.runner3)
+    return baseList.filter { (_, p) -> p.id in runnerIds }
+}
+
+internal fun resolveFastTranscribeBenchPlayers(
+    teamLineups: List<GameLineup>,
+    allPlayers: List<Player>,
+    targetTeamId: Long,
+    selectedType: FastTranscribeSubstitutionType?,
+    selectedOutPlayerId: Long?
+): List<Player> {
+    val activeIds = teamLineups
+        .filter { l -> l.battingOrder > 0 || l.isDefenseOnly || (l.position.isNotBlank() && l.position != "控え") }
+        .map { it.playerId }
+        .toSet()
+    val bench = allPlayers
+        .filter { it.teamId == targetTeamId && it.id !in activeIds }
+        .sortedBy { it.defaultUniformNumber }
+    val allowSwapStarters = selectedType == FastTranscribeSubstitutionType.DEFENSE ||
+        selectedType == FastTranscribeSubstitutionType.PITCHER
+    if (!allowSwapStarters) return bench
+    val swapStarters = allPlayers
+        .filter { it.teamId == targetTeamId && it.id in activeIds && it.id != selectedOutPlayerId }
+        .sortedBy { it.defaultUniformNumber }
+    return bench + swapStarters
 }
