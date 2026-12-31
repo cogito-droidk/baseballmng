@@ -26,8 +26,7 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
     }
     val isSimplePickoff = record.pitchResult == "牽制" &&
         record.playResultType != "アウト" &&
-        record.playResultDetail !in setOf("牽制死", "けん制悪送球") &&
-        record.runnerMovements.isEmpty()
+        record.playResultDetail !in setOf("牽制死", "けん制悪送球")
     if (isSimplePickoff) {
         ctx.pendingPitchSymbols.add(ctx.symbols.pickoff)
         return
