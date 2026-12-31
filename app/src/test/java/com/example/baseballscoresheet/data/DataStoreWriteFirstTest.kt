@@ -232,14 +232,13 @@ class DataStoreWriteFirstTest {
         withTempDir { dir ->
             val store = JsonFileStore(dir)
             val migrationStore = InMemoryPracticeMigrationStore(version = 3)
-            blockFileWriteWithDirectory(dir, "rotation_station_templates.json")
-
             val practiceStore = PracticeDataStore(
                 store = store,
                 ioDispatcher = Dispatchers.Unconfined,
                 migrationStore = migrationStore
             )
             practiceStore.loadAll()
+            blockFileWriteWithDirectory(dir, "rotation_station_templates.json")
             practiceStore.ensureDefaultsAndMigrations()
 
             assertEquals(3, migrationStore.getVersion())
