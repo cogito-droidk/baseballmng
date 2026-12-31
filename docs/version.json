@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.5.0",
+  "latestVersion": "1.6.0",
   "releaseUrl": "https://github.com/cogito-droidk/baseballmng/releases/latest",
-  "summary": "スコア記録・早稲田式スコアブック精度向上（自責点●/○完全一致・投球上限バナー・コールド判定）、練習ツール1画面固定＆音量キー/捕球音自動停止、戦力均等チーム分け・ホーム刷新"
+  "summary": "練習ツール1画面固定化・トーナメント表/助っ人UX改善・早稲田式スコア/集計の網羅監査修正・差分ファズテスト1,100試合超追加"
 }
