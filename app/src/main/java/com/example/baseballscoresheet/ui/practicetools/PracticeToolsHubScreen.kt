@@ -1,5 +1,10 @@
 package com.example.baseballscoresheet.ui.practicetools
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -57,10 +62,15 @@ import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolTab
+import com.example.baseballscoresheet.data.PracticeToolsSettings
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +82,7 @@ fun PracticeToolsHubScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
+    val coroutineScope = rememberCoroutineScope()
     DisposableEffect(activity) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
@@ -82,6 +93,13 @@ fun PracticeToolsHubScreen(
     val teams by repository.teams.collectAsState()
     val players by repository.players.collectAsState()
     val toolsData by repository.practiceToolsData.collectAsState()
+    val onUpdateSettings: (PracticeToolsSettings) -> Unit = remember(repository, coroutineScope) {
+        { updated ->
+            coroutineScope.launch {
+                repository.updatePracticeToolsSettings(updated)
+            }
+        }
+    }
 
     val myTeamId = remember(teams) {
         (teams.find { it.isMyTeam } ?: teams.firstOrNull())?.id
@@ -160,6 +178,8 @@ fun PracticeToolsHubScreen(
                         SpeedGunTab(
                             players = myPlayers,
                             summaries = toolsData.speedGunSummaries,
+                            settings = toolsData.settings,
+                            onUpdateSettings = onUpdateSettings,
                             onSaveSession = { playerId, distanceMeters, sessionSpeedsKmh, isRubberBall ->
                                 repository.saveSpeedGunSession(
                                     playerId = playerId,
@@ -189,6 +209,8 @@ fun PracticeToolsHubScreen(
                         BaseRunningStopwatchTab(
                             players = myPlayers,
                             summaries = toolsData.baseRunningSummaries,
+                            settings = toolsData.settings,
+                            onUpdateSettings = onUpdateSettings,
                             onSaveSession = { playerId, baseLengthMeters, baseCount, sessionMillis ->
                                 repository.saveBaseRunningSession(
                                     playerId = playerId,
@@ -233,8 +255,6 @@ internal fun CompactPlayerSelectorBar(
     onSelectPlayer: (Long?) -> Unit,
     pbBadgeText: String?,
     onPbClick: (() -> Unit)?,
-    onSettingsClick: () -> Unit,
-    settingsContentDescription: String = "設定を開く",
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -354,17 +374,6 @@ internal fun CompactPlayerSelectorBar(
                 }
             }
         }
-
-        IconButton(
-            onClick = onSettingsClick,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = settingsContentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -443,4 +452,30 @@ internal fun OptionalPlayerSelector(
             }
         }
     }
+}
+
+internal fun performPracticeVibration(context: Context, isError: Boolean = false) {
+    runCatching {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return@runCatching
+        if (!vibrator.hasVibrator()) return@runCatching
+        val durationMs = if (isError) 140L else 45L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val amplitude = if (isError) 220 else VibrationEffect.DEFAULT_AMPLITUDE
+            vibrator.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(durationMs)
+        }
+    }
+}
+
+internal fun formatPracticeSessionDate(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    return SimpleDateFormat("M/d", Locale.US).format(Date(epochMillis))
 }

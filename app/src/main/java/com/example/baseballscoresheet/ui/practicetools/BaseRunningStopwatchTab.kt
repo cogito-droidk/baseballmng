@@ -1,7 +1,5 @@
 package com.example.baseballscoresheet.ui.practicetools
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
@@ -65,6 +63,7 @@ import com.example.baseballscoresheet.data.BaseLengthPreset
 import com.example.baseballscoresheet.data.BaseRunningSummary
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolsLogic
+import com.example.baseballscoresheet.data.PracticeToolsSettings
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppToast
@@ -77,14 +76,14 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val RUNNING_SESSION_TARGET = 2
-
 @Suppress("CyclomaticComplexMethod", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BaseRunningStopwatchTab(
     players: List<Player>,
     summaries: List<BaseRunningSummary>,
+    settings: PracticeToolsSettings,
+    onUpdateSettings: (PracticeToolsSettings) -> Unit,
     onSaveSession: suspend (playerId: Long, baseLengthMeters: Double, baseCount: Int, sessionMillis: List<Long>) -> Boolean,
     onDeleteSummary: suspend (playerId: Long, baseLengthMeters: Double, baseCount: Int) -> Boolean,
     modifier: Modifier = Modifier
@@ -92,10 +91,10 @@ internal fun BaseRunningStopwatchTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var basePresetName by rememberSaveable { mutableStateOf(BaseLengthPreset.ELEMENTARY.name) }
-    var courseName by rememberSaveable { mutableStateOf(BaseCourse.TO_FIRST.name) }
-    var volumeKeyEnabled by rememberSaveable { mutableStateOf(false) }
-    var beepEnabled by rememberSaveable { mutableStateOf(true) }
+    val basePresetName = settings.runBasePresetName
+    val courseName = settings.runCourseName
+    val volumeKeyEnabled = settings.runVolumeKeyEnabled
+    val vibrationEnabled = settings.runVibrationEnabled
     var sessionMillisCsv by rememberSaveable { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -125,14 +124,9 @@ internal fun BaseRunningStopwatchTab(
     var elapsedMillis by rememberSaveable { mutableLongStateOf(0L) }
     var hintMessage by remember { mutableStateOf<String?>(null) }
 
-    val toneGenerator = remember {
-        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }.getOrNull()
-    }
-    DisposableEffect(Unit) {
-        onDispose { runCatching { toneGenerator?.release() } }
-    }
-    val playBeep: (Int) -> Unit = { toneType ->
-        if (beepEnabled) runCatching { toneGenerator?.startTone(toneType, 70) }
+    val currentVibrationEnabled by rememberUpdatedState(vibrationEnabled)
+    val triggerVibration: (Boolean) -> Unit = { isError ->
+        if (currentVibrationEnabled) performPracticeVibration(context, isError = isError)
     }
 
     LaunchedEffect(isRunning) {
@@ -150,7 +144,7 @@ internal fun BaseRunningStopwatchTab(
             elapsedMillis = 0L
             startRealtimeMs = SystemClock.elapsedRealtime()
             isRunning = true
-            playBeep(ToneGenerator.TONE_PROP_BEEP)
+            triggerVibration(false)
         } else {
             val finalMs = (SystemClock.elapsedRealtime() - startRealtimeMs).coerceAtLeast(0L)
             isRunning = false
@@ -161,10 +155,10 @@ internal fun BaseRunningStopwatchTab(
                 elapsedMillis = finalMs
             )
             if (metrics == null) {
-                playBeep(ToneGenerator.TONE_PROP_NACK)
+                triggerVibration(true)
                 hintMessage = "短すぎる計測のためスキップしました"
             } else {
-                playBeep(ToneGenerator.TONE_PROP_BEEP2)
+                triggerVibration(false)
                 setSessionMillis(sessionMillis + finalMs)
                 hintMessage = null
             }
@@ -241,11 +235,11 @@ internal fun BaseRunningStopwatchTab(
             course = course,
             isRunning = isRunning,
             volumeKeyEnabled = volumeKeyEnabled,
-            beepEnabled = beepEnabled,
+            vibrationEnabled = vibrationEnabled,
             savedSummary = savedSummary,
             onSelectBasePreset = { preset ->
                 if (basePreset != preset) {
-                    basePresetName = preset.name
+                    onUpdateSettings(settings.copy(runBasePresetName = preset.name))
                     setSessionMillis(emptyList())
                     elapsedMillis = 0L
                     hintMessage = null
@@ -253,14 +247,14 @@ internal fun BaseRunningStopwatchTab(
             },
             onSelectCourse = { next ->
                 if (course != next) {
-                    courseName = next.name
+                    onUpdateSettings(settings.copy(runCourseName = next.name))
                     setSessionMillis(emptyList())
                     elapsedMillis = 0L
                     hintMessage = null
                 }
             },
-            onToggleVolumeKey = { volumeKeyEnabled = !volumeKeyEnabled },
-            onToggleBeep = { beepEnabled = !beepEnabled },
+            onToggleVolumeKey = { onUpdateSettings(settings.copy(runVolumeKeyEnabled = !volumeKeyEnabled)) },
+            onToggleVibration = { onUpdateSettings(settings.copy(runVibrationEnabled = !vibrationEnabled)) },
             onDeleteSummary = { showDeleteConfirm = true },
             onDismiss = { showSettingsSheet = false }
         )
@@ -276,7 +270,7 @@ internal fun BaseRunningStopwatchTab(
             .padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
-        // 1. 上部1行バー: 選手選択（PBバッジ付） + 設定ボタン
+        // 1. 上部1行バー: 選手選択（PBバッジ付）
         CompactPlayerSelectorBar(
             players = players,
             selectedPlayerId = selectedPlayerId,
@@ -292,15 +286,13 @@ internal fun BaseRunningStopwatchTab(
                 selectedPlayerId = nextId
             },
             pbBadgeText = pbBadgeText,
-            onPbClick = if (savedSummary != null) { { showSettingsSheet = true } } else null,
-            onSettingsClick = { showSettingsSheet = true },
-            settingsContentDescription = "走塁計測の設定を開く"
+            onPbClick = if (savedSummary != null) { { showSettingsSheet = true } } else null
         )
 
         // 2. 設定サマリーストリップ（1行固定・タップで設定シートを開く）
         val extras = buildList {
             if (volumeKeyEnabled) add("音量キーON")
-            if (beepEnabled) add("ビープ")
+            if (vibrationEnabled) add("バイブ")
         }.joinToString(" / ").ifBlank { "補助OFF" }
         Surface(
             onClick = { showSettingsSheet = true },
@@ -338,7 +330,7 @@ internal fun BaseRunningStopwatchTab(
                     selected = course == c,
                     onClick = {
                         if (course != c) {
-                            courseName = c.name
+                            onUpdateSettings(settings.copy(runCourseName = c.name))
                             setSessionMillis(emptyList())
                             elapsedMillis = 0L
                             hintMessage = null
@@ -371,7 +363,7 @@ internal fun BaseRunningStopwatchTab(
                         maxLines = 1
                     )
                     Text(
-                        text = "秒 ・ ${sessionMillis.size} / $RUNNING_SESSION_TARGET 本",
+                        text = "秒 ・ ${sessionMillis.size}本",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
@@ -671,12 +663,12 @@ private fun BaseRunningSettingsSheet(
     course: BaseCourse,
     isRunning: Boolean,
     volumeKeyEnabled: Boolean,
-    beepEnabled: Boolean,
+    vibrationEnabled: Boolean,
     savedSummary: BaseRunningSummary?,
     onSelectBasePreset: (BaseLengthPreset) -> Unit,
     onSelectCourse: (BaseCourse) -> Unit,
     onToggleVolumeKey: () -> Unit,
-    onToggleBeep: () -> Unit,
+    onToggleVibration: () -> Unit,
     onDeleteSummary: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -748,7 +740,7 @@ private fun BaseRunningSettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     FilterChip(selected = volumeKeyEnabled, onClick = onToggleVolumeKey, label = { Text("音量キー計測") })
-                    FilterChip(selected = beepEnabled, onClick = onToggleBeep, label = { Text("ビープ音") })
+                    FilterChip(selected = vibrationEnabled, onClick = onToggleVibration, label = { Text("バイブ") })
                 }
                 Text(
                     text = "音量キー動作：押して開始 → 押して停止",
@@ -782,6 +774,33 @@ private fun BaseRunningSettingsSheet(
                         text = String.format(Locale.US, "自己ベスト %.2f秒", savedSummary.pbBestMillis / 1000.0),
                         accent = savedSummary.pbBestMillis > 0L
                     )
+                    if (savedSummary.recentSessions.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "直近の計測履歴（最新${savedSummary.recentSessions.size}回）",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            savedSummary.recentSessions.forEach { entry ->
+                                val dateLabel = formatPracticeSessionDate(entry.measuredAt).ifBlank { "-" }
+                                val valuesLabel = entry.timesMillis.joinToString(", ") {
+                                    String.format(Locale.US, "%.2f", it / 1000.0)
+                                }
+                                Text(
+                                    text = "$dateLabel: $valuesLabel 秒",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
                             onDismiss()

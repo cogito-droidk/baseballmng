@@ -2,8 +2,6 @@ package com.example.baseballscoresheet.ui.practicetools
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
@@ -36,9 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -46,6 +42,7 @@ import com.example.baseballscoresheet.MainActivity
 import com.example.baseballscoresheet.data.PitchDistancePreset
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeToolsLogic
+import com.example.baseballscoresheet.data.PracticeToolsSettings
 import com.example.baseballscoresheet.data.SpeedGunSummary
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppToast
@@ -65,6 +62,8 @@ private const val PB_JUMP_CONFIRM_THRESHOLD_KMH = 15.0
 internal fun SpeedGunTab(
     players: List<Player>,
     summaries: List<SpeedGunSummary>,
+    settings: PracticeToolsSettings,
+    onUpdateSettings: (PracticeToolsSettings) -> Unit,
     onSaveSession: suspend (
         playerId: Long,
         distanceMeters: Double,
@@ -81,20 +80,20 @@ internal fun SpeedGunTab(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var presetName by rememberSaveable { mutableStateOf(PitchDistancePreset.ELEMENTARY.name) }
-    var customDistanceText by rememberSaveable { mutableStateOf("16.0") }
-    var isRubberBall by rememberSaveable { mutableStateOf(true) }
-    var measureModeName by rememberSaveable { mutableStateOf(SpeedMeasureMode.TWO_TAP.name) }
-    var soundStopEnabled by rememberSaveable { mutableStateOf(false) }
-    var soundSensitivityName by rememberSaveable { mutableStateOf(SpeedGunSoundSensitivity.MEDIUM.name) }
-    var isPitcherSide by rememberSaveable { mutableStateOf(true) }
-    var beepEnabled by rememberSaveable { mutableStateOf(true) }
-    var ttsEnabled by rememberSaveable { mutableStateOf(false) }
-    var volumeKeyEnabled by rememberSaveable { mutableStateOf(false) }
+    val presetName = settings.speedPresetName
+    val customDistanceText = settings.speedCustomDistanceText
+    val isRubberBall = settings.speedIsRubberBall
+    val measureModeName = settings.speedMeasureModeName
+    val soundStopEnabled = settings.speedSoundStopEnabled
+    val soundSensitivityName = settings.speedSoundSensitivityName
+    val isPitcherSide = settings.speedIsPitcherSide
+    val vibrationEnabled = settings.speedVibrationEnabled
+    val ttsEnabled = settings.speedTtsEnabled
+    val volumeKeyEnabled = settings.speedVolumeKeyEnabled
+    val latestSettings by rememberUpdatedState(settings)
     var sessionSpeedsCsv by rememberSaveable { mutableStateOf("") }
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -141,9 +140,6 @@ internal fun SpeedGunTab(
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val audioDetector = remember { SpeedGunAudioDetector() }
-    val toneGenerator = remember {
-        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }.getOrNull()
-    }
     var ttsReady by remember { mutableStateOf(false) }
     val isDisposedRef = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
@@ -180,7 +176,6 @@ internal fun SpeedGunTab(
         onDispose {
             isDisposedRef.set(true)
             audioDetector.stop()
-            runCatching { toneGenerator?.release() }
             runCatching { tts?.stop() }
             runCatching { tts?.shutdown() }
         }
@@ -189,14 +184,15 @@ internal fun SpeedGunTab(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        soundStopEnabled = granted
+        onUpdateSettings(latestSettings.copy(speedSoundStopEnabled = granted))
         AppToast.show(
             if (granted) "グラブ音で停止を有効にしました" else "マイク権限が未許可のため手動2タップで計測します"
         )
     }
 
-    val playBeep: (Int) -> Unit = { toneType ->
-        if (beepEnabled) runCatching { toneGenerator?.startTone(toneType, 70) }
+    val currentVibrationEnabled by rememberUpdatedState(vibrationEnabled)
+    val triggerVibration: (Boolean) -> Unit = { isError ->
+        if (currentVibrationEnabled) performPracticeVibration(context, isError = isError)
     }
     val finalizeMeasurement: (Long, Boolean) -> Unit = { endNanos, fromSound ->
         audioDetector.stop()
@@ -212,23 +208,22 @@ internal fun SpeedGunTab(
         val speed = PracticeToolsLogic.calculatePitchSpeedKmh(distanceMeters, compensated)
         when {
             seconds > PracticeToolsLogic.MAX_VALID_PITCH_SECONDS -> {
-                playBeep(ToneGenerator.TONE_PROP_NACK)
+                triggerVibration(true)
                 statusMessage = null
                 invalidHint = "2.5秒を超えたため自動キャンセルしました"
             }
             fromSound && seconds < 0.05 -> {
-                playBeep(ToneGenerator.TONE_PROP_NACK)
+                triggerVibration(true)
                 statusMessage = null
                 invalidHint = "早すぎる停止（雑音の可能性）のため除外しました"
             }
             speed == null -> {
-                playBeep(ToneGenerator.TONE_PROP_NACK)
+                triggerVibration(true)
                 statusMessage = null
                 invalidHint = "現実的な球速範囲（25〜170 km/h）外のため除外しました"
             }
             else -> {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                playBeep(ToneGenerator.TONE_PROP_BEEP2)
+                triggerVibration(false)
                 setSessionSpeeds(sessionSpeeds + speed)
                 invalidHint = null
                 statusMessage = if (fromSound) {
@@ -251,8 +246,7 @@ internal fun SpeedGunTab(
             liveElapsedNanos = 0L
             invalidHint = null
             isMeasuring = true
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            playBeep(ToneGenerator.TONE_PROP_BEEP)
+            triggerVibration(false)
             val hasMicPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
@@ -285,7 +279,7 @@ internal fun SpeedGunTab(
                 audioDetector.stop()
                 isMeasuring = false
                 liveElapsedNanos = 0L
-                playBeep(ToneGenerator.TONE_PROP_NACK)
+                triggerVibration(true)
                 invalidHint = "2.5秒超過のため自動タイムアウトしました"
                 break
             }
@@ -447,7 +441,7 @@ internal fun SpeedGunTab(
             isDistanceValid = isDistanceValid,
             measureMode = measureMode,
             isRubberBall = isRubberBall,
-            beepEnabled = beepEnabled,
+            vibrationEnabled = vibrationEnabled,
             ttsEnabled = ttsEnabled,
             volumeKeyEnabled = volumeKeyEnabled,
             soundStopEnabled = soundStopEnabled,
@@ -459,7 +453,7 @@ internal fun SpeedGunTab(
                     setSessionSpeeds(emptyList())
                     AppToast.show("距離を切り替えたため未保存計測をクリアしました")
                 }
-                presetName = next.name
+                onUpdateSettings(settings.copy(speedPresetName = next.name))
                 invalidHint = null
             },
             onCustomDistanceChange = { nextText ->
@@ -467,23 +461,23 @@ internal fun SpeedGunTab(
                     setSessionSpeeds(emptyList())
                     AppToast.show("距離を変更したため未保存計測をクリアしました")
                 }
-                customDistanceText = nextText
+                onUpdateSettings(settings.copy(speedCustomDistanceText = nextText))
             },
-            onSelectRubberBall = { isRubberBall = it },
-            onToggleBeep = { beepEnabled = !beepEnabled },
-            onToggleTts = { ttsEnabled = !ttsEnabled },
-            onToggleVolumeKey = { volumeKeyEnabled = !volumeKeyEnabled },
+            onSelectRubberBall = { onUpdateSettings(settings.copy(speedIsRubberBall = it)) },
+            onToggleVibration = { onUpdateSettings(settings.copy(speedVibrationEnabled = !vibrationEnabled)) },
+            onToggleTts = { onUpdateSettings(settings.copy(speedTtsEnabled = !ttsEnabled)) },
+            onToggleVolumeKey = { onUpdateSettings(settings.copy(speedVolumeKeyEnabled = !volumeKeyEnabled)) },
             onToggleSoundStop = {
                 if (soundStopEnabled) {
-                    soundStopEnabled = false
+                    onUpdateSettings(settings.copy(speedSoundStopEnabled = false))
                     audioDetector.stop()
                 } else {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (granted) soundStopEnabled = true else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    if (granted) onUpdateSettings(settings.copy(speedSoundStopEnabled = true)) else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
-            onSelectSensitivity = { soundSensitivityName = it.name },
-            onSelectPitcherSide = { isPitcherSide = it },
+            onSelectSensitivity = { onUpdateSettings(settings.copy(speedSoundSensitivityName = it.name)) },
+            onSelectPitcherSide = { onUpdateSettings(settings.copy(speedIsPitcherSide = it)) },
             onEditPb = { showPbEditSheet = true },
             onDeleteSummary = { showDeleteConfirm = true },
             onDismiss = { showSettingsSheet = false }
@@ -500,7 +494,7 @@ internal fun SpeedGunTab(
             .padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
-        // 1. 上部1行バー: 選手選択（PBバッジ付） + 設定ボタン
+        // 1. 上部1行バー: 選手選択（PBバッジ付）
         CompactPlayerSelectorBar(
             players = players,
             selectedPlayerId = selectedPlayerId,
@@ -513,9 +507,7 @@ internal fun SpeedGunTab(
                 selectedPlayerId = nextId
             },
             pbBadgeText = pbBadgeText,
-            onPbClick = if (savedSummary != null) { { showPbEditSheet = true } } else null,
-            onSettingsClick = { showSettingsSheet = true },
-            settingsContentDescription = "球速測定の設定を開く"
+            onPbClick = if (savedSummary != null) { { showPbEditSheet = true } } else null
         )
 
         // 2. 設定サマリーストリップ（1行固定・タップで設定シートを開く）
@@ -524,7 +516,7 @@ internal fun SpeedGunTab(
             isDistanceValid = isDistanceValid,
             isRubberBall = isRubberBall,
             volumeKeyEnabled = volumeKeyEnabled,
-            beepEnabled = beepEnabled,
+            vibrationEnabled = vibrationEnabled,
             ttsEnabled = ttsEnabled,
             soundStopEnabled = soundStopEnabled,
             measureMode = measureMode,
@@ -540,7 +532,7 @@ internal fun SpeedGunTab(
                         audioDetector.stop()
                         isMeasuring = false
                         liveElapsedNanos = 0L
-                        measureModeName = mode.name
+                        onUpdateSettings(settings.copy(speedMeasureModeName = mode.name))
                     },
                     shape = SegmentedButtonDefaults.itemShape(idx, SpeedMeasureMode.entries.size),
                     label = { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }

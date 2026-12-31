@@ -342,4 +342,37 @@ class PracticeToolsLogicTest {
         assertEquals(0.0, clearedOnly.single().pbMaxKmh, 0.01)
         assertEquals(0.0, clearedOnly.single().pbInitialEstKmh, 0.01)
     }
+
+    @Test
+    fun upsertSummaries_keepsUpToThreeRecentSessionsAndMedianInitialEstimate() {
+        var speedSummaries = emptyList<SpeedGunSummary>()
+        speedSummaries = PracticeToolsLogic.upsertSpeedGunSummary(speedSummaries, 1L, 16.0, listOf(70.0, 72.0, 74.0), 100L)
+        speedSummaries = PracticeToolsLogic.upsertSpeedGunSummary(speedSummaries, 1L, 16.0, listOf(75.0, 77.0, 79.0), 200L)
+        speedSummaries = PracticeToolsLogic.upsertSpeedGunSummary(speedSummaries, 1L, 16.0, listOf(80.0, 82.0, 84.0), 300L)
+        speedSummaries = PracticeToolsLogic.upsertSpeedGunSummary(speedSummaries, 1L, 16.0, listOf(85.0, 87.0, 89.0), 400L)
+
+        val latestSpeed = speedSummaries.single()
+        assertEquals(3, latestSpeed.recentSessions.size)
+        assertEquals(400L, latestSpeed.recentSessions[0].measuredAt)
+        assertEquals(listOf(85.0, 87.0, 89.0), latestSpeed.recentSessions[0].speedsKmh)
+        assertEquals(300L, latestSpeed.recentSessions[1].measuredAt)
+        assertEquals(200L, latestSpeed.recentSessions[2].measuredAt)
+        assertTrue(latestSpeed.latestMedianInitialEstKmh > 87.0)
+        assertTrue(latestSpeed.latestInitialEstKmh > latestSpeed.latestMedianInitialEstKmh)
+        assertTrue(latestSpeed.recentSessions[0].medianInitialEstKmh > 87.0)
+        assertTrue(latestSpeed.recentSessions[0].maxInitialEstKmh > 89.0)
+
+        var runSummaries = emptyList<BaseRunningSummary>()
+        runSummaries = PracticeToolsLogic.upsertBaseRunningSummary(runSummaries, 1L, 23.0, 1, listOf(4500L, 4400L), 100L)
+        runSummaries = PracticeToolsLogic.upsertBaseRunningSummary(runSummaries, 1L, 23.0, 1, listOf(4300L, 4200L), 200L)
+        runSummaries = PracticeToolsLogic.upsertBaseRunningSummary(runSummaries, 1L, 23.0, 1, listOf(4100L, 4000L), 300L)
+        runSummaries = PracticeToolsLogic.upsertBaseRunningSummary(runSummaries, 1L, 23.0, 1, listOf(3950L, 3900L), 400L)
+
+        val latestRun = runSummaries.single()
+        assertEquals(3, latestRun.recentSessions.size)
+        assertEquals(400L, latestRun.recentSessions[0].measuredAt)
+        assertEquals(listOf(3950L, 3900L), latestRun.recentSessions[0].timesMillis)
+        assertEquals(300L, latestRun.recentSessions[1].measuredAt)
+        assertEquals(200L, latestRun.recentSessions[2].measuredAt)
+    }
 }

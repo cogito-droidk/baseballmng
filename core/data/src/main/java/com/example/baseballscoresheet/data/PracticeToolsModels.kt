@@ -26,6 +26,46 @@ data class BaseRunningRecord(
     val measuredAt: Long = 0L
 )
 
+/** 球速セッション1回分の計測値スナップショット（最新3回保持）。 */
+@Serializable
+data class SpeedGunSessionEntry(
+    val measuredAt: Long = 0L,
+    val speedsKmh: List<Double> = emptyList(),
+    val medianKmh: Double = 0.0,
+    val maxKmh: Double = 0.0,
+    val medianInitialEstKmh: Double = 0.0,
+    val maxInitialEstKmh: Double = 0.0,
+    val isRubberBall: Boolean = true
+)
+
+/** 走塁セッション1回分の計測値スナップショット（最新3回保持）。 */
+@Serializable
+data class BaseRunningSessionEntry(
+    val measuredAt: Long = 0L,
+    val timesMillis: List<Long> = emptyList(),
+    val avgMillis: Long = 0L,
+    val bestMillis: Long = 0L
+)
+
+/** 練習ツールのユーザー設定（次回起動時も保持）。 */
+@Serializable
+data class PracticeToolsSettings(
+    val speedPresetName: String = PitchDistancePreset.ELEMENTARY.name,
+    val speedCustomDistanceText: String = "16.0",
+    val speedIsRubberBall: Boolean = true,
+    val speedMeasureModeName: String = "TWO_TAP",
+    val speedSoundStopEnabled: Boolean = false,
+    val speedSoundSensitivityName: String = "MEDIUM",
+    val speedIsPitcherSide: Boolean = true,
+    val speedVibrationEnabled: Boolean = true,
+    val speedTtsEnabled: Boolean = false,
+    val speedVolumeKeyEnabled: Boolean = false,
+    val runBasePresetName: String = BaseLengthPreset.ELEMENTARY.name,
+    val runCourseName: String = BaseCourse.TO_FIRST.name,
+    val runVolumeKeyEnabled: Boolean = false,
+    val runVibrationEnabled: Boolean = true
+)
+
 /** 簡易スピードガン 1選手×距離ごとの最新＋自己ベストサマリー（Batch 21軽量化）。 */
 @Serializable
 data class SpeedGunSummary(
@@ -39,7 +79,9 @@ data class SpeedGunSummary(
     val previousPbMaxKmh: Double = 0.0,
     val isRubberBall: Boolean = true,
     val latestInitialEstKmh: Double = 0.0,
-    val pbInitialEstKmh: Double = 0.0
+    val pbInitialEstKmh: Double = 0.0,
+    val latestMedianInitialEstKmh: Double = 0.0,
+    val recentSessions: List<SpeedGunSessionEntry> = emptyList()
 )
 
 /** 走塁ストップウォッチ 1選手×条件ごとの最新＋自己ベストサマリー（Batch 21軽量化）。 */
@@ -55,7 +97,8 @@ data class BaseRunningSummary(
     val latestDate: Long = 0L,
     val pbBestMillis: Long = 0L,
     val pbBestMps: Double = 0.0,
-    val sampleCount: Int = 0
+    val sampleCount: Int = 0,
+    val recentSessions: List<BaseRunningSessionEntry> = emptyList()
 )
 
 /** 練習ツール全体の永続データ（旧ログ互換フィールド維持）。 */
@@ -64,7 +107,8 @@ data class PracticeToolsData(
     val speedGunRecords: List<SpeedGunRecord> = emptyList(),
     val baseRunningRecords: List<BaseRunningRecord> = emptyList(),
     val speedGunSummaries: List<SpeedGunSummary> = emptyList(),
-    val baseRunningSummaries: List<BaseRunningSummary> = emptyList()
+    val baseRunningSummaries: List<BaseRunningSummary> = emptyList(),
+    val settings: PracticeToolsSettings = PracticeToolsSettings()
 )
 
 enum class PitchDistancePreset(val label: String, val shortLabel: String, val meters: Double?) {
