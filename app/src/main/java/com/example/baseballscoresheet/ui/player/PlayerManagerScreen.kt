@@ -20,6 +20,7 @@ import com.example.baseballscoresheet.ui.icons.outlined.Groups
 import com.example.baseballscoresheet.ui.icons.outlined.PhotoCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,7 +72,7 @@ fun PlayerManagerScreen(
     var throwBat by remember { mutableStateOf("右投右打") }
     val selectedPositions = remember { mutableStateListOf<String>() }
     var playerToDelete by remember { mutableStateOf<Player?>(null) }
-    var showOcrDialog by remember { mutableStateOf(false) }
+    var showOcrDialog by rememberSaveable { mutableStateOf(false) }
 
     val throwBatOptions = listOf("右投右打", "右投左打", "左投左打", "左投右打")
     // 「控え」は選択肢から除外（スタメン外は自動で控え扱い）

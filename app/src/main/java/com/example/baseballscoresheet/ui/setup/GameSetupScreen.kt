@@ -235,7 +235,7 @@ fun GameSetupScreen(
     // 読込モーダル用（true=先攻向け, false=後攻向け）
     var showPastGamePickerForTop by remember { mutableStateOf<Boolean?>(null) }
     var showPlanPickerForTop by remember { mutableStateOf<Boolean?>(null) }
-    var showOcrImportForTop by remember { mutableStateOf<Boolean?>(null) }
+    var showOcrImportForTop by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
     // ラインナップ監視
     LaunchedEffect(dbLineups, visitorTeamId, homeTeamId, visitorPlanId, homePlanId) {
