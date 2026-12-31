@@ -223,8 +223,14 @@ fun PlayerAbilitySheet(
                             val estSuffix = estInit?.let {
                                 String.format(java.util.Locale.US, " / 初速約%.1f", it)
                             }.orEmpty()
+                            val medianInit = s.latestMedianInitialEstKmh.takeIf { it > 0.0 }
+                                ?: com.example.baseballscoresheet.data.PracticeToolsLogic
+                                    .estimateInitialPitchSpeedKmh(s.latestAvgKmh, s.distanceMeters, isRubberBall = s.isRubberBall)
+                            val medianInitSuffix = medianInit?.let {
+                                String.format(java.util.Locale.US, "(初速約%.1f)", it)
+                            }.orEmpty()
                             val avgPart = if (s.latestAvgKmh > 0.0) {
-                                String.format(java.util.Locale.US, " ・ 安定 %.1f", s.latestAvgKmh)
+                                String.format(java.util.Locale.US, " ・ 中央 %.1f%s", s.latestAvgKmh, medianInitSuffix)
                             } else {
                                 ""
                             }

@@ -31,6 +31,7 @@ object PracticeToolsLogic {
     const val DECIBEL_SUSTAIN_THRESHOLD_DB = 55
     const val DECIBEL_MIN_SUSTAIN_MILLIS = 500L
     const val DECIBEL_GRACE_MILLIS = 300L
+    const val MAX_RECENT_SESSIONS = 3
 
     /** Issue #125 準拠の8段階の身近な音量たとえ区分。 */
     val decibelLevels: List<DecibelLevel> = listOf(
@@ -216,12 +217,24 @@ object PracticeToolsLogic {
         val prevPb = prev?.pbMaxKmh ?: 0.0
         val newPb = maxOf(prevPb, max)
         val newPreviousPb = if (prevPb > 0.0 && max > prevPb) prevPb else (prev?.previousPbMaxKmh ?: 0.0)
+        val latestMedianInitialEst = estimateInitialPitchSpeedKmh(median, distanceMeters, isRubberBall) ?: 0.0
         val latestInitialEst = estimateInitialPitchSpeedKmh(max, distanceMeters, isRubberBall) ?: 0.0
         val pbInitialEst = if (max >= prevPb || (prev?.pbInitialEstKmh ?: 0.0) <= 0.0) {
             estimateInitialPitchSpeedKmh(newPb, distanceMeters, isRubberBall) ?: 0.0
         } else {
             prev?.pbInitialEstKmh ?: 0.0
         }
+        val newSession = SpeedGunSessionEntry(
+            measuredAt = measuredAt,
+            speedsKmh = valid,
+            medianKmh = median,
+            maxKmh = max,
+            medianInitialEstKmh = latestMedianInitialEst,
+            maxInitialEstKmh = latestInitialEst,
+            isRubberBall = isRubberBall
+        )
+        val recentSessions = (listOf(newSession) + (prev?.recentSessions ?: emptyList()))
+            .take(MAX_RECENT_SESSIONS)
         val updatedEntry = SpeedGunSummary(
             playerId = playerId,
             distanceMeters = distanceMeters,
@@ -233,7 +246,9 @@ object PracticeToolsLogic {
             previousPbMaxKmh = newPreviousPb,
             isRubberBall = isRubberBall,
             latestInitialEstKmh = latestInitialEst,
-            pbInitialEstKmh = pbInitialEst
+            pbInitialEstKmh = pbInitialEst,
+            latestMedianInitialEstKmh = latestMedianInitialEst,
+            recentSessions = recentSessions
         )
         val filtered = existing.filterNot {
             it.playerId == playerId && abs(it.distanceMeters - distanceMeters) < BASE_LENGTH_MATCH_EPSILON
@@ -303,6 +318,14 @@ object PracticeToolsLogic {
         val prev = findBaseRunningSummary(existing, playerId, baseLengthMeters, baseCount)
         val prevPbMillis = prev?.pbBestMillis ?: 0L
         val isNewPb = prevPbMillis <= 0L || bestMillis < prevPbMillis
+        val newSession = BaseRunningSessionEntry(
+            measuredAt = measuredAt,
+            timesMillis = valid,
+            avgMillis = avgMillis,
+            bestMillis = bestMillis
+        )
+        val recentSessions = (listOf(newSession) + (prev?.recentSessions ?: emptyList()))
+            .take(MAX_RECENT_SESSIONS)
         val updatedEntry = BaseRunningSummary(
             playerId = playerId,
             drillType = drillType,
@@ -314,7 +337,8 @@ object PracticeToolsLogic {
             latestDate = measuredAt,
             pbBestMillis = if (isNewPb) bestMillis else prevPbMillis,
             pbBestMps = if (isNewPb) bestMps else (prev?.pbBestMps ?: bestMps),
-            sampleCount = valid.size
+            sampleCount = valid.size,
+            recentSessions = recentSessions
         )
         val filtered = existing.filterNot {
             it.playerId == playerId && (
@@ -363,11 +387,20 @@ object PracticeToolsLogic {
                 }
                 val latestInitialEst = newest.latestInitialEstKmh.takeIf { it > 0.0 }
                     ?: (estimateInitialPitchSpeedKmh(newest.latestMaxKmh, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
+                val latestMedianInitialEst = newest.latestMedianInitialEstKmh.takeIf { it > 0.0 }
+                    ?: (estimateInitialPitchSpeedKmh(newest.latestAvgKmh, newest.distanceMeters, newest.isRubberBall) ?: 0.0)
+                val mergedSessions = group
+                    .flatMap { it.recentSessions }
+                    .distinctBy { it.measuredAt to it.speedsKmh }
+                    .sortedByDescending { it.measuredAt }
+                    .take(MAX_RECENT_SESSIONS)
                 newest.copy(
                     pbMaxKmh = bestPb,
                     previousPbMaxKmh = prevPb,
                     latestInitialEstKmh = latestInitialEst,
-                    pbInitialEstKmh = pbInitialEst
+                    pbInitialEstKmh = pbInitialEst,
+                    latestMedianInitialEstKmh = latestMedianInitialEst,
+                    recentSessions = mergedSessions
                 )
             }
 
@@ -396,10 +429,16 @@ object PracticeToolsLogic {
                 val drill = newest.drillType.ifBlank {
                     buildBaseRunningDrillType(newest.baseLengthMeters, newest.baseCount)
                 }
+                val mergedSessions = group
+                    .flatMap { it.recentSessions }
+                    .distinctBy { it.measuredAt to it.timesMillis }
+                    .sortedByDescending { it.measuredAt }
+                    .take(MAX_RECENT_SESSIONS)
                 newest.copy(
                     drillType = drill,
                     pbBestMillis = bestPbMillis,
-                    pbBestMps = bestPbMps
+                    pbBestMps = bestPbMps,
+                    recentSessions = mergedSessions
                 )
             }
 

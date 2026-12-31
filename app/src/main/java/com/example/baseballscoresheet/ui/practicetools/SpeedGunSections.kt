@@ -65,7 +65,6 @@ import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Undo
 import java.util.Locale
 import kotlin.math.abs
 
-private const val SPEED_SESSION_TARGET = 3
 private const val SPEED_TIMEOUT_NANOS = 2_500_000_000L
 private const val OUTLIER_DIFF_THRESHOLD_KMH = 25.0
 
@@ -80,7 +79,7 @@ internal fun SpeedGunSettingsSummaryStrip(
     isDistanceValid: Boolean,
     isRubberBall: Boolean,
     volumeKeyEnabled: Boolean,
-    beepEnabled: Boolean,
+    vibrationEnabled: Boolean,
     ttsEnabled: Boolean,
     soundStopEnabled: Boolean,
     measureMode: SpeedMeasureMode,
@@ -91,7 +90,7 @@ internal fun SpeedGunSettingsSummaryStrip(
     val ballLabel = if (isRubberBall) "軟式" else "硬式"
     val extras = buildList {
         if (volumeKeyEnabled) add("音量キーON")
-        if (beepEnabled) add("ビープ")
+        if (vibrationEnabled) add("バイブ")
         if (ttsEnabled) add("読上")
         if (measureMode == SpeedMeasureMode.TWO_TAP && soundStopEnabled) add("グラブ音")
     }.joinToString(" / ").ifBlank { "補助OFF" }
@@ -134,7 +133,7 @@ internal fun SpeedGunSettingsSheet(
     isDistanceValid: Boolean,
     measureMode: SpeedMeasureMode,
     isRubberBall: Boolean,
-    beepEnabled: Boolean,
+    vibrationEnabled: Boolean,
     ttsEnabled: Boolean,
     volumeKeyEnabled: Boolean,
     soundStopEnabled: Boolean,
@@ -144,7 +143,7 @@ internal fun SpeedGunSettingsSheet(
     onSelectPreset: (PitchDistancePreset) -> Unit,
     onCustomDistanceChange: (String) -> Unit,
     onSelectRubberBall: (Boolean) -> Unit,
-    onToggleBeep: () -> Unit,
+    onToggleVibration: () -> Unit,
     onToggleTts: () -> Unit,
     onToggleVolumeKey: () -> Unit,
     onToggleSoundStop: () -> Unit,
@@ -244,7 +243,7 @@ internal fun SpeedGunSettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     FilterChip(selected = volumeKeyEnabled, onClick = onToggleVolumeKey, label = { Text("音量キー計測") })
-                    FilterChip(selected = beepEnabled, onClick = onToggleBeep, label = { Text("ビープ音") })
+                    FilterChip(selected = vibrationEnabled, onClick = onToggleVibration, label = { Text("バイブ") })
                     FilterChip(selected = ttsEnabled, onClick = onToggleTts, label = { Text("音声読上") })
                 }
                 Text(
@@ -328,12 +327,20 @@ private fun SpeedGunSavedSummaryActions(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
+        val medianInit = summary.latestMedianInitialEstKmh.takeIf { it > 0.0 }
+            ?: PracticeToolsLogic.estimateInitialPitchSpeedKmh(summary.latestAvgKmh, summary.distanceMeters, summary.isRubberBall)
+        val maxInit = summary.latestInitialEstKmh.takeIf { it > 0.0 }
+            ?: PracticeToolsLogic.estimateInitialPitchSpeedKmh(summary.latestMaxKmh, summary.distanceMeters, summary.isRubberBall)
+        val medianInitText = medianInit?.let { String.format(Locale.US, "（初速約%.1f）", it) }.orEmpty()
+        val maxInitText = maxInit?.let { String.format(Locale.US, "（初速約%.1f）", it) }.orEmpty()
         Text(
             text = String.format(
                 Locale.US,
-                "中央値 %.1f km/h ・ 最速 %.1f km/h（%d球）",
+                "中央値 %.1f%s ・ 最速 %.1f%s（%d球）",
                 summary.latestAvgKmh,
+                medianInitText,
                 summary.latestMaxKmh,
+                maxInitText,
                 summary.sampleCount
             ),
             style = MaterialTheme.typography.bodySmall,
@@ -355,6 +362,39 @@ private fun SpeedGunSavedSummaryActions(
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+        if (summary.recentSessions.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "直近の計測履歴（最新${summary.recentSessions.size}回）",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                summary.recentSessions.forEach { entry ->
+                    val dateLabel = formatPracticeSessionDate(entry.measuredAt).ifBlank { "-" }
+                    val valuesLabel = entry.speedsKmh.joinToString(", ") { String.format(Locale.US, "%.1f", it) }
+                    val entryMedInit = entry.medianInitialEstKmh.takeIf { it > 0.0 }
+                        ?: PracticeToolsLogic.estimateInitialPitchSpeedKmh(entry.medianKmh, summary.distanceMeters, entry.isRubberBall)
+                    val entryMaxInit = entry.maxInitialEstKmh.takeIf { it > 0.0 }
+                        ?: PracticeToolsLogic.estimateInitialPitchSpeedKmh(entry.maxKmh, summary.distanceMeters, entry.isRubberBall)
+                    val initSuffix = buildList {
+                        if (entryMedInit != null) add(String.format(Locale.US, "中初%.1f", entryMedInit))
+                        if (entryMaxInit != null) add(String.format(Locale.US, "最初%.1f", entryMaxInit))
+                    }.joinToString(" ").let { if (it.isNotEmpty()) " [$it]" else "" }
+                    Text(
+                        text = "$dateLabel: $valuesLabel$initSuffix",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         Row(
@@ -422,7 +462,7 @@ internal fun SpeedGunSummaryCards(
                     maxLines = 1
                 )
                 Text(
-                    text = "km/h ・ $sampleCount / $SPEED_SESSION_TARGET 球",
+                    text = "km/h ・ ${sampleCount}球",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1

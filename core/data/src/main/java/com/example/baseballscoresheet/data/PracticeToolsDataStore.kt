@@ -175,6 +175,19 @@ class PracticeToolsDataStore(
         }
     }
 
+    suspend fun updateSettings(settings: PracticeToolsSettings): Boolean = withContext(ioDispatcher) {
+        mutex.withLock {
+            val current = _data.value
+            if (current.settings == settings) return@withLock true
+            val updated = current.copy(settings = settings)
+            val ok = store.writeObject(dataFile, updated)
+            if (ok) {
+                _data.value = updated
+            }
+            ok
+        }
+    }
+
     suspend fun replaceFromBackup(newData: PracticeToolsData): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val migrated = PracticeToolsLogic.migrateLegacyRecordsIfNeeded(newData)

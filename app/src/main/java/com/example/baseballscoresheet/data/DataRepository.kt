@@ -197,6 +197,7 @@ interface DataRepository {
     ): Boolean = false
     suspend fun deleteSpeedGunSummary(playerId: Long, distanceMeters: Double): Boolean = false
     suspend fun deleteBaseRunningSummary(playerId: Long, baseLengthMeters: Double, baseCount: Int): Boolean = false
+    suspend fun updatePracticeToolsSettings(settings: PracticeToolsSettings): Boolean = false
 
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
@@ -905,6 +906,9 @@ class DefaultDataRepository(
         baseCount: Int
     ): Boolean = afterInit {
         practiceToolsStore.deleteBaseRunningSummary(playerId, baseLengthMeters, baseCount)
+    }
+    override suspend fun updatePracticeToolsSettings(settings: PracticeToolsSettings): Boolean = afterInit {
+        practiceToolsStore.updateSettings(settings)
     }
 
     // --- アプリ設定 ---
