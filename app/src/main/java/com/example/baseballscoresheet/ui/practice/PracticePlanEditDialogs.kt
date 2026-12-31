@@ -225,28 +225,11 @@ fun ParticipationSection(
     }
 }
 
-private fun parseTimeToCalendar(timeStr: String): Calendar {
-    val cal = Calendar.getInstance()
-    val parts = timeStr.split(":")
-    if (parts.size >= 2) {
-        val h = parts[0].toIntOrNull() ?: 9
-        val m = parts[1].toIntOrNull() ?: 0
-        cal.set(Calendar.HOUR_OF_DAY, h)
-        cal.set(Calendar.MINUTE, m)
-        cal.set(Calendar.SECOND, 0)
-    } else {
-        cal.set(Calendar.HOUR_OF_DAY, 9)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-    }
-    return cal
-}
+private fun parseTimeToCalendar(timeStr: String): Calendar =
+    PracticePlanEditViewModel.parseTimeToCalendar(timeStr)
 
-private fun formatCalTime(cal: Calendar): String {
-    val h = cal.get(Calendar.HOUR_OF_DAY)
-    val m = cal.get(Calendar.MINUTE)
-    return String.format(Locale.JAPAN, "%02d:%02d", h, m)
-}
+private fun formatCalTime(cal: Calendar): String =
+    PracticePlanEditViewModel.formatCalTime(cal)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

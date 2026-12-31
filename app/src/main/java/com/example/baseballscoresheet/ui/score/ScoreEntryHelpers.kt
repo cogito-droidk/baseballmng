@@ -500,18 +500,11 @@ internal fun buildPitcherSubstitutions(
     }
 }
 
-private val FIELDER_NUM_REGEX = Regex("""\d+""")
-
 /**
  * 守備経路文字列（例: "1・4-3", "6.2.5.1.4-5", "3-10", "-6", "3-1A"）から野手番号(1..maxFielders)を安全に抽出する。
  */
-internal fun extractFielderNumbers(sequence: String?, maxFielders: Int = 10): List<Int> {
-    if (sequence.isNullOrBlank()) return emptyList()
-    return FIELDER_NUM_REGEX.findAll(sequence)
-        .mapNotNull { it.value.toIntOrNull() }
-        .filter { it in 1..maxFielders }
-        .toList()
-}
+internal fun extractFielderNumbers(sequence: String?, maxFielders: Int = 10): List<Int> =
+    PlayClassification.parseFielderSequence(sequence, maxFielders = maxFielders)
 
 /**
  * 挟殺プレーの野手リストを「途中ドット(.)区切り＋最後のみハイフン(-)」へ整形し、末尾に T.O または E を付与する。

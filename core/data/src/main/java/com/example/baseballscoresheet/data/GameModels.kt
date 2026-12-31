@@ -110,13 +110,13 @@ data class Game(
     companion object {
         val END_REASON_OPTIONS: List<Pair<String, String>> = listOf(
             "" to "通常終了",
-            "サヨナラ" to "サヨナラ",
-            "点差コールド" to "点差コールド",
-            "降雨コールド" to "降雨コールド",
-            "時間切れ" to "時間切れ",
-            "引き分け" to "引き分け",
-            "抽選勝ち" to "抽選勝ち",
-            "抽選負け" to "抽選負け"
+            GameOutcomeLogic.REASON_WALKOFF to GameOutcomeLogic.REASON_WALKOFF,
+            GameOutcomeLogic.REASON_CALLED_SCORE to GameOutcomeLogic.REASON_CALLED_SCORE,
+            GameOutcomeLogic.REASON_CALLED_RAIN to GameOutcomeLogic.REASON_CALLED_RAIN,
+            GameOutcomeLogic.REASON_TIME_UP to GameOutcomeLogic.REASON_TIME_UP,
+            GameOutcomeLogic.REASON_DRAW to GameOutcomeLogic.REASON_DRAW,
+            GameOutcomeLogic.REASON_LOTTERY_WIN to GameOutcomeLogic.REASON_LOTTERY_WIN,
+            GameOutcomeLogic.REASON_LOTTERY_LOSS to GameOutcomeLogic.REASON_LOTTERY_LOSS
         )
     }
 }

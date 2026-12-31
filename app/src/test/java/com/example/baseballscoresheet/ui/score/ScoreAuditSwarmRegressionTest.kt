@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.testutil.TestFakeDataRepository
+
 import com.example.baseballscoresheet.data.AppBackupData
 import com.example.baseballscoresheet.data.AppSettings
 import com.example.baseballscoresheet.data.Coach
@@ -72,7 +74,7 @@ class ScoreAuditSwarmRegressionTest {
             GameLineup(gameId = 1L, teamId = 20L, playerId = 201L, battingOrder = 1, position = "DH", uniformNumber = 10, isStarter = true),
             GameLineup(gameId = 1L, teamId = 20L, playerId = 202L, battingOrder = 0, position = "ピッチャー", uniformNumber = 18, isStarter = true)
         )
-        val repo = FakeRepository(
+        val repo = TestFakeDataRepository(
             initialTeams = listOf(visitor, home),
             initialPlayers = listOf(batter, dhBatter, dhPitcher, benchPitcher),
             initialGames = listOf(game),
@@ -245,7 +247,7 @@ class ScoreAuditSwarmRegressionTest {
         assertTrue(sheet.rows.isNotEmpty())
 
         // 1死状態では startTieBreaker が無視される
-        val repo = FakeRepository(
+        val repo = TestFakeDataRepository(
             initialTeams = listOf(visitor, home),
             initialPlayers = players,
             initialGames = listOf(game),
@@ -466,7 +468,7 @@ class ScoreAuditSwarmRegressionTest {
         }
     }
 
-    private fun createSeededRepository(initialRecords: List<PitchRecord> = emptyList()): FakeRepository {
+    private fun createSeededRepository(initialRecords: List<PitchRecord> = emptyList()): TestFakeDataRepository {
         val visitor = Team(id = 10L, name = "先攻", abbreviation = "先")
         val home = Team(id = 20L, name = "後攻", abbreviation = "後")
         val batter1 = Player(id = 101L, teamId = 10L, name = "山田", kana = "", defaultUniformNumber = 1, throwBat = "右投右打")
@@ -478,7 +480,7 @@ class ScoreAuditSwarmRegressionTest {
             GameLineup(gameId = 1L, teamId = 10L, playerId = 101L, battingOrder = 1, position = "センター", uniformNumber = 1, isStarter = true),
             GameLineup(gameId = 1L, teamId = 20L, playerId = 201L, battingOrder = 1, position = "ピッチャー", uniformNumber = 18, isStarter = true)
         )
-        return FakeRepository(
+        return TestFakeDataRepository(
             initialTeams = listOf(visitor, home),
             initialPlayers = listOf(batter1, batter2, pitcher1, pitcher2),
             initialGames = listOf(game),
@@ -487,116 +489,4 @@ class ScoreAuditSwarmRegressionTest {
         )
     }
 
-    private class FakeRepository(
-        initialTeams: List<Team> = emptyList(),
-        initialPlayers: List<Player> = emptyList(),
-        initialGames: List<Game> = emptyList(),
-        initialLineups: List<GameLineup> = emptyList(),
-        initialRecords: List<PitchRecord> = emptyList()
-    ) : DataRepository {
-        private val _teams = MutableStateFlow(initialTeams)
-        private val _players = MutableStateFlow(initialPlayers)
-        private val _games = MutableStateFlow(initialGames)
-        private val _lineups = MutableStateFlow(initialLineups)
-        private val _pitchRecords = MutableStateFlow(initialRecords)
-        private val _substitutions = MutableStateFlow<List<GameSubstitution>>(emptyList())
-        private val _lineupPlans = MutableStateFlow<List<LineupPlan>>(emptyList())
-        private val _presets = MutableStateFlow<List<GamePreset>>(emptyList())
-        private val _coaches = MutableStateFlow<List<Coach>>(emptyList())
-        private val _practicePlans = MutableStateFlow<List<PracticePlan>>(emptyList())
-        private val _practicePresets = MutableStateFlow<List<PracticePreset>>(emptyList())
-        private val _rotationStationTemplates = MutableStateFlow<List<RotationStationTemplate>>(emptyList())
-        private val _drillNotes = MutableStateFlow<List<DrillNote>>(emptyList())
-        private val _umpireState = MutableStateFlow<UmpireSavedState?>(null)
-        private val _umpireHistories = MutableStateFlow<List<UmpireGameHistory>>(emptyList())
-        private val _appSettings = MutableStateFlow(AppSettings())
-
-        override val teams: StateFlow<List<Team>> = _teams
-        override val players: StateFlow<List<Player>> = _players
-        override val games: StateFlow<List<Game>> = _games
-        override val lineups: StateFlow<List<GameLineup>> = _lineups
-        override val pitchRecords: StateFlow<List<PitchRecord>> = _pitchRecords
-        override val substitutions: StateFlow<List<GameSubstitution>> = _substitutions
-        override val lineupPlans: StateFlow<List<LineupPlan>> = _lineupPlans
-        override val presets: StateFlow<List<GamePreset>> = _presets
-        override val coaches: StateFlow<List<Coach>> = _coaches
-        override val practicePlans: StateFlow<List<PracticePlan>> = _practicePlans
-        override val practicePresets: StateFlow<List<PracticePreset>> = _practicePresets
-        override val rotationStationTemplates: StateFlow<List<RotationStationTemplate>> = _rotationStationTemplates
-        override val drillNotes: StateFlow<List<DrillNote>> = _drillNotes
-        override val umpireState: StateFlow<UmpireSavedState?> = _umpireState
-        override val umpireHistories: StateFlow<List<UmpireGameHistory>> = _umpireHistories
-        override val appSettings: StateFlow<AppSettings> = _appSettings
-
-        override suspend fun insertPitchRecord(record: PitchRecord) {
-            _pitchRecords.value = _pitchRecords.value.filterNot { it.id == record.id } + record
-        }
-        override suspend fun deleteLastPitchRecord(gameId: Long) {
-            val last = _pitchRecords.value.filter { it.gameId == gameId }.maxByOrNull { it.id } ?: return
-            _pitchRecords.value = _pitchRecords.value.filterNot { it.id == last.id }
-        }
-        override suspend fun deletePitchRecord(recordId: Long) {
-            _pitchRecords.value = _pitchRecords.value.filterNot { it.id == recordId }
-        }
-        override suspend fun clearPitchRecordsForGame(gameId: Long) {
-            _pitchRecords.value = _pitchRecords.value.filterNot { it.gameId == gameId }
-        }
-        override suspend fun insertTeam(team: Team) {}
-        override suspend fun deleteTeam(teamId: Long) {}
-        override suspend fun insertPlayer(player: Player) {
-            _players.value = _players.value.filterNot { it.id == player.id } + player
-        }
-        override suspend fun deletePlayer(playerId: Long) {}
-        override suspend fun insertGame(game: Game) {
-            _games.value = _games.value.filterNot { it.id == game.id } + game
-        }
-        override suspend fun deleteGame(gameId: Long) {}
-        override suspend fun insertLineups(lineups: List<GameLineup>) { _lineups.value = lineups }
-        override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) {
-            _lineups.value = _lineups.value.filterNot { it.gameId == gameId && it.teamId == teamId } + teamLineups
-        }
-        override suspend fun insertSubstitution(substitution: GameSubstitution) {
-            _substitutions.value = _substitutions.value.filterNot { it.id == substitution.id } + substitution
-        }
-        override suspend fun insertSubstitutions(substitutions: List<GameSubstitution>) {
-            val ids = substitutions.map { it.id }.toSet()
-            _substitutions.value = _substitutions.value.filterNot { it.id in ids } + substitutions
-        }
-        override suspend fun deleteSubstitutions(substitutionIds: List<Long>) {
-            val ids = substitutionIds.toSet()
-            _substitutions.value = _substitutions.value.filterNot { it.id in ids }
-        }
-        override suspend fun insertLineupPlan(plan: LineupPlan) {}
-        override suspend fun deleteLineupPlan(planId: Long) {}
-        override suspend fun setMyTeam(teamId: Long) {}
-        override fun exportGameData(gameId: Long): String? = null
-        override suspend fun importGameData(jsonString: String): Boolean = false
-        override suspend fun insertPreset(preset: GamePreset) {}
-        override suspend fun deletePreset(presetId: Long) {}
-        override suspend fun insertCoach(coach: Coach) {}
-        override suspend fun deleteCoach(coachId: Long) {}
-        override suspend fun insertPracticePlan(plan: PracticePlan) {}
-        override suspend fun deletePracticePlan(planId: Long) {}
-        override suspend fun insertPracticePreset(preset: PracticePreset) {}
-        override suspend fun deletePracticePreset(presetId: Long) {}
-        override suspend fun resetPracticePresetsToDefault() {}
-        override suspend fun insertRotationStationTemplate(template: RotationStationTemplate) {}
-        override suspend fun deleteRotationStationTemplate(templateId: Long) {}
-        override suspend fun resetRotationStationTemplatesToDefault() {}
-        override suspend fun insertDrillNote(note: DrillNote): Boolean = true
-        override suspend fun deleteDrillNote(noteId: Long) {}
-        override suspend fun toggleDrillFavorite(noteId: Long) {}
-        override suspend fun saveUmpireState(state: UmpireSavedState) {}
-        override suspend fun clearUmpireState() {}
-        override suspend fun getUmpireState(): UmpireSavedState? = null
-        override suspend fun insertUmpireHistory(history: UmpireGameHistory) {}
-        override suspend fun deleteUmpireHistory(historyId: Long) {}
-        override suspend fun updateThemeMode(mode: ThemeMode) {}
-        override suspend fun updateDefaultSheetInnings(innings: Int) {}
-        override suspend fun updateScorebookSymbols(symbols: ScorebookSymbols) {}
-        override suspend fun resetScorebookSymbols() {}
-        override suspend fun exportAllData(): String = "{}"
-        override fun parseBackupData(jsonString: String): AppBackupData? = null
-        override suspend fun importAllData(backup: AppBackupData): Boolean = false
-    }
 }

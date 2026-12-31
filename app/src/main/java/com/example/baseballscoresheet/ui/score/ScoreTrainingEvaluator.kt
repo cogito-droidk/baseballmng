@@ -1,5 +1,7 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.data.PlayClassification
+
 /**
  * スコア入力トレーニングの判定エンジン（純粋関数・Android 非依存）。
  * - 基本は「打席結果種別・アウト数変化・得点変化・最終走者配置」で柔軟に判定する。
@@ -229,9 +231,8 @@ object ScoreTrainingEvaluator {
     /**
      * "5-2-5" や "6-4-3"、"3-10" 等の送球経路文字列から守備番号リストを抽出する。
      */
-    fun parseFielderSequence(raw: String?, maxFielders: Int = 10): List<Int> {
-        return extractFielderNumbers(raw, maxFielders = maxFielders)
-    }
+    fun parseFielderSequence(raw: String?, maxFielders: Int = 10): List<Int> =
+        PlayClassification.parseFielderSequence(raw, maxFielders = maxFielders)
 
     /**
      * 正解条件から整合した疑似入力を生成する（テストの通し検証・答えを見て進む処理の単一ソース）。

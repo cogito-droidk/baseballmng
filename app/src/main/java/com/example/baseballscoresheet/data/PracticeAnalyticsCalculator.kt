@@ -442,11 +442,5 @@ object PracticeAnalyticsCalculator {
         }
     }
 
-    private fun formatCal(cal: Calendar): String = String.format(
-        Locale.US,
-        "%04d-%02d-%02d",
-        cal.get(Calendar.YEAR),
-        cal.get(Calendar.MONTH) + 1,
-        cal.get(Calendar.DAY_OF_MONTH)
-    )
+    private fun formatCal(cal: Calendar): String = SeasonLogic.formatCalendarDate(cal)
 }

@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.components
 import androidx.compose.ui.graphics.Color
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.GameOutcome
+import com.example.baseballscoresheet.data.GameOutcomeLogic
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.theme.BadgeDrawBgDark
 import com.example.baseballscoresheet.theme.BadgeDrawBgLight
@@ -93,8 +94,8 @@ object GameOutcomeBadgeLogic {
     ): GameResultBadgeType = when {
         myScore > opponentScore -> GameResultBadgeType.WIN
         myScore < opponentScore -> GameResultBadgeType.LOSS
-        endReason == "抽選勝ち" -> GameResultBadgeType.WIN
-        endReason == "抽選負け" -> GameResultBadgeType.LOSS
+        GameOutcomeLogic.isLotteryWin(endReason) -> GameResultBadgeType.WIN
+        GameOutcomeLogic.isLotteryLoss(endReason) -> GameResultBadgeType.LOSS
         else -> GameResultBadgeType.DRAW
     }
 

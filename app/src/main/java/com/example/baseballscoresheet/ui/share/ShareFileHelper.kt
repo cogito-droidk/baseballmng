@@ -23,6 +23,28 @@ object ShareFileHelper {
 
     private const val SHARED_ROOT_DIR = "shared"
     private const val DEFAULT_CLEANUP_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+    const val MAX_BITMAP_DIM = 8192
+    const val MAX_BITMAP_PIXELS = 8_000_000L
+
+    /**
+     * OOM / Canvas 上限回避のため、最大辺 [maxDim]・最大総画素数 [maxPixels] に収まる縮小スケールを算出する。
+     */
+    fun computeSafeBitmapScale(
+        rawWidth: Int,
+        rawHeight: Int,
+        maxDim: Int = MAX_BITMAP_DIM,
+        maxPixels: Long = MAX_BITMAP_PIXELS
+    ): Float {
+        if (rawWidth <= 0 || rawHeight <= 0) return 1f
+        val dimScale = minOf(maxDim.toFloat() / rawWidth.toFloat(), maxDim.toFloat() / rawHeight.toFloat(), 1f)
+        val totalPixels = rawWidth.toLong() * rawHeight.toLong()
+        val pixelScale = if (totalPixels > maxPixels) {
+            kotlin.math.sqrt(maxPixels.toDouble() / totalPixels.toDouble()).toFloat()
+        } else {
+            1f
+        }
+        return minOf(dimScale, pixelScale).coerceIn(0.01f, 1f)
+    }
 
     fun fileProviderAuthority(context: Context): String = "${context.packageName}.fileprovider"
 

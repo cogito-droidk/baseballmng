@@ -621,6 +621,62 @@ object SeasonLogic {
         if (gradeKey == null) return players
         return players.filter { it.grade.trim() == gradeKey }
     }
+
+    /** 試合種別フィルタに該当するかを判定する */
+    fun matchesGameType(game: Game, filter: StatsGameTypeFilter): Boolean = when (filter) {
+        StatsGameTypeFilter.ALL -> true
+        StatsGameTypeFilter.REGULAR -> !game.isTeeBall && !game.isTossBall
+        StatsGameTypeFilter.TEE_BALL -> game.isTeeBall
+        StatsGameTypeFilter.TOSS_BALL -> game.isTossBall
+    }
+
+    /** 統計・能力値・クエスト共通の期間フィルタから (startDate, endDate) を解決する */
+    fun resolveStatsDateBounds(
+        filter: StatsFilterConfig,
+        ref: Calendar,
+        currentSeason: TeamSeason? = null
+    ): Pair<String?, String?> {
+        val year = ref.get(Calendar.YEAR)
+        val month = ref.get(Calendar.MONTH) + 1 // 1..12
+        return when (filter.period) {
+            StatsPeriodFilter.THIS_FISCAL_YEAR -> resolveFiscalYearDateBounds(currentSeason, ref)
+            StatsPeriodFilter.ALL -> null to null
+            StatsPeriodFilter.THIS_YEAR -> {
+                String.format(Locale.US, "%04d-01-01", year) to
+                    String.format(Locale.US, "%04d-12-31", year)
+            }
+            StatsPeriodFilter.THIS_MONTH -> {
+                val cal = (ref.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+                val lastDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                String.format(Locale.US, "%04d-%02d-01", year, month) to
+                    String.format(Locale.US, "%04d-%02d-%02d", year, month, lastDay)
+            }
+            StatsPeriodFilter.LAST_MONTH -> {
+                val cal = (ref.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, -1)
+                }
+                val ly = cal.get(Calendar.YEAR)
+                val lm = cal.get(Calendar.MONTH) + 1
+                val lastDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                String.format(Locale.US, "%04d-%02d-01", ly, lm) to
+                    String.format(Locale.US, "%04d-%02d-%02d", ly, lm, lastDay)
+            }
+            StatsPeriodFilter.CUSTOM -> {
+                filter.customStartDate.takeIf { it.isNotBlank() } to
+                    filter.customEndDate.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    /** Calendar を "YYYY-MM-DD" 形式へフォーマットする */
+    fun formatCalendarDate(cal: Calendar): String = String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH) + 1,
+        cal.get(Calendar.DAY_OF_MONTH)
+    )
 }
 
 /** 学年別人数サマリー1項目 */
