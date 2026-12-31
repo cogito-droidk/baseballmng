@@ -36,6 +36,7 @@ internal fun ScoreSheetModelBuilder.processRunnerEvent(ctx: ScoreSheetBuildConte
         }
     }
     val expectedBatterOrder = (ctx.simulatedBatterIndex % ctx.orderCount) + 1
+    val runnerBatterOrder = record.battingOrder?.takeIf { it in 1..ctx.orderCount } ?: expectedBatterOrder
     val isBattedAroundOnRunnerEvent = expectedBatterOrder in ctx.ordersSeenInCol &&
         (record.battingOrder == null || record.battingOrder == expectedBatterOrder)
     if (isBattedAroundOnRunnerEvent) {
