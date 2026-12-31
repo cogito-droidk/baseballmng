@@ -1271,9 +1271,6 @@ object PracticePdfExporter {
     private fun parseTimeToCalendar(timeStr: String): Calendar =
         PracticePlanEditViewModel.parseTimeToCalendar(timeStr)
 
-    private fun formatCalTime(cal: Calendar): String {
-        val h = cal.get(Calendar.HOUR_OF_DAY)
-        val m = cal.get(Calendar.MINUTE)
-        return String.format(Locale.JAPAN, "%02d:%02d", h, m)
-    }
+    private fun formatCalTime(cal: Calendar): String =
+        PracticePlanEditViewModel.formatCalTime(cal)
 }

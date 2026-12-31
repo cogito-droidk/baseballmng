@@ -714,42 +714,15 @@ object TeamGrowthQuestCalculator {
         } ?: baseFiltered
     }
 
-    private fun matchesGameType(game: Game, filter: StatsGameTypeFilter): Boolean = when (filter) {
-        StatsGameTypeFilter.ALL -> true
-        StatsGameTypeFilter.REGULAR -> !game.isTeeBall && !game.isTossBall
-        StatsGameTypeFilter.TEE_BALL -> game.isTeeBall
-        StatsGameTypeFilter.TOSS_BALL -> game.isTossBall
-    }
+    private fun matchesGameType(game: Game, filter: StatsGameTypeFilter): Boolean =
+        SeasonLogic.matchesGameType(game, filter)
 
     private fun resolveDateBounds(
         filter: StatsFilterConfig,
         ref: Calendar,
         currentSeason: TeamSeason?
-    ): Pair<String?, String?> {
-        val year = ref.get(Calendar.YEAR)
-        val month = ref.get(Calendar.MONTH) + 1
-        return when (filter.period) {
-            StatsPeriodFilter.THIS_FISCAL_YEAR -> SeasonLogic.resolveFiscalYearDateBounds(currentSeason, ref)
-            StatsPeriodFilter.ALL -> null to null
-            StatsPeriodFilter.THIS_YEAR ->
-                String.format(Locale.US, "%04d-01-01", year) to String.format(Locale.US, "%04d-12-31", year)
-            StatsPeriodFilter.THIS_MONTH -> {
-                val cal = (ref.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
-                val lastDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                String.format(Locale.US, "%04d-%02d-01", year, month) to
-                    String.format(Locale.US, "%04d-%02d-%02d", year, month, lastDay)
-            }
-            StatsPeriodFilter.LAST_MONTH -> {
-                val cal = (ref.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, -1) }
-                val ly = cal.get(Calendar.YEAR); val lm = cal.get(Calendar.MONTH) + 1
-                val lastDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                String.format(Locale.US, "%04d-%02d-01", ly, lm) to
-                    String.format(Locale.US, "%04d-%02d-%02d", ly, lm, lastDay)
-            }
-            StatsPeriodFilter.CUSTOM ->
-                filter.customStartDate.takeIf { it.isNotBlank() } to filter.customEndDate.takeIf { it.isNotBlank() }
-        }
-    }
+    ): Pair<String?, String?> =
+        SeasonLogic.resolveStatsDateBounds(filter, ref, currentSeason)
 
     private fun resolveGameOutcome(myScore: Int, oppScore: Int, endReason: String): GameOutcome =
         when (GameOutcomeBadgeLogic.resolveOutcome(myScore, oppScore, endReason)) {

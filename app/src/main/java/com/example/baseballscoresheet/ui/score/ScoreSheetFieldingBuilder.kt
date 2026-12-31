@@ -11,7 +11,7 @@ internal object ScoreSheetFieldingBuilder {
         contains("-") || contains("・") || contains(".") || contains("→")
 
     internal fun parseFielderSequence(seq: String?, maxFielders: Int = 10): List<Int> =
-        extractFielderNumbers(seq, maxFielders = maxFielders)
+        PlayClassification.parseFielderSequence(seq, maxFielders = maxFielders)
 
     fun computeFieldingByPlayerId(
         records: List<PitchRecord>,
