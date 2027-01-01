@@ -58,6 +58,8 @@ import com.example.baseballscoresheet.data.*
 import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppWindowWidthClass
 import com.example.baseballscoresheet.ui.components.ClampFontScale
+import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
+import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.theme.LocalRefinedUi
 import com.example.baseballscoresheet.ui.components.LocationNameField
@@ -204,6 +206,9 @@ fun GameDetailScreen(
     var zoomPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var showZoomDialog by rememberSaveable { mutableStateOf(false) }
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
+    var showShareActionSheet by rememberSaveable { mutableStateOf(false) }
+    var showEditActionSheet by rememberSaveable { mutableStateOf(false) }
+    var showDeleteGameConfirmDialog by rememberSaveable { mutableStateOf(false) }
     var showHighlightShareSheet by rememberSaveable { mutableStateOf(false) }
     var showMetaEditDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeConfirmDialog by rememberSaveable { mutableStateOf(false) }
@@ -578,42 +583,11 @@ fun GameDetailScreen(
                 },
                 actions = {
                     TermHelpIconButton(initialTab = TermHelpTab.SYMBOLS)
-                    IconButton(onClick = { showRetroactiveSubSheet = true }) {
-                        Icon(Icons.Outlined.History, contentDescription = "交代忘れを一括修正")
+                    IconButton(onClick = { showEditActionSheet = true }) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "試合を修正")
                     }
-                    var showResumeMenu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = {
-                            if (game.isFinished) {
-                                showResumeConfirmDialog = true
-                            } else {
-                                showResumeMenu = true
-                            }
-                        }) {
-                            Icon(Icons.Outlined.EditNote, contentDescription = "記録を再開・修正")
-                        }
-                        DropdownMenu(
-                            expanded = showResumeMenu,
-                            onDismissRequest = { showResumeMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("通常入力で再開") },
-                                onClick = {
-                                    showResumeMenu = false
-                                    onResumeScoreEntry(game.id)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("高速転記で再開") },
-                                onClick = {
-                                    showResumeMenu = false
-                                    onResumeFastTranscribe(game.id)
-                                }
-                            )
-                        }
-                    }
-                    IconButton(onClick = { showShareDialog = true }) {
-                        Icon(Icons.Outlined.Share, contentDescription = "スコアシートを共有")
+                    IconButton(onClick = { showShareActionSheet = true }) {
+                        Icon(Icons.Outlined.Share, contentDescription = "共有・出力")
                     }
                 }
             )
@@ -1632,6 +1606,62 @@ fun GameDetailScreen(
                 }
             }
         }
+    }
+
+    if (showShareActionSheet) {
+        GameDetailShareSheet(
+            sideLabel = if (previewIsTop) "先攻" else "後攻",
+            onOpenSharePreview = { showShareDialog = true },
+            onShareScoreSheetImage = { shareScoreSheetImage(previewIsTop) },
+            onSaveScoreSheetImage = { saveScoreSheetImage(previewIsTop) },
+            onExportPdf = { exportToPdf() },
+            onOpenHighlightShare = { showHighlightShareSheet = true },
+            onShareTextReport = { shareTextReport() },
+            onCopyTextReport = { copyTextReport() },
+            onDismiss = { showShareActionSheet = false }
+        )
+    }
+
+    if (showEditActionSheet) {
+        GameDetailEditSheet(
+            isFinished = game.isFinished,
+            onOpenRetroactiveSub = { showRetroactiveSubSheet = true },
+            onOpenMetaEdit = { showMetaEditDialog = true },
+            onResumeScoreEntry = {
+                if (game.isFinished) {
+                    showResumeConfirmDialog = true
+                } else {
+                    onResumeScoreEntry(game.id)
+                }
+            },
+            onResumeFastTranscribe = { onResumeFastTranscribe(game.id) },
+            onRequestDeleteGame = { showDeleteGameConfirmDialog = true },
+            onDismiss = { showEditActionSheet = false }
+        )
+    }
+
+    if (showDeleteGameConfirmDialog) {
+        DeleteConfirmDialog(
+            content = DeleteConfirmContent(
+                title = "この試合を削除しますか？",
+                message = "${game.date} ${visitorTeam?.name ?: "先攻"} vs ${homeTeam?.name ?: "後攻"} の試合記録と関連する打席・投球データを完全に削除します。",
+                confirmLabel = "削除"
+            ),
+            onConfirm = {
+                showDeleteGameConfirmDialog = false
+                coroutineScope.launch {
+                    runCatching { repository.deleteGame(game.id) }
+                        .onSuccess {
+                            AppToast.show("試合を削除しました")
+                            onBackToHome()
+                        }
+                        .onFailure { e ->
+                            AppToast.error("削除に失敗しました: ${e.message}")
+                        }
+                }
+            },
+            onDismiss = { showDeleteGameConfirmDialog = false }
+        )
     }
 
     // ── 他画面（Lineup / Practice / Umpire）と完全統一した全画面共有ダイアログ ──

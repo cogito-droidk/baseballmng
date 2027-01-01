@@ -63,6 +63,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -450,183 +452,6 @@ private fun TeamStatsScreenContent(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // コンパクトな条件サマリーバー（タップで絞り込みチップを開閉）
-            val activeDivLabel = uiState.filter.divisionId?.let { id ->
-                uiState.myTeamDivisions.find { it.id == id }?.name
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { isFilterExpanded = !isFilterExpanded }
-                    .padding(horizontal = AppSpacing.lg, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (activeDivLabel != null) {
-                        NeutralTag(text = activeDivLabel, accent = true)
-                    } else if (uiState.myTeamDivisions.isNotEmpty()) {
-                        NeutralTag(text = "チーム全体")
-                    }
-                    NeutralTag(text = basePeriodLabel)
-                    if (recentLimit != null) {
-                        NeutralTag(text = "直近${recentLimit}試合", accent = true)
-                    }
-                    if (uiState.filter.tournamentName.isNotBlank()) {
-                        NeutralTag(text = uiState.filter.tournamentName, accent = true)
-                    }
-                    if (uiState.filter.gameType != StatsGameTypeFilter.ALL) {
-                        NeutralTag(text = uiState.filter.gameType.label, accent = true)
-                    }
-                    NeutralTag(text = "${uiState.filter.baseInnings}回換算")
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = AppSpacing.xs)
-                ) {
-                    Text(
-                        text = if (isFilterExpanded) "閉じる" else "絞り込み",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Icon(
-                        imageVector = if (isFilterExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                        contentDescription = if (isFilterExpanded) "絞り込みを閉じる" else "絞り込みを開く",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            if (isFilterExpanded) {
-                // 部門フィルタバー（部門登録時のみ表示）
-                DivisionFilterBar(
-                    divisions = uiState.myTeamDivisions,
-                    selectedDivisionId = uiState.filter.divisionId,
-                    onDivisionSelected = onDivisionSelected,
-                    allLabel = "チーム全体"
-                )
-
-                // 期間フィルタバー
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = AppSpacing.lg, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatsPeriodFilter.entries.forEach { period ->
-                        val selected = uiState.filter.period == period
-                        val label = if (period == StatsPeriodFilter.CUSTOM && selected &&
-                            (uiState.filter.customStartDate.isNotBlank() || uiState.filter.customEndDate.isNotBlank())
-                        ) {
-                            "${uiState.filter.customStartDate.ifBlank { "..." }}〜${uiState.filter.customEndDate.ifBlank { "..." }}"
-                        } else {
-                            period.label
-                        }
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                if (period == StatsPeriodFilter.CUSTOM) {
-                                    showCustomPeriodDialog = true
-                                } else {
-                                    onPeriodSelected(period)
-                                }
-                            },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                            modifier = Modifier.heightIn(min = 32.dp),
-                            leadingIcon = if (period == StatsPeriodFilter.CUSTOM) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DateRange,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            } else {
-                                null
-                            }
-                        )
-                    }
-                }
-
-                // 直近試合フィルタバー
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = AppSpacing.lg, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val presetLimits = listOf(3, 5, 10)
-                    val isCustomLimit = recentLimit != null && recentLimit !in presetLimits
-                    FilterChip(
-                        selected = recentLimit == null,
-                        onClick = { onRecentGamesLimitSelected(null) },
-                        label = { Text("全試合", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                        modifier = Modifier.heightIn(min = 32.dp)
-                    )
-                    presetLimits.forEach { n ->
-                        FilterChip(
-                            selected = recentLimit == n,
-                            onClick = { onRecentGamesLimitSelected(n) },
-                            label = { Text("直近${n}試合", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                            modifier = Modifier.heightIn(min = 32.dp)
-                        )
-                    }
-                    FilterChip(
-                        selected = isCustomLimit,
-                        onClick = { showRecentGamesDialog = true },
-                        label = {
-                            Text(
-                                text = if (isCustomLimit) "直近${recentLimit}試合" else "試合数指定",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        },
-                        modifier = Modifier.heightIn(min = 32.dp)
-                    )
-                }
-
-                // 大会フィルタバー（登録済み大会がある場合のみ表示）
-                if (uiState.availableTournaments.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = AppSpacing.lg, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = uiState.filter.tournamentName.isBlank(),
-                            onClick = { onTournamentSelected("") },
-                            label = { Text("全大会", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                            modifier = Modifier.heightIn(min = 32.dp)
-                        )
-                        uiState.availableTournaments.forEach { tName ->
-                            FilterChip(
-                                selected = uiState.filter.tournamentName == tName,
-                                onClick = {
-                                    onTournamentSelected(if (uiState.filter.tournamentName == tName) "" else tName)
-                                },
-                                label = { Text(tName, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                                modifier = Modifier.heightIn(min = 32.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             SecondaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 0.dp) {
                 Tab(
                     selected = selectedTab == 0,
@@ -658,6 +483,272 @@ private fun TeamStatsScreenContent(
                     onClick = { selectedTab = 5 },
                     text = { Text("大会表", maxLines = 1) }
                 )
+            }
+
+            // 1行コンパクト絞込サマリーバー（タップで詳細フィルターシートを開く）
+            val activeDivLabel = uiState.filter.divisionId?.let { id ->
+                uiState.myTeamDivisions.find { it.id == id }?.name
+            }
+            val filterSummaryText = remember(
+                basePeriodLabel,
+                activeDivLabel,
+                uiState.myTeamDivisions.isNotEmpty(),
+                uiState.filter.gameType,
+                recentLimit,
+                uiState.filter.tournamentName
+            ) {
+                buildList {
+                    add(basePeriodLabel)
+                    add(activeDivLabel ?: if (uiState.myTeamDivisions.isNotEmpty()) "全体" else "全選手")
+                    add(if (recentLimit != null) "直近${recentLimit}試合" else "全試合")
+                    if (uiState.filter.gameType != StatsGameTypeFilter.ALL) add(uiState.filter.gameType.label)
+                    if (uiState.filter.tournamentName.isNotBlank()) add(uiState.filter.tournamentName)
+                }.joinToString(" ・ ")
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isFilterExpanded = true }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = filterSummaryText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "絞込",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.ExpandMore,
+                                contentDescription = "絞り込みを開く",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+
+            if (isFilterExpanded) {
+                AppFormBottomSheet(
+                    title = "成績フィルター",
+                    headerIcon = Icons.Outlined.Tune,
+                    onDismiss = { isFilterExpanded = false },
+                    dismissText = "閉じる"
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                    ) {
+                        if (uiState.myTeamDivisions.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                                Text(
+                                    text = "部門・クラス",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                DivisionFilterBar(
+                                    divisions = uiState.myTeamDivisions,
+                                    selectedDivisionId = uiState.filter.divisionId,
+                                    onDivisionSelected = onDivisionSelected,
+                                    allLabel = "チーム全体"
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Text(
+                                text = "期間・年度",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatsPeriodFilter.entries.forEach { period ->
+                                    val selected = uiState.filter.period == period
+                                    val label = if (period == StatsPeriodFilter.CUSTOM && selected &&
+                                        (uiState.filter.customStartDate.isNotBlank() || uiState.filter.customEndDate.isNotBlank())
+                                    ) {
+                                        "${uiState.filter.customStartDate.ifBlank { "..." }}〜${uiState.filter.customEndDate.ifBlank { "..." }}"
+                                    } else {
+                                        period.label
+                                    }
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            if (period == StatsPeriodFilter.CUSTOM) {
+                                                isFilterExpanded = false
+                                                showCustomPeriodDialog = true
+                                            } else {
+                                                onPeriodSelected(period)
+                                            }
+                                        },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                                        leadingIcon = if (period == StatsPeriodFilter.CUSTOM) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DateRange,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Text(
+                                text = "試合種別",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                StatsGameTypeFilter.entries.forEach { gt ->
+                                    FilterChip(
+                                        selected = uiState.filter.gameType == gt,
+                                        onClick = { onGameTypeSelected(gt) },
+                                        label = { Text(gt.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Text(
+                                text = "対象試合数",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val presetLimits = listOf(3, 5, 10)
+                                val isCustomLimit = recentLimit != null && recentLimit !in presetLimits
+                                FilterChip(
+                                    selected = recentLimit == null,
+                                    onClick = { onRecentGamesLimitSelected(null) },
+                                    label = { Text("全試合", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                                )
+                                presetLimits.forEach { n ->
+                                    FilterChip(
+                                        selected = recentLimit == n,
+                                        onClick = { onRecentGamesLimitSelected(n) },
+                                        label = { Text("直近${n}試合", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                                FilterChip(
+                                    selected = isCustomLimit,
+                                    onClick = {
+                                        isFilterExpanded = false
+                                        showRecentGamesDialog = true
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (isCustomLimit) "直近${recentLimit}試合" else "試合数指定",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        if (uiState.availableTournaments.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                                Text(
+                                    text = "大会",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    FilterChip(
+                                        selected = uiState.filter.tournamentName.isBlank(),
+                                        onClick = { onTournamentSelected("") },
+                                        label = { Text("全大会", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                                    )
+                                    uiState.availableTournaments.forEach { tName ->
+                                        FilterChip(
+                                            selected = uiState.filter.tournamentName == tName,
+                                            onClick = {
+                                                onTournamentSelected(if (uiState.filter.tournamentName == tName) "" else tName)
+                                            },
+                                            label = { Text(tName, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "換算規定イニング: ${uiState.filter.baseInnings}回",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = {
+                                    onDivisionSelected(null)
+                                    onPeriodSelected(StatsPeriodFilter.ALL)
+                                    onRecentGamesLimitSelected(null)
+                                    onTournamentSelected("")
+                                    onGameTypeSelected(StatsGameTypeFilter.ALL)
+                                }
+                            ) {
+                                Text("条件をリセット")
+                            }
+                        }
+                    }
+                }
             }
 
             if (selectedTab == 5) {

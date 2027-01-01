@@ -74,10 +74,10 @@ internal fun PlayerRosterRow(
 ) {
     val bgBrush = remember(player.defaultPosition) { player.getMultiColorBrush() }
     val posShort = remember(player.defaultPosition) { player.defaultPosition.toPositionShortMulti() }
-    val overlayColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.52f)
-    val textColor = if (player.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val numberBg = MaterialTheme.colorScheme.onSurface.copy(alpha = if (player.isActive) 0.12f else 0.06f)
+    val textColor = if (player.isActive) Color(0xFF1A1C1E) else MaterialTheme.colorScheme.onSurfaceVariant
+    val textSecondary = if (player.isActive) Color(0xFF3F454B) else MaterialTheme.colorScheme.onSurfaceVariant
+    val numberBg = if (player.isActive) Color.Black.copy(alpha = 0.10f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val deleteTint = if (player.isActive) Color(0xFFB3261E) else MaterialTheme.colorScheme.error
 
     val subInfo = remember(player.kana, player.throwBat, posShort) {
         buildList {
@@ -110,7 +110,6 @@ internal fun PlayerRosterRow(
             Modifier
                 .fillMaxWidth()
                 .background(bgBrush)
-                .background(overlayColor)
                 .padding(horizontal = AppSpacing.md, vertical = 6.dp)
         } else {
             Modifier
@@ -143,7 +142,7 @@ internal fun PlayerRosterRow(
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = player.uniformNumberDisplay,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                             color = textColor,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -164,7 +163,9 @@ internal fun PlayerRosterRow(
                         if (player.grade.isNotBlank()) {
                             Spacer(modifier = Modifier.width(AppSpacing.xs))
                             Surface(
-                                color = if (player.grade == Player.GRADE_PRE_ENROLLED) {
+                                color = if (player.isActive) {
+                                    Color.Black.copy(alpha = 0.08f)
+                                } else if (player.grade == Player.GRADE_PRE_ENROLLED) {
                                     MaterialTheme.colorScheme.secondaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -175,7 +176,9 @@ internal fun PlayerRosterRow(
                                     text = player.grade,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = if (player.grade == Player.GRADE_PRE_ENROLLED) {
+                                    color = if (player.isActive) {
+                                        Color(0xFF1A1C1E)
+                                    } else if (player.grade == Player.GRADE_PRE_ENROLLED) {
                                         MaterialTheme.colorScheme.onSecondaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -218,7 +221,7 @@ internal fun PlayerRosterRow(
                     Icon(
                         imageVector = Icons.Outlined.Delete,
                         contentDescription = "除外・削除",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = deleteTint,
                         modifier = Modifier.size(18.dp)
                     )
                 }
