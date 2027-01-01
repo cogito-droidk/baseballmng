@@ -72,7 +72,7 @@ object LineupOcrParser {
     ): LineupOcrParseResult {
         val cleaned = boxes
             .map { it.copy(text = cleanCellText(it.text)) }
-            .filter { it.text.isNotBlank() }
+            .filter { it.text.isNotBlank() && !isPunctuationNoise(it.text) }
 
         if (cleaned.isEmpty()) {
             return LineupOcrParseResult(
@@ -241,7 +241,7 @@ object LineupOcrParser {
         val sortedByY = boxes.sortedBy { it.centerY }
         val heights = sortedByY.map { it.height }.sorted()
         val medianHeight = heights[heights.size / 2].coerceAtLeast(10f)
-        val yTolerance = medianHeight * 0.65f
+        val yTolerance = (medianHeight * 0.85f).coerceAtLeast(12f)
 
         val rows = mutableListOf<MutableList<OcrTextBox>>()
         val rowCenters = mutableListOf<Float>()
@@ -272,6 +272,7 @@ object LineupOcrParser {
         row: List<OcrTextBox>,
         anchors: List<Pair<Float, LineupColumnRole>>
     ): ParsedLineupRow? {
+        val anchorRoles = anchors.map { it.second }.toSet()
         val buckets = mutableMapOf<LineupColumnRole, MutableList<String>>()
         for (box in row) {
             val nearestRole = anchors.minByOrNull { abs(it.first - box.centerX) }?.second ?: continue
@@ -282,9 +283,44 @@ object LineupOcrParser {
 
         val orderCandidates = buckets[LineupColumnRole.ORDER].orEmpty()
             .mapNotNull { parseBattingOrder(it) }
+            .toMutableList()
         val numCandidates = buckets[LineupColumnRole.NUMBER].orEmpty()
             .mapNotNull { parseUniformNumber(it) }
-        val posRaw = buckets[LineupColumnRole.POSITION]?.joinToString("").orEmpty()
+            .toMutableList()
+
+        val posTokens = buckets[LineupColumnRole.POSITION].orEmpty()
+        val hasExplicitPos = posTokens.any { normalizePosition(it, allowNumeric = false).isNotBlank() }
+        val filteredPosTokens = if (hasExplicitPos) {
+            posTokens.filter { parseUniformNumber(it) == null }
+        } else {
+            posTokens
+        }
+        val posRaw = filteredPosTokens.joinToString("")
+
+        // 打順・背番号ヘッダが認識できなかった場合、守備列等に吸い込まれた数値トークンを補完する
+        if (LineupColumnRole.ORDER !in anchorRoles || LineupColumnRole.NUMBER !in anchorRoles) {
+            val leftoverNums = if (hasExplicitPos) {
+                posTokens.filter { parseUniformNumber(it) != null }
+            } else {
+                emptyList()
+            }
+            for (tok in leftoverNums) {
+                if (LineupColumnRole.ORDER !in anchorRoles && orderCandidates.isEmpty()) {
+                    val ord = parseBattingOrder(tok)
+                    if (ord != null) {
+                        orderCandidates.add(ord)
+                        continue
+                    }
+                }
+                if (LineupColumnRole.NUMBER !in anchorRoles && numCandidates.isEmpty()) {
+                    val num = parseUniformNumber(tok)
+                    if (num != null) {
+                        numCandidates.add(num)
+                    }
+                }
+            }
+        }
+
         val nameTokens = buckets[LineupColumnRole.NAME].orEmpty()
             .filterNot { isFuriganaNoise(it) || throwBatRegex.matches(it) || gradeRegex.matches(it) }
         val nameRaw = nameTokens.joinToString(" ").trim()
@@ -472,7 +508,7 @@ object LineupOcrParser {
             .replace(")", "")
             .replace("（", "")
             .replace("）", "")
-            .trim()
+            .trim { it.isWhitespace() || it in ".,、。・:;~" }
             .uppercase()
         if (cleaned.isBlank()) return ""
 
@@ -539,6 +575,10 @@ object LineupOcrParser {
             .replace(Regex("[|｜┃│─━―＿_\\[\\]【】]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+    }
+
+    private fun isPunctuationNoise(text: String): Boolean {
+        return text.isNotBlank() && text.all { it in "-—–=/\\.,、。・:;~`'\"" }
     }
 
     private fun isLikelyPlayerName(token: String): Boolean {
