@@ -4,13 +4,17 @@ import com.example.baseballscoresheet.ui.components.AppToast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
+import com.example.baseballscoresheet.ui.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -35,9 +39,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.baseballscoresheet.data.*
+import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.LocalIsDarkTheme
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
+import com.example.baseballscoresheet.ui.components.StepWizardFooter
+import com.example.baseballscoresheet.ui.components.StepWizardItem
+import com.example.baseballscoresheet.ui.components.StepWizardTabBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -420,6 +428,16 @@ fun PracticePlanEditScreen(
         }
     }
 
+    var currentStep by rememberSaveable { mutableIntStateOf(0) }
+    val totalPlannedMinutes = remember(startTime, endTime) {
+        val s = parseTimeToMinutesOrNull(startTime)
+        val e = parseTimeToMinutesOrNull(endTime)
+        if (s != null && e != null && e > s) e - s else null
+    }
+    val usedMenuMinutes = remember(items.toList()) {
+        items.sumOf { calculatePracticeItemDurationMinutes(it) }
+    }
+
     val baseDensity = LocalDensity.current
     CompositionLocalProvider(
         LocalDensity provides Density(
@@ -461,8 +479,31 @@ fun PracticePlanEditScreen(
                     )
                 }
             },
-            floatingActionButton = {
+            bottomBar = {
                 if (!isReadOnly) {
+                    if (currentStep == 0) {
+                        StepWizardFooter(
+                            secondaryActionText = "キャンセル",
+                            onSecondaryAction = { handleBack() },
+                            primaryActionText = "次へ：タイムテーブル",
+                            primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                            onPrimaryAction = { currentStep = 1 }
+                        )
+                    } else {
+                        StepWizardFooter(
+                            secondaryActionText = "戻る",
+                            secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            onSecondaryAction = { currentStep = 0 },
+                            primaryActionText = "保存",
+                            primaryLeadingIcon = Icons.Outlined.Save,
+                            isPrimaryLoading = isSaving,
+                            onPrimaryAction = { savePlan() }
+                        )
+                    }
+                }
+            },
+            floatingActionButton = {
+                if (!isReadOnly && currentStep == 1) {
                     ExtendedFloatingActionButton(
                         onClick = { dialogState.showAddMenuSheet = true },
                         icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -507,133 +548,171 @@ fun PracticePlanEditScreen(
                         isDark = isDark
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 80.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                    item {
-                        PracticeBasicSettingsCard(
-                            isBasicExpanded = isBasicExpanded,
-                            onToggleExpanded = { isBasicExpanded = !isBasicExpanded },
-                            isDark = isDark,
-                            date = date,
-                            onDateChange = { date = it },
-                            title = title,
-                            onTitleChange = { title = it },
-                            startTime = startTime,
-                            onStartTimeChange = { startTime = it },
-                            endTime = endTime,
-                            onEndTimeChange = { endTime = it },
-                            location = location,
-                            onLocationChange = { location = it },
-                            notes = notes,
-                            onNotesChange = { notes = it },
-                            isCancelled = isCancelled,
-                            onIsCancelledChange = { isCancelled = it },
-                            suggestedLocations = suggestedLocations,
-                            teamDivisions = teamDivisions,
-                            selectedDivisionIds = selectedDivisionIds.toList(),
-                            onToggleDivision = { divId ->
-                                if (divId in selectedDivisionIds) selectedDivisionIds.remove(divId)
-                                else selectedDivisionIds.add(divId)
-                            },
-                            onClearAllDivisions = { selectedDivisionIds.clear() },
-                            onApplyDivisionPlayers = {
-                                val targetDivIds = selectedDivisionIds.toSet()
-                                val matchedPlayers = if (targetDivIds.isEmpty()) defaultPracticePlayers
-                                else defaultPracticePlayers.filter { p -> p.divisionIds.any { it in targetDivIds } }
-                                participatingPlayerIds.clear()
-                                participatingPlayerIds.addAll(matchedPlayers.map { it.id })
-                                AppToast.show("対象選手（${matchedPlayers.size}名）を出席に反映しました")
-                            },
-                            teamCoaches = teamCoaches,
-                            defaultPracticeCoaches = defaultPracticeCoaches,
-                            optionalPracticeCoaches = optionalPracticeCoaches,
-                            showOptionalCoaches = showOptionalCoaches,
-                            onToggleOptionalCoaches = { showOptionalCoaches = !showOptionalCoaches },
-                            participatingCoaches = participatingCoaches.toList(),
-                            coachAttendances = coachAttendances.toMap(),
-                            onSelectAllCoaches = {
-                                val selectedOptional = participatingCoaches.filter { name ->
-                                    optionalPracticeCoaches.any { it.name == name }
-                                }
-                                participatingCoaches.clear()
-                                participatingCoaches.addAll(defaultPracticeCoaches.map { it.name })
-                                selectedOptional.forEach { if (!participatingCoaches.contains(it)) participatingCoaches.add(it) }
-                            },
-                            onClearAllCoaches = {
-                                participatingCoaches.clear()
-                                coachAttendances.clear()
-                            },
-                            onAddCustomCoachClick = { dialogState.showCustomCoachDialog = true },
-                            onCoachChipClick = { coachName, isSelected, attNote ->
-                                if (isSelected) dialogState.openCoachAttendance(coachName, attNote)
-                                else participatingCoaches.add(coachName)
-                            },
-                            teamPlayers = teamPlayers,
-                            defaultPracticePlayers = defaultPracticePlayers,
-                            optionalPracticePlayers = optionalPracticePlayers,
-                            showOptionalPlayers = showOptionalPlayers,
-                            onToggleOptionalPlayers = { showOptionalPlayers = !showOptionalPlayers },
-                            participatingPlayerIds = participatingPlayerIds.toList(),
-                            playerAttendances = playerAttendances.toMap(),
-                            guestPlayerNames = guestPlayerNames.toList(),
-                            onSelectAllPlayers = {
-                                val preEnrolledIds = participatingPlayerIds.filter { id ->
-                                    teamPlayers.find { it.id == id }?.isPreEnrolled() == true
-                                }
-                                participatingPlayerIds.clear()
-                                participatingPlayerIds.addAll(defaultPracticePlayers.filterNot { it.isPreEnrolled() }.map { it.id })
-                                participatingPlayerIds.addAll(preEnrolledIds)
-                            },
-                            onClearAllPlayers = {
-                                participatingPlayerIds.clear()
-                                playerAttendances.clear()
-                            },
-                            onAddGuestPlayerClick = { dialogState.showGuestPlayerDialog = true },
-                            onPlayerChipClick = { player, isSelected, attNote ->
-                                if (isSelected) dialogState.openPlayerAttendance(player, attNote)
-                                else participatingPlayerIds.add(player.id)
-                            },
-                            onRemoveGuestPlayer = { guestPlayerNames.remove(it) },
-                            onAttendanceImportClick = { dialogState.showAttendanceImportDialog = true }
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        StepWizardTabBar(
+                            steps = listOf(
+                                StepWizardItem(
+                                    label = "基本・参加",
+                                    badgeText = "${participatingPlayerIds.size}名"
+                                ),
+                                StepWizardItem(
+                                    label = "タイムテーブル",
+                                    badgeText = items.size.takeIf { it > 0 }?.let { "${it}件" }
+                                )
+                            ),
+                            currentStep = currentStep,
+                            onStepSelected = { currentStep = it }
                         )
-                    }
 
-                    item {
-                        PracticeTimetableHeader(
-                            totalCount = items.size,
-                            morningCount = morningCount,
-                            afternoonCount = afternoonCount,
-                            hasBothPeriods = hasBothPeriods,
-                            effectivePeriodFilter = effectivePeriodFilter,
-                            onSelectPeriodFilter = { selectedPeriodFilter = it },
-                            onShareClick = { dialogState.showShareDialog = true }
-                        )
-                    }
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(top = AppSpacing.sm, bottom = 88.dp),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                        ) {
+                            if (currentStep == 0) {
+                                item {
+                                    PracticeBasicSettingsCard(
+                                        isBasicExpanded = true,
+                                        onToggleExpanded = { isBasicExpanded = !isBasicExpanded },
+                                        isDark = isDark,
+                                        date = date,
+                                        onDateChange = { date = it },
+                                        title = title,
+                                        onTitleChange = { title = it },
+                                        startTime = startTime,
+                                        onStartTimeChange = { startTime = it },
+                                        endTime = endTime,
+                                        onEndTimeChange = { endTime = it },
+                                        location = location,
+                                        onLocationChange = { location = it },
+                                        notes = notes,
+                                        onNotesChange = { notes = it },
+                                        isCancelled = isCancelled,
+                                        onIsCancelledChange = { isCancelled = it },
+                                        suggestedLocations = suggestedLocations,
+                                        teamDivisions = teamDivisions,
+                                        selectedDivisionIds = selectedDivisionIds.toList(),
+                                        onToggleDivision = { divId ->
+                                            if (divId in selectedDivisionIds) selectedDivisionIds.remove(divId)
+                                            else selectedDivisionIds.add(divId)
+                                        },
+                                        onClearAllDivisions = { selectedDivisionIds.clear() },
+                                        onApplyDivisionPlayers = {
+                                            val targetDivIds = selectedDivisionIds.toSet()
+                                            val matchedPlayers = if (targetDivIds.isEmpty()) defaultPracticePlayers
+                                            else defaultPracticePlayers.filter { p -> p.divisionIds.any { it in targetDivIds } }
+                                            participatingPlayerIds.clear()
+                                            participatingPlayerIds.addAll(matchedPlayers.map { it.id })
+                                            AppToast.show("対象選手（${matchedPlayers.size}名）を出席に反映しました")
+                                        },
+                                        teamCoaches = teamCoaches,
+                                        defaultPracticeCoaches = defaultPracticeCoaches,
+                                        optionalPracticeCoaches = optionalPracticeCoaches,
+                                        showOptionalCoaches = showOptionalCoaches,
+                                        onToggleOptionalCoaches = { showOptionalCoaches = !showOptionalCoaches },
+                                        participatingCoaches = participatingCoaches.toList(),
+                                        coachAttendances = coachAttendances.toMap(),
+                                        onSelectAllCoaches = {
+                                            val selectedOptional = participatingCoaches.filter { name ->
+                                                optionalPracticeCoaches.any { it.name == name }
+                                            }
+                                            participatingCoaches.clear()
+                                            participatingCoaches.addAll(defaultPracticeCoaches.map { it.name })
+                                            selectedOptional.forEach { if (!participatingCoaches.contains(it)) participatingCoaches.add(it) }
+                                        },
+                                        onClearAllCoaches = {
+                                            participatingCoaches.clear()
+                                            coachAttendances.clear()
+                                        },
+                                        onAddCustomCoachClick = { dialogState.showCustomCoachDialog = true },
+                                        onCoachChipClick = { coachName, isSelected, attNote ->
+                                            if (isSelected) dialogState.openCoachAttendance(coachName, attNote)
+                                            else participatingCoaches.add(coachName)
+                                        },
+                                        teamPlayers = teamPlayers,
+                                        defaultPracticePlayers = defaultPracticePlayers,
+                                        optionalPracticePlayers = optionalPracticePlayers,
+                                        showOptionalPlayers = showOptionalPlayers,
+                                        onToggleOptionalPlayers = { showOptionalPlayers = !showOptionalPlayers },
+                                        participatingPlayerIds = participatingPlayerIds.toList(),
+                                        playerAttendances = playerAttendances.toMap(),
+                                        guestPlayerNames = guestPlayerNames.toList(),
+                                        onSelectAllPlayers = {
+                                            val preEnrolledIds = participatingPlayerIds.filter { id ->
+                                                teamPlayers.find { it.id == id }?.isPreEnrolled() == true
+                                            }
+                                            participatingPlayerIds.clear()
+                                            participatingPlayerIds.addAll(defaultPracticePlayers.filterNot { it.isPreEnrolled() }.map { it.id })
+                                            participatingPlayerIds.addAll(preEnrolledIds)
+                                        },
+                                        onClearAllPlayers = {
+                                            participatingPlayerIds.clear()
+                                            playerAttendances.clear()
+                                        },
+                                        onAddGuestPlayerClick = { dialogState.showGuestPlayerDialog = true },
+                                        onPlayerChipClick = { player, isSelected, attNote ->
+                                            if (isSelected) dialogState.openPlayerAttendance(player, attNote)
+                                            else participatingPlayerIds.add(player.id)
+                                        },
+                                        onRemoveGuestPlayer = { guestPlayerNames.remove(it) },
+                                        onAttendanceImportClick = { dialogState.showAttendanceImportDialog = true }
+                                    )
+                                }
+                            } else {
+                                item {
+                                    PracticeStep2SummaryBar(
+                                        date = date,
+                                        startTime = startTime,
+                                        endTime = endTime,
+                                        location = location,
+                                        playerCount = participatingPlayerIds.size + guestPlayerNames.size,
+                                        coachCount = participatingCoaches.size,
+                                        onClick = { currentStep = 0 }
+                                    )
+                                }
+                                item {
+                                    PracticeDurationAllocationBar(
+                                        usedMinutes = usedMenuMinutes,
+                                        totalMinutes = totalPlannedMinutes
+                                    )
+                                }
+                                item {
+                                    PracticeTimetableHeader(
+                                        totalCount = items.size,
+                                        morningCount = morningCount,
+                                        afternoonCount = afternoonCount,
+                                        hasBothPeriods = hasBothPeriods,
+                                        effectivePeriodFilter = effectivePeriodFilter,
+                                        onSelectPeriodFilter = { selectedPeriodFilter = it },
+                                        onShareClick = { dialogState.showShareDialog = true }
+                                    )
+                                }
 
-                    practiceTimetableItems(
-                        items = items,
-                        itemTimes = itemTimes,
-                        itemPeriods = itemPeriods,
-                        effectivePeriodFilter = effectivePeriodFilter,
-                        isDark = isDark,
-                        allPlayers = allPlayers,
-                        coachAttendances = coachAttendances,
-                        playerAttendances = playerAttendances,
-                        onEditItem = { dialogState.openEditItem(it) },
-                        onDuplicateItem = { index, item ->
-                            val copied = item.copy(
-                                id = UUID.randomUUID().toString(),
-                                stations = item.stations.map { it.copy(id = UUID.randomUUID().toString()) }
-                            )
-                            items.add(index + 1, copied)
-                            AppToast.show("「${item.title}」をコピーしました")
+                                practiceTimetableItems(
+                                    items = items,
+                                    itemTimes = itemTimes,
+                                    itemPeriods = itemPeriods,
+                                    effectivePeriodFilter = effectivePeriodFilter,
+                                    isDark = isDark,
+                                    allPlayers = allPlayers,
+                                    coachAttendances = coachAttendances,
+                                    playerAttendances = playerAttendances,
+                                    onEditItem = { dialogState.openEditItem(it) },
+                                    onDuplicateItem = { index, item ->
+                                        val copied = item.copy(
+                                            id = UUID.randomUUID().toString(),
+                                            stations = item.stations.map { it.copy(id = UUID.randomUUID().toString()) }
+                                        )
+                                        items.add(index + 1, copied)
+                                        AppToast.show("「${item.title}」を複製しました")
+                                    }
+                                )
+                            }
                         }
-                    )
+                    }
                 }
-            }
             }
 
             PracticePlanEditOverlays(

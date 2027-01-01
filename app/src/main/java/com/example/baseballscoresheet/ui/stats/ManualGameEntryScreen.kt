@@ -21,9 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import com.example.baseballscoresheet.ui.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,10 +41,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +73,9 @@ import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.LocationNameField
 import com.example.baseballscoresheet.ui.components.OpponentTeamField
 import com.example.baseballscoresheet.ui.components.SectionLabel
+import com.example.baseballscoresheet.ui.components.StepWizardFooter
+import com.example.baseballscoresheet.ui.components.StepWizardItem
+import com.example.baseballscoresheet.ui.components.StepWizardTabBar
 import com.example.baseballscoresheet.ui.components.TournamentNameField
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import kotlinx.coroutines.launch
@@ -412,93 +420,232 @@ private fun ManualGameEntryList(
     onOpenPicker: (String) -> Unit,
     onSubmit: () -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(AppSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
-    ) {
-        item(key = "basic_info_header") {
-            SectionLabel(title = "試合結果（これだけでも登録可能）")
-        }
-        item(key = "basic_info_card") {
-            ManualGameBasicInfoCard(
-                myTeamName = myTeamName, myTeamDivisions = myTeamDivisions, opponentTeams = opponentTeams,
-                availableTournaments = availableTournaments, availableLocations = availableLocations,
-                input = input, dateError = dateError, optionalDetailsExpanded = optionalDetailsExpanded,
-                onDateChange = onDateChange,
-                onDivisionSelect = onDivisionSelect,
-                onOpponentNameChange = onOpponentNameChange,
-                onOpponentSelect = onOpponentSelect,
-                onOpponentAbbrChange = onOpponentAbbrChange,
-                onMyScoreChange = onMyScoreChange,
-                onOppScoreChange = onOppScoreChange,
-                onGameTypeSelect = onGameTypeSelect,
-                onEndReasonSelect = onEndReasonSelect,
-                onToggleOptionalDetails = onToggleOptionalDetails,
-                onTournamentNameChange = onTournamentNameChange,
-                onLocationChange = onLocationChange,
-                onMemoChange = onMemoChange
-            )
-        }
-        item(key = "batters_header") {
-            SectionLabel(
-                title = "個人打撃成績（任意・打数は自動算出）",
-                trailing = {
-                    OutlinedButton(onClick = { onOpenPicker("batter") }) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Spacer(Modifier.width(AppSpacing.xs))
-                        Text("選手を追加")
+    var currentStep by rememberSaveable { mutableIntStateOf(0) }
+    val batterTotals = remember(batterDrafts.toList()) {
+        val lines = batterDrafts.map { it.toLine() }
+        val totalPa = lines.sumOf { it.pa }
+        val totalHits = lines.sumOf { it.singles + it.doubles + it.triples + it.homeRuns }
+        val totalRuns = lines.sumOf { it.runs }
+        val totalRbi = lines.sumOf { it.rbi }
+        val totalWalks = lines.sumOf { it.walks + it.hbp }
+        Triple(totalPa, totalHits, Triple(totalRuns, totalRbi, totalWalks))
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        StepWizardTabBar(
+            steps = listOf(
+                StepWizardItem(label = "試合情報", hasError = dateError != null),
+                StepWizardItem(
+                    label = "打撃成績",
+                    badgeText = batterDrafts.size.takeIf { it > 0 }?.let { "${it}名" }
+                ),
+                StepWizardItem(
+                    label = "投球・保存",
+                    badgeText = pitcherDrafts.size.takeIf { it > 0 }?.let { "${it}名" }
+                )
+            ),
+            currentStep = currentStep,
+            onStepSelected = { currentStep = it }
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            when (currentStep) {
+                0 -> {
+                    item(key = "basic_info_header") {
+                        SectionLabel(title = "試合結果（これだけでも登録可能）")
+                    }
+                    item(key = "basic_info_card") {
+                        ManualGameBasicInfoCard(
+                            myTeamName = myTeamName, myTeamDivisions = myTeamDivisions, opponentTeams = opponentTeams,
+                            availableTournaments = availableTournaments, availableLocations = availableLocations,
+                            input = input, dateError = dateError, optionalDetailsExpanded = optionalDetailsExpanded,
+                            onDateChange = onDateChange,
+                            onDivisionSelect = onDivisionSelect,
+                            onOpponentNameChange = onOpponentNameChange,
+                            onOpponentSelect = onOpponentSelect,
+                            onOpponentAbbrChange = onOpponentAbbrChange,
+                            onMyScoreChange = onMyScoreChange,
+                            onOppScoreChange = onOppScoreChange,
+                            onGameTypeSelect = onGameTypeSelect,
+                            onEndReasonSelect = onEndReasonSelect,
+                            onToggleOptionalDetails = onToggleOptionalDetails,
+                            onTournamentNameChange = onTournamentNameChange,
+                            onLocationChange = onLocationChange,
+                            onMemoChange = onMemoChange
+                        )
                     }
                 }
-            )
-        }
-        items(items = batterDrafts, key = { draft -> "batter_${draft.player.id}" }) { draft ->
-            val playerId = draft.player.id
-            ManualBatterCard(
-                draft = draft,
-                onUpdate = { updated ->
-                    val targetIdx = batterDrafts.indexOfFirst { it.player.id == playerId }
-                    if (targetIdx >= 0) batterDrafts[targetIdx] = updated
-                },
-                onRemove = {
-                    val targetIdx = batterDrafts.indexOfFirst { it.player.id == playerId }
-                    if (targetIdx >= 0) batterDrafts.removeAt(targetIdx)
-                }
-            )
-        }
-        item(key = "pitchers_header") {
-            SectionLabel(
-                title = "個人投球成績（任意・投球数含む）",
-                trailing = {
-                    OutlinedButton(onClick = { onOpenPicker("pitcher") }) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Spacer(Modifier.width(AppSpacing.xs))
-                        Text("投手を追加")
+                1 -> {
+                    item(key = "batter_team_summary") {
+                        val (totalPa, totalHits, triple) = batterTotals
+                        val (totalRuns, totalRbi, totalBb) = triple
+                        FlatSectionCard(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(AppSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                Text(
+                                    text = "チーム合計（打者 ${batterDrafts.size}名）",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "打席 $totalPa / 安打 $totalHits / 四死球 $totalBb / 得点 $totalRuns / 打点 $totalRbi",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    item(key = "batters_header") {
+                        SectionLabel(
+                            title = "個人打撃成績（任意・打数は自動算出）",
+                            trailing = {
+                                OutlinedButton(onClick = { onOpenPicker("batter") }) {
+                                    Icon(Icons.Outlined.Add, contentDescription = null)
+                                    Spacer(Modifier.width(AppSpacing.xs))
+                                    Text("選手を追加")
+                                }
+                            }
+                        )
+                    }
+                    if (batterDrafts.isEmpty()) {
+                        item(key = "batters_empty") {
+                            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "「選手を追加」から打撃成績を入力できます。未入力のまま登録することも可能です。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(AppSpacing.md)
+                                )
+                            }
+                        }
+                    }
+                    items(items = batterDrafts, key = { draft -> "batter_${draft.player.id}" }) { draft ->
+                        val playerId = draft.player.id
+                        ManualBatterCard(
+                            draft = draft,
+                            onUpdate = { updated ->
+                                val targetIdx = batterDrafts.indexOfFirst { it.player.id == playerId }
+                                if (targetIdx >= 0) batterDrafts[targetIdx] = updated
+                            },
+                            onRemove = {
+                                val targetIdx = batterDrafts.indexOfFirst { it.player.id == playerId }
+                                if (targetIdx >= 0) batterDrafts.removeAt(targetIdx)
+                            }
+                        )
                     }
                 }
-            )
-        }
-        items(items = pitcherDrafts, key = { draft -> "pitcher_${draft.player.id}" }) { draft ->
-            val playerId = draft.player.id
-            ManualPitcherCard(
-                draft = draft,
-                onUpdate = { updated ->
-                    val targetIdx = pitcherDrafts.indexOfFirst { it.player.id == playerId }
-                    if (targetIdx >= 0) pitcherDrafts[targetIdx] = updated
-                },
-                onRemove = {
-                    val targetIdx = pitcherDrafts.indexOfFirst { it.player.id == playerId }
-                    if (targetIdx >= 0) pitcherDrafts.removeAt(targetIdx)
-                }
-            )
-        }
-        item(key = "submit_button") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(AppSpacing.sm))
-                Button(onClick = onSubmit, enabled = !isSaving && isEditReady, modifier = Modifier.fillMaxWidth()) {
-                    Text("この内容で登録する")
+                else -> {
+                    item(key = "pitchers_header") {
+                        SectionLabel(
+                            title = "個人投球成績（任意・投球数含む）",
+                            trailing = {
+                                OutlinedButton(onClick = { onOpenPicker("pitcher") }) {
+                                    Icon(Icons.Outlined.Add, contentDescription = null)
+                                    Spacer(Modifier.width(AppSpacing.xs))
+                                    Text("投手を追加")
+                                }
+                            }
+                        )
+                    }
+                    if (pitcherDrafts.isEmpty()) {
+                        item(key = "pitchers_empty") {
+                            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "「投手を追加」から投球成績を入力できます。未入力のまま登録することも可能です。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(AppSpacing.md)
+                                )
+                            }
+                        }
+                    }
+                    items(items = pitcherDrafts, key = { draft -> "pitcher_${draft.player.id}" }) { draft ->
+                        val playerId = draft.player.id
+                        ManualPitcherCard(
+                            draft = draft,
+                            onUpdate = { updated ->
+                                val targetIdx = pitcherDrafts.indexOfFirst { it.player.id == playerId }
+                                if (targetIdx >= 0) pitcherDrafts[targetIdx] = updated
+                            },
+                            onRemove = {
+                                val targetIdx = pitcherDrafts.indexOfFirst { it.player.id == playerId }
+                                if (targetIdx >= 0) pitcherDrafts.removeAt(targetIdx)
+                            }
+                        )
+                    }
+                    item(key = "submit_summary") {
+                        FlatSectionCard(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(AppSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                Text(
+                                    text = "登録内容の確認",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${input.date} vs ${input.newOpponentName.ifBlank { "相手未設定" }}（${input.myScoreStr.ifBlank { "0" }} - ${input.oppScoreStr.ifBlank { "0" }}）",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "打撃 ${batterDrafts.size}名 / 投球 ${pitcherDrafts.size}名（保存時に打席数・自責点の整合性を自動チェックします）",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
+        }
+
+        when (currentStep) {
+            0 -> StepWizardFooter(
+                secondaryActionText = "この内容で登録する",
+                secondaryEnabled = !isSaving && isEditReady,
+                onSecondaryAction = onSubmit,
+                primaryActionText = "次へ：打撃成績",
+                primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                onPrimaryAction = { currentStep = 1 },
+                applyNavigationBarsPadding = false
+            )
+            1 -> StepWizardFooter(
+                secondaryActionText = "戻る",
+                secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                onSecondaryAction = { currentStep = 0 },
+                primaryActionText = "次へ：投球・保存",
+                primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                onPrimaryAction = { currentStep = 2 },
+                applyNavigationBarsPadding = false
+            )
+            else -> StepWizardFooter(
+                secondaryActionText = "戻る",
+                secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                onSecondaryAction = { currentStep = 1 },
+                primaryActionText = "この内容で登録する",
+                primaryLeadingIcon = Icons.Outlined.Save,
+                primaryEnabled = isEditReady,
+                isPrimaryLoading = isSaving,
+                onPrimaryAction = onSubmit,
+                applyNavigationBarsPadding = false
+            )
         }
     }
 }
