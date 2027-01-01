@@ -13,15 +13,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.*
 import com.example.baseballscoresheet.ui.icons.outlined.DirectionsCar
+import com.example.baseballscoresheet.ui.icons.outlined.Save
 import com.example.baseballscoresheet.ui.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -251,8 +254,11 @@ fun DispatchPlanEditScreen(
     var guestAddCarIndex by remember { mutableStateOf<Int?>(null) }
     var driverEditCarIndex by remember { mutableStateOf<Int?>(null) }
 
-    // 2タブ切替（0: 基本・車両, 1: 乗車割当）
+    // 3ステップ切替（0: 予定・参加, 1: 車両選択, 2: 乗車割当）
     var activeTabIndex by rememberSaveable(planId) { mutableIntStateOf(0) }
+    val totalCapacity = remember(assignments, vehiclesById) {
+        assignments.sumOf { a -> DispatchLogic.effectiveCapacity(a, a.vehicleId?.let { vehiclesById[it] }) }
+    }
     // 乗車割当タブでフォーカス中の対象（0..assignments.lastIndex = 各車, -1 = 自力枠）
     var selectedTargetIndex by rememberSaveable(planId) { mutableIntStateOf(0) }
     // 「他車（または自力）に割当済みを隠す」トグル（既定ON）
@@ -291,6 +297,39 @@ fun DispatchPlanEditScreen(
                 }
             )
         },
+        bottomBar = {
+            when (activeTabIndex) {
+                0 -> StepWizardFooter(
+                    secondaryActionText = "キャンセル",
+                    onSecondaryAction = handleBack,
+                    primaryActionText = "次へ：車両選択",
+                    primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                    onPrimaryAction = { activeTabIndex = 1 }
+                )
+                1 -> StepWizardFooter(
+                    secondaryActionText = "戻る",
+                    secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    onSecondaryAction = { activeTabIndex = 0 },
+                    primaryActionText = "次へ：乗車割当",
+                    primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                    onPrimaryAction = {
+                        activeTabIndex = 2
+                        if (selectedTargetIndex < 0 && assignments.isNotEmpty()) {
+                            selectedTargetIndex = 0
+                        }
+                    }
+                )
+                else -> StepWizardFooter(
+                    secondaryActionText = "戻る",
+                    secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    onSecondaryAction = { activeTabIndex = 1 },
+                    primaryActionText = "保存",
+                    primaryLeadingIcon = Icons.Outlined.Save,
+                    isPrimaryLoading = isSaving,
+                    onPrimaryAction = ::saveAndExit
+                )
+            }
+        },
         modifier = modifier
     ) { innerPadding ->
         ResponsiveContentContainer(
@@ -300,36 +339,30 @@ fun DispatchPlanEditScreen(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-            PrimaryTabRow(selectedTabIndex = activeTabIndex) {
-                Tab(
-                    selected = activeTabIndex == 0,
-                    onClick = { activeTabIndex = 0 },
-                    text = {
-                        Text(
-                            text = "基本・車両 (${assignments.size}台)",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1
-                        )
+            StepWizardTabBar(
+                steps = listOf(
+                    StepWizardItem(
+                        label = "予定・参加",
+                        badgeText = "${effectiveParticipatingIds.size}名"
+                    ),
+                    StepWizardItem(
+                        label = "車両選択",
+                        badgeText = "${assignments.size}台",
+                        hasError = assignments.isNotEmpty() && totalCapacity < effectiveParticipatingIds.size
+                    ),
+                    StepWizardItem(
+                        label = "乗車割当",
+                        badgeText = if (unassignedPlayerIds.isNotEmpty()) "未${unassignedPlayerIds.size}" else "完了"
+                    )
+                ),
+                currentStep = activeTabIndex,
+                onStepSelected = { step ->
+                    activeTabIndex = step
+                    if (step == 2 && selectedTargetIndex < 0 && assignments.isNotEmpty()) {
+                        selectedTargetIndex = 0
                     }
-                )
-                Tab(
-                    selected = activeTabIndex == 1,
-                    onClick = {
-                        activeTabIndex = 1
-                        if (selectedTargetIndex < 0 && assignments.isNotEmpty()) {
-                            selectedTargetIndex = 0
-                        }
-                    },
-                    text = {
-                        val suffix = if (unassignedPlayerIds.isNotEmpty()) " (未${unassignedPlayerIds.size})" else " (完了)"
-                        Text(
-                            text = "乗車割当$suffix",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1
-                        )
-                    }
-                )
-            }
+                }
+            )
 
             if (activeTabIndex == 0) {
                 Column(
@@ -340,7 +373,7 @@ fun DispatchPlanEditScreen(
                         .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
                 ) {
-            // ── 1. 基本情報カード（新規時は展開、既存編集時はコンパクトサマリーに折りたたみ） ──
+            // ── 1. 基本情報カード（Step 1 では常時展開して即編集可能に） ──
             FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -553,6 +586,76 @@ fun DispatchPlanEditScreen(
                     }
                 }
             }
+                    Spacer(modifier = Modifier.height(AppSpacing.xl))
+                }
+            } else if (activeTabIndex == 1) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                ) {
+                    // リアルタイム座席キャパシティバー（参加人数 vs 確保定員）
+                    val participantCount = effectiveParticipatingIds.size
+                    val seatDiff = totalCapacity - participantCount
+                    val isShort = participantCount > 0 && seatDiff < 0
+                    val progress = if (participantCount > 0) {
+                        (totalCapacity.toFloat() / participantCount.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    FlatSectionCard(
+                        borderColor = if (isShort) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(AppSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "座席キャパシティ",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = when {
+                                        participantCount == 0 -> "確保定員 ${totalCapacity}席"
+                                        isShort -> "▲ 不足 ${-seatDiff}席"
+                                        seatDiff == 0 -> "ぴったり確保"
+                                        else -> "余裕 +${seatDiff}席"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isShort) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = "参加選手 ${participantCount}名 / 確保定員目安 ${totalCapacity}名（${assignments.size}台）",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (participantCount > 0) {
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    color = if (isShort) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                            }
+                        }
+                    }
 
             // ── 3. 配車する車セクション ──
             SectionLabel(

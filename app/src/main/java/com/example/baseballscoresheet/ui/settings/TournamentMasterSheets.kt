@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,8 @@ import com.example.baseballscoresheet.data.TournamentBattingOrderRule
 import com.example.baseballscoresheet.data.TournamentRuleConfig
 import com.example.baseballscoresheet.data.TournamentRuleLogic
 import com.example.baseballscoresheet.data.TournamentRulePreset
+import com.example.baseballscoresheet.ui.components.StepWizardItem
+import com.example.baseballscoresheet.ui.components.StepWizardTabBar
 import com.example.baseballscoresheet.data.TournamentRulePresets
 import com.example.baseballscoresheet.data.TournamentTieBreakerDefault
 import com.example.baseballscoresheet.theme.AppSpacing
@@ -491,6 +494,7 @@ private fun TournamentRuleEditSheet(
         BackHandler(enabled = hasUnsavedChanges) {
             showDiscardConfirm = true
         }
+        var currentTab by rememberSaveable(target) { mutableIntStateOf(0) }
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -532,270 +536,295 @@ private fun TournamentRuleEditSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
             ) {
-                // 定番プリセットから一括入力
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                Text(
-                    text = "定番プリセットを適用",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
+                // 上部共通：定番プリセットから一括入力
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
-                    TournamentRulePresets.ALL.forEach { preset ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { applyPreset(preset) },
-                            label = { Text(preset.displayName, maxLines = 1, softWrap = false) }
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = tournamentName,
-                onValueChange = { tournamentName = it },
-                label = { Text("大会名") },
-                placeholder = { Text("例: 春季大会、全日本学童予選") },
-                singleLine = true,
-                shape = AppInputFieldShape,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // 試合形式（通常 / Tボール / トスボール）
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                Text(
-                    text = "試合形式",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
-                    TournamentBallFormat.entries.forEach { format ->
-                        FilterChip(
-                            selected = ballFormat == format,
-                            onClick = { ballFormat = format },
-                            label = { Text(format.label, maxLines = 1, softWrap = false) }
-                        )
-                    }
-                }
-            }
-
-            // 打順ルール（通常 / DH制 / 全員打ち）
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                Text(
-                    text = "打順ルール",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
-                    TournamentBattingOrderRule.entries.forEach { orderRule ->
-                        FilterChip(
-                            selected = battingOrderRule == orderRule,
-                            onClick = { battingOrderRule = orderRule },
-                            label = { Text(orderRule.label, maxLines = 1, softWrap = false) }
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // 規定イニング数
-            RuleStepperRow(
-                label = "規定イニング数",
-                valueText = "${maxInnings}回",
-                onDecrement = {
-                    if (maxInnings > TournamentRuleConfig.MIN_INNINGS) maxInnings -= 1
-                },
-                onIncrement = {
-                    if (maxInnings < TournamentRuleConfig.MAX_INNINGS) maxInnings += 1
-                }
-            )
-
-            // 試合制限時間
-            RuleStepperRow(
-                label = "試合制限時間",
-                valueText = "${durationMinutes}分",
-                onDecrement = {
-                    durationMinutes = (durationMinutes - 5).coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
-                    if (noNewInningMinutes > durationMinutes) {
-                        noNewInningMinutes = durationMinutes
-                    }
-                },
-                onIncrement = {
-                    durationMinutes = (durationMinutes + 5).coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
-                }
-            )
-
-            // 新イニング突入不可ライン（任意）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "新イニング突入不可ライン",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "指定経過分以降は新しいイニングに入らない",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "定番プリセットを適用",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                Switch(
-                    checked = noNewInningEnabled,
-                    onCheckedChange = { enabled ->
-                        noNewInningEnabled = enabled
-                        if (enabled && noNewInningMinutes > durationMinutes) {
-                            noNewInningMinutes = (durationMinutes - 10)
-                                .coerceAtLeast(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        TournamentRulePresets.ALL.forEach { preset ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { applyPreset(preset) },
+                                label = { Text(preset.displayName, maxLines = 1, softWrap = false) }
+                            )
                         }
                     }
-                )
-            }
-            if (noNewInningEnabled) {
-                RuleStepperRow(
-                    label = "突入不可ライン（経過分）",
-                    valueText = "${noNewInningMinutes}分",
-                    onDecrement = {
-                        noNewInningMinutes = (noNewInningMinutes - 5)
-                            .coerceAtLeast(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES)
-                    },
-                    onIncrement = {
-                        noNewInningMinutes = (noNewInningMinutes + 5).coerceAtMost(durationMinutes)
-                    }
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // 投手球数制限
-            RuleStepperRow(
-                label = "投手 警告球数（0でなし）",
-                valueText = if (pitchLimitWarning > 0) "${pitchLimitWarning}球" else "なし",
-                onDecrement = { pitchLimitWarning = (pitchLimitWarning - 5).coerceAtLeast(0) },
-                onIncrement = {
-                    val next = (pitchLimitWarning + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)
-                    pitchLimitWarning = next
-                    if (pitchLimitMax in 1 until next) {
-                        pitchLimitMax = next
-                    }
                 }
-            )
-            RuleStepperRow(
-                label = "投手 上限球数（0でなし）",
-                valueText = if (pitchLimitMax > 0) "${pitchLimitMax}球" else "なし",
-                onDecrement = {
-                    pitchLimitMax = (pitchLimitMax - 5).coerceAtLeast(0)
-                    if (pitchLimitMax == 0) {
-                        pitchLimitWarning = 0
-                    } else if (pitchLimitMax < pitchLimitWarning) {
-                        pitchLimitWarning = pitchLimitMax
-                    }
-                },
-                onIncrement = {
-                    pitchLimitMax = (pitchLimitMax + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)
-                }
-            )
 
-            // 得点交代ルール（0でなし）
-            RuleStepperRow(
-                label = "得点交代ルール（0でなし）",
-                valueText = if (changeRuleRunsLimit > 0) "${changeRuleRunsLimit}点交代" else "なし",
-                onDecrement = { changeRuleRunsLimit = (changeRuleRunsLimit - 1).coerceAtLeast(0) },
-                onIncrement = {
-                    changeRuleRunsLimit = (changeRuleRunsLimit + 1)
-                        .coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
-                }
-            )
-
-            // 打者一巡で攻守交代
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "打者一巡で攻守交代",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "1イニング打者一巡で攻守交代する",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = batterAroundChangeEnabled,
-                    onCheckedChange = { batterAroundChangeEnabled = it }
+                StepWizardTabBar(
+                    steps = listOf(
+                        StepWizardItem(label = "基本・時間"),
+                        StepWizardItem(label = "特殊ルール・球数")
+                    ),
+                    currentStep = currentTab,
+                    onStepSelected = { currentTab = it },
+                    showStepNumbers = false
                 )
-            }
 
-            // タイブレーク方式のデフォルト
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                Text(
-                    text = "タイブレーク既定方式",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
+                Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
                 ) {
-                    TournamentTieBreakerDefault.entries.forEach { tb ->
-                        FilterChip(
-                            selected = tieBreakerDefault == tb,
-                            onClick = { tieBreakerDefault = tb },
-                            label = { Text(tb.label, maxLines = 1, softWrap = false) }
+                    if (currentTab == 0) {
+                        OutlinedTextField(
+                            value = tournamentName,
+                            onValueChange = { tournamentName = it },
+                            label = { Text("大会名") },
+                            placeholder = { Text("例: 春季大会、全日本学童予選") },
+                            singleLine = true,
+                            shape = AppInputFieldShape,
+                            modifier = Modifier.fillMaxWidth()
                         )
+
+                        // 試合形式（通常 / Tボール / トスボール）
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Text(
+                                text = "試合形式",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                TournamentBallFormat.entries.forEach { format ->
+                                    FilterChip(
+                                        selected = ballFormat == format,
+                                        onClick = { ballFormat = format },
+                                        label = { Text(format.label, maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // 規定イニング数
+                        RuleStepperRow(
+                            label = "規定イニング数",
+                            valueText = "${maxInnings}回",
+                            onDecrement = {
+                                if (maxInnings > TournamentRuleConfig.MIN_INNINGS) maxInnings -= 1
+                            },
+                            onIncrement = {
+                                if (maxInnings < TournamentRuleConfig.MAX_INNINGS) maxInnings += 1
+                            }
+                        )
+
+                        // 試合制限時間
+                        RuleStepperRow(
+                            label = "試合制限時間",
+                            valueText = "${durationMinutes}分",
+                            onDecrement = {
+                                durationMinutes = (durationMinutes - 5).coerceAtLeast(TournamentRuleConfig.MIN_DURATION_MINUTES)
+                                if (noNewInningMinutes > durationMinutes) {
+                                    noNewInningMinutes = durationMinutes
+                                }
+                            },
+                            onIncrement = {
+                                durationMinutes = (durationMinutes + 5).coerceAtMost(TournamentRuleConfig.MAX_DURATION_MINUTES)
+                            }
+                        )
+
+                        // 新イニング突入不可ライン（任意）
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "新イニング突入不可ライン",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "指定経過分以降は新しいイニングに入らない",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = noNewInningEnabled,
+                                onCheckedChange = { enabled ->
+                                    noNewInningEnabled = enabled
+                                    if (enabled && noNewInningMinutes > durationMinutes) {
+                                        noNewInningMinutes = (durationMinutes - 10)
+                                            .coerceAtLeast(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES)
+                                    }
+                                }
+                            )
+                        }
+                        if (noNewInningEnabled) {
+                            RuleStepperRow(
+                                label = "突入不可ライン（経過分）",
+                                valueText = "${noNewInningMinutes}分",
+                                onDecrement = {
+                                    noNewInningMinutes = (noNewInningMinutes - 5)
+                                        .coerceAtLeast(TournamentRuleConfig.MIN_NO_NEW_INNING_MINUTES)
+                                },
+                                onIncrement = {
+                                    noNewInningMinutes = (noNewInningMinutes + 5).coerceAtMost(durationMinutes)
+                                }
+                            )
+                        }
+                    } else {
+                        // 打順ルール（通常 / DH制 / 全員打ち）
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Text(
+                                text = "打順ルール",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                TournamentBattingOrderRule.entries.forEach { orderRule ->
+                                    FilterChip(
+                                        selected = battingOrderRule == orderRule,
+                                        onClick = { battingOrderRule = orderRule },
+                                        label = { Text(orderRule.label, maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // 打者一巡で攻守交代
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "打者一巡で攻守交代",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "1イニング打者一巡で攻守交代する",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = batterAroundChangeEnabled,
+                                onCheckedChange = { batterAroundChangeEnabled = it }
+                            )
+                        }
+
+                        // 得点交代ルール（0でなし）
+                        RuleStepperRow(
+                            label = "得点交代ルール（0でなし）",
+                            valueText = if (changeRuleRunsLimit > 0) "${changeRuleRunsLimit}点交代" else "なし",
+                            onDecrement = { changeRuleRunsLimit = (changeRuleRunsLimit - 1).coerceAtLeast(0) },
+                            onIncrement = {
+                                changeRuleRunsLimit = (changeRuleRunsLimit + 1)
+                                    .coerceAtMost(TournamentRuleConfig.MAX_CHANGE_RULE_RUNS)
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // 投手球数制限
+                        RuleStepperRow(
+                            label = "投手 警告球数（0でなし）",
+                            valueText = if (pitchLimitWarning > 0) "${pitchLimitWarning}球" else "なし",
+                            onDecrement = { pitchLimitWarning = (pitchLimitWarning - 5).coerceAtLeast(0) },
+                            onIncrement = {
+                                val next = (pitchLimitWarning + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)
+                                pitchLimitWarning = next
+                                if (pitchLimitMax in 1 until next) {
+                                    pitchLimitMax = next
+                                }
+                            }
+                        )
+                        RuleStepperRow(
+                            label = "投手 上限球数（0でなし）",
+                            valueText = if (pitchLimitMax > 0) "${pitchLimitMax}球" else "なし",
+                            onDecrement = {
+                                pitchLimitMax = (pitchLimitMax - 5).coerceAtLeast(0)
+                                if (pitchLimitMax == 0) {
+                                    pitchLimitWarning = 0
+                                } else if (pitchLimitMax < pitchLimitWarning) {
+                                    pitchLimitWarning = pitchLimitMax
+                                }
+                            },
+                            onIncrement = {
+                                pitchLimitMax = (pitchLimitMax + 5).coerceAtMost(TournamentRuleConfig.MAX_PITCH_LIMIT)
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // タイブレーク方式のデフォルト
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Text(
+                                text = "タイブレーク既定方式",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                            ) {
+                                TournamentTieBreakerDefault.entries.forEach { tb ->
+                                    FilterChip(
+                                        selected = tieBreakerDefault == tb,
+                                        onClick = { tieBreakerDefault = tb },
+                                        label = { Text(tb.label, maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                            }
+                            com.example.baseballscoresheet.ui.components.MercyRulesEditorSection(
+                                mercyRules = mercyRules,
+                                onChange = { mercyRules = it },
+                                modifier = Modifier.padding(top = AppSpacing.xs),
+                                maxInnings = maxInnings
+                            )
+                        }
+
+                        if (onClearRule != null) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            OutlinedButton(
+                                onClick = onClearRule,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "この大会のルール紐づけを解除",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
                 }
-                com.example.baseballscoresheet.ui.components.MercyRulesEditorSection(
-                    mercyRules = mercyRules,
-                    onChange = { mercyRules = it },
-                    modifier = Modifier.padding(top = AppSpacing.xs),
-                    maxInnings = maxInnings
-                )
-            }
-
-            if (onClearRule != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                OutlinedButton(
-                    onClick = onClearRule,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "この大会のルール紐づけを解除",
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
             }
         }
 

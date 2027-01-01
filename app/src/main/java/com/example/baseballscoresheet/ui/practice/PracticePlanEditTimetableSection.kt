@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.ui.practice
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.example.baseballscoresheet.ui.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Share
@@ -28,19 +30,156 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeItem
 import com.example.baseballscoresheet.data.PracticeItemType
+import com.example.baseballscoresheet.theme.AppSpacing
+
+/**
+ * タイムテーブル編集（Step 2）最上部に表示する1行コンパクトサマリーバー。
+ * タップで Step 1（基本・参加）へ戻る。
+ */
+@Composable
+internal fun PracticeStep2SummaryBar(
+    date: String,
+    startTime: String,
+    endTime: String,
+    location: String,
+    playerCount: Int,
+    coachCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val timeText = if (startTime.isNotBlank() && endTime.isNotBlank()) "$startTime〜$endTime" else startTime.ifBlank { "時間未定" }
+    val summary = buildString {
+        append(date.ifBlank { "日付未定" })
+        append(" ・ ")
+        append(timeText)
+        if (location.isNotBlank()) {
+            append(" ・ ")
+            append(location)
+        }
+        append(" ・ 選手${playerCount}名/指導者${coachCount}名")
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.lg)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = "基本情報を編集",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 総時間に対するメニュー配分バー（使用分数 / 総分数・残り / 超過）。
+ */
+@Composable
+internal fun PracticeDurationAllocationBar(
+    usedMinutes: Int,
+    totalMinutes: Int?,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.lg)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            if (totalMinutes != null && totalMinutes > 0) {
+                val diff = totalMinutes - usedMinutes
+                val isOver = diff < 0
+                val progress = (usedMinutes.toFloat() / totalMinutes.toFloat()).coerceIn(0f, 1f)
+                val statusColor = when {
+                    isOver -> MaterialTheme.colorScheme.error
+                    diff == 0 -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val diffLabel = when {
+                    isOver -> "▲ 超過 ${-diff}分"
+                    diff == 0 -> "ぴったり配分"
+                    else -> "残り ${diff}分"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "時間配分 ${usedMinutes}分 / ${totalMinutes}分",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = diffLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = if (isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                )
+            } else {
+                Text(
+                    text = "合計メニュー時間：${usedMinutes}分（終了時刻を設定すると残り時間を表示します）",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PracticeTimetableHeader(

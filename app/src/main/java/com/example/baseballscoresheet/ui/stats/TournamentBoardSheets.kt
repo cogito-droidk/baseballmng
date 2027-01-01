@@ -22,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -48,6 +51,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +73,11 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.NumberStepperRow
+import com.example.baseballscoresheet.ui.components.StepWizardFooter
+import com.example.baseballscoresheet.ui.components.StepWizardItem
+import com.example.baseballscoresheet.ui.components.StepWizardTabBar
 import com.example.baseballscoresheet.ui.components.UnsavedChangesDialog
 import com.example.baseballscoresheet.ui.icons.outlined.DragHandle
 import java.util.UUID
@@ -233,42 +241,101 @@ fun TournamentBoardCreateSheet(
         }
     }
 
+    var currentStep by rememberSaveable(initialBoardId, initialBoardUpdatedAt) { mutableIntStateOf(0) }
+
     Dialog(
         onDismissRequest = requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)
     ) {
         BackHandler(enabled = true) { requestDismiss() }
-        Scaffold(topBar = { BoardCreateTopAppBar(isEditing, requestDismiss, handleSave) }) { innerPadding ->
+        Scaffold(
+            topBar = { BoardCreateTopAppBar(isEditing, requestDismiss, handleSave) },
+            bottomBar = {
+                when (currentStep) {
+                    0 -> StepWizardFooter(
+                        secondaryActionText = "キャンセル",
+                        onSecondaryAction = requestDismiss,
+                        primaryActionText = "次へ：参加チーム",
+                        primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                        onPrimaryAction = { currentStep = 1 }
+                    )
+                    1 -> StepWizardFooter(
+                        secondaryActionText = "戻る",
+                        secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        onSecondaryAction = { currentStep = 0 },
+                        primaryActionText = "次へ：組合せ確認",
+                        primaryTrailingIcon = Icons.AutoMirrored.Outlined.ArrowForward,
+                        onPrimaryAction = { currentStep = 2 }
+                    )
+                    else -> StepWizardFooter(
+                        secondaryActionText = "戻る",
+                        secondaryLeadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        onSecondaryAction = { currentStep = 1 },
+                        primaryActionText = if (isEditing) "保存" else "作成",
+                        primaryLeadingIcon = Icons.Outlined.Check,
+                        isPrimaryLoading = isSubmitting,
+                        onPrimaryAction = handleSave
+                    )
+                }
+            }
+        ) { innerPadding ->
             val scrollState = rememberScrollState()
             LaunchedEffect(validationError) { if (validationError != null) scrollState.animateScrollTo(0) }
+            LaunchedEffect(currentStep) { scrollState.scrollTo(0) }
             Column(
-                modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScroll(scrollState)
-                    .navigationBarsPadding().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
             ) {
-                BoardCreateFormBody(
-                    myTeam, savedTournaments, seasons, isEditing, validationError,
-                    onClearValidationError = { validationError = null },
-                    boardType = boardType, onBoardTypeChange = { boardType = it; validationError = null },
-                    selectedSeasonId = selectedSeasonId, onSeasonChange = { selectedSeasonId = it },
-                    tournamentName = tournamentName,
-                    onTournamentNameChange = { next -> tournamentName = next; if (!isTitleManuallyEdited) title = next },
-                    title = title,
-                    onTitleChange = { next -> title = next; isTitleManuallyEdited = next.isNotBlank() },
-                    pointRule = pointRule, onPointRuleChange = { pointRule = it },
-                    bracketSize = bracketSize, onBracketSizeChange = { bracketSize = it; validationError = null },
-                    teamSearchQuery = teamSearchQuery, onTeamSearchQueryChange = { teamSearchQuery = it },
-                    filteredOpponents = filteredOpponents,
-                    selectedMasterOpponentIds = selectedMasterOpponentIds, manualTeams = manualTeams,
-                    manualTeamName = manualTeamName, onManualTeamNameChange = { manualTeamName = it },
-                    onAddFromSearch = { query -> tryAddManualTeam(query) { teamSearchQuery = "" } },
-                    onAddManual = { tryAddManualTeam(manualTeamName) { manualTeamName = "" } },
-                    assembledTeams = assembledTeams, seedTeamIds = seedTeamIds, teamOrderIds = teamOrderIds,
-                    shortNameOverrides = shortNameOverrides.value,
-                    onShortNameChange = { id, v -> shortNameOverrides.value = shortNameOverrides.value + (id to v.take(4)) },
-                    moveTeamToIndex = moveTeamToIndex, moveTeam = moveTeam,
-                    bracketPreviewMatches = bracketPreviewMatches
+                StepWizardTabBar(
+                    steps = listOf(
+                        StepWizardItem(label = "大会・形式"),
+                        StepWizardItem(
+                            label = "参加チーム",
+                            badgeText = "${assembledTeams.size}チーム"
+                        ),
+                        StepWizardItem(label = "組合せ確認")
+                    ),
+                    currentStep = currentStep,
+                    onStepSelected = { currentStep = it }
                 )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                ) {
+                    BoardCreateFormBody(
+                        currentStep = currentStep,
+                        myTeam = myTeam,
+                        savedTournaments = savedTournaments,
+                        seasons = seasons,
+                        isEditing = isEditing,
+                        validationError = validationError,
+                        onClearValidationError = { validationError = null },
+                        boardType = boardType, onBoardTypeChange = { boardType = it; validationError = null },
+                        selectedSeasonId = selectedSeasonId, onSeasonChange = { selectedSeasonId = it },
+                        tournamentName = tournamentName,
+                        onTournamentNameChange = { next -> tournamentName = next; if (!isTitleManuallyEdited) title = next },
+                        title = title,
+                        onTitleChange = { next -> title = next; isTitleManuallyEdited = next.isNotBlank() },
+                        pointRule = pointRule, onPointRuleChange = { pointRule = it },
+                        bracketSize = bracketSize, onBracketSizeChange = { bracketSize = it; validationError = null },
+                        teamSearchQuery = teamSearchQuery, onTeamSearchQueryChange = { teamSearchQuery = it },
+                        filteredOpponents = filteredOpponents,
+                        selectedMasterOpponentIds = selectedMasterOpponentIds, manualTeams = manualTeams,
+                        manualTeamName = manualTeamName, onManualTeamNameChange = { manualTeamName = it },
+                        onAddFromSearch = { query -> tryAddManualTeam(query) { teamSearchQuery = "" } },
+                        onAddManual = { tryAddManualTeam(manualTeamName) { manualTeamName = "" } },
+                        assembledTeams = assembledTeams, seedTeamIds = seedTeamIds, teamOrderIds = teamOrderIds,
+                        shortNameOverrides = shortNameOverrides.value,
+                        onShortNameChange = { id, v -> shortNameOverrides.value = shortNameOverrides.value + (id to v.take(4)) },
+                        moveTeamToIndex = moveTeamToIndex, moveTeam = moveTeam,
+                        bracketPreviewMatches = bracketPreviewMatches
+                    )
+                }
             }
         }
         if (showDiscardConfirm) {
@@ -308,6 +375,7 @@ private fun createManualBoardTeam(trimmedName: String): BoardTeam =
 @Suppress("LongParameterList")
 @Composable
 private fun BoardCreateFormBody(
+    currentStep: Int,
     myTeam: Team,
     savedTournaments: List<String>,
     seasons: List<TeamSeason>,
@@ -345,65 +413,131 @@ private fun BoardCreateFormBody(
     bracketPreviewMatches: List<BoardMatchResult>
 ) {
     validationError?.let { BoardValidationErrorBanner(it) }
-    BoardBasicSettingsSection(
-        boardType = boardType,
-        isEditing = isEditing,
-        onBoardTypeChange = onBoardTypeChange,
-        seasons = seasons,
-        selectedSeasonId = selectedSeasonId,
-        onSeasonChange = onSeasonChange,
-        savedTournaments = savedTournaments,
-        tournamentName = tournamentName,
-        onTournamentNameChange = onTournamentNameChange,
-        title = title,
-        onTitleChange = onTitleChange
-    )
-    BoardFormatSettingsSection(
-        boardType = boardType,
-        pointRule = pointRule,
-        onPointRuleChange = onPointRuleChange,
-        bracketSize = bracketSize,
-        assembledTeamCount = assembledTeams.size,
-        onBracketSizeChange = onBracketSizeChange
-    )
-    HorizontalDivider()
-    BoardTeamSelectionSection(
-        myTeam = myTeam,
-        assembledTeamCount = assembledTeams.size,
-        teamSearchQuery = teamSearchQuery,
-        onTeamSearchQueryChange = onTeamSearchQueryChange,
-        filteredOpponents = filteredOpponents,
-        selectedMasterOpponentIds = selectedMasterOpponentIds,
-        onToggleOpponent = { oppId, selected ->
-            if (selected) selectedMasterOpponentIds.remove(oppId) else selectedMasterOpponentIds.add(oppId)
-            onClearValidationError()
-        },
-        manualTeamName = manualTeamName,
-        onManualTeamNameChange = onManualTeamNameChange,
-        onAddFromSearch = onAddFromSearch,
-        onAddManual = onAddManual
-    )
-    if (assembledTeams.isNotEmpty()) {
-        BoardTeamOrderListSection(
-            boardType = boardType,
-            assembledTeams = assembledTeams,
-            seedTeamIds = seedTeamIds,
-            shortNameOverrides = shortNameOverrides,
-            onShortNameChange = onShortNameChange,
-            moveTeamToIndex = moveTeamToIndex,
-            moveTeam = moveTeam,
-            onRemoveTeam = { team ->
-                if (team.linkedTeamId != null) {
-                    selectedMasterOpponentIds.remove(team.linkedTeamId)
-                } else {
-                    manualTeams.removeAll { it.id == team.id }
-                }
-                seedTeamIds.remove(team.id)
-                teamOrderIds.remove(team.id)
-                onClearValidationError()
+    when (currentStep) {
+        0 -> {
+            BoardBasicSettingsSection(
+                boardType = boardType,
+                isEditing = isEditing,
+                onBoardTypeChange = onBoardTypeChange,
+                seasons = seasons,
+                selectedSeasonId = selectedSeasonId,
+                onSeasonChange = onSeasonChange,
+                savedTournaments = savedTournaments,
+                tournamentName = tournamentName,
+                onTournamentNameChange = onTournamentNameChange,
+                title = title,
+                onTitleChange = onTitleChange
+            )
+            BoardFormatSettingsSection(
+                boardType = boardType,
+                pointRule = pointRule,
+                onPointRuleChange = onPointRuleChange,
+                bracketSize = bracketSize,
+                assembledTeamCount = assembledTeams.size,
+                onBracketSizeChange = onBracketSizeChange
+            )
+        }
+        1 -> {
+            BoardTeamSelectionSection(
+                myTeam = myTeam,
+                assembledTeamCount = assembledTeams.size,
+                teamSearchQuery = teamSearchQuery,
+                onTeamSearchQueryChange = onTeamSearchQueryChange,
+                filteredOpponents = filteredOpponents,
+                selectedMasterOpponentIds = selectedMasterOpponentIds,
+                onToggleOpponent = { oppId, selected ->
+                    if (selected) selectedMasterOpponentIds.remove(oppId) else selectedMasterOpponentIds.add(oppId)
+                    onClearValidationError()
+                },
+                manualTeamName = manualTeamName,
+                onManualTeamNameChange = onManualTeamNameChange,
+                onAddFromSearch = onAddFromSearch,
+                onAddManual = onAddManual
+            )
+            if (assembledTeams.isNotEmpty()) {
+                BoardTeamOrderListSection(
+                    boardType = boardType,
+                    assembledTeams = assembledTeams,
+                    seedTeamIds = seedTeamIds,
+                    shortNameOverrides = shortNameOverrides,
+                    onShortNameChange = onShortNameChange,
+                    moveTeamToIndex = moveTeamToIndex,
+                    moveTeam = moveTeam,
+                    onRemoveTeam = { team ->
+                        if (team.linkedTeamId != null) {
+                            selectedMasterOpponentIds.remove(team.linkedTeamId)
+                        } else {
+                            manualTeams.removeAll { it.id == team.id }
+                        }
+                        seedTeamIds.remove(team.id)
+                        teamOrderIds.remove(team.id)
+                        onClearValidationError()
+                    }
+                )
             }
-        )
+        }
+        else -> {
+            if (boardType == TournamentBoardType.BRACKET) {
+                if (assembledTeams.isNotEmpty()) {
+                    BoardTeamOrderListSection(
+                        boardType = boardType,
+                        assembledTeams = assembledTeams,
+                        seedTeamIds = seedTeamIds,
+                        shortNameOverrides = shortNameOverrides,
+                        onShortNameChange = onShortNameChange,
+                        moveTeamToIndex = moveTeamToIndex,
+                        moveTeam = moveTeam,
+                        onRemoveTeam = { team ->
+                            if (team.linkedTeamId != null) {
+                                selectedMasterOpponentIds.remove(team.linkedTeamId)
+                            } else {
+                                manualTeams.removeAll { it.id == team.id }
+                            }
+                            seedTeamIds.remove(team.id)
+                            teamOrderIds.remove(team.id)
+                            onClearValidationError()
+                        }
+                    )
+                }
+                BoardBracketPreviewSection(boardType, assembledTeams, bracketSize, seedTeamIds, bracketPreviewMatches)
+            } else {
+                val n = assembledTeams.size
+                val matchCount = if (n >= 2) n * (n - 1) / 2 else 0
+                FlatSectionCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(AppSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    ) {
+                        Text(
+                            text = "総当たりリーグ概要",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "タイトル：${title.ifBlank { tournamentName.ifBlank { "未入力" } }}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = "参加チーム：${n}チーム / 総試合数：${matchCount}試合（勝点ルール：${pointRule.label}）",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (assembledTeams.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            assembledTeams.forEachIndexed { idx, team ->
+                                Text(
+                                    text = "${idx + 1}. ${team.name}（${team.shortName}）",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
-    BoardBracketPreviewSection(boardType, assembledTeams, bracketSize, seedTeamIds, bracketPreviewMatches)
 }
 
