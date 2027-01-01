@@ -1,8 +1,11 @@
 package com.example.baseballscoresheet.ui.team
 
 import com.example.baseballscoresheet.ui.components.AppInputFieldShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -20,10 +25,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +52,10 @@ import com.example.baseballscoresheet.ui.components.AppFormBottomSheet
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.DivisionMultiSelectRow
+import com.example.baseballscoresheet.ui.components.StepWizardItem
+import com.example.baseballscoresheet.ui.components.StepWizardTabBar
+import com.example.baseballscoresheet.ui.getMultiColorBrush
+import com.example.baseballscoresheet.ui.toPositionShortMulti
 
 internal data class PlayerFormInput(
     val name: String,
@@ -103,7 +115,24 @@ internal fun PlayerEditDialog(
             }
         }
     }
+    var currentTab by remember { mutableIntStateOf(0) }
     val positionsList = PositionUtils.selectionList
+    val previewPlayer = remember(
+        playerName, playerKana, playerNum, playerGrade,
+        playerIsActive, throwBat, selectedPositions.toList()
+    ) {
+        Player(
+            id = editingPlayer?.id ?: 0L,
+            teamId = editingPlayer?.teamId ?: 0L,
+            name = playerName.ifBlank { "選手名プレビュー" },
+            kana = playerKana,
+            defaultUniformNumber = playerNum.toIntOrNull() ?: -1,
+            grade = playerGrade,
+            isActive = playerIsActive,
+            throwBat = throwBat,
+            defaultPosition = selectedPositions.joinToString(",")
+        )
+    }
 
     AppFormBottomSheet(
         title = if (editingPlayer != null) "選手情報の変更" else "選手登録",
@@ -128,201 +157,223 @@ internal fun PlayerEditDialog(
             }
         }
     ) {
-        OutlinedTextField(
-            value = playerName,
-            onValueChange = { playerName = it },
-            label = { Text("選手名 (例: 山田 太郎)") },
-            singleLine = true,
-            shape = AppInputFieldShape,
-            modifier = Modifier.fillMaxWidth()
-        )
+        PlayerMiniPreviewCard(previewPlayer = previewPlayer)
+
         Spacer(modifier = Modifier.height(AppSpacing.sm))
-        OutlinedTextField(
-            value = playerKana,
-            onValueChange = { playerKana = it },
-            label = { Text("ふりがな (例: やまだ たろう)") },
-            singleLine = true,
-            shape = AppInputFieldShape,
-            modifier = Modifier.fillMaxWidth()
+
+        StepWizardTabBar(
+            steps = listOf(
+                StepWizardItem(label = "基本", hasError = playerName.isBlank()),
+                StepWizardItem(label = "守備・投打"),
+                StepWizardItem(label = "所属・在籍")
+            ),
+            currentStep = currentTab,
+            onStepSelected = { currentTab = it },
+            showStepNumbers = true
         )
-        Spacer(modifier = Modifier.height(AppSpacing.sm))
-        OutlinedTextField(
-            value = playerNum,
-            onValueChange = { input ->
-                playerNum = input.filter { it.isDigit() }
-            },
-            label = { Text("背番号 (空欄で背番号なし)") },
-            singleLine = true,
-            shape = AppInputFieldShape,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
+
         Spacer(modifier = Modifier.height(AppSpacing.md))
 
-        Text("学年", style = MaterialTheme.typography.labelLarge)
-        Spacer(modifier = Modifier.height(AppSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            playerGradeOptions.forEach { g ->
-                FilterChip(
-                    selected = playerGrade == g,
-                    onClick = {
-                        playerGrade = g
-                        if (g == Player.GRADE_PRE_ENROLLED) {
-                            playerExcludeFromPractice = true
-                        } else if (editingPlayer == null) {
-                            playerExcludeFromPractice = false
-                        }
+        when (currentTab) {
+            0 -> {
+                OutlinedTextField(
+                    value = playerName,
+                    onValueChange = { playerName = it },
+                    label = { Text("選手名 (例: 山田 太郎)") },
+                    singleLine = true,
+                    shape = AppInputFieldShape,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
+                OutlinedTextField(
+                    value = playerKana,
+                    onValueChange = { playerKana = it },
+                    label = { Text("ふりがな (例: やまだ たろう)") },
+                    singleLine = true,
+                    shape = AppInputFieldShape,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
+                OutlinedTextField(
+                    value = playerNum,
+                    onValueChange = { input ->
+                        playerNum = input.filter { it.isDigit() }
                     },
-                    label = {
-                        Text(
-                            text = g,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
-                    }
+                    label = { Text("背番号 (空欄で背番号なし)") },
+                    singleLine = true,
+                    shape = AppInputFieldShape,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
                 )
-            }
-        }
-        Spacer(modifier = Modifier.height(AppSpacing.sm))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    playerIsActive = !playerIsActive
-                    if (!playerIsActive) playerExcludeFromPractice = true
-                }
-                .padding(vertical = AppSpacing.xs)
-        ) {
-            Checkbox(
-                checked = playerIsActive,
-                onCheckedChange = { checked ->
-                    playerIsActive = checked
-                    if (!checked) playerExcludeFromPractice = true
-                }
-            )
-            Column {
-                Text(
-                    text = "この年度でチームに在籍中",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "OFFにすると移行済・卒団扱いとなり、今後のスタメン・練習既定から外れます",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (playerIsActive) 1f else 0.5f)
-                .clickable(enabled = playerIsActive) {
-                    playerExcludeFromPractice = !playerExcludeFromPractice
-                }
-                .padding(vertical = AppSpacing.xs)
-        ) {
-            Checkbox(
-                checked = playerExcludeFromPractice || !playerIsActive,
-                enabled = playerIsActive,
-                onCheckedChange = { playerExcludeFromPractice = it }
-            )
-            Column {
-                Text(
-                    text = "練習メニューの既定参加から除外",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "未入団・スポット参加メンバー向け（練習画面で必要時のみ展開して選択）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(AppSpacing.md))
+                Spacer(modifier = Modifier.height(AppSpacing.md))
 
-        Text("得意ポジション (複数選択可)", style = MaterialTheme.typography.labelLarge)
-        Spacer(modifier = Modifier.height(AppSpacing.xs))
-        Column {
-            positionsList.chunked(3).forEach { rowList ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                Text("学年", style = MaterialTheme.typography.labelLarge)
+                Spacer(modifier = Modifier.height(AppSpacing.xs))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    rowList.forEach { pos ->
+                    playerGradeOptions.forEach { g ->
                         FilterChip(
-                            selected = selectedPositions.contains(pos),
+                            selected = playerGrade == g,
                             onClick = {
-                                if (selectedPositions.contains(pos)) {
-                                    selectedPositions.remove(pos)
-                                } else {
-                                    selectedPositions.add(pos)
+                                playerGrade = g
+                                if (g == Player.GRADE_PRE_ENROLLED) {
+                                    playerExcludeFromPractice = true
+                                } else if (editingPlayer == null) {
+                                    playerExcludeFromPractice = false
                                 }
                             },
                             label = {
                                 Text(
-                                    text = PositionUtils.toJapanese[pos] ?: pos,
+                                    text = g,
                                     style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 1
                                 )
-                            },
-                            modifier = Modifier.weight(1f)
+                            }
                         )
-                    }
-                    if (rowList.size < 3) {
-                        Spacer(modifier = Modifier.weight((3 - rowList.size).toFloat()))
                     }
                 }
             }
-        }
-
-        if (teamDivisions.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(AppSpacing.md))
-            Text("所属部門・クラス（複数選択可）", style = MaterialTheme.typography.labelLarge)
-            Spacer(modifier = Modifier.height(AppSpacing.xs))
-            DivisionMultiSelectRow(
-                divisions = teamDivisions,
-                selectedDivisionIds = selectedDivisionIds.toList(),
-                onToggle = { divId ->
-                    if (divId in selectedDivisionIds) {
-                        selectedDivisionIds.remove(divId)
-                    } else {
-                        selectedDivisionIds.add(divId)
+            1 -> {
+                Text("得意ポジション (複数選択可)", style = MaterialTheme.typography.labelLarge)
+                Spacer(modifier = Modifier.height(AppSpacing.xs))
+                Column {
+                    positionsList.chunked(3).forEach { rowList ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            rowList.forEach { pos ->
+                                FilterChip(
+                                    selected = selectedPositions.contains(pos),
+                                    onClick = {
+                                        if (selectedPositions.contains(pos)) {
+                                            selectedPositions.remove(pos)
+                                        } else {
+                                            selectedPositions.add(pos)
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = PositionUtils.toJapanese[pos] ?: pos,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowList.size < 3) {
+                                Spacer(modifier = Modifier.weight((3 - rowList.size).toFloat()))
+                            }
+                        }
                     }
                 }
-            )
-        }
 
-        Spacer(modifier = Modifier.height(AppSpacing.md))
-        Text("利き腕・打席", style = MaterialTheme.typography.labelLarge)
-        Spacer(modifier = Modifier.height(AppSpacing.xs))
-        Column {
-            playerThrowBatOptions.chunked(2).forEach { rowList ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    rowList.forEach { option ->
+                Spacer(modifier = Modifier.height(AppSpacing.md))
+                Text("利き腕・打席", style = MaterialTheme.typography.labelLarge)
+                Spacer(modifier = Modifier.height(AppSpacing.xs))
+                Column {
+                    playerThrowBatOptions.chunked(2).forEach { rowList ->
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clickable { throwBat = option }
-                                .padding(vertical = AppSpacing.xs)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
                         ) {
-                            RadioButton(
-                                selected = (throwBat == option),
-                                onClick = { throwBat = option }
-                            )
-                            Text(text = option, style = MaterialTheme.typography.bodyMedium)
+                            rowList.forEach { option ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clickable { throwBat = option }
+                                        .padding(vertical = AppSpacing.xs)
+                                ) {
+                                    RadioButton(
+                                        selected = (throwBat == option),
+                                        onClick = { throwBat = option }
+                                    )
+                                    Text(text = option, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
                         }
+                    }
+                }
+            }
+            else -> {
+                if (teamDivisions.isNotEmpty()) {
+                    Text("所属部門・クラス（複数選択可）", style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.height(AppSpacing.xs))
+                    DivisionMultiSelectRow(
+                        divisions = teamDivisions,
+                        selectedDivisionIds = selectedDivisionIds.toList(),
+                        onToggle = { divId ->
+                            if (divId in selectedDivisionIds) {
+                                selectedDivisionIds.remove(divId)
+                            } else {
+                                selectedDivisionIds.add(divId)
+                            }
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(AppSpacing.md))
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            playerIsActive = !playerIsActive
+                            if (!playerIsActive) playerExcludeFromPractice = true
+                        }
+                        .padding(vertical = AppSpacing.xs)
+                ) {
+                    Checkbox(
+                        checked = playerIsActive,
+                        onCheckedChange = { checked ->
+                            playerIsActive = checked
+                            if (!checked) playerExcludeFromPractice = true
+                        }
+                    )
+                    Column {
+                        Text(
+                            text = "この年度でチームに在籍中",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "OFFにすると移行済・卒団扱いとなり、今後のスタメン・練習既定から外れます",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (playerIsActive) 1f else 0.5f)
+                        .clickable(enabled = playerIsActive) {
+                            playerExcludeFromPractice = !playerExcludeFromPractice
+                        }
+                        .padding(vertical = AppSpacing.xs)
+                ) {
+                    Checkbox(
+                        checked = playerExcludeFromPractice || !playerIsActive,
+                        enabled = playerIsActive,
+                        onCheckedChange = { playerExcludeFromPractice = it }
+                    )
+                    Column {
+                        Text(
+                            text = "練習メニューの既定参加から除外",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "未入団・スポット参加メンバー向け（練習画面で必要時のみ展開して選択）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -387,4 +438,83 @@ internal fun PlayerPermanentDeleteDialog(
         onConfirm = onConfirmDelete,
         onDismiss = onDismiss
     )
+}
+
+@Composable
+private fun PlayerMiniPreviewCard(previewPlayer: Player) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (previewPlayer.isActive) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        val previewBrush = previewPlayer.getMultiColorBrush()
+        val previewInk = if (previewPlayer.isActive) Color(0xFF1A1C1E) else MaterialTheme.colorScheme.onSurfaceVariant
+        val previewSubInk = if (previewPlayer.isActive) Color(0xFF3F454B) else MaterialTheme.colorScheme.onSurfaceVariant
+        val previewBadgeBg = if (previewPlayer.isActive) Color.Black.copy(alpha = 0.10f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (previewPlayer.isActive) Modifier.background(previewBrush) else Modifier)
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = previewBadgeBg,
+                shape = RoundedCornerShape(7.dp),
+                modifier = Modifier.size(34.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = previewPlayer.uniformNumberDisplay,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = previewInk
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(AppSpacing.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = previewPlayer.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = previewInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (previewPlayer.grade.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(AppSpacing.xs))
+                        Surface(
+                            color = if (previewPlayer.isActive) Color.Black.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(5.dp)
+                        ) {
+                            Text(
+                                text = previewPlayer.grade,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = previewInk,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                val posShort = previewPlayer.defaultPosition.toPositionShortMulti()
+                val sub = buildList {
+                    if (previewPlayer.throwBat.isNotBlank()) add(previewPlayer.throwBat)
+                    if (posShort.isNotBlank()) add("守備:$posShort")
+                }.joinToString(" ・ ")
+                if (sub.isNotBlank()) {
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = previewSubInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
 }

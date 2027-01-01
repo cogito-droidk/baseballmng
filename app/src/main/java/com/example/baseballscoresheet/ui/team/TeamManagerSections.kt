@@ -40,6 +40,7 @@ import com.example.baseballscoresheet.ui.icons.outlined.ExpandLess
 import com.example.baseballscoresheet.ui.icons.outlined.ExpandMore
 import com.example.baseballscoresheet.ui.icons.outlined.Groups
 import com.example.baseballscoresheet.ui.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Settings
 import com.example.baseballscoresheet.ui.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -192,6 +193,7 @@ internal fun TeamHeaderCard(
     onMessageBuilderClick: () -> Unit = {}
 ) {
     var showSeasonMenu by remember { mutableStateOf(false) }
+    var showManageMenu by remember { mutableStateOf(false) }
 
     FlatSectionCard(
         modifier = Modifier
@@ -230,28 +232,71 @@ internal fun TeamHeaderCard(
                     }
                 }
 
-                IconButton(
-                    onClick = onEditTeamClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = "チーム名変更",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Box {
+                    TextButton(
+                        onClick = { showManageMenu = true },
+                        contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(AppSpacing.xs))
+                        Text("チーム管理", maxLines = 1, softWrap = false)
+                    }
+                    DropdownMenu(
+                        expanded = showManageMenu,
+                        onDismissRequest = { showManageMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("チーム名・略称を編集") },
+                            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                            onClick = {
+                                showManageMenu = false
+                                onEditTeamClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("年度管理") },
+                            leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                            onClick = {
+                                showManageMenu = false
+                                onSeasonManageClick()
+                            }
+                        )
+                        if (selectedTab == 0 || selectedTab == 1) {
+                            DropdownMenuItem(
+                                text = { Text("一括進級（学年一括）") },
+                                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                                onClick = {
+                                    showManageMenu = false
+                                    onBulkGradeClick()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("部門管理") },
+                            leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null) },
+                            onClick = {
+                                showManageMenu = false
+                                onDivisionManageClick()
+                            }
+                        )
+                    }
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1段目：年度セレクタ専用行（年度名・タグのすぐ隣にプルダウン矢印を配置）
+                // 年度セレクタ
                 Box {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -336,75 +381,6 @@ internal fun TeamHeaderCard(
                                 }
                             )
                         }
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                // 2段目：管理アクション行（通常フォント時はコンパクト、大フォント時は自然に伸縮）
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (selectedTab == 0 || selectedTab == 1) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onBulkGradeClick)
-                                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Tune,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "学年一括",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onDivisionManageClick)
-                            .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "部門管理",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onSeasonManageClick)
-                            .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "年度管理",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
                     }
                 }
             }

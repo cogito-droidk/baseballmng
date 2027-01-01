@@ -546,6 +546,49 @@ private fun SettingsScreenContent(
             modifier = Modifier.padding(innerPadding)
         ) {
             val refined = LocalRefinedUi.current
+            var searchQuery by remember { mutableStateOf("") }
+            var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
+            val showAppearance = matchesSettingsFilter(
+                selectedCategory = selectedCategory,
+                targetCategory = SettingsCategory.APPEARANCE,
+                query = searchQuery,
+                keywords = listOf(
+                    "カラーテーマ", "自動", "ライト", "ダーク",
+                    "テーマカラー", "新デザインUI", "プレビュー", "角丸", "余白", "文字拡大"
+                )
+            )
+            val showScoring = matchesSettingsFilter(
+                selectedCategory = selectedCategory,
+                targetCategory = SettingsCategory.SCORING,
+                query = searchQuery,
+                keywords = "スコアシート 記号設定 スコア入力モード 基本イニング枠数 延長 スコアブック記号 ボール ストライク ファウル 三振 四球 死球 盗塁 暴投 併殺 初期値"
+                    .split(' ')
+            )
+            val showTournament = matchesSettingsFilter(
+                selectedCategory = selectedCategory,
+                targetCategory = SettingsCategory.TOURNAMENT,
+                query = searchQuery,
+                keywords = listOf(
+                    "球場", "場所", "大会マスタ", "大会名", "ルール", "事前登録", "チーム"
+                )
+            )
+            val showBackup = matchesSettingsFilter(
+                selectedCategory = selectedCategory,
+                targetCategory = SettingsCategory.DATA,
+                query = searchQuery,
+                keywords = listOf(
+                    "データバックアップ", "復元", "JSON", "エクスポート", "インポート",
+                    "共有", "Drive", "LINE", "自動バックアップ", "フォルダ", "保存データ"
+                )
+            )
+            val showUpdate = matchesSettingsFilter(
+                selectedCategory = selectedCategory,
+                targetCategory = SettingsCategory.DATA,
+                query = searchQuery,
+                keywords = listOf(
+                    "アップデート", "自動確認", "バージョン", "version.json", "新バージョン"
+                )
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -553,9 +596,27 @@ private fun SettingsScreenContent(
                     .padding(horizontal = if (refined) 12.dp else 16.dp, vertical = if (refined) 10.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (refined) 10.dp else 16.dp)
             ) {
+                SettingsSearchAndCategoryBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    selectedCategory = selectedCategory,
+                    onCategorySelected = { selectedCategory = it }
+                )
+
+                if (listOf(showAppearance, showScoring, showTournament, showBackup, showUpdate).none { it }) {
+                    FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "「$searchQuery」に一致する設定が見つかりませんでした。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(AppSpacing.lg)
+                        )
+                    }
+                }
+
             // テーマ設定カード
             // カラーテーマ＆テーマカラー設定カード（省スペース構成）
-            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+            if (showAppearance) FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(AppSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
@@ -706,7 +767,7 @@ private fun SettingsScreenContent(
             }
 
             // スコアシート用紙・記号設定カード
-            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+            if (showScoring) FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -819,7 +880,7 @@ private fun SettingsScreenContent(
             }
 
             // 球場・大会名の事前登録カード
-            SavedMasterListCard(
+            if (showTournament) SavedMasterListCard(
                 savedLocations = savedLocations,
                 savedTournaments = savedTournaments,
                 tournamentRules = tournamentRules,
@@ -939,7 +1000,7 @@ private fun SettingsScreenContent(
             }
 
             // アップデート設定カード
-            FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
+            if (showUpdate) FlatSectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(AppSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
