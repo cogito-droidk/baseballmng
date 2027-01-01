@@ -30,3 +30,11 @@
 -keepclasseswithmembers class com.example.baseballscoresheet.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Keep ML Kit & Firebase ComponentRegistrar for AGP 9+ R8 full mode
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+    public java.util.List getComponents();
+}
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
