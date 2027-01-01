@@ -297,4 +297,75 @@ class LineupOcrParserTest {
         assertEquals(2, result.importedStarterCount)
         assertEquals(0, result.importedReserveCount)
     }
+
+    @Test
+    fun handwrittenSheet_withGridNoiseTiltAndPunctuationInPosition() {
+        val boxes = mutableListOf(
+            box("湘南ジャガーズ", 150f, 30f, 200f, 28f),
+            box("監督：", 60f, 70f, 70f, 24f),
+            box("鈴木", 160f, 70f, 60f, 24f),
+            box("一二三", 240f, 70f, 80f, 24f),
+            box("打順", 20f, 120f, 50f, 24f),
+            box("背番号", 100f, 122f, 65f, 24f),
+            box("守備", 190f, 124f, 55f, 24f),
+            box("名前", 310f, 126f, 80f, 24f)
+        )
+        val rows = listOf(
+            listOf("1", "2", "投手", "佐々木", "健介"),
+            listOf("2", "10", "一", "佐伯", "小次郎"),
+            listOf("3", "5", "左", "吉野", "周"),
+            listOf("4", "7", "三", "田中", "章造"),
+            listOf("5", "9", "中", "三森", "アキラ"),
+            listOf("6", "1", "右.", "林", "一"),
+            listOf("7", "3", "遊.", "石井", "巧"),
+            listOf("8", "6", "二", "高橋", "一樹"),
+            listOf("9", "11", "捕", "藤平", "小雪")
+        )
+        rows.forEachIndexed { idx, cols ->
+            val baseY = 170f + idx * 70f
+            // 罫線ノイズとわずかな傾きを再現
+            boxes.add(box("|", 75f, baseY, 6f, 28f))
+            boxes.add(box(cols[0], 25f, baseY, 30f, 26f))
+            boxes.add(box(cols[1], 110f, baseY + 4f, 35f, 26f))
+            boxes.add(box(cols[2], 200f, baseY + 8f, 45f, if (cols[2] == "一") 10f else 26f))
+            boxes.add(box(cols[3], 290f, baseY + 14f, 65f, 28f))
+            boxes.add(box(cols[4], 375f, baseY + 18f, 65f, 28f))
+            boxes.add(box("-", 265f, baseY + 12f, 12f, 6f))
+        }
+
+        val result = LineupOcrParser.parse(boxes, expectedStarterCount = 9)
+        assertTrue(result.isCountMatched)
+        assertEquals(9, result.importedStarterCount)
+        assertEquals("ピッチャー", result.rows[0].position)
+        assertEquals("ファースト", result.rows[1].position)
+        assertEquals("ライト", result.rows[5].position)
+        assertEquals("林 一", result.rows[5].name)
+        assertEquals("ショート", result.rows[6].position)
+        assertEquals("藤平 小雪", result.rows[8].name)
+    }
+
+    @Test
+    fun partialHeader_onlyPositionAndNameDetected_recoversOrderAndNumber() {
+        val boxes = listOf(
+            box("守備", 180f, 100f, 60f, 24f),
+            box("名前", 310f, 100f, 80f, 24f),
+            box("1", 20f, 150f, 30f, 24f),
+            box("2", 100f, 150f, 30f, 24f),
+            box("投手", 180f, 150f, 60f, 24f),
+            box("佐々木 健介", 290f, 150f, 120f, 24f),
+            box("2", 20f, 200f, 30f, 24f),
+            box("10", 100f, 200f, 35f, 24f),
+            box("一", 180f, 200f, 40f, 12f),
+            box("佐伯 小次郎", 290f, 200f, 120f, 24f)
+        )
+        val result = LineupOcrParser.parse(boxes, expectedStarterCount = 2)
+        assertEquals(2, result.importedStarterCount)
+        assertEquals(1, result.rows[0].battingOrder)
+        assertEquals(2, result.rows[0].uniformNumber)
+        assertEquals("ピッチャー", result.rows[0].position)
+        assertEquals(2, result.rows[1].battingOrder)
+        assertEquals(10, result.rows[1].uniformNumber)
+        assertEquals("ファースト", result.rows[1].position)
+    }
 }
+

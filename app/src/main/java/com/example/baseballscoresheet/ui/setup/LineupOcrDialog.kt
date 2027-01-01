@@ -2,11 +2,7 @@ package com.example.baseballscoresheet.ui.setup
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
-import android.media.ExifInterface
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -43,22 +39,21 @@ import com.example.baseballscoresheet.ui.icons.outlined.PhotoLibrary
 import com.example.baseballscoresheet.ui.share.ShareFileHelper
 import com.example.baseballscoresheet.ui.toPositionJapanese
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 private const val OCR_LOG_TAG = "LineupOcr"
-private const val OCR_MAX_DIMENSION_PX = 2048
-
-private data class DecodedOcrImage(
-    val bitmap: Bitmap,
-    val rotationDegrees: Int
-)
 
 /**
  * 相手チームスタメン表を写真撮影／画像選択し、ML Kit 日本語OCRで自動認識・整合性チェック・編集して一括登録するダイアログ。
@@ -68,6 +63,20 @@ private data class EditableOcrRow(
     val uid: Long,
     val row: ParsedLineupRow
 )
+
+private suspend fun awaitOcrResult(recognizer: TextRecognizer, image: InputImage): Text =
+    suspendCancellableCoroutine { cont ->
+        recognizer.process(image)
+            .addOnSuccessListener { text ->
+                if (cont.isActive) cont.resume(text)
+            }
+            .addOnFailureListener { e ->
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+            .addOnCanceledListener {
+                if (cont.isActive) cont.cancel(CancellationException("OCR canceled"))
+            }
+    }
 
 @Composable
 fun LineupOcrImportDialog(
@@ -79,6 +88,7 @@ fun LineupOcrImportDialog(
     val context = LocalContext.current
     var isRecognizing by remember { mutableStateOf(false) }
     var ocrErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var rawOcrText by rememberSaveable { mutableStateOf<String?>(null) }
     var parseResult by remember { mutableStateOf<LineupOcrParseResult?>(null) }
     val editableRows = remember { mutableStateListOf<EditableOcrRow>() }
     var nextRowUid by remember { mutableLongStateOf(1L) }
@@ -94,7 +104,7 @@ fun LineupOcrImportDialog(
 
     val scope = rememberCoroutineScope()
     val disposed = remember { AtomicBoolean(false) }
-    var activeRecognizer by remember { mutableStateOf<com.google.mlkit.vision.text.TextRecognizer?>(null) }
+    var activeRecognizer by remember { mutableStateOf<TextRecognizer?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -117,98 +127,103 @@ fun LineupOcrImportDialog(
             return
         }
         ocrErrorMessage = null
+        rawOcrText = null
         isRecognizing = true
         scope.launch {
-            var decodedBitmap: Bitmap? = null
+            var originalBitmap: Bitmap? = null
+            var enhancedBitmap: Bitmap? = null
             val recycled = AtomicBoolean(false)
-            fun recycleBitmapOnce() {
+            fun recycleBitmapsOnce() {
                 if (recycled.compareAndSet(false, true)) {
-                    runCatching { decodedBitmap?.recycle() }
-                    decodedBitmap = null
+                    runCatching { enhancedBitmap?.recycle() }
+                    runCatching { originalBitmap?.recycle() }
+                    enhancedBitmap = null
+                    originalBitmap = null
                 }
             }
+            val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+            activeRecognizer = recognizer
             try {
-                val inputImage = withContext(Dispatchers.IO) {
-                    val decoded = decodeSampledBitmapForOcr(context, uri, maxDimensionPx = OCR_MAX_DIMENSION_PX)
-                    if (decoded != null) {
-                        decodedBitmap = decoded.bitmap
+                val decoded = withContext(Dispatchers.IO) {
+                    decodeSampledBitmapForOcr(context, uri, maxDimensionPx = OCR_MAX_DIMENSION_PX)?.also { d ->
+                        originalBitmap = d.bitmap
+                        enhancedBitmap = runCatching { enhanceBitmapForOcr(d.bitmap) }.getOrNull()
+                    }
+                }
+                if (disposed.get()) return@launch
+
+                val enhanced = enhancedBitmap
+                val primaryImage = when {
+                    decoded != null && enhanced != null ->
+                        InputImage.fromBitmap(enhanced, decoded.rotationDegrees)
+                    decoded != null ->
                         InputImage.fromBitmap(decoded.bitmap, decoded.rotationDegrees)
-                    } else {
-                        InputImage.fromFilePath(context, uri)
-                    }
+                    else -> InputImage.fromFilePath(context, uri)
                 }
-                if (disposed.get()) {
-                    recycleBitmapOnce()
-                    deleteTempCaptureFile(tempFileToDelete)
-                    return@launch
-                }
-                val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
-                activeRecognizer = recognizer
-                recognizer.process(inputImage)
-                    .addOnSuccessListener { visionText ->
-                        recycleBitmapOnce()
-                        if (disposed.get()) {
-                            runCatching { recognizer.close() }
-                            deleteTempCaptureFile(tempFileToDelete)
-                            return@addOnSuccessListener
+
+                val primaryVisionText = awaitOcrResult(recognizer, primaryImage)
+                if (disposed.get()) return@launch
+
+                var bestVisionText = primaryVisionText
+                var bestParse = LineupOcrParser.parse(
+                    extractOcrTextBoxes(primaryVisionText),
+                    expectedStarterCount = expectedStarterCount
+                )
+
+                // 前処理画像でスタメン行が検出できなかった場合は元画像でも再試行し、より良い結果を採用する
+                if (bestParse.detectedTableRowCount == 0 && decoded != null && enhancedBitmap != null) {
+                    val fallbackImage = InputImage.fromBitmap(decoded.bitmap, decoded.rotationDegrees)
+                    val fallbackVisionText = runCatching { awaitOcrResult(recognizer, fallbackImage) }.getOrNull()
+                    if (disposed.get()) return@launch
+                    if (fallbackVisionText != null) {
+                        val fallbackParse = LineupOcrParser.parse(
+                            extractOcrTextBoxes(fallbackVisionText),
+                            expectedStarterCount = expectedStarterCount
+                        )
+                        val fallbackRaw = formatRawOcrText(fallbackVisionText)
+                        val primaryRaw = formatRawOcrText(primaryVisionText)
+                        val hasMoreRows = fallbackParse.detectedTableRowCount > bestParse.detectedTableRowCount
+                        val recoveredTextFromEmpty =
+                            bestParse.detectedTableRowCount == 0 && primaryRaw.isBlank() && fallbackRaw.isNotBlank()
+                        if (hasMoreRows || recoveredTextFromEmpty) {
+                            bestVisionText = fallbackVisionText
+                            bestParse = fallbackParse
                         }
-                        activeRecognizer = null
-                        val boxes = extractOcrTextBoxes(visionText)
-                        val result = LineupOcrParser.parse(boxes, expectedStarterCount = expectedStarterCount)
-                        parseResult = result
-                        ocrErrorMessage = null
-                        editableRows.clear()
-                        editableRows.addAll(result.rows.map(::wrapRow))
-                        isRecognizing = false
-                        runCatching { recognizer.close() }
-                        deleteTempCaptureFile(tempFileToDelete)
                     }
-                    .addOnFailureListener { e ->
-                        Log.e(OCR_LOG_TAG, "ML Kit OCR failed for uri=$uri", e)
-                        recycleBitmapOnce()
-                        runCatching { recognizer.close() }
-                        deleteTempCaptureFile(tempFileToDelete)
-                        if (disposed.get()) return@addOnFailureListener
-                        activeRecognizer = null
-                        isRecognizing = false
-                        val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-                        ocrErrorMessage = "OCR読み取りに失敗しました。\n詳細: $detail"
-                    }
-                    .addOnCanceledListener {
-                        Log.e(OCR_LOG_TAG, "ML Kit OCR canceled for uri=$uri")
-                        recycleBitmapOnce()
-                        runCatching { recognizer.close() }
-                        deleteTempCaptureFile(tempFileToDelete)
-                        if (disposed.get()) return@addOnCanceledListener
-                        activeRecognizer = null
-                        isRecognizing = false
-                        ocrErrorMessage = "OCR処理がキャンセルされました。もう一度お試しください。"
-                    }
+                }
+
+                rawOcrText = formatRawOcrText(bestVisionText)
+                parseResult = bestParse
+                ocrErrorMessage = null
+                editableRows.clear()
+                editableRows.addAll(bestParse.rows.map(::wrapRow))
             } catch (e: CancellationException) {
-                recycleBitmapOnce()
-                runCatching { activeRecognizer?.close() }
-                activeRecognizer = null
-                isRecognizing = false
-                deleteTempCaptureFile(tempFileToDelete)
+                if (!disposed.get()) {
+                    ocrErrorMessage = "OCR処理がキャンセルされました。もう一度お試しください。"
+                }
                 throw e
             } catch (e: Exception) {
-                Log.e(OCR_LOG_TAG, "Failed to load or decode image for OCR: uri=$uri", e)
-                recycleBitmapOnce()
-                runCatching { activeRecognizer?.close() }
-                activeRecognizer = null
-                isRecognizing = false
-                deleteTempCaptureFile(tempFileToDelete)
-                val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-                ocrErrorMessage = "画像の読み込みに失敗しました。別の画像でお試しください。\n詳細: $detail"
+                Log.e(OCR_LOG_TAG, "OCR failed for uri=$uri", e)
+                if (!disposed.get()) {
+                    val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    ocrErrorMessage = "OCR読み取りまたは画像読み込みに失敗しました。\n詳細: $detail"
+                }
             } catch (e: OutOfMemoryError) {
                 Log.e(OCR_LOG_TAG, "OutOfMemoryError while decoding OCR image: uri=$uri", e)
-                recycleBitmapOnce()
-                runCatching { activeRecognizer?.close() }
-                activeRecognizer = null
-                isRecognizing = false
+                if (!disposed.get()) {
+                    val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "OutOfMemoryError"
+                    ocrErrorMessage = "画像が大きすぎるためメモリ不足で読み込めませんでした。\n詳細: $detail"
+                }
+            } finally {
+                recycleBitmapsOnce()
+                runCatching { recognizer.close() }
+                if (activeRecognizer === recognizer) {
+                    activeRecognizer = null
+                }
+                if (!disposed.get()) {
+                    isRecognizing = false
+                }
                 deleteTempCaptureFile(tempFileToDelete)
-                val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "OutOfMemoryError"
-                ocrErrorMessage = "画像が大きすぎるためメモリ不足で読み込めませんでした。\n詳細: $detail"
             }
         }
     }
@@ -382,7 +397,11 @@ fun LineupOcrImportDialog(
                     val isNowMatched = res.detectedTableRowCount > 0 &&
                         currentStarterCount == res.detectedTableRowCount &&
                         editableRows.filter { !it.row.isReserve }.all { it.row.name.isNotBlank() }
-                    OcrResultFeedbackCard(result = res, isMatched = isNowMatched)
+                    OcrResultFeedbackCard(
+                        result = res,
+                        isMatched = isNowMatched,
+                        rawOcrText = rawOcrText
+                    )
 
                     // 認識結果の編集リスト
                     LazyColumn(
@@ -554,66 +573,6 @@ private fun OcrEditableRowCard(
     }
 }
 
-private fun decodeSampledBitmapForOcr(
-    context: Context,
-    uri: Uri,
-    maxDimensionPx: Int = OCR_MAX_DIMENSION_PX
-): DecodedOcrImage? {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val srcW = info.size.width
-            val srcH = info.size.height
-            val maxSide = maxOf(srcW, srcH)
-            if (maxSide > maxDimensionPx && srcW > 0 && srcH > 0) {
-                val scale = maxDimensionPx.toFloat() / maxSide.toFloat()
-                val targetW = (srcW * scale).toInt().coerceAtLeast(1)
-                val targetH = (srcH * scale).toInt().coerceAtLeast(1)
-                decoder.setTargetSize(targetW, targetH)
-            }
-        }
-        return DecodedOcrImage(bitmap = bitmap, rotationDegrees = 0)
-    }
-
-    val tempFile = File.createTempFile("ocr_pick_", ".tmp", context.cacheDir)
-    try {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tempFile.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        } ?: return null
-
-        val orientation = runCatching {
-            ExifInterface(tempFile.absolutePath).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        val rotationDegrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-            else -> 0
-        }
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
-        val srcW = bounds.outWidth
-        val srcH = bounds.outHeight
-        if (srcW <= 0 || srcH <= 0) return null
-        var sampleSize = 1
-        while (srcW / sampleSize > maxDimensionPx || srcH / sampleSize > maxDimensionPx) {
-            sampleSize *= 2
-        }
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val bitmap = BitmapFactory.decodeFile(tempFile.absolutePath, decodeOpts) ?: return null
-        return DecodedOcrImage(bitmap = bitmap, rotationDegrees = rotationDegrees)
-    } finally {
-        runCatching { tempFile.delete() }
-    }
-}
-
 private fun createTempOcrPhotoFileAndUri(context: Context): Pair<File, Uri> {
     val file = ShareFileHelper.createSharedFile(
         context = context,
@@ -663,8 +622,12 @@ private fun OcrEmptyPlaceholder(modifier: Modifier = Modifier) {
 @Composable
 private fun OcrResultFeedbackCard(
     result: LineupOcrParseResult,
-    isMatched: Boolean
+    isMatched: Boolean,
+    rawOcrText: String?
 ) {
+    var showRawText by remember(rawOcrText, result.detectedTableRowCount) {
+        mutableStateOf(result.detectedTableRowCount == 0 && !rawOcrText.isNullOrBlank())
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -705,6 +668,31 @@ private fun OcrResultFeedbackCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
                 )
+            }
+            val raw = rawOcrText?.trim().orEmpty()
+            TextButton(
+                onClick = { showRawText = !showRawText },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
+                Text(
+                    text = if (showRawText) "OCR生テキストを隠す" else "OCR生テキストを確認",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            if (showRawText) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                ) {
+                    Text(
+                        text = raw.ifBlank { "（文字が1件も認識されませんでした）" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
             }
         }
     }
@@ -755,39 +743,4 @@ private fun OcrErrorCard(
             }
         }
     }
-}
-
-private fun extractOcrTextBoxes(visionText: com.google.mlkit.vision.text.Text): List<OcrTextBox> {
-    val boxes = mutableListOf<OcrTextBox>()
-    for (block in visionText.textBlocks) {
-        for (line in block.lines) {
-            // 1行内に複数列がスペース区切りで繋がるケースを Element 単位に分解して精度を上げる
-            if (line.elements.size >= 2) {
-                for (el in line.elements) {
-                    val rect = el.boundingBox ?: continue
-                    boxes.add(
-                        OcrTextBox(
-                            text = el.text,
-                            left = rect.left.toFloat(),
-                            top = rect.top.toFloat(),
-                            right = rect.right.toFloat(),
-                            bottom = rect.bottom.toFloat()
-                        )
-                    )
-                }
-            } else {
-                val rect = line.boundingBox ?: continue
-                boxes.add(
-                    OcrTextBox(
-                        text = line.text,
-                        left = rect.left.toFloat(),
-                        top = rect.top.toFloat(),
-                        right = rect.right.toFloat(),
-                        bottom = rect.bottom.toFloat()
-                    )
-                )
-            }
-        }
-    }
-    return boxes
 }
