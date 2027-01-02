@@ -967,6 +967,20 @@ class TeamStatsViewModel(
                         divisions = myDivisions,
                         fallbackDivisionId = fallbackDivisionId
                     )
+                    val existingScoreSheet = if (duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING) {
+                        existingGames.firstOrNull { g ->
+                            val matchesHome = g.homeTeamId == myTeam.id && g.visitorTeamId == oppId
+                            val matchesAway = g.visitorTeamId == myTeam.id && g.homeTeamId == oppId
+                            val matchesMeta = g.isScoreSheetGame && g.date == row.date && g.divisionId == resolvedDivisionId
+                            g.id !in processedGameIds && matchesMeta && (matchesHome || matchesAway)
+                        }
+                    } else {
+                        null
+                    }
+                    if (existingScoreSheet != null) {
+                        processedGameIds.add(existingScoreSheet.id)
+                        continue
+                    }
                     val existing = findMatchingManualGame(
                         date = row.date,
                         opponentId = oppId,

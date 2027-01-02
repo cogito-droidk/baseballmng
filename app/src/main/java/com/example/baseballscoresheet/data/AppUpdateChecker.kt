@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 internal data class AppUpdatePayload(
     val latestVersion: String = "",
     val releaseUrl: String? = null,
-    val summary: String = ""
+    val summary: String? = null
 )
 
 data class AppUpdateInfo(
@@ -259,38 +259,40 @@ object AppUpdateChecker {
 
             val activeConnection = connection ?: return@withContext AppUpdateCheckResult.Failed
             val body = readBoundedUtf8(activeConnection) ?: return@withContext AppUpdateCheckResult.Failed
-            val payload = json.decodeFromString<AppUpdatePayload>(body)
-            val latestVersion = payload.latestVersion.trim()
-            if (parseSemVer(latestVersion) == null) {
-                return@withContext AppUpdateCheckResult.Failed
-            }
-
-            val safeUrl = sanitizeReleaseUrl(payload.releaseUrl)
-            val summary = payload.summary.trim().take(200)
+            val info = parseUpdatePayload(body) ?: return@withContext AppUpdateCheckResult.Failed
 
             prefs.edit()
                 .putLong(KEY_LAST_CHECKED_EPOCH_MS, now)
-                .putString(KEY_CACHED_LATEST_VERSION, latestVersion)
-                .putString(KEY_CACHED_RELEASE_URL, safeUrl)
-                .putString(KEY_CACHED_SUMMARY, summary)
+                .putString(KEY_CACHED_LATEST_VERSION, info.latestVersion)
+                .putString(KEY_CACHED_RELEASE_URL, info.releaseUrl)
+                .putString(KEY_CACHED_SUMMARY, info.summary)
                 .apply()
 
-            if (isNewerVersion(currentVersion, latestVersion)) {
-                AppUpdateCheckResult.UpdateAvailable(
-                    AppUpdateInfo(
-                        latestVersion = latestVersion,
-                        releaseUrl = safeUrl,
-                        summary = summary
-                    )
-                )
+            if (isNewerVersion(currentVersion, info.latestVersion)) {
+                AppUpdateCheckResult.UpdateAvailable(info)
             } else {
                 AppUpdateCheckResult.UpToDate
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (_: Exception) {
             AppUpdateCheckResult.Failed
         } finally {
             connection?.disconnect()
         }
+    }
+
+    internal fun parseUpdatePayload(body: String): AppUpdateInfo? {
+        val payload = runCatching { json.decodeFromString<AppUpdatePayload>(body) }.getOrNull() ?: return null
+        val latestVersion = payload.latestVersion.trim()
+        if (parseSemVer(latestVersion) == null) return null
+        val safeUrl = sanitizeReleaseUrl(payload.releaseUrl)
+        val summary = payload.summary.orEmpty().trim().take(200)
+        return AppUpdateInfo(
+            latestVersion = latestVersion,
+            releaseUrl = safeUrl,
+            summary = summary
+        )
     }
 
     private fun readBoundedUtf8(connection: HttpURLConnection): String? {

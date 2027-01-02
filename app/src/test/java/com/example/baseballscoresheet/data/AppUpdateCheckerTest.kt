@@ -141,4 +141,17 @@ class AppUpdateCheckerTest {
         assertFalse(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.4.0", currentVersion = "1.5.0", hasNotes = false))
         assertTrue(AppUpdateChecker.shouldShowWhatsNew(lastSeenVersion = "1.4.0", currentVersion = "1.5.0", hasNotes = true))
     }
+
+    @Test
+    fun parseUpdatePayload_handlesNullSummaryInvalidJsonAndMalformedVersion() {
+        val nullSummary = AppUpdateChecker.parseUpdatePayload(
+            """{"latestVersion":"2.0.0","releaseUrl":"https://github.com/cogito-droidk/baseballmng/releases/tag/v2.0.0","summary":null}"""
+        )
+        assertEquals("2.0.0", nullSummary?.latestVersion)
+        assertEquals("", nullSummary?.summary)
+
+        assertEquals(null, AppUpdateChecker.parseUpdatePayload("{not json"))
+        assertEquals(null, AppUpdateChecker.parseUpdatePayload("""{"latestVersion":"invalid"}"""))
+        assertEquals(null, AppUpdateChecker.parseUpdatePayload("""{"latestVersion":""}"""))
+    }
 }
