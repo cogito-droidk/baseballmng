@@ -19,14 +19,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val FRAME_STEP_MS = 33L
+internal const val FORM_CHECK_FRAME_STEP_MS = 33L
 private val PLAYBACK_SPEEDS = listOf(1.0f, 0.5f, 0.25f)
 
 private val SKELETON_EDGES: List<Pair<Int, Int>> = listOf(
@@ -120,6 +121,8 @@ internal data class CompareSeekRequest(
 @Composable
 internal fun FormCheckTab(
     players: List<Player>,
+    selectedPlayerId: Long?,
+    onSelectPlayer: (Long?) -> Unit,
     records: List<FormCheckRecord>,
     onSaveRecord: suspend (FormCheckRecord) -> Boolean,
     onDeleteRecord: suspend (Long) -> Boolean = { false },
@@ -128,7 +131,6 @@ internal fun FormCheckTab(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedModeIndex by rememberSaveable { mutableIntStateOf(0) }
     val selectedMode = FormCheckMode.entries[selectedModeIndex.coerceIn(0, FormCheckMode.entries.lastIndex)]
 
@@ -156,6 +158,14 @@ internal fun FormCheckTab(
     var positionMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
     var selectedItemKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedPlayerId) {
+        currentRecordsByMode = emptyMap()
+        customCompareRecord = null
+        selectedHistoryId = null
+        compareMode = false
+        extractErrorMessage = null
+    }
 
     val historyForSelection = remember(records, selectedPlayerId, selectedMode) {
         records.filter { it.playerId == selectedPlayerId && it.mode == selectedMode }
@@ -270,15 +280,12 @@ internal fun FormCheckTab(
     ) {
         CompactPlayerSelectorBar(
             players = players, selectedPlayerId = selectedPlayerId, pbBadgeText = null, onPbClick = null,
-            onSelectPlayer = { newId ->
-                if (newId != selectedPlayerId) {
-                    selectedPlayerId = newId; currentRecordsByMode = emptyMap(); customCompareRecord = null
-                    selectedHistoryId = null; compareMode = false; extractErrorMessage = null
-                }
-            }
+            onSelectPlayer = onSelectPlayer
         )
         FormCheckModeAndPickRow(
-            selectedModeIndex = selectedModeIndex, isExtracting = isExtracting,
+            selectedModeIndex = selectedModeIndex,
+            isExtracting = isExtracting,
+            pickButtonLabel = if (activeCompareMode) "メイン動画" else "動画を選ぶ",
             onSelectMode = { index, _ ->
                 selectedModeIndex = index; customCompareRecord = null; selectedHistoryId = null
                 compareMode = false; extractErrorMessage = null
@@ -471,10 +478,12 @@ private fun FormCheckActiveContent(
         historyItems = dropdownItems,
         selectedHistoryId = dropdownSelectedId,
         hasUnsaved = unsavedCurrent != null,
+        canSave = unsavedCurrent != null && !isSaving,
         deletableRecord = deletableRecord,
         onToggleCompare = onToggleCompare,
         onSelectCurrent = onSelectCurrent,
         onSelectHistory = onSelectHistory,
+        onSave = { unsavedCurrent?.let(onSaveUnsaved) },
         onRequestDelete = onRequestDelete
     )
 
@@ -499,10 +508,8 @@ private fun FormCheckActiveContent(
             isPlaying = isPlaying, videoUnavailable = videoUnavailable, videoAspectRatio = videoAspectRatio,
             showSkeleton = showSkeleton, playbackSpeed = playbackSpeed,
             activeFrame = activeFrame, baselineNoseY = baselineNoseY,
-            canSave = unsavedCurrent != null && selectedHistoryId == null && !isSaving,
             onSeek = onSeekSingle, onTogglePlay = onTogglePlaySingle, onCycleSpeed = onCycleSpeed,
-            onToggleSkeleton = onToggleSkeleton,
-            onSave = { unsavedCurrent?.let(onSaveUnsaved) }
+            onToggleSkeleton = onToggleSkeleton
         )
     }
 
@@ -524,6 +531,7 @@ private fun FormCheckActiveContent(
 private fun FormCheckModeAndPickRow(
     selectedModeIndex: Int,
     isExtracting: Boolean,
+    pickButtonLabel: String,
     onSelectMode: (Int, FormCheckMode) -> Unit,
     onPickVideo: () -> Unit
 ) {
@@ -556,7 +564,7 @@ private fun FormCheckModeAndPickRow(
             enabled = !isExtracting,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier.height(36.dp)
-        ) { Text(text = "動画を選ぶ", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+        ) { Text(text = pickButtonLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
     }
 }
 
@@ -566,10 +574,12 @@ private fun FormCheckViewAndHistoryDropdownRow(
     historyItems: List<FormCheckRecord>,
     selectedHistoryId: Long?,
     hasUnsaved: Boolean,
+    canSave: Boolean,
     deletableRecord: FormCheckRecord?,
     onToggleCompare: (Boolean) -> Unit,
     onSelectCurrent: () -> Unit,
     onSelectHistory: (Long) -> Unit,
+    onSave: () -> Unit,
     onRequestDelete: (FormCheckRecord) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -578,7 +588,7 @@ private fun FormCheckViewAndHistoryDropdownRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1.15f).height(36.dp)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1.1f).height(36.dp)) {
             listOf("1動画", "2動画比較").forEachIndexed { idx, label ->
                 val selected = (idx == 1) == activeCompareMode
                 SegmentedButton(
@@ -586,10 +596,6 @@ private fun FormCheckViewAndHistoryDropdownRow(
                     onClick = { onToggleCompare(idx == 1) },
                     shape = SegmentedButtonDefaults.itemShape(idx, 2),
                     icon = {},
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
                     label = {
                         Text(
                             text = label,
@@ -605,11 +611,11 @@ private fun FormCheckViewAndHistoryDropdownRow(
         if (historyItems.isNotEmpty()) {
             val activeItem = historyItems.firstOrNull { it.id == selectedHistoryId }
                 ?: if (hasUnsaved && !activeCompareMode) null else historyItems.first()
-            val labelText = if (activeItem == null) "履歴: 今回(未保存)" else "履歴: ${formatFormCheckDateTime(activeItem.measuredAt)}"
+            val labelText = if (activeItem == null) "履歴: 未保存" else "履歴: ${formatFormCheckDateTime(activeItem.measuredAt)}"
             Box(modifier = Modifier.weight(0.95f)) {
                 OutlinedButton(
                     onClick = { expanded = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     modifier = Modifier.fillMaxWidth().height(36.dp)
                 ) {
                     Text(
@@ -642,6 +648,15 @@ private fun FormCheckViewAndHistoryDropdownRow(
                         )
                     }
                 }
+            }
+        }
+        if (canSave) {
+            Button(
+                onClick = onSave,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Text("保存", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
@@ -691,6 +706,60 @@ private fun FormCheckEmptyGuideCard() {
     }
 }
 
+/**
+ * 1動画・2動画比較で共通利用する 1行5ボタン操作バー（高さ 36.dp）。
+ */
+@Composable
+internal fun FormCheckTransportBar(
+    isPlaying: Boolean,
+    playEnabled: Boolean,
+    playbackSpeed: Float,
+    showSkeleton: Boolean,
+    onStepMinus: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onStepPlus: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onToggleSkeleton: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().height(36.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = onStepMinus,
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+            modifier = Modifier.weight(0.85f).height(36.dp)
+        ) { Text("-1", fontSize = 11.sp, maxLines = 1) }
+        Button(
+            onClick = onTogglePlay,
+            enabled = playEnabled,
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1.35f).height(36.dp)
+        ) { Text(if (isPlaying) "⏸ 停止" else "▶ 再生", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        OutlinedButton(
+            onClick = onStepPlus,
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+            modifier = Modifier.weight(0.85f).height(36.dp)
+        ) { Text("+1", fontSize = 11.sp, maxLines = 1) }
+        OutlinedButton(
+            onClick = onCycleSpeed,
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+            modifier = Modifier.weight(0.95f).height(36.dp)
+        ) { Text("${playbackSpeed}x", fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1) }
+        OutlinedButton(
+            onClick = onToggleSkeleton,
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+            border = BorderStroke(1.dp, if (showSkeleton) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (showSkeleton) Color(0x1A22C55E) else Color.Transparent
+            ),
+            modifier = Modifier.weight(1f).height(36.dp)
+        ) { Text("骨格", fontSize = 11.sp, fontWeight = if (showSkeleton) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun FormCheckPlayerSection(
@@ -705,12 +774,10 @@ private fun FormCheckPlayerSection(
     playbackSpeed: Float,
     activeFrame: PoseFrame?,
     baselineNoseY: Float?,
-    canSave: Boolean,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onCycleSpeed: () -> Unit,
-    onToggleSkeleton: () -> Unit,
-    onSave: () -> Unit
+    onToggleSkeleton: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
@@ -737,9 +804,12 @@ private fun FormCheckPlayerSection(
                     mode = mode,
                     modifier = Modifier.fillMaxSize()
                 )
+                GuideLineLegendChip(
+                    mode = mode,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                )
             }
         }
-        // スリムシークバー（高さ 26.dp）
         Row(
             modifier = Modifier.fillMaxWidth().height(26.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -754,50 +824,38 @@ private fun FormCheckPlayerSection(
             )
             Text(formatMs(durationMs), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
-        // スリム1行操作バー（高さ 34.dp・5ボタン構成）
+        FormCheckTransportBar(
+            isPlaying = isPlaying,
+            playEnabled = !videoUnavailable,
+            playbackSpeed = playbackSpeed,
+            showSkeleton = showSkeleton,
+            onStepMinus = { onSeek(positionMs - FORM_CHECK_FRAME_STEP_MS) },
+            onTogglePlay = onTogglePlay,
+            onStepPlus = { onSeek(positionMs + FORM_CHECK_FRAME_STEP_MS) },
+            onCycleSpeed = onCycleSpeed,
+            onToggleSkeleton = onToggleSkeleton
+        )
+    }
+}
+
+@Composable
+private fun GuideLineLegendChip(mode: FormCheckMode, modifier: Modifier = Modifier) {
+    val cyanLabel = if (mode == FormCheckMode.PITCHING) "肩ライン" else "体の軸"
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = Color.Black.copy(alpha = 0.58f),
+        modifier = modifier
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(34.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            OutlinedButton(
-                onClick = { onSeek(positionMs - FRAME_STEP_MS) },
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                modifier = Modifier.weight(0.85f).height(34.dp)
-            ) { Text("-1", fontSize = 11.sp, maxLines = 1) }
-            Button(
-                onClick = onTogglePlay,
-                enabled = !videoUnavailable,
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF10B981),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier.weight(1.35f).height(34.dp)
-            ) { Text(if (isPlaying) "⏸ 停止" else "▶ 再生", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-            OutlinedButton(
-                onClick = { onSeek(positionMs + FRAME_STEP_MS) },
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                modifier = Modifier.weight(0.85f).height(34.dp)
-            ) { Text("+1", fontSize = 11.sp, maxLines = 1) }
-            OutlinedButton(
-                onClick = onCycleSpeed,
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                modifier = Modifier.weight(0.95f).height(34.dp)
-            ) { Text("${playbackSpeed}x", fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1) }
-            OutlinedButton(
-                onClick = onToggleSkeleton,
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                border = BorderStroke(1.dp, if (showSkeleton) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline),
-                modifier = Modifier.weight(1f).height(34.dp)
-            ) { Text("骨格", fontSize = 11.sp, fontWeight = if (showSkeleton) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
-        }
-        if (canSave) {
-            FilledTonalButton(
-                onClick = onSave,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier.fillMaxWidth().height(34.dp)
-            ) { Text("この解析を保存", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+            Text("黄:頭", fontSize = 9.sp, color = Color.White, maxLines = 1)
+            Text("/", fontSize = 9.sp, color = Color.White.copy(alpha = 0.6f))
+            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF00E5FF)))
+            Text("水:$cyanLabel", fontSize = 9.sp, color = Color.White, maxLines = 1)
         }
     }
 }
@@ -822,7 +880,6 @@ internal fun SkeletonOverlayCanvas(
             canvasHeight = size.height,
             videoAspectRatio = videoAspectRatio
         )
-        // 頭ブレ基準線（黄色点線）
         if (baselineNoseY != null) {
             val y = fit.offsetY + baselineNoseY.coerceIn(0f, 1f) * fit.drawHeight
             drawLine(
@@ -834,7 +891,6 @@ internal fun SkeletonOverlayCanvas(
             )
         }
         val landmarks = frame?.landmarks ?: return@Canvas
-        // モード別のシンプルな基準ガイド線（子ども自身の現在フレーム基準）
         val guideDash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
         val guideWidth = 1.5.dp.toPx()
         if (mode == FormCheckMode.PITCHING) {
@@ -844,13 +900,7 @@ internal fun SkeletonOverlayCanvas(
             )
             if (shoulderYs.isNotEmpty()) {
                 val y = fit.offsetY + shoulderYs.average().toFloat().coerceIn(0f, 1f) * fit.drawHeight
-                drawLine(
-                    color = guideLineColor,
-                    start = Offset(fit.offsetX, y),
-                    end = Offset(fit.offsetX + fit.drawWidth, y),
-                    strokeWidth = guideWidth,
-                    pathEffect = guideDash
-                )
+                drawLine(color = guideLineColor, start = Offset(fit.offsetX, y), end = Offset(fit.offsetX + fit.drawWidth, y), strokeWidth = guideWidth, pathEffect = guideDash)
             }
         } else {
             val hipXs = listOfNotNull(
@@ -859,13 +909,7 @@ internal fun SkeletonOverlayCanvas(
             )
             if (hipXs.isNotEmpty()) {
                 val x = fit.offsetX + hipXs.average().toFloat().coerceIn(0f, 1f) * fit.drawWidth
-                drawLine(
-                    color = guideLineColor,
-                    start = Offset(x, fit.offsetY),
-                    end = Offset(x, fit.offsetY + fit.drawHeight),
-                    strokeWidth = guideWidth,
-                    pathEffect = guideDash
-                )
+                drawLine(color = guideLineColor, start = Offset(x, fit.offsetY), end = Offset(x, fit.offsetY + fit.drawHeight), strokeWidth = guideWidth, pathEffect = guideDash)
             }
         }
         val playerOutlineW = 4.5.dp.toPx()
@@ -883,11 +927,7 @@ internal fun SkeletonOverlayCanvas(
         landmarks.forEach { (idx, pt) ->
             val radius = if (idx == FormCheckLandmarks.NOSE) 6.dp.toPx() else 3.8.dp.toPx()
             val color = if (idx == FormCheckLandmarks.NOSE) Color(0xFFFACC15) else jointColor
-            drawCircle(
-                color = color,
-                radius = radius,
-                center = Offset(fit.offsetX + pt.x * fit.drawWidth, fit.offsetY + pt.y * fit.drawHeight)
-            )
+            drawCircle(color = color, radius = radius, center = Offset(fit.offsetX + pt.x * fit.drawWidth, fit.offsetY + pt.y * fit.drawHeight))
         }
     }
 }
