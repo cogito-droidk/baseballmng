@@ -37,10 +37,16 @@
     public java.util.List getComponents();
 }
 
-# Keep MediaPipe Tasks Vision classes and JNI entrypoints
+# Keep MediaPipe Tasks Vision classes, JNI entrypoints, Flogger, and Protobuf
 -keep class com.google.mediapipe.** { *; }
--dontwarn com.google.mediapipe.**
 -keepclassmembers class com.google.mediapipe.** { *; }
+-dontwarn com.google.mediapipe.**
+
+-keep class com.google.common.flogger.** { *; }
+-keepclassmembers class com.google.common.flogger.** { *; }
+-dontwarn com.google.common.flogger.**
+
 -keep class com.google.protobuf.** { *; }
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { *; }
 -dontwarn com.google.protobuf.**
 

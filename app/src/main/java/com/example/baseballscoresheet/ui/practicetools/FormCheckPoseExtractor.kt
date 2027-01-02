@@ -123,7 +123,10 @@ object FormCheckPoseExtractor {
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "extract failed", t)
-            val detail = "${t::class.java.simpleName}: ${t.message ?: "詳細不明"}"
+            val causePart = t.cause?.let { cause ->
+                " / cause=${cause::class.java.simpleName}: ${cause.message}"
+            }.orEmpty()
+            val detail = "${t::class.java.simpleName}: ${t.message ?: "詳細不明"}$causePart"
             ExtractionResult.Error("動画の骨格解析に失敗しました（$detail）")
         } finally {
             runCatching { landmarker?.close() }
