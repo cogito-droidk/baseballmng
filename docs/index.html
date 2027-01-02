@@ -246,15 +246,6 @@
       animation: barGrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
-    @keyframes ocrScan {
-      0% { top: 4%; opacity: 0.95; }
-      50% { top: 88%; opacity: 1; }
-      100% { top: 4%; opacity: 0.95; }
-    }
-    .ocr-laser {
-      animation: ocrScan 2.2s ease-in-out infinite;
-    }
-
     @keyframes popIn {
       from { opacity: 0; transform: translateY(-6px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -330,7 +321,6 @@
       <div class="flex items-center gap-2">
         <button type="button" data-nav-section="install" class="nav-jump-btn inline-flex items-center gap-1.5 bg-turf-700 hover:bg-turf-600 text-white text-xs sm:text-sm font-bold px-3.5 sm:px-4 py-2 rounded-full shadow-sm transition">
           <span>APKを導入</span>
-          <span class="hidden sm:inline text-turf-200 font-normal">v1.6.0</span>
         </button>
         <button id="mobile-menu-btn" type="button" class="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="メニューを開く">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -339,7 +329,7 @@
     </div>
 
     <div id="mobile-menu" class="hidden md:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-2 text-sm font-semibold text-slate-700">
-      <button type="button" data-nav-section="gallery-strip" class="nav-jump-btn block w-full text-left py-1.5 hover:text-turf-700">全13画面 ライブギャラリー</button>
+      <button type="button" data-nav-section="gallery-strip" class="nav-jump-btn block w-full text-left py-1.5 hover:text-turf-700">全14画面 ライブギャラリー</button>
       <button type="button" data-nav-section="scenes" class="nav-jump-btn block w-full text-left py-1.5 hover:text-turf-700">こんなときに使える</button>
       <button type="button" data-nav-section="experience" class="nav-jump-btn block w-full text-left py-1.5 text-turf-700 font-extrabold">触って体験（9つの機能デモ）</button>
       <button type="button" data-nav-section="features" class="nav-jump-btn block w-full text-left py-1.5 hover:text-turf-700">全13機能一覧</button>
@@ -466,7 +456,7 @@
           <span class="text-xl shrink-0">📶</span>
           <div>
             <p class="font-bold text-slate-900">電波が弱いグラウンドでも安心</p>
-            <p class="text-slate-600 text-xs mt-0.5 leading-relaxed">写真OCRも99トピックのルール図解もアプリ内に同梱。通信量ゼロでサクサク動きます。</p>
+            <p class="text-slate-600 text-xs mt-0.5 leading-relaxed">AI骨格フォームチェックも99トピックのルール図解もアプリ内に同梱。通信量ゼロでサクサク動きます。</p>
           </div>
         </div>
       </div>
@@ -477,7 +467,7 @@
       <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-end justify-between gap-3 mb-6">
         <div>
           <span class="inline-block text-[11px] font-extrabold uppercase tracking-wider text-amber-300 bg-amber-500/15 border border-amber-400/30 px-2.5 py-0.5 rounded-full mb-2">REAL APP SCREENS</span>
-          <h2 class="text-xl sm:text-2xl font-extrabold">アプリの中身をひと目で。全13画面ライブギャラリー</h2>
+          <h2 class="text-xl sm:text-2xl font-extrabold">アプリの中身をひと目で。全14画面ライブギャラリー</h2>
           <p class="text-xs sm:text-sm text-slate-300 mt-1">気になる画面をタップすると、詳しい使い方・活用シーンの専用ページが開きます（ホバーで一時停止）。</p>
         </div>
         <button id="marquee-toggle-btn" type="button" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white transition">⏸ スクロール一時停止</button>
@@ -556,9 +546,9 @@
             <div class="font-extrabold text-xs sm:text-sm">📘 野球ルール図解</div>
             <div class="text-[10px] text-slate-400 mt-0.5 truncate">99トピック・オフライン再生</div>
           </button>
-          <button type="button" data-exp-tab="ocr" class="exp-tab-btn px-2.5 py-2.5 rounded-xl text-center border border-slate-700 bg-slate-900/80 text-slate-100 hover:border-turf-400 transition">
-            <div class="font-extrabold text-xs sm:text-sm">📷 写真OCR取込</div>
-            <div class="text-[10px] text-slate-400 mt-0.5 truncate">紙メンバー表→自動正規化</div>
+          <button type="button" data-exp-tab="form" class="exp-tab-btn px-2.5 py-2.5 rounded-xl text-center border border-slate-700 bg-slate-900/80 text-slate-100 hover:border-turf-400 transition">
+            <div class="font-extrabold text-xs sm:text-sm">🎥 AIフォーム診断</div>
+            <div class="text-[10px] text-slate-400 mt-0.5 truncate">骨格アニメ・2動画比較・診断</div>
           </button>
         </div>
 
@@ -999,7 +989,7 @@
           <div class="bg-[#e8efe9] border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2">
             <button type="button" data-prac-sub="nav" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-extrabold bg-turf-700 text-white shadow-xs transition">⏱️ 練習進行ナビ</button>
             <button type="button" data-prac-sub="balancer" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:border-turf-500 transition">⚖️ 紅白戦チーム分け</button>
-            <button type="button" data-prac-sub="tools" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:border-turf-500 transition">⚡ 練習ツール（球速・走塁・声出し）</button>
+            <button type="button" data-prac-sub="tools" class="prac-sub-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:border-turf-500 transition">⚡ 練習ツール（球速・走塁・声出し・フォーム）</button>
           </div>
 
           <div class="p-4 sm:p-6 bg-[#f2f6f3]">
@@ -1254,35 +1244,71 @@
           </div>
         </div>
 
-        <div id="exp-panel-ocr" class="exp-panel hidden app-card shadow-2xl shadow-black/40 overflow-hidden">
+        <div id="exp-panel-form" class="exp-panel hidden app-card shadow-2xl shadow-black/40 overflow-hidden">
           <div class="bg-turf-700 text-white px-5 sm:px-7 py-3.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-bold text-turf-100">スタメン検討 ＞ 写真OCR取込（ML Kit 完全オフライン）</div>
-              <h3 class="text-base sm:text-lg font-extrabold mt-0.5">📷 紙のメンバー表を撮るだけ！守備正規化＆ノイズ除外</h3>
+              <div class="text-xs font-bold text-turf-100">練習ツール ＞ AI骨格フォームチェック（MediaPipe 完全オフライン）</div>
+              <h3 class="text-base sm:text-lg font-extrabold mt-0.5">🎥 動画を撮るだけ！動く骨格解析・2動画比較＆6項目自動診断</h3>
             </div>
-            <button type="button" data-pickup-screen="screen-8" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-white transition">08 スタメン検討の実画面 →</button>
+            <div class="flex flex-wrap items-center gap-1.5"><button id="fc-goto-tools-btn" type="button" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-white transition">⚡ 球速・走塁・声出しデモ</button><button type="button" data-pickup-screen="screen-14" class="px-3 py-1 rounded-full bg-amber-400/25 hover:bg-amber-400/35 border border-amber-300/40 text-xs font-bold text-white transition">14 練習ツールの実画面 →</button></div>
           </div>
           <div class="p-5 sm:p-6 bg-[#e8efe9]">
             <div class="bg-white rounded-2xl border-2 border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs text-slate-600">市販複写式・Excel印刷・手書きメンバー表を端末内ML Kitで解析。<strong>文字は原本どおり読み取り</strong>、守備表記の正規化・監督行やふりがなの除外・控え分離・行数整合性チェックまで自動で行います。</p>
-                <button id="gem-ocr-btn" type="button" class="shrink-0 px-4 py-1.5 rounded-full bg-turf-700 hover:bg-turf-600 text-white text-xs font-extrabold shadow-xs transition">▶ スキャンを実行</button>
-              </div>
-              <div class="grid md:grid-cols-11 gap-3 items-center">
-                <div class="md:col-span-5 relative rounded-xl bg-amber-50 text-slate-800 p-3.5 text-xs font-mono border border-amber-200 overflow-hidden leading-relaxed">
-                  <div class="text-[10px] font-sans font-bold text-amber-800 mb-1">📄 撮影した紙メンバー表</div>
-                  <div class="text-slate-400">監督 鈴木 一郎 30</div>
-                  <div>① 6 田中 翔 #6</div>
-                  <div>② 二 鈴木 大輝 4</div>
-                  <div>③ 投 佐藤 健太 1</div>
-                  <div id="gem-ocr-laser" class="hidden ocr-laser absolute left-0 right-0 h-0.5 bg-turf-600 shadow-[0_0_8px_#1b5e20]"></div>
-                </div>
-                <div class="md:col-span-1 text-center text-turf-700 font-black text-lg">→</div>
-                <div id="gem-ocr-out" class="md:col-span-5 space-y-1.5 text-xs">
-                  <div class="px-3 py-6 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-slate-500 text-center font-bold leading-snug">「▶ スキャンを実行」を押すと<br>オフライン解析を開始します</div>
+                <p class="text-xs text-slate-600">端末同梱のAIモデルで完全オフライン骨格抽出。点数や偏差値は使わず、<strong>「◎ できている／○ まずまず／💡 意識」</strong>の3段階と声かけアドバイスを提示。スロー再生・コマ送り・<strong>2動画比較（今回 vs 前回）</strong>に対応します。</p>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button type="button" data-fc-mode="batting" class="fc-mode-btn px-3 py-1 rounded-full text-xs font-extrabold bg-turf-700 text-white transition">⚾ 打撃フォーム</button>
+                  <button type="button" data-fc-mode="pitching" class="fc-mode-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">🥎 投球フォーム</button>
+                  <div class="inline-flex rounded-full bg-slate-100 p-0.5 border border-slate-200">
+                    <button type="button" data-fc-view="single" class="fc-view-btn px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white transition">1動画</button>
+                    <button type="button" data-fc-view="compare" class="fc-view-btn px-2.5 py-0.5 rounded-full text-[11px] font-bold text-slate-600 hover:text-slate-900 transition">🆚 2動画比較</button>
+                  </div>
                 </div>
               </div>
-              <div id="gem-ocr-note" class="text-xs font-bold text-slate-500">待機中：ボタンを押して監督行除外＆守備表記正規化を体験してください</div>
+              <div class="grid md:grid-cols-12 gap-4 items-start">
+                <div class="md:col-span-6 rounded-xl bg-slate-900 text-white p-3.5 border border-slate-700 space-y-2.5">
+                  <div class="flex items-center justify-between text-[10px] gap-2">
+                    <span id="fc-stage-label" class="font-bold text-emerald-300">打撃解析・インパクト付近</span>
+                    <span id="fc-phase-badge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold">インパクト</span>
+                  </div>
+                  <div id="fc-stage-wrap" class="grid grid-cols-1 gap-2">
+                    <div class="relative rounded-lg bg-slate-950/90 border border-slate-800 overflow-hidden">
+                      <div id="fc-left-tag" class="hidden absolute top-1.5 left-2 z-10 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[9px] font-extrabold text-emerald-300">今回（最新）</div>
+                      <svg id="fc-svg-main" viewBox="0 0 220 150" class="w-full h-40 block" aria-label="AI骨格フォームチェックのアニメーション図"></svg>
+                    </div>
+                    <div id="fc-compare-box" class="hidden relative rounded-lg bg-slate-950/90 border border-amber-500/40 overflow-hidden">
+                      <div class="absolute top-1.5 left-2 z-10 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-extrabold text-amber-300">前回（比較）</div>
+                      <div id="fc-diff-badge" class="absolute top-1.5 right-2 z-10 px-1.5 py-0.5 rounded bg-slate-900/90 text-[9px] font-bold text-amber-200">同期再生中</div>
+                      <svg id="fc-svg-prev" viewBox="0 0 220 150" class="w-full h-40 block" aria-label="前回フォーム比較アニメーション図"></svg>
+                    </div>
+                  </div>
+                  <div class="space-y-1.5">
+                    <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                      <div id="fc-progress-bar" class="h-full bg-emerald-400 rounded-full transition-none" style="width:0%"></div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                      <div class="flex items-center gap-1">
+                        <button id="fc-play-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold transition">⏸ 停止</button>
+                        <button id="fc-step-prev" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition">-1コマ</button>
+                        <button id="fc-step-next" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition">+1コマ</button>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        <button type="button" data-fc-speed="0.25" class="fc-speed-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono font-bold">0.25x</button>
+                        <button type="button" data-fc-speed="0.5" class="fc-speed-btn px-2 py-0.5 rounded bg-emerald-600 text-white font-mono font-extrabold">0.5x</button>
+                        <button type="button" data-fc-speed="1" class="fc-speed-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono font-bold">1.0x</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="md:col-span-6 space-y-2">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-extrabold text-slate-700">6項目自動診断（タップで該当コマへ移動）</span>
+                    <span class="text-[10px] text-slate-500">直近5件保存</span>
+                  </div>
+                  <div id="fc-diag-list" class="grid sm:grid-cols-2 gap-2 text-xs"></div>
+                </div>
+              </div>
+              <div id="fc-cue-box" class="rounded-xl bg-turf-50 border border-turf-200 px-3.5 py-2.5 text-xs text-turf-900 font-bold"></div>
             </div>
           </div>
         </div>
@@ -1309,7 +1335,7 @@
       </div>
     </section>
 
-    <!-- SECTION 3: 機能一覧 (全13画面 → クリックで専用詳細ページへ) -->
+    <!-- SECTION 3: 機能一覧 (全14画面 → クリックで専用詳細ページへ) -->
     <section id="features" class="py-14 sm:py-20 reveal">
       <div class="max-w-6xl mx-auto px-4 sm:px-6">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
@@ -1370,7 +1396,7 @@
         <div class="mt-8 p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-turf-800 to-turf-900 text-white flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl">
           <div>
             <div class="inline-flex items-center gap-2 text-xs font-bold text-amber-300 mb-1.5">
-              <span>最新バージョン v1.6.0</span><span>•</span><span>Android 7.0以上（minSdk 24） / arm64-v8a</span>
+              <span>Android 7.0以上（minSdk 24） / arm64-v8a</span>
             </div>
             <h3 class="text-xl font-extrabold">GitHub Releases から最新APKを入手</h3>
             <p class="text-xs sm:text-sm text-slate-300 mt-1">
@@ -1416,7 +1442,7 @@
                 <span class="text-turf-700 group-open:rotate-180 transition-transform shrink-0">▼</span>
               </summary>
               <p class="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                <strong>完全無料・広告ゼロ・アプリ内課金なし</strong>です。少年野球チームや個人での非営利利用であれば、期待得点シミュレーターや写真OCR、99トピックのルール図解を含め全13画面を制限なくお使いいただけます。
+                <strong>完全無料・広告ゼロ・アプリ内課金なし</strong>です。少年野球チームや個人での非営利利用であれば、期待得点シミュレーターやAI骨格フォームチェック、99トピックのルール図解を含め全14画面を制限なくお使いいただけます。
               </p>
             </details>
 
@@ -1552,7 +1578,7 @@
     <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row justify-between gap-4">
       <div>
         <div class="font-extrabold text-white text-sm">ベボマネ（Android 少年野球運営支援アプリ）</div>
-        <p class="mt-1">公開リポジトリ：cogito-droidk/baseballmng • 最新版 v1.6.0</p>
+        <p class="mt-1">公開リポジトリ：cogito-droidk/baseballmng</p>
       </div>
       <div class="flex flex-wrap gap-4 items-center">
         <a href="https://github.com/cogito-droidk/baseballmng/releases/latest" target="_blank" rel="noopener noreferrer" class="hover:text-white transition">GitHub Releases</a>
@@ -1583,7 +1609,7 @@
         ],
         points: [
           ['1画面に整理されたホーム＆進行状況バッジ', '記録中の試合数（記録中 N試合バッジ）・進行中の審判カウント・対象期間の勝敗/打率をホーム上でひと目で確認し、1タップで続きから再開できます。'],
-          ['準備・練習と現場計測ツールへ即アクセス', '出欠管理・練習メニュー・スタメン検討・配車設定・ドリルノート・野球ルール図解に加え、チーム管理と1画面固定の練習ツール（球速・走塁・声出し）へ迷わず移動できます。'],
+          ['準備・練習と現場計測ツールへ即アクセス', '出欠管理・練習メニュー・スタメン検討・配車設定・ドリルノート・野球ルール図解に加え、チーム管理と現場で使える練習ツール（球速・走塁・声出し・AI骨格フォームチェック）へ迷わず移動できます。'],
           ['設定・SAF自動バックアップへすぐ到達', '右上の歯車から大会マスタ登録やテーマ切替、SAFローカル自動バックアップ同期へすぐアクセスできます。']
         ],
         related: ['screen-2', 'screen-6', 'screen-12']
@@ -1604,7 +1630,7 @@
           ['3段階入力＆音量キー・投球上限バナー・コールド判定', '簡易／標準／詳細の切替、物理音量ボタン＋バイブ通知、投球数上限到達時の永続警告バナー＋投手交代直結、大会マスタ連動のリアルタイム点差コールド判定チップを搭載。360dp狭幅・文字拡大(1.3x)・TalkBackにも対応します。'],
           ['保留マーク（?）・履歴追加読込＆交代忘れ一括遡及修正', '迷った打席は「あとで確認（?）」で保留し一括チェック可能。試合履歴の追加読込・編集可否の視覚区別や、投手・守備の交代忘れ一括遡及修正（Undo/Redo対応）を備えています。'],
           ['紙スコア「高速転記」＆模擬試合トレーニング5本', '紙スコアから爆速で後入力できる高速転記モードに加え、実況付きミニ疑似試合5本でスコア入力を練習できます。'],
-          ['10人守備対応＆フィールドタップ走塁・公認野球規則9.16', '赤ベース内背番号表示＆フィールドタップで走塁・牽制を直感入力。10人守備（Tボール／トスボール）、自責点・責任走者管理、対比型「?」用語ヘルプ、タイブレーク案内も内蔵しています。']
+          ['10人守備・助っ人・リエントリー＆フィールドタップ走塁', '赤ベース内背番号表示＆フィールドタップで走塁・牽制を直感入力。10人守備（Tボール／トスボール）、9人未満時の助っ人選手（打席あり／なし）、リエントリー、公認野球規則9.16準拠の自責点管理、対比型「?」用語ヘルプ、タイブレーク案内も内蔵しています。']
         ],
         related: ['screen-3', 'screen-8', 'screen-4']
       },
@@ -1704,26 +1730,26 @@
           ['実施日の現在時刻ハイライト（「残り○分」＋自動スクロール）', '当日は今やるべきメニューへ自動スクロールし「残り○分」を強調表示。複数班のローテーション計画や定番テンプレート登録に対応します。'],
           ['屋外でも見やすい文字サイズ3段階切替（Aa）', '右上の「Aa」から標準(100%)・やや大(115%)・大(130%)を1タップ切替。日差しの強いグラウンドでも迷いません。'],
           ['出欠からの1タップ取込＆班分け調整', '参加選手・指導者・遅刻早退メモ・体験生を一括反映し、画面上でそのまま班分けを微調整できます。'],
-          ['PDF/画像共有・練習傾向分析＆1画面固定の練習ツール連携', 'ベンチ掲示用PDFやLINE用画像を1タップ出力。練習分析に加え、1画面固定の練習ツール（捕球音自動停止・音量キー対応スピードガン／音量キー走塁ストップウォッチ／声出しデシベル計）で現場計測も完結します。']
+          ['PDF/画像共有・練習傾向分析＆1画面固定の練習ツール連携', 'ベンチ掲示用PDFやLINE用画像を1タップ出力。練習分析に加え、4種の練習ツール（捕球音自動停止・音量キー対応スピードガン／音量キー走塁ストップウォッチ／声出しデシベル計／MediaPipe完全オフラインのAI骨格フォームチェック＆2動画比較）で現場計測からフォーム改善まで完結します。']
         ],
-        related: ['screen-6', 'screen-10']
+        related: ['screen-14', 'screen-6', 'screen-10']
       },
       {
         id: 'screen-8', num: '08', cat: 'prep',
         title: 'スタメン検討 ＆ 期待得点シミュレーター',
-        short: 'グラウンド図での配置・イニング交代プランに加え、1万試合モンテカルロ期待得点試算＆写真OCRを搭載。',
+        short: 'グラウンド図での配置・イニング交代プランに加え、1万試合モンテカルロ期待得点試算＆ステップ式試合セットアップを搭載。',
         whenTag: '試合前に最強打順の試算や全員出場プランを練りたいとき',
         targets: ['管理者コーチ', 'ベンチコーチ'],
         exports: ['期待得点結果PNG', 'スタメン表画像/テキスト', 'スコア記録へ1タップ読込'],
         img: 'images/screens/screen-08.png',
         when: [
           '「4番は固定して、1〜3番を誰にすると一番点が取れる？」をデータで検証したいとき',
-          '全員出場のイニング別交代プランを組みたいときや、紙のオーダー表を写真OCRで取り込みたいとき'
+          '全員出場のイニング別交代プランを組みたいときや、試合直前に相手チームも含めてサッと試合開始したいとき'
         ],
         points: [
-          ['打順・期待得点シミュレーター（1万試合モンテカルロ×ベイズ平滑化）', '1万試合のオフライン試算とベイズ平滑化により少数打席の極端なブレを防止。大会マスタや3〜7点交代・打者一巡にも対応し、固定枠を残して最大1,000通りからベスト3打順を探索・シート上で並び替え比較＆PNG共有できます。'],
+          ['打順・期待得点シミュレーター＆上位コンボ解説（ケミストリー）', '1万試合のオフライン試算とベイズ平滑化で少数打席のブレを防止。大会マスタや3〜7点交代・打者一巡にも対応し、固定枠を残して最大1,000通りからベスト3打順を探索。「なぜこの並びが強いのか（上位コンボ）」解説や並び替え比較＆PNG共有も備えています。'],
           ['グラウンド図配置＆イニング別交代プラン', '通常9人制・Tボール・トスボール形式に対応。スタメン／1回／2回／3回…の交代マトリクスを計画・保存・共有できます。'],
-          ['完全オフライン日本語OCRで紙メンバー表を取込', '撮影するだけで打順・守備表記（数字・漢字・略称）を自動正規化し、監督行やふりがなノイズを除外・控え分離・行数整合性チェックまで行います。'],
+          ['ステップ式試合セットアップ・助っ人追加＆相手クイック入力', '通常9人制・Tボール・トスボールの選択から、9人未満時の助っ人選手（母・コーチ等／打席あり・なし）追加、相手チームの背番号・氏名クイック入力（空欄可）、仮オーダー（#1〜）即開始まで迷わず進められます。'],
           ['出欠連動＆スコア記録へ1タップ読込', '欠席選手を非表示／グレーアウト切替。保存したプランは試合開始時にスコア記録へそのまま読み込めます。']
         ],
         related: ['screen-6', 'screen-2', 'screen-5']
@@ -1824,9 +1850,29 @@
           ['SAFによるローカルフォルダ片方向オートバックアップ同期', '端末内の指定フォルダへ自動でバックアップを書き出す同期機能を搭載。外部クラウドへ送らず安全にデータを守れます。'],
           ['球場・大会マスタ（標準ルール一式紐づけ）', 'よく使う球場や、試合形式・イニング数・時間制限・球数上限・得点交代ルールを紐づけた大会マスタを登録して自動反映できます。'],
           ['カテゴリ選択式のJSONバックアップ＆部分復元', '「名簿だけ」「成績だけ」などデータ種別ごとに選んで書き出し・共有・部分復元ができます。'],
-          ['テーマ・スコア記号調整＆アップデート確認ON/OFF', 'ダークモード・テーマカラー・基本イニング枠数・スコア記号のカスタマイズ、新バージョン確認ON/OFF切替に対応しています。']
+          ['キーワード検索・カテゴリ移動＆各種カスタマイズ', '画面上部の検索バーとカテゴリチップで目的の設定へ即ジャンプ。ダークモード・テーマカラー・基本イニング枠数・スコア記号の調整や、新バージョン確認ON/OFF切替に対応しています。']
         ],
         related: ['screen-12', 'screen-1']
+      },
+      {
+        id: 'screen-14', num: '14', cat: 'prep',
+        title: '練習ツール（球速・走塁・声出し・AIフォーム）',
+        short: '現場計測3種（球速・走塁・声出し）の1画面片手UIに加え、オフラインAI骨格フォームチェック＆2動画比較を搭載。',
+        whenTag: '球速や走塁タイムを測りたい／打撃・投球フォームを動画でチェックしたいとき',
+        targets: ['ベンチコーチ', '管理者コーチ', '保護者・選手'],
+        exports: ['PB履歴＆走力能力カード反映', '選手別フォーム記録（直近5件）'],
+        img: 'images/screens/screen-14.png',
+        when: [
+          'グラウンドで片手・ハンズフリーのまま球速や走塁タイムをテンポよく計測したいとき',
+          '子どもの打撃・投球動画をオフラインで骨格解析し、前回動画と並べて成長を確かめたいとき'
+        ],
+        points: [
+          ['AI骨格フォームチェック＆2動画比較（MediaPipe完全オフライン）', '端末同梱モデルで打撃・投球の骨格を抽出し、6項目3段階診断（◎ できている／○ まずまず／💡 意識）と声かけアドバイスを提示。スロー再生・コマ送り・前回動画との2動画比較（上下／左右）に対応します。'],
+          ['簡易スピードガン（捕球音自動停止・物理音量キー計測）', '距離プリセット（14m／16m／18.44m／任意）に対応。2タップ／ホールド計測に加え、グラブ捕球音での自動停止や物理音量キーによるハンズフリー計測、PB編集シートを備えます。'],
+          ['走塁ストップウォッチ（音量キー対応＆走力評価連携）', '塁間プリセット×コースでタイム・秒速・時速を計測。計測結果は選手能力カードの走力評価へ反映できます。'],
+          ['声出しデシベル計＆1画面固定片手UI', '「1人で測る（目標80dB）」／「みんなで測る（目標85dB）」切替に対応。球速・走塁・声出しの3ツールはスクロール不要の1画面固定レイアウトでタブ往復時も状態を保持します。']
+        ],
+        related: ['screen-7', 'screen-5', 'screen-1']
       }
     ];
 
@@ -1842,7 +1888,7 @@
         { icon: '📓', time: '低学年の練習を手伝う日', title: '定番ドリルノート＆大きい文字のタイムテーブル', desc: '最初から定番ドリルを収録。当日は「残り○分」と大きい文字サイズ切替で、屋外でも迷わず練習を回せます。', screenId: 'screen-10', btnLabel: '練習ドリルノートを見る' }
       ],
       bench: [
-        { icon: '📸', time: '試合開始10分前', title: '紙のオーダー表を写真OCRでサッと読込', desc: '手書きや印刷のスタメン表をカメラで撮影して取り込み。イニング別の交代プランも組んで、そのままスコア記録へ連携。', screenId: 'screen-8', btnLabel: 'スタメン検討を見る' },
+        { icon: '📋', time: '試合開始10分前', title: 'ステップ式セットアップ＆相手クイック入力で即開始', desc: 'スタメン案の1タップ読込はもちろん、相手チームもその場で背番号だけクイック入力（空欄や仮オーダー開始もOK）してすぐスコア記録へ。', screenId: 'screen-8', btnLabel: 'スタメン検討を見る' },
         { icon: '⚡', time: '試合中／大会後の帰宅時', title: 'リアルタイム記録も、紙スコア高速転記も自由', desc: 'フリック＆音量ボタンでリアルタイム記録。スマホ制限のある公式戦では、帰宅後に紙スコアから高速転記できます。', screenId: 'screen-2', btnLabel: 'スコア記録を見る' },
         { icon: '📲', time: '試合終了の直後', title: '早稲田式スコア＆プライバシー配慮のLINE速報', desc: '自動で描かれた早稲田式スコアシートや、氏名表記を選べる試合ハイライトをそのまま保護者LINEへ報告できます。', screenId: 'screen-3', btnLabel: '早稲田式スコア詳細を見る' }
       ]
@@ -1960,11 +2006,12 @@
     // === 3-PHONE FANNED HERO SHOWCASE ===
     const HERO_SLIDES = [
       { id: 'screen-2', img: 'images/screens/screen-02.png', top: '4方向フリック＆音量キー入力', bottom: '投球数・残り時間も一画面' },
-      { id: 'screen-8', img: 'images/screens/screen-08.png', top: '1万試合・期待得点シミュレーター', bottom: '写真OCR＆イニング交代対応' },
+      { id: 'screen-8', img: 'images/screens/screen-08.png', top: '1万試合・期待得点シミュレーター', bottom: '相手クイック入力＆イニング交代' },
       { id: 'screen-9', img: 'images/screens/screen-09.png', top: '学年均等で自動振り分け', bottom: '車シルエットPNGでLINE共有' },
       { id: 'screen-7', img: 'images/screens/screen-07.png', top: '現在時刻「残り○分」自動強調', bottom: '屋外でも見やすいAa拡大' },
       { id: 'screen-5', img: 'images/screens/screen-05.png', top: '6軸能力カード＆114種特能', bottom: 'ベイズ平滑化で数値が荒れない' },
-      { id: 'screen-11', img: 'images/screens/screen-11.png', top: '99トピックの2D/3D図解内蔵', bottom: '電波なしでもすぐ確認できる' }
+      { id: 'screen-11', img: 'images/screens/screen-11.png', top: '99トピックの2D/3D図解内蔵', bottom: '電波なしでもすぐ確認できる' },
+      { id: 'screen-14', img: 'images/screens/screen-14.png', top: 'AI骨格フォーム診断＆2動画比較', bottom: '球速・走塁・声出しも1画面で' }
     ];
     let heroIdx = 0, heroTimer = null;
 
@@ -3001,7 +3048,7 @@
     }
     document.getElementById('gem-mask-btn').addEventListener('click', () => { gemMaskOn = !gemMaskOn; renderGemMask(); });
 
-    // === TAB 6: AUTHENTIC screen-04.jpg UMPIRE + RULE ANIMATION + OCR + BRACKET ===
+    // === TAB 6: AUTHENTIC screen-04.jpg UMPIRE + RULE ANIMATION + AI FORM CHECK + BRACKET ===
     let umpB = 1, umpS = 2, umpO = 1, umpPitches = 54, umpBatter = 9;
     function renderUmpireDemo() {
       const dots = (cnt, max, onCls) => Array.from({ length: max }, (_, i) =>
@@ -3118,22 +3165,228 @@
     const ruleReplayBtn = document.getElementById('rule-replay-btn');
     if (ruleReplayBtn) ruleReplayBtn.addEventListener('click', () => renderRuleDemo(curRuleKey));
 
-    document.getElementById('gem-ocr-btn').addEventListener('click', () => {
-      const out = document.getElementById('gem-ocr-out');
-      const note = document.getElementById('gem-ocr-note');
-      const laser = document.getElementById('gem-ocr-laser');
-      if (laser) laser.classList.remove('hidden');
-      out.innerHTML = '<div class="text-turf-700 text-[10px] font-bold py-4 text-center animate-pulse">ML Kit 日本語OCRでオフライン解析中...</div>';
-      note.textContent = '列ヘッダ検出・監督行除外・守備表記正規化を実行中...';
-      note.className = 'text-[10px] font-bold text-turf-700';
-      setTimeout(() => {
-        if (laser) laser.classList.add('hidden');
-        const rows = ['1番 ショート #6 田中 翔', '2番 セカンド #4 鈴木 大輝', '3番 ピッチャー #1 佐藤 健太'];
-        out.innerHTML = rows.map((r, i) => `<div class="pop-in px-2 py-0.5 rounded bg-white border border-turf-300 text-turf-900 font-bold" style="animation-delay:${i * 0.08}s">${r}</div>`).join('');
-        note.textContent = '✓ 3行検出 / 3名取込（監督行・ふりがな除外、行数一致OK）';
-        note.className = 'text-[10px] font-extrabold text-turf-800';
-      }, 520);
+    const FC_DATA = {
+      batting: {
+        stage: '打撃解析（スロー再生＆コマ送り）',
+        defaultCue: '💡 声かけポイント: 「おへそを先にピッチャーへ向けてから、肩の高さまで気持ちよく振り抜こう！」',
+        diffLabel: '前回比: 頭のブレ軽減＆振り切り改善',
+        phases: ['構え', 'ステップ', 'トップ（割れ）', 'インパクト', '振り切り'],
+        // 5 keyframes (0..4) for Current (improved) vs Previous (slight head drop & early open)
+        selfFrames: [
+          { head:[118,32], neck:[118,48], lSh:[106,52], rSh:[130,52], lEl:[102,68], rEl:[144,64], lWr:[120,56], rWr:[134,54], lHip:[110,84], rHip:[126,84], lKn:[104,112], rKn:[130,112], lAn:[100,138], rAn:[134,138], bat:[148,22] },
+          { head:[114,33], neck:[114,49], lSh:[100,53], rSh:[128,51], lEl:[98,66],  rEl:[146,58], lWr:[124,50], rWr:[138,48], lHip:[106,85], rHip:[124,85], lKn:[90,112],  rKn:[130,112], lAn:[80,138],  rAn:[136,138], bat:[162,24] },
+          { head:[110,33], neck:[110,49], lSh:[96,53],  rSh:[126,51], lEl:[92,64],  rEl:[144,54], lWr:[122,48], rWr:[136,46], lHip:[100,85], rHip:[122,85], lKn:[84,114],  rKn:[130,114], lAn:[70,138],  rAn:[138,138], bat:[168,26] },
+          { head:[108,34], neck:[108,50], lSh:[94,54],  rSh:[122,52], lEl:[78,64],  rEl:[110,66], lWr:[62,58],  rWr:[74,60],  lHip:[98,86],  rHip:[118,86], lKn:[82,114],  rKn:[124,114], lAn:[70,138],  rAn:[136,138], bat:[28,52] },
+          { head:[106,33], neck:[106,49], lSh:[98,53],  rSh:[114,51], lEl:[86,44],  rEl:[94,50],  lWr:[112,34], rWr:[106,38], lHip:[98,85],  rHip:[114,85], lKn:[84,114],  rKn:[120,116], lAn:[70,138],  rAn:[134,138], bat:[146,16] }
+        ],
+        prevFrames: [
+          { head:[118,32], neck:[118,48], lSh:[106,52], rSh:[130,52], lEl:[102,68], rEl:[144,64], lWr:[120,58], rWr:[134,56], lHip:[110,84], rHip:[126,84], lKn:[104,112], rKn:[130,112], lAn:[100,138], rAn:[134,138], bat:[148,26] },
+          { head:[108,38], neck:[108,54], lSh:[96,58],  rSh:[124,56], lEl:[94,72],  rEl:[140,68], lWr:[118,62], rWr:[132,60], lHip:[102,88], rHip:[120,88], lKn:[88,114],  rKn:[128,114], lAn:[82,138],  rAn:[134,138], bat:[156,38] },
+          { head:[102,42], neck:[104,58], lSh:[92,60],  rSh:[120,60], lEl:[88,74],  rEl:[136,70], lWr:[112,64], rWr:[126,64], lHip:[98,88],  rHip:[118,88], lKn:[86,115],  rKn:[128,114], lAn:[80,138],  rAn:[136,138], bat:[152,44] },
+          { head:[96,44],  neck:[100,58], lSh:[88,60],  rSh:[114,58], lEl:[74,70],  rEl:[102,72], lWr:[60,68],  rWr:[72,70],  lHip:[96,88],  rHip:[116,88], lKn:[82,116],  rKn:[124,115], lAn:[78,138],  rAn:[136,138], bat:[30,72] },
+          { head:[98,42],  neck:[100,56], lSh:[92,58],  rSh:[110,58], lEl:[78,66],  rEl:[90,68],  lWr:[96,62],  rWr:[92,66],  lHip:[96,88],  rHip:[114,88], lKn:[84,115],  rKn:[122,116], lAn:[78,138],  rAn:[134,138], bat:[118,54] }
+        ],
+        items: [
+          { badge: '◎ できている', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', title: '頭のブレ（目線の安定）', desc: '上下のブレが少なく安定', seek: 0.72, cue: '◎ 頭のブレ: 「目線がぶれず、ボールをよく見れています！」' },
+          { badge: '◎ できている', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', title: 'ステップ幅（土台の安定）', desc: '身長比でちょうどよい幅', seek: 0.45, cue: '◎ ステップ幅: 「力強いちょうどいいステップ幅で土台が安定しています！」' },
+          { badge: '○ まずまず', cls: 'bg-sky-50 text-sky-800 border-sky-200', title: 'トップ（割れ）の位置', desc: '踏み込み前に少し高めを意識', seek: 0.50, cue: '○ トップの位置: 「踏み込む前に手をほんの少し耳の近くに置いておこう！」' },
+          { badge: '◎ できている', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', title: '体の軸（突っ込み防止）', desc: '軸がまっすぐ立っている', seek: 0.75, cue: '◎ 体の軸: 「軸がしっかり立って、力強くボールを押せています！」' },
+          { badge: '💡 意識', cls: 'bg-amber-50 text-amber-800 border-amber-300', title: '回転の順番（腰→肩）', desc: 'おへそが先、肩があと', seek: 0.64, cue: '💡 回転の順番: 「おへそを先に回して、肩を少し我慢してから振り出そう！」' },
+          { badge: '○ まずまず', cls: 'bg-sky-50 text-sky-800 border-sky-200', title: '振り切り（フォロー）', desc: '肩の高さまで大きく振ろう', seek: 0.96, cue: '○ 振り切り: 「打ったあと、前の手をもう少し遠くへ伸ばしてみよう！」' }
+        ]
+      },
+      pitching: {
+        stage: '投球解析（スロー再生＆コマ送り）',
+        defaultCue: '💡 声かけポイント: 「両肩とひじを結ぶラインの高さをキープして、前の足でしっかり壁を作ろう！」',
+        diffLabel: '前回比: 肘下がり改善＆前足の壁安定',
+        phases: ['セット', '足上げ', '着地・トップ', 'リリース', '投げ終わり'],
+        selfFrames: [
+          { head:[96,32],  neck:[96,48],  lSh:[84,52],  rSh:[108,52], lEl:[80,68],  rEl:[112,68], lWr:[94,72],  rWr:[102,72], lHip:[88,84],  rHip:[104,84], lKn:[88,112],  rKn:[104,112], lAn:[88,138],  rAn:[104,138], ball:[100,72] },
+          { head:[94,30],  neck:[94,46],  lSh:[82,50],  rSh:[106,50], lEl:[84,64],  rEl:[112,64], lWr:[96,66],  rWr:[102,66], lHip:[88,82],  rHip:[104,82], lKn:[88,110],  rKn:[124,84],  lAn:[88,138],  rAn:[116,108], ball:[100,66] },
+          { head:[112,35], neck:[112,51], lSh:[96,55],  rSh:[128,53], lEl:[80,54],  rEl:[144,48], lWr:[74,38],  rWr:[154,32], lHip:[102,87], rHip:[122,87], lKn:[84,114],  rKn:[140,112], lAn:[66,138],  rAn:[150,138], ball:[74,36] },
+          { head:[124,36], neck:[122,52], lSh:[106,56], rSh:[138,54], lEl:[114,44], rEl:[128,68], lWr:[138,30], rWr:[120,66], lHip:[112,88], rHip:[130,88], lKn:[94,114],  rKn:[148,112], lAn:[74,138],  rAn:[156,138], ball:[158,24] },
+          { head:[136,44], neck:[132,58], lSh:[118,60], rSh:[144,62], lEl:[148,74], rEl:[124,72], lWr:[156,92], rWr:[118,74], lHip:[120,88], rHip:[136,88], lKn:[98,112],  rKn:[150,114], lAn:[78,128],  rAn:[156,138], ball:[198,26] }
+        ],
+        prevFrames: [
+          { head:[96,32],  neck:[96,48],  lSh:[84,52],  rSh:[108,52], lEl:[80,68],  rEl:[112,68], lWr:[94,72],  rWr:[102,72], lHip:[88,84],  rHip:[104,84], lKn:[88,112],  rKn:[104,112], lAn:[88,138],  rAn:[104,138], ball:[100,72] },
+          { head:[92,32],  neck:[94,48],  lSh:[82,52],  rSh:[106,52], lEl:[84,66],  rEl:[112,66], lWr:[96,68],  rWr:[102,68], lHip:[88,84],  rHip:[104,84], lKn:[88,112],  rKn:[120,90],  lAn:[88,138],  rAn:[114,114], ball:[100,68] },
+          { head:[110,38], neck:[110,54], lSh:[96,58],  rSh:[126,56], lEl:[80,68],  rEl:[144,60], lWr:[70,58],  rWr:[156,52], lHip:[102,88], rHip:[120,88], lKn:[86,115],  rKn:[136,114], lAn:[70,138],  rAn:[144,138], ball:[70,56] },
+          { head:[122,42], neck:[120,56], lSh:[104,60], rSh:[134,58], lEl:[112,56], rEl:[144,68], lWr:[132,44], rWr:[152,72], lHip:[112,89], rHip:[128,89], lKn:[96,115],  rKn:[154,118], lAn:[76,138],  rAn:[148,138], ball:[156,36] },
+          { head:[138,54], neck:[134,66], lSh:[120,68], rSh:[146,70], lEl:[150,82], rEl:[136,84], lWr:[160,98], rWr:[144,92], lHip:[120,90], rHip:[136,90], lKn:[100,116], rKn:[156,120], lAn:[80,132],  rAn:[148,138], ball:[196,42] }
+        ],
+        items: [
+          { badge: '💡 意識', cls: 'bg-amber-50 text-amber-800 border-amber-300', title: 'トップの肘の高さ', desc: '肩ラインまで上げてケガ予防', seek: 0.52, cue: '💡 肘の高さ: 「ひじを肩の高さまで上げてから、ボールを前に運ぼう！」' },
+          { badge: '◎ できている', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', title: '着地時のトップ完成', desc: '前足着地前に準備OK', seek: 0.50, cue: '◎ 着地時のトップ: 「足が着く前に手が上がって、とてもいい準備ができています！」' },
+          { badge: '◎ できている', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', title: '踏み出し幅（体重移動）', desc: 'スムーズに体重を運べている', seek: 0.58, cue: '◎ 踏み出し幅: 「力強い踏み出し幅で、体重移動がスムーズです！」' },
+          { badge: '○ まずまず', cls: 'bg-sky-50 text-sky-800 border-sky-200', title: 'グラブ手の引き込み', desc: '胸のそばへキュッと引こう', seek: 0.74, cue: '○ グラブ手: 「グラブを脇の下へキュッとしまうつもりで引き込もう！」' },
+          { badge: '◎ できている', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', title: '前足の壁（踏ん張り）', desc: '前膝が流れず制球が安定', seek: 0.76, cue: '◎ 前足の壁: 「前の足でいい壁ができて、コントロールが安定しています！」' },
+          { badge: '○ まずまず', cls: 'bg-sky-50 text-sky-800 border-sky-200', title: '投げ終わりのバランス', desc: '投げ終わって1秒ピタッと', seek: 0.96, cue: '○ バランス: 「投げ終わったあとも体がつぶれないよう、その場で1秒止まってみよう！」' }
+        ]
+      }
+    };
+    const FC_EDGES = [['head','neck'],['neck','lSh'],['neck','rSh'],['lSh','lEl'],['lEl','lWr'],['rSh','rEl'],['rEl','rWr'],['lSh','lHip'],['rSh','rHip'],['lHip','rHip'],['lHip','lKn'],['lKn','lAn'],['rHip','rKn'],['rKn','rAn']];
+    let fcMode = 'batting', fcView = 'single', fcPlaying = true, fcSpeed = 0.5, fcProgress = 0.72, fcLastTs = 0, fcActiveCue = '';
+
+    function fcLerpFrames(frames, normT) {
+      const segs = frames.length - 1;
+      const scaled = Math.max(0, Math.min(0.9999, normT)) * segs;
+      const idx = Math.floor(scaled);
+      const rawU = scaled - idx;
+      const u = rawU * rawU * (3 - 2 * rawU);
+      const a = frames[idx], b = frames[Math.min(segs, idx + 1)];
+      const out = {};
+      for (const k of Object.keys(a)) {
+        out[k] = [a[k][0] + (b[k][0] - a[k][0]) * u, a[k][1] + (b[k][1] - a[k][1]) * u];
+      }
+      return out;
+    }
+
+    function fcRenderSvg(svgEl, pts, color, mode) {
+      if (!svgEl) return;
+      const lines = FC_EDGES.map(([a, b]) => `<line x1="${pts[a][0].toFixed(1)}" y1="${pts[a][1].toFixed(1)}" x2="${pts[b][0].toFixed(1)}" y2="${pts[b][1].toFixed(1)}" stroke="${color}" stroke-width="2.8" stroke-linecap="round"/>`).join('');
+      const dots = Object.entries(pts).filter(([k]) => k !== 'bat' && k !== 'ball').map(([k, [x, y]]) =>
+        k === 'head'
+          ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.5" fill="#0f172a" stroke="${color}" stroke-width="2.2"/>`
+          : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="${color}"/>`
+      ).join('');
+      let prop = '';
+      if (mode === 'batting' && pts.bat) {
+        const hx = ((pts.lWr[0] + pts.rWr[0]) / 2).toFixed(1);
+        const hy = ((pts.lWr[1] + pts.rWr[1]) / 2).toFixed(1);
+        prop = `<line x1="${hx}" y1="${hy}" x2="${pts.bat[0].toFixed(1)}" y2="${pts.bat[1].toFixed(1)}" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>`;
+      } else if (mode === 'pitching' && pts.ball) {
+        prop = `<circle cx="${pts.ball[0].toFixed(1)}" cy="${pts.ball[1].toFixed(1)}" r="3.6" fill="#ffffff" stroke="#ef4444" stroke-width="1.2"/>`;
+      }
+      svgEl.innerHTML = `<line x1="14" y1="140" x2="206" y2="140" stroke="#334155" stroke-width="1.5"/>` + lines + prop + dots;
+    }
+
+    function fcDrawFrame() {
+      const d = FC_DATA[fcMode];
+      const selfPts = fcLerpFrames(d.selfFrames, fcProgress);
+      fcRenderSvg(document.getElementById('fc-svg-main'), selfPts, '#34d399', fcMode);
+      if (fcView === 'compare') {
+        const prevPts = fcLerpFrames(d.prevFrames, fcProgress);
+        fcRenderSvg(document.getElementById('fc-svg-prev'), prevPts, '#fbbf24', fcMode);
+      }
+      const pIdx = Math.min(d.phases.length - 1, Math.floor(fcProgress * d.phases.length));
+      const badge = document.getElementById('fc-phase-badge');
+      if (badge) badge.textContent = d.phases[pIdx];
+      const bar = document.getElementById('fc-progress-bar');
+      if (bar) bar.style.width = `${(fcProgress * 100).toFixed(1)}%`;
+    }
+
+    function renderFormCheckUI() {
+      const d = FC_DATA[fcMode];
+      const stage = document.getElementById('fc-stage-label');
+      const list = document.getElementById('fc-diag-list');
+      const cue = document.getElementById('fc-cue-box');
+      const wrap = document.getElementById('fc-stage-wrap');
+      const leftTag = document.getElementById('fc-left-tag');
+      const compBox = document.getElementById('fc-compare-box');
+      const diffBadge = document.getElementById('fc-diff-badge');
+      if (!list) return;
+      if (stage) stage.textContent = d.stage;
+      if (cue) cue.textContent = fcActiveCue || d.defaultCue;
+      if (diffBadge) diffBadge.textContent = d.diffLabel;
+      if (wrap && leftTag && compBox) {
+        if (fcView === 'compare') {
+          wrap.className = 'grid grid-cols-2 gap-2';
+          leftTag.classList.remove('hidden');
+          compBox.classList.remove('hidden');
+        } else {
+          wrap.className = 'grid grid-cols-1 gap-2';
+          leftTag.classList.add('hidden');
+          compBox.classList.add('hidden');
+        }
+      }
+      list.innerHTML = d.items.map((it, idx) => `
+        <button type="button" data-fc-seek="${idx}" class="text-left rounded-xl border p-2.5 ${it.cls} hover:ring-2 hover:ring-turf-400 transition">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-extrabold text-[11px] truncate">${it.title}</span>
+            <span class="shrink-0 text-[10px] font-black">${it.badge}</span>
+          </div>
+          <div class="text-[10px] opacity-85 mt-0.5">${it.desc}</div>
+        </button>
+      `).join('');
+      list.querySelectorAll('[data-fc-seek]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = d.items[Number(btn.dataset.fcSeek)];
+          fcPlaying = false;
+          fcProgress = item.seek;
+          fcActiveCue = item.cue;
+          updateFcPlayBtn();
+          if (cue) cue.textContent = fcActiveCue;
+          fcDrawFrame();
+        });
+      });
+      document.querySelectorAll('.fc-mode-btn').forEach(b => {
+        b.className = b.dataset.fcMode === fcMode
+          ? 'fc-mode-btn px-3 py-1 rounded-full text-xs font-extrabold bg-turf-700 text-white transition'
+          : 'fc-mode-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+      });
+      document.querySelectorAll('.fc-view-btn').forEach(b => {
+        b.className = b.dataset.fcView === fcView
+          ? 'fc-view-btn px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white transition'
+          : 'fc-view-btn px-2.5 py-0.5 rounded-full text-[11px] font-bold text-slate-600 hover:text-slate-900 transition';
+      });
+      document.querySelectorAll('.fc-speed-btn').forEach(b => {
+        b.className = Number(b.dataset.fcSpeed) === fcSpeed
+          ? 'fc-speed-btn px-2 py-0.5 rounded bg-emerald-600 text-white font-mono font-extrabold'
+          : 'fc-speed-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono font-bold hover:bg-slate-700';
+      });
+      updateFcPlayBtn();
+      fcDrawFrame();
+    }
+
+    function updateFcPlayBtn() {
+      const pBtn = document.getElementById('fc-play-btn');
+      if (pBtn) pBtn.textContent = fcPlaying ? '⏸ 停止' : '▶ 再生';
+    }
+
+    function fcTick(ts) {
+      const panel = document.getElementById('exp-panel-form');
+      if (fcPlaying && panel && !panel.classList.contains('hidden')) {
+        if (fcLastTs) {
+          const dt = Math.min(0.1, (ts - fcLastTs) / 1000);
+          fcProgress = (fcProgress + dt * 0.42 * fcSpeed) % 1;
+          fcDrawFrame();
+        }
+        fcLastTs = ts;
+      } else {
+        fcLastTs = 0;
+      }
+      requestAnimationFrame(fcTick);
+    }
+
+    document.querySelectorAll('.fc-mode-btn').forEach(btn => btn.addEventListener('click', () => {
+      fcMode = btn.dataset.fcMode;
+      fcActiveCue = '';
+      fcPlaying = true;
+      renderFormCheckUI();
+    }));
+    document.querySelectorAll('.fc-view-btn').forEach(btn => btn.addEventListener('click', () => {
+      fcView = btn.dataset.fcView;
+      renderFormCheckUI();
+    }));
+    document.querySelectorAll('.fc-speed-btn').forEach(btn => btn.addEventListener('click', () => {
+      fcSpeed = Number(btn.dataset.fcSpeed);
+      renderFormCheckUI();
+    }));
+    const fcPlayBtn = document.getElementById('fc-play-btn');
+    if (fcPlayBtn) fcPlayBtn.addEventListener('click', () => { fcPlaying = !fcPlaying; updateFcPlayBtn(); });
+    const fcStepPrev = document.getElementById('fc-step-prev');
+    if (fcStepPrev) fcStepPrev.addEventListener('click', () => { fcPlaying = false; fcProgress = (fcProgress - 0.05 + 1) % 1; updateFcPlayBtn(); fcDrawFrame(); });
+    const fcStepNext = document.getElementById('fc-step-next');
+    if (fcStepNext) fcStepNext.addEventListener('click', () => { fcPlaying = false; fcProgress = (fcProgress + 0.05) % 1; updateFcPlayBtn(); fcDrawFrame(); });
+    const fcGotoToolsBtn = document.getElementById('fc-goto-tools-btn');
+    if (fcGotoToolsBtn) fcGotoToolsBtn.addEventListener('click', () => {
+      const pracTab = document.querySelector('[data-exp-tab="practice"]');
+      const toolsSub = document.querySelector('[data-prac-sub="tools"]');
+      if (pracTab) pracTab.click();
+      if (toolsSub) toolsSub.click();
     });
+    renderFormCheckUI();
+    requestAnimationFrame(fcTick);
 
     let questVal = 86;
     function replayBracket() {
