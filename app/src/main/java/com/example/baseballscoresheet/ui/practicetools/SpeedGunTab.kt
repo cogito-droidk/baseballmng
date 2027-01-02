@@ -289,6 +289,14 @@ internal fun SpeedGunTab(
         }
     }
 
+    LaunchedEffect(measureMode) {
+        if (measureMode == SpeedMeasureMode.VIDEO) {
+            audioDetector.stop()
+            isMeasuring = false
+            liveElapsedNanos = 0L
+        }
+    }
+
     val currentVolumeEnabled by rememberUpdatedState(volumeKeyEnabled)
     val currentMeasureMode by rememberUpdatedState(measureMode)
     val currentIsMeasuring by rememberUpdatedState(isMeasuring)
@@ -297,7 +305,7 @@ internal fun SpeedGunTab(
     val activity = context as? MainActivity
     DisposableEffect(activity) {
         val listener: (KeyEvent) -> Boolean = listener@{ event ->
-            if (!currentVolumeEnabled) return@listener false
+            if (!currentVolumeEnabled || currentMeasureMode == SpeedMeasureMode.VIDEO) return@listener false
             if (currentMeasureMode == SpeedMeasureMode.HOLD) {
                 when (event.action) {
                     KeyEvent.ACTION_DOWN -> {
@@ -555,24 +563,39 @@ internal fun SpeedGunTab(
             onUpdateSpeeds = setSessionSpeeds
         )
 
-        // 6. 大型計測パッド（残りの高さをすべて占有・位置完全固定）
-        SpeedGunMeasurePad(
-            measureMode = measureMode,
-            isMeasuring = isMeasuring,
-            isDistanceValid = isDistanceValid,
-            distanceMeters = distanceMeters,
-            liveElapsedNanos = liveElapsedNanos,
-            selectedPlayerName = selectedPlayer?.name,
-            volumeKeyEnabled = volumeKeyEnabled,
-            statusMessage = statusMessage,
-            invalidHint = invalidHint,
-            onStart = startMeasurement,
-            onStop = { endNanos -> finalizeMeasurement(endNanos, false) },
-            onCancel = { audioDetector.stop(); isMeasuring = false; liveElapsedNanos = 0L },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        )
+        // 6. 大型計測パッド / 動画2コマ計測セクション
+        if (measureMode == SpeedMeasureMode.VIDEO) {
+            SpeedGunVideoSection(
+                distanceMeters = distanceMeters,
+                isDistanceValid = isDistanceValid,
+                onAddSpeedToSession = { speedKmh ->
+                    setSessionSpeeds(sessionSpeeds + speedKmh)
+                    invalidHint = null
+                    AppToast.show(String.format(Locale.US, "%.1f km/h を履歴に追加しました", speedKmh))
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        } else {
+            SpeedGunMeasurePad(
+                measureMode = measureMode,
+                isMeasuring = isMeasuring,
+                isDistanceValid = isDistanceValid,
+                distanceMeters = distanceMeters,
+                liveElapsedNanos = liveElapsedNanos,
+                selectedPlayerName = selectedPlayer?.name,
+                volumeKeyEnabled = volumeKeyEnabled,
+                statusMessage = statusMessage,
+                invalidHint = invalidHint,
+                onStart = startMeasurement,
+                onStop = { endNanos -> finalizeMeasurement(endNanos, false) },
+                onCancel = { audioDetector.stop(); isMeasuring = false; liveElapsedNanos = 0L },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        }
 
         // 7. 最下部固定アクション行
         Row(

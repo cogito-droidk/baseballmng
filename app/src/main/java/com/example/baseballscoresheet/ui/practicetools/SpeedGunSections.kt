@@ -69,8 +69,9 @@ private const val SPEED_TIMEOUT_NANOS = 2_500_000_000L
 private const val OUTLIER_DIFF_THRESHOLD_KMH = 25.0
 
 internal enum class SpeedMeasureMode(val label: String) {
-    TWO_TAP("2タップ計測"),
-    HOLD("長押し計測")
+    TWO_TAP("2タップ"),
+    HOLD("長押し"),
+    VIDEO("動画")
 }
 
 @Composable
@@ -247,10 +248,10 @@ internal fun SpeedGunSettingsSheet(
                     FilterChip(selected = ttsEnabled, onClick = onToggleTts, label = { Text("音声読上") })
                 }
                 Text(
-                    text = if (measureMode == SpeedMeasureMode.HOLD) {
-                        "音量キー動作：長押し開始 → 離して停止"
-                    } else {
-                        "音量キー動作：押して開始 → 押して停止"
+                    text = when (measureMode) {
+                        SpeedMeasureMode.HOLD -> "音量キー動作：長押し開始 → 離して停止"
+                        SpeedMeasureMode.TWO_TAP -> "音量キー動作：押して開始 → 押して停止"
+                        SpeedMeasureMode.VIDEO -> "動画計測モードでは音量キー計測は無効です"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
