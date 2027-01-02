@@ -153,7 +153,7 @@ internal fun SpeedGunVideoSection(
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     exoPlayer.pause()
                     isPlaying = false
                     playerViewRef?.onPause()

@@ -669,7 +669,7 @@ private fun FormCheckCompareLifecycleEffect(
     DisposableEffect(lifecycleOwner, leftPlayer, rightPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     leftPlayer.pause()
                     rightPlayer.pause()
                     latestOnPaused()

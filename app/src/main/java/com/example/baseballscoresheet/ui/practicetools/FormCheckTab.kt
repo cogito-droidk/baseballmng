@@ -97,6 +97,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -161,6 +162,8 @@ internal fun FormCheckTab(
     var extractStageLabel by remember { mutableStateOf("骨格データを解析中…") }
     var isExtractingCompare by remember { mutableStateOf(false) }
     var compareExtractProgress by remember { mutableFloatStateOf(0f) }
+    var extractJob by remember { mutableStateOf<Job?>(null) }
+    var compareExtractJob by remember { mutableStateOf<Job?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var extractErrorMessage by remember { mutableStateOf<String?>(null) }
     var modelMissing by remember { mutableStateOf(false) }
@@ -256,44 +259,69 @@ internal fun FormCheckTab(
     val pickVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        extractJob?.cancel()
         selectedHistoryId = null; isExtracting = true; extractProgress = 0f
         extractStageLabel = "準備中…"; extractErrorMessage = null; videoUnavailable = false
         val targetMode = selectedMode; val targetPlayerId = selectedPlayerId
-        coroutineScope.launch {
-            extractRecordFromVideo(
-                context = context, uri = uri, mode = targetMode, playerId = targetPlayerId,
-                onProgress = { progress, stage -> extractProgress = progress; extractStageLabel = stage },
-                onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
-                onError = { extractErrorMessage = it; AppToast.show(it) },
-                onSuccess = { rec ->
-                    modelMissing = false; extractErrorMessage = null
-                    currentRecordsByMode = currentRecordsByMode + (targetMode to rec)
-                    selectedItemKey = rec.diagnosis.focusItem.key
-                    AppToast.show("解析が完了しました（${rec.frames.size}フレーム）")
+        var launchedJob: Job? = null
+        launchedJob = coroutineScope.launch {
+            try {
+                extractRecordFromVideo(
+                    context = context, uri = uri, mode = targetMode, playerId = targetPlayerId,
+                    onProgress = { progress, stage -> extractProgress = progress; extractStageLabel = stage },
+                    onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
+                    onError = { extractErrorMessage = it; AppToast.show(it) },
+                    onSuccess = { rec ->
+                        modelMissing = false; extractErrorMessage = null
+                        currentRecordsByMode = currentRecordsByMode + (targetMode to rec)
+                        selectedItemKey = rec.diagnosis.focusItem.key
+                        AppToast.show("解析が完了しました（${rec.frames.size}フレーム）")
+                    }
+                )
+            } finally {
+                if (extractJob === launchedJob) {
+                    isExtracting = false
+                    extractJob = null
                 }
-            )
-            isExtracting = false
+            }
         }
+        extractJob = launchedJob
     }
 
     val pickCompareVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        compareExtractJob?.cancel()
         isExtractingCompare = true; compareExtractProgress = 0f; extractStageLabel = "比較動画を解析中…"; extractErrorMessage = null
         val targetMode = selectedMode
-        coroutineScope.launch {
-            extractRecordFromVideo(
-                context = context, uri = uri, mode = targetMode, playerId = null,
-                onProgress = { progress, stage -> compareExtractProgress = progress; extractStageLabel = stage },
-                onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
-                onError = { extractErrorMessage = it; AppToast.show(it) },
-                onSuccess = { rec ->
-                    modelMissing = false; extractErrorMessage = null
-                    customCompareRecord = rec; compareMode = true
-                    AppToast.show("比較動画を読み込みました（${rec.frames.size}フレーム）")
+        var launchedJob: Job? = null
+        launchedJob = coroutineScope.launch {
+            try {
+                extractRecordFromVideo(
+                    context = context, uri = uri, mode = targetMode, playerId = null,
+                    onProgress = { progress, stage -> compareExtractProgress = progress; extractStageLabel = stage },
+                    onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
+                    onError = { extractErrorMessage = it; AppToast.show(it) },
+                    onSuccess = { rec ->
+                        modelMissing = false; extractErrorMessage = null
+                        customCompareRecord = rec; compareMode = true
+                        AppToast.show("比較動画を読み込みました（${rec.frames.size}フレーム）")
+                    }
+                )
+            } finally {
+                if (compareExtractJob === launchedJob) {
+                    isExtractingCompare = false
+                    compareExtractJob = null
                 }
-            )
-            isExtractingCompare = false
+            }
+        }
+        compareExtractJob = launchedJob
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            extractJob?.cancel()
+            compareExtractJob?.cancel()
         }
     }
 
@@ -1406,7 +1434,7 @@ private fun FormCheckSinglePlayerLifecycleEffect(
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     player.pause()
                     latestOnPaused()
                     latestPlayerView?.onPause()
