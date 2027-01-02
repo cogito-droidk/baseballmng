@@ -427,7 +427,7 @@ class DispatchLogicTest {
     @Test
     fun autoAssignPlayers_handlesZeroCapacityVehicleWithoutCrash() {
         val vehicleZero = TeamVehicle(id = 1L, teamId = 10L, name = "荷物車", normalCapacity = 0, luggageCapacity = 0)
-        val assignment = VehicleAssignment(id = 100L, vehicleId = 1L)
+        val assignment = VehicleAssignment(vehicleId = 1L, vehicleName = "荷物車")
         val p1 = Player(id = 1L, teamId = 10L, name = "太郎", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手")
         val result = DispatchLogic.autoAssignPlayers(
             assignments = listOf(assignment),

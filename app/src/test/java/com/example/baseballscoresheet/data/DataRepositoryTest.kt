@@ -1022,13 +1022,13 @@ class DataRepositoryTest {
     }
 
     @Test
-    fun ensureMyTeam_andDeleteTeam_preferNonHiddenTeam() = runTest {
+    fun ensureMyTeam_andDeleteTeam_preferNonHiddenTeam() = kotlinx.coroutines.runBlocking {
         val baseDir = tempFolder.newFolder("team_hidden_test")
         val repo = DefaultDataRepository(baseDir)
         repo.awaitInitialized()
 
-        repo.insertTeam(Team(id = 50L, name = "CSV取り込み", shortName = "CSV", isMyTeam = false, isHiddenFromPicker = true))
-        repo.insertTeam(Team(id = 60L, name = "実チームB", shortName = "B", isMyTeam = false, isHiddenFromPicker = false))
+        repo.insertTeam(Team(id = 50L, name = "CSV取り込み", abbreviation = "CSV", isMyTeam = false, isHiddenFromPicker = true))
+        repo.insertTeam(Team(id = 60L, name = "実チームB", abbreviation = "B", isMyTeam = false, isHiddenFromPicker = false))
 
         val initialMy = repo.teams.value.first { it.isMyTeam }
         repo.deleteTeam(initialMy.id)
@@ -1039,7 +1039,7 @@ class DataRepositoryTest {
     }
 
     @Test
-    fun deleteCoach_removesCoachFromDispatchPlans() = runTest {
+    fun deleteCoach_removesCoachFromDispatchPlans() = kotlinx.coroutines.runBlocking {
         val baseDir = tempFolder.newFolder("dispatch_coach_delete")
         val repo = DefaultDataRepository(baseDir)
         repo.awaitInitialized()
@@ -1054,11 +1054,11 @@ class DataRepositoryTest {
             title = "テスト配車",
             destination = "グラウンド",
             assignments = listOf(
-                VehicleAssignment(id = 1L, coachIds = listOf(77L, 88L))
+                VehicleAssignment(vehicleId = 1L, vehicleName = "車A", coachIds = listOf(77L, 88L))
             ),
             selfArrivalCoachIds = listOf(77L, 99L)
         )
-        repo.upsertDispatchPlan(plan)
+        repo.insertDispatchPlan(plan)
 
         repo.deleteCoach(77L)
 

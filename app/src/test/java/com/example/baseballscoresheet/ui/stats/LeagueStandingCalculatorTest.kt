@@ -289,42 +289,42 @@ class LeagueStandingCalculatorTest {
 
     @Test
     fun buildGameCandidates_excludesZeroAndMultiGameManualCsvRecords() {
-        val myTeam = Team(id = 1L, name = "自チーム", shortName = "自", isMyTeam = true)
-        val opp = Team(id = 2L, name = "相手チーム", shortName = "相", isMyTeam = false)
+        val myTeam = com.example.baseballscoresheet.data.Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val opp = com.example.baseballscoresheet.data.Team(id = 2L, name = "相手チーム", abbreviation = "相", isMyTeam = false)
 
-        val singleManual = Game(
+        val singleManual = com.example.baseballscoresheet.data.Game(
             id = 10L,
             homeTeamId = 1L,
             visitorTeamId = 2L,
             date = "2026-05-01",
             isFinished = true,
-            manualStats = ManualGameStats(
+            manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "manual",
                 gameCountOverride = 1,
                 myTeamScore = 5,
                 opponentScore = 3
             )
         )
-        val csvBattingOnly = Game(
+        val csvBattingOnly = com.example.baseballscoresheet.data.Game(
             id = 11L,
             homeTeamId = 1L,
             visitorTeamId = 2L,
             date = "2026-05-02",
             isFinished = true,
-            manualStats = ManualGameStats(
+            manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "csv_import",
                 gameCountOverride = 0,
                 myTeamScore = 0,
                 opponentScore = 0
             )
         )
-        val csvAggregateMulti = Game(
+        val csvAggregateMulti = com.example.baseballscoresheet.data.Game(
             id = 12L,
             homeTeamId = 1L,
             visitorTeamId = 2L,
             date = "2026-05-03",
             isFinished = true,
-            manualStats = ManualGameStats(
+            manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "csv_import",
                 gameCountOverride = 5,
                 myTeamScore = 25,

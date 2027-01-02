@@ -341,7 +341,7 @@ class BackupCompatibilityAndResilienceTest {
     fun backupCodec_roundTripWithBomAndUnknownKeys() {
         val original = AppBackupData(
             formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
-            teams = listOf(Team(id = 1L, name = "テストチーム", shortName = "テスト", isMyTeam = true)),
+            teams = listOf(Team(id = 1L, name = "テストチーム", abbreviation = "テスト", isMyTeam = true)),
             players = listOf(
                 Player(id = 10L, teamId = 1L, name = "太郎", kana = "たろう", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手")
             )
