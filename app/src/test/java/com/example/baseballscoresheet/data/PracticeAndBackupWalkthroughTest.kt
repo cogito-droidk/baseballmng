@@ -193,10 +193,10 @@ class PracticeAndBackupWalkthroughTest {
             currentMyTeamSeasonId = srcTeam::currentMyTeamSeasonId
         )
 
-        srcGame.insertGame(Game(200L, "2026-05-01", 1L, 2L, "球場", "", isFinished = true, seasonId = s2026.id), srcTeam::currentMyTeamSeasonId)
+        srcGame.insertGame(Game(200L, "2026-05-01", 1L, 2L, "球場", "", isFinished = true, seasonId = s2026.id), currentMyTeamSeasonId = srcTeam::currentMyTeamSeasonId)
         srcGame.insertGame(
             Game(201L, "2026-05-02", 1L, 2L, "手入力", "", isFinished = true, seasonId = s2026.id, manualStats = ManualGameStats(4, 2, sourceLabel = "manual")),
-            srcTeam::currentMyTeamSeasonId
+            currentMyTeamSeasonId = srcTeam::currentMyTeamSeasonId
         )
         srcGame.insertLineupPlan(LineupPlan(300L, 1L, "2026-05-01", "Aプラン", 1000L, seasonId = s2026.id), srcTeam::currentMyTeamSeasonId)
 
