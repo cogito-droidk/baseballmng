@@ -365,6 +365,56 @@ class FastTranscribeViewModelTest {
         collectJob2.cancel()
     }
 
+    @Test
+    fun init_clearsStaleEndMetadata_andFinishGamePersistsEndReason() = runTest(testDispatcher) {
+        val visitor = Team(1L, "先攻", "先", isMyTeam = true)
+        val home = Team(2L, "後攻", "後", isMyTeam = false)
+        val players = listOf(
+            Player(101L, 1L, "打1", "", 1, "右投右打"),
+            Player(201L, 2L, "投1", "", 1, "右投右打")
+        )
+        val lineups = listOf(
+            GameLineup(77L, 101L, 1L, 1, "センター", isStarter = true),
+            GameLineup(77L, 201L, 2L, 1, "ピッチャー", isStarter = true)
+        )
+        val staleUnfinishedGame = Game(
+            id = 77L,
+            homeTeamId = home.id,
+            visitorTeamId = visitor.id,
+            date = "2026-07-01",
+            location = "",
+            memo = "",
+            isFinished = false,
+            endTime = "11:30",
+            endReason = "コールド"
+        )
+        val repo = MinimalFakeRepository(
+            teams = listOf(visitor, home),
+            players = players,
+            games = listOf(staleUnfinishedGame),
+            lineups = lineups,
+            pitchRecords = emptyList()
+        )
+        val vm = FastTranscribeViewModel(repo, gameId = 77L)
+        val collectJob = backgroundScope.launch(testDispatcher) { vm.uiState.collect() }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val afterInit = repo.games.value.first { it.id == 77L }
+        assertEquals("", afterInit.endTime)
+        assertEquals("", afterInit.endReason)
+
+        var finishedId: Long? = null
+        vm.finishGame(endReason = "  時間切れ  ", onFinished = { finishedId = it })
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(77L, finishedId)
+        val afterFinish = repo.games.value.first { it.id == 77L }
+        assertTrue(afterFinish.isFinished)
+        assertEquals("時間切れ", afterFinish.endReason)
+        assertTrue(afterFinish.endTime.isNotBlank())
+
+        collectJob.cancel()
+    }
+
     private class MinimalFakeRepository(
         teams: List<Team>,
         players: List<Player>,
@@ -423,7 +473,9 @@ class FastTranscribeViewModelTest {
         override suspend fun deleteTeam(teamId: Long) {}
         override suspend fun insertPlayer(player: Player) {}
         override suspend fun deletePlayer(playerId: Long) {}
-        override suspend fun insertGame(game: Game) {}
+        override suspend fun insertGame(game: Game) {
+            _games.value = (_games.value.filterNot { it.id == game.id } + game).sortedBy { it.id }
+        }
         override suspend fun deleteGame(gameId: Long) {}
         override suspend fun insertLineups(lineups: List<GameLineup>) { _lineups.value = lineups }
         override suspend fun insertTeamLineups(gameId: Long, teamId: Long, teamLineups: List<GameLineup>) {}

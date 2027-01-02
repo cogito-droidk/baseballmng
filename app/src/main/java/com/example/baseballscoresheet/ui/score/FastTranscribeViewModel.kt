@@ -61,6 +61,16 @@ class FastTranscribeViewModel(
     private val _undoStack = MutableStateFlow<List<FastTranscribeUndoEntry>>(emptyList())
     private val _lastLog = MutableStateFlow("")
 
+    init {
+        viewModelScope.launch {
+            val game = repository.games.value.find { it.id == gameId } ?: return@launch
+            val hasStaleEndMeta = game.endTime.isNotBlank() || game.endReason.isNotBlank()
+            if (!game.isFinished && hasStaleEndMeta) {
+                repository.insertGame(game.copy(endTime = "", endReason = ""))
+            }
+        }
+    }
+
     @Synchronized
     private fun nextUniqueId(): Long {
         val now = System.currentTimeMillis()
@@ -555,7 +565,11 @@ class FastTranscribeViewModel(
                     memo = memo,
                     isPending = isPending,
                     newRunnerEventDetail = newRunnerEventDetail,
-                    newPlayResultDetail = newPlayResultDetail
+                    newPlayResultDetail = newPlayResultDetail,
+                    maxFielders = PlayClassification.maxFieldersFor(
+                        isTeeBall = state.game?.isTeeBall == true,
+                        isTossBall = state.game?.isTossBall == true
+                    )
                 )
                 val currentRecords = repository.pitchRecords.value.filter { it.gameId == gameId }
                 val replaced = currentRecords.map { if (it.id == updated.id) updated else it }
@@ -664,7 +678,11 @@ class FastTranscribeViewModel(
     @Volatile
     private var isFinishingGame = false
 
-    fun finishGame(onFinished: (Long) -> Unit, onBlocked: () -> Unit = {}) {
+    fun finishGame(
+        endReason: String = "",
+        onFinished: (Long) -> Unit,
+        onBlocked: () -> Unit = {}
+    ) {
         if (isFinishingGame) {
             onBlocked()
             return
@@ -688,7 +706,13 @@ class FastTranscribeViewModel(
                             cal.get(java.util.Calendar.MINUTE)
                         )
                     }
-                    repository.insertGame(game.copy(isFinished = true, endTime = resolvedEndTime))
+                    repository.insertGame(
+                        game.copy(
+                            isFinished = true,
+                            endReason = endReason.trim(),
+                            endTime = resolvedEndTime
+                        )
+                    )
                     finishedId = game.id
                 }
             } finally {
