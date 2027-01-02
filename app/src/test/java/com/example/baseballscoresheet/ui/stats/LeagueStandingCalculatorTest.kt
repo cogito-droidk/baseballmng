@@ -297,6 +297,8 @@ class LeagueStandingCalculatorTest {
             homeTeamId = 1L,
             visitorTeamId = 2L,
             date = "2026-05-01",
+            location = "",
+            memo = "",
             isFinished = true,
             manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "manual",
@@ -310,6 +312,8 @@ class LeagueStandingCalculatorTest {
             homeTeamId = 1L,
             visitorTeamId = 2L,
             date = "2026-05-02",
+            location = "",
+            memo = "",
             isFinished = true,
             manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "csv_import",
@@ -323,6 +327,8 @@ class LeagueStandingCalculatorTest {
             homeTeamId = 1L,
             visitorTeamId = 2L,
             date = "2026-05-03",
+            location = "",
+            memo = "",
             isFinished = true,
             manualStats = com.example.baseballscoresheet.data.ManualGameStats(
                 sourceLabel = "csv_import",
