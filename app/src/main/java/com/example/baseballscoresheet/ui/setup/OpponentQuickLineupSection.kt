@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,10 +21,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,8 +51,10 @@ import com.example.baseballscoresheet.ui.toPositionShort
 
 /**
  * Step 3（相手チーム）カード内に埋め込む「その場クイック入力リスト」。
+ * スタメン打順（1〜9番＋追加）に加えて、助っ人守備（打席なし）・控え選手を管理できる。
  * 360dp / 412dp・fontScale 1.0f / 1.15f・ライト/ダーク両対応で 1 行が潰れない幅配分。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OpponentQuickLineupSection(
     rows: List<QuickOpponentRow>,
@@ -59,6 +65,9 @@ internal fun OpponentQuickLineupSection(
     onNameChange: (index: Int, value: String) -> Unit,
     onPositionChange: (index: Int, value: String) -> Unit,
     onAddRow: () -> Unit,
+    onAddBenchRow: () -> Unit,
+    onAddDefenseOnlyRow: () -> Unit,
+    onRemoveRow: (index: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -97,52 +106,93 @@ internal fun OpponentQuickLineupSection(
                 )
                 .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs)
         ) {
+            var defenseCounter = 0
+            var benchCounter = 0
+            var previousRole: QuickOpponentRole? = null
+
             rows.forEachIndexed { index, row ->
-                OpponentQuickLineupRowItem(
-                    row = row,
-                    placeholder = OpponentQuickLineupLogic.placeholderName(
-                        teamAbbr = teamAbbr,
-                        teamName = teamName,
-                        battingOrder = row.battingOrder
-                    ),
-                    positionOptions = positionOptions,
-                    onUniformChange = { onUniformChange(index, it) },
-                    onNameChange = { onNameChange(index, it) },
-                    onPositionChange = { onPositionChange(index, it) }
-                )
-                if (index < rows.lastIndex) {
+                if (previousRole != null && previousRole != row.role) {
+                    val label = when (row.role) {
+                        QuickOpponentRole.DEFENSE_ONLY -> "助っ人守備（打席なし）"
+                        QuickOpponentRole.BENCH -> "控え選手"
+                        QuickOpponentRole.STARTER -> null
+                    }
+                    if (label != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                        )
+                    }
+                } else if (index > 0) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
                 }
+
+                val roleIndex = when (row.role) {
+                    QuickOpponentRole.STARTER -> row.battingOrder
+                    QuickOpponentRole.DEFENSE_ONLY -> ++defenseCounter
+                    QuickOpponentRole.BENCH -> ++benchCounter
+                }
+                OpponentQuickLineupRowItem(
+                    row = row,
+                    placeholder = OpponentQuickLineupLogic.placeholderNameForRow(
+                        row = row,
+                        teamAbbr = teamAbbr,
+                        teamName = teamName,
+                        roleIndex = roleIndex
+                    ),
+                    positionOptions = positionOptions,
+                    canRemove = OpponentQuickLineupLogic.canRemoveRow(row),
+                    onUniformChange = { onUniformChange(index, it) },
+                    onNameChange = { onNameChange(index, it) },
+                    onPositionChange = { onPositionChange(index, it) },
+                    onRemove = { onRemoveRow(index) }
+                )
+                previousRole = row.role
             }
         }
 
         if (rows.size < OpponentQuickLineupLogic.MAX_ROWS) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                TextButton(
-                    onClick = onAddRow,
-                    contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(AppSpacing.xs))
-                    Text(
-                        text = "+ 行を追加",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                QuickAddActionButton(label = "打順追加", onClick = onAddRow)
+                QuickAddActionButton(label = "控え追加", onClick = onAddBenchRow)
+                QuickAddActionButton(label = "助っ人守備", onClick = onAddDefenseOnlyRow)
             }
         }
+    }
+}
+
+@Composable
+private fun QuickAddActionButton(
+    label: String,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+        modifier = Modifier.heightIn(min = 36.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Add,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -151,11 +201,29 @@ private fun OpponentQuickLineupRowItem(
     row: QuickOpponentRow,
     placeholder: String,
     positionOptions: List<String>,
+    canRemove: Boolean,
     onUniformChange: (String) -> Unit,
     onNameChange: (String) -> Unit,
-    onPositionChange: (String) -> Unit
+    onPositionChange: (String) -> Unit,
+    onRemove: () -> Unit
 ) {
     var positionMenuExpanded by remember { mutableStateOf(false) }
+
+    val badgeContainerColor = when (row.role) {
+        QuickOpponentRole.STARTER -> MaterialTheme.colorScheme.primaryContainer
+        QuickOpponentRole.DEFENSE_ONLY -> MaterialTheme.colorScheme.secondaryContainer
+        QuickOpponentRole.BENCH -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val badgeContentColor = when (row.role) {
+        QuickOpponentRole.STARTER -> MaterialTheme.colorScheme.onPrimaryContainer
+        QuickOpponentRole.DEFENSE_ONLY -> MaterialTheme.colorScheme.onSecondaryContainer
+        QuickOpponentRole.BENCH -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val badgeLabel = when (row.role) {
+        QuickOpponentRole.STARTER -> "${row.battingOrder}"
+        QuickOpponentRole.DEFENSE_ONLY -> "助"
+        QuickOpponentRole.BENCH -> "控"
+    }
 
     Row(
         modifier = Modifier
@@ -164,18 +232,18 @@ private fun OpponentQuickLineupRowItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // 1. 打順バッジ
+        // 1. 打順・ロールバッジ
         Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
+            color = badgeContainerColor,
             shape = CircleShape,
             modifier = Modifier.size(24.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = "${row.battingOrder}",
+                    text = badgeLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = badgeContentColor,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -189,10 +257,10 @@ private fun OpponentQuickLineupRowItem(
             placeholder = "#",
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(52.dp)
+            modifier = Modifier.width(if (canRemove) 46.dp else 52.dp)
         )
 
-        // 3. 選手名入力欄（空欄OK、プレースホルダー: 相手#N）
+        // 3. 選手名入力欄（空欄OK）
         CompactOutlinedInputBox(
             value = row.name,
             onValueChange = { onNameChange(OpponentQuickLineupLogic.sanitizeNameInput(it)) },
@@ -202,89 +270,106 @@ private fun OpponentQuickLineupRowItem(
             modifier = Modifier.weight(1f)
         )
 
-        // 4. 守備位置チップ（タップでドロップダウンメニュー）
-        Box {
-            val isUnset = row.position.isBlank()
-            val chipLabel = if (isUnset) "未" else row.position.toPositionShort()
-            Surface(
-                onClick = { positionMenuExpanded = true },
-                shape = RoundedCornerShape(10.dp),
-                color = if (isUnset) {
-                    MaterialTheme.colorScheme.surface
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                },
-                border = BorderStroke(
-                    width = 1.dp,
+        // 4. 守備位置チップ（控え行は固定のため非表示）
+        if (row.role != QuickOpponentRole.BENCH) {
+            Box {
+                val isUnset = row.position.isBlank()
+                val chipLabel = if (isUnset) "未" else row.position.toPositionShort()
+                Surface(
+                    onClick = { positionMenuExpanded = true },
+                    shape = RoundedCornerShape(10.dp),
                     color = if (isUnset) {
-                        MaterialTheme.colorScheme.outlineVariant
+                        MaterialTheme.colorScheme.surface
                     } else {
-                        MaterialTheme.colorScheme.primary
-                    }
-                ),
-                modifier = Modifier
-                    .width(46.dp)
-                    .heightIn(min = 40.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                ) {
-                    Text(
-                        text = chipLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isUnset) FontWeight.Normal else FontWeight.SemiBold,
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
                         color = if (isUnset) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.outlineVariant
                         } else {
                             MaterialTheme.colorScheme.primary
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
+                        }
+                    ),
+                    modifier = Modifier
+                        .width(44.dp)
+                        .heightIn(min = 40.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            text = chipLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isUnset) FontWeight.Normal else FontWeight.SemiBold,
+                            color = if (isUnset) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
                 }
-            }
 
-            DropdownMenu(
-                expanded = positionMenuExpanded,
-                onDismissRequest = { positionMenuExpanded = false }
-            ) {
-                positionOptions.forEach { pos ->
-                    val short = pos.toPositionShort()
-                    val full = pos.toPositionJapanese()
-                    val isSelected = row.position == pos
+                DropdownMenu(
+                    expanded = positionMenuExpanded,
+                    onDismissRequest = { positionMenuExpanded = false }
+                ) {
+                    positionOptions.forEach { pos ->
+                        val short = pos.toPositionShort()
+                        val full = pos.toPositionJapanese()
+                        val isSelected = row.position == pos
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "$short　$full",
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            },
+                            onClick = {
+                                onPositionChange(pos)
+                                positionMenuExpanded = false
+                            }
+                        )
+                    }
+                    HorizontalDivider()
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = "$short　$full",
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
+                                text = "未　未設定",
+                                fontWeight = if (row.position.isBlank()) FontWeight.Bold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
                         onClick = {
-                            onPositionChange(pos)
+                            onPositionChange("")
                             positionMenuExpanded = false
                         }
                     )
                 }
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "未　未設定",
-                            fontWeight = if (row.position.isBlank()) FontWeight.Bold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    onClick = {
-                        onPositionChange("")
-                        positionMenuExpanded = false
-                    }
+            }
+        }
+
+        // 5. 削除ボタン（10番目以降のスタメン行・控え行・助っ人守備行のみ）
+        if (canRemove) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "行を削除",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
