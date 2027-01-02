@@ -1368,10 +1368,15 @@ private fun loadSinglePlayerMedia(
     record: FormCheckRecord?,
     startMs: Long
 ): Boolean {
-    if (record == null || record.videoUri.isBlank()) {
+    if (record == null) {
         player.stop()
         player.clearMediaItems()
         return true
+    }
+    if (!FormCheckVideoStorage.isVideoUriAvailable(record.videoUri)) {
+        player.stop()
+        player.clearMediaItems()
+        return false
     }
     return runCatching {
         player.setMediaItem(MediaItem.fromUri(Uri.parse(record.videoUri)))

@@ -1,6 +1,7 @@
 package com.example.baseballscoresheet.data
 
 import android.content.Context
+import com.example.baseballscoresheet.ui.practicetools.FormCheckVideoStorage
 import com.example.baseballscoresheet.ui.stats.TournamentBoard
 import com.example.baseballscoresheet.ui.stats.TournamentBracketLogic
 import kotlinx.coroutines.CoroutineDispatcher
@@ -471,12 +472,16 @@ class DefaultDataRepository(
         teamPlayerIds.forEach { playerId ->
             practiceToolsStore.deleteSummariesForPlayer(playerId)
         }
+        if (teamPlayerIds.isNotEmpty()) {
+            FormCheckVideoStorage.cleanupOrphanedVideos(context, practiceToolsStore.data.value.formCheckRecords)
+        }
         teamStore.deleteTeam(teamId)
     }
     override suspend fun insertPlayer(player: Player) = afterInitUnit { teamStore.insertPlayer(player) }
     override suspend fun deletePlayer(playerId: Long) = afterInitUnit {
         teamStore.deletePlayer(playerId)
         practiceToolsStore.deleteSummariesForPlayer(playerId)
+        FormCheckVideoStorage.cleanupOrphanedVideos(context, practiceToolsStore.data.value.formCheckRecords)
     }
     override suspend fun setMyTeam(teamId: Long) = afterInitUnit { teamStore.setMyTeam(teamId) }
     override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
