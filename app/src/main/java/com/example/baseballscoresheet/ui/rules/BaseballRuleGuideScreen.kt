@@ -227,6 +227,14 @@ fun BaseballRuleGuideScreen(
                                             return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                                         }
                                         return assetLoader.shouldInterceptRequest(request.url)
+                                            ?: WebResourceResponse(
+                                                "text/plain",
+                                                "UTF-8",
+                                                404,
+                                                "Not Found",
+                                                emptyMap(),
+                                                java.io.ByteArrayInputStream(ByteArray(0))
+                                            )
                                     }
 
                                     override fun shouldOverrideUrlLoading(

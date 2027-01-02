@@ -44,10 +44,21 @@
   const SPEEDS = [1.0, 0.6, 1.5];
   let speedIdx = 0;
   const FAV_KEY = 'bebomane-favorites';
-  const favorites = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]'));
+  const favorites = new Set((() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  })());
 
   function saveFavorites() {
-    localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favorites)));
+    try {
+      localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favorites)));
+    } catch (e) {
+      // Ignore storage quota / disabled storage errors in offline WebView
+    }
   }
 
   function toggleFavorite(topicId) {
@@ -82,17 +93,21 @@
   const THEME_MODES = ['system', 'light', 'dark'];
 
   function getSavedTheme() {
-    const v = localStorage.getItem(THEME_KEY);
-    return THEME_MODES.includes(v) ? v : 'system';
+    try {
+      const v = localStorage.getItem(THEME_KEY);
+      return THEME_MODES.includes(v) ? v : 'system';
+    } catch (e) {
+      return 'system';
+    }
   }
 
   function applyTheme(mode) {
     if (mode === 'system') {
       document.documentElement.removeAttribute('data-theme');
-      localStorage.removeItem(THEME_KEY);
+      try { localStorage.removeItem(THEME_KEY); } catch (e) {}
     } else {
       document.documentElement.setAttribute('data-theme', mode);
-      localStorage.setItem(THEME_KEY, mode);
+      try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
     }
     const isDark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -5125,11 +5140,19 @@ function generateQrMatrix(text) {
     }
 
     function getSgBest(mode) {
-      return Number(localStorage.getItem('bebomane-sg-best-' + mode) || 0);
+      try {
+        return Number(localStorage.getItem('bebomane-sg-best-' + mode) || 0);
+      } catch (e) {
+        return 0;
+      }
     }
     function setSgBest(mode, val) {
       if (val > getSgBest(mode)) {
-        localStorage.setItem('bebomane-sg-best-' + mode, String(val));
+        try {
+          localStorage.setItem('bebomane-sg-best-' + mode, String(val));
+        } catch (e) {
+          // Ignore storage quota / disabled storage errors in offline WebView
+        }
       }
     }
     function updateSgBests() {
