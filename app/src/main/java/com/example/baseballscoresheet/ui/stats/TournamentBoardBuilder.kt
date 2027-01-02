@@ -280,7 +280,12 @@ internal fun buildBracketSlotHeaders(
         return emptyMap()
     }
     val headers = mutableMapOf<Int, Pair<String, Boolean>>()
-    val nonSeedSlots = assembledTeams.indices.filter { assembledTeams[it].id !in seedTeamIds }
+    val effectiveByeIds = TournamentBracketLogic.resolveEffectiveByeTeamIds(
+        teams = assembledTeams,
+        bracketSize = assembledTeams.size,
+        seedTeamIds = seedTeamIds
+    )
+    val nonSeedSlots = assembledTeams.indices.filter { assembledTeams[it].id !in effectiveByeIds }
     var matchNum = 1
     var cursor = 0
     while (cursor < nonSeedSlots.size) {
@@ -300,7 +305,7 @@ internal fun buildBracketSlotHeaders(
         cursor += 2
     }
     assembledTeams.forEachIndexed { idx, t ->
-        if (t.id in seedTeamIds) {
+        if (t.id in effectiveByeIds) {
             headers[idx] = "シード（1回戦免除・2回戦から）" to true
         }
     }
