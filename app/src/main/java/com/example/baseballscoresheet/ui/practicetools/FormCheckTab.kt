@@ -75,8 +75,10 @@ import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PoseFrame
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppToast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val FRAME_STEP_MS = 33L
 private val PLAYBACK_SPEEDS = listOf(1.0f, 0.5f, 0.25f)
@@ -120,6 +122,7 @@ internal fun FormCheckTab(
 
     var isExtracting by remember { mutableStateOf(false) }
     var extractProgress by remember { mutableFloatStateOf(0f) }
+    var extractErrorMessage by remember { mutableStateOf<String?>(null) }
     var modelMissing by remember { mutableStateOf(false) }
     var videoUnavailable by remember { mutableStateOf(false) }
 
@@ -209,17 +212,28 @@ internal fun FormCheckTab(
         viewingPrevious = false
         isExtracting = true
         extractProgress = 0f
+        extractErrorMessage = null
         videoUnavailable = false
         coroutineScope.launch {
-            when (val res = FormCheckPoseExtractor.extract(context, uri) { extractProgress = it }) {
+            val res = FormCheckPoseExtractor.extract(context, uri) { progress ->
+                withContext(Dispatchers.Main.immediate) {
+                    extractProgress = progress
+                }
+            }
+            when (res) {
                 is FormCheckPoseExtractor.ExtractionResult.ModelMissing -> {
                     modelMissing = true
                     AppToast.show("モデルファイルが見つかりません")
                 }
 
-                is FormCheckPoseExtractor.ExtractionResult.Error -> AppToast.show(res.message)
+                is FormCheckPoseExtractor.ExtractionResult.Error -> {
+                    extractErrorMessage = res.message
+                    AppToast.show(res.message)
+                }
+
                 is FormCheckPoseExtractor.ExtractionResult.Success -> {
                     modelMissing = false
+                    extractErrorMessage = null
                     val diagnosis = FormCheckAnalyzer.analyze(selectedMode, res.frames)
                     val record = FormCheckRecord(
                         id = System.currentTimeMillis(),
@@ -291,6 +305,13 @@ internal fun FormCheckTab(
         if (modelMissing) {
             FormCheckNoticeBanner(
                 text = "モデルファイルが見つかりません（assets/pose_landmarker_lite.task を配置してください）",
+                isError = true
+            )
+        }
+
+        extractErrorMessage?.let { errMsg ->
+            FormCheckNoticeBanner(
+                text = errMsg,
                 isError = true
             )
         }
