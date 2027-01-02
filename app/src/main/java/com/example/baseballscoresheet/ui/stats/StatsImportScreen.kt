@@ -65,6 +65,7 @@ import com.example.baseballscoresheet.data.CsvImportMode
 import com.example.baseballscoresheet.data.CsvParseResult
 import com.example.baseballscoresheet.data.CsvStatsImporter
 import com.example.baseballscoresheet.data.DataRepository
+import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TeamDivision
@@ -91,6 +92,76 @@ import java.util.Locale
 
 private const val MAX_CSV_IMPORT_BYTES = 5L * 1024L * 1024L
 
+private data class StatsImportFormData(
+    val myTeam: Team?,
+    val myTeamSeasons: List<TeamSeason>,
+    val myPlayers: List<Player>,
+    val allSeasonPlayers: List<com.example.baseballscoresheet.data.SeasonPlayer>,
+    val myTeamDivisions: List<TeamDivision>,
+    val opponentTeams: List<Team>,
+    val availableTournaments: List<String>
+)
+
+@Composable
+private fun rememberStatsImportFormData(repository: DataRepository): StatsImportFormData {
+    val allTeams by repository.teams.collectAsState()
+    val allPlayers by repository.players.collectAsState()
+    val allGames by repository.games.collectAsState()
+    val allSeasons by repository.teamSeasons.collectAsState()
+    val allSeasonPlayers by repository.seasonPlayers.collectAsState()
+    val allDivisions by repository.teamDivisions.collectAsState()
+    val appSettings by repository.appSettings.collectAsState()
+
+    val myTeam = remember(allTeams) { allTeams.find { it.isMyTeam } ?: allTeams.firstOrNull() }
+    val myTeamId = myTeam?.id
+    val myTeamSeasons = remember(allSeasons, myTeamId) {
+        if (myTeamId != null) allSeasons.filter { it.teamId == myTeamId } else emptyList()
+    }
+    val myPlayers = remember(allPlayers, myTeamId) {
+        if (myTeamId != null) {
+            allPlayers.filter { it.teamId == myTeamId && !it.isTemporary }
+                .sortedWith(
+                    compareBy<Player> {
+                        if (it.hasUniformNumber) it.defaultUniformNumber else Int.MAX_VALUE
+                    }.thenBy { it.name }
+                )
+        } else {
+            emptyList()
+        }
+    }
+    val myTeamDivisions = remember(allDivisions, myTeamId) {
+        if (myTeamId != null) {
+            allDivisions
+                .filter { it.teamId == myTeamId && it.isActive }
+                .sortedWith(compareBy<TeamDivision> { it.sortOrder }.thenBy { it.id })
+        } else {
+            emptyList()
+        }
+    }
+    val opponentTeams = remember(allTeams) {
+        allTeams.filter { it.isSelectableOpponent }.sortedBy { it.name }
+    }
+    val availableTournaments = remember(appSettings.savedTournaments, allGames, myTeamId) {
+        val myGames = if (myTeamId != null) {
+            allGames.filter { it.homeTeamId == myTeamId || it.visitorTeamId == myTeamId }
+        } else {
+            emptyList()
+        }
+        (appSettings.savedTournaments.map { it.trim() } + myGames.map { it.tournamentName.trim() })
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    return StatsImportFormData(
+        myTeam = myTeam,
+        myTeamSeasons = myTeamSeasons,
+        myPlayers = myPlayers,
+        allSeasonPlayers = allSeasonPlayers,
+        myTeamDivisions = myTeamDivisions,
+        opponentTeams = opponentTeams,
+        availableTournaments = availableTournaments
+    )
+}
+
 @Composable
 fun StatsImportScreen(
     repository: DataRepository,
@@ -100,8 +171,14 @@ fun StatsImportScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val viewModel = remember(repository) { TeamStatsViewModel(repository, scope) }
-    val uiState by viewModel.uiState.collectAsState()
+    val formData = rememberStatsImportFormData(repository)
+    val myTeam = formData.myTeam
+    val myTeamSeasons = formData.myTeamSeasons
+    val myPlayers = formData.myPlayers
+    val allSeasonPlayers = formData.allSeasonPlayers
+    val myTeamDivisions = formData.myTeamDivisions
+    val opponentTeams = formData.opponentTeams
+    val availableTournaments = formData.availableTournaments
 
     var modeName by rememberSaveable { mutableStateOf(CsvImportMode.GAME_RESULTS.name) }
     val mode = remember(modeName) {
@@ -111,8 +188,8 @@ fun StatsImportScreen(
     var fileLoadError by remember { mutableStateOf<String?>(null) }
 
     val currentFiscalYear = remember { SeasonLogic.currentFiscalYear() }
-    val availableFiscalYears = remember(uiState.myTeamSeasons, currentFiscalYear) {
-        (uiState.myTeamSeasons.mapNotNull { it.fiscalYear } +
+    val availableFiscalYears = remember(myTeamSeasons, currentFiscalYear) {
+        (myTeamSeasons.mapNotNull { it.fiscalYear } +
             listOf(currentFiscalYear, currentFiscalYear - 1, currentFiscalYear - 2))
             .distinct()
             .sortedDescending()
@@ -172,16 +249,22 @@ fun StatsImportScreen(
         initialValue = null,
         rawText,
         mode,
-        uiState.myPlayers,
-        uiState.myTeamSeasons,
-        uiState.seasonPlayers,
+        myPlayers,
+        myTeamSeasons,
+        allSeasonPlayers,
         selectedFiscalYear
     ) {
         value = if (rawText.isBlank()) {
             null
         } else {
             withContext(Dispatchers.Default) {
-                viewModel.parseCsv(rawText, mode, selectedFiscalYear)
+                val playersForParse = CsvStatsImporter.applySeasonSnapshot(
+                    players = myPlayers,
+                    seasons = myTeamSeasons,
+                    seasonPlayers = allSeasonPlayers,
+                    fiscalYear = selectedFiscalYear
+                )
+                CsvStatsImporter.parse(rawText, mode, playersForParse)
             }
         }
     }
@@ -200,11 +283,11 @@ fun StatsImportScreen(
         availableFiscalYears = availableFiscalYears,
         currentFiscalYear = currentFiscalYear,
         selectedFiscalYear = selectedFiscalYear,
-        myTeamSeasons = uiState.myTeamSeasons,
-        myTeamDivisions = uiState.myTeamDivisions,
+        myTeamSeasons = myTeamSeasons,
+        myTeamDivisions = myTeamDivisions,
         selectedDivisionId = selectedDivisionId,
-        opponentTeams = uiState.opponentTeams,
-        availableTournaments = uiState.availableTournaments,
+        opponentTeams = opponentTeams,
+        availableTournaments = availableTournaments,
         isImporting = isImporting,
         duplicatePolicy = duplicatePolicy,
         onDuplicatePolicyChange = { duplicatePolicyName = it.name },
@@ -247,13 +330,16 @@ fun StatsImportScreen(
             isImporting = true
             scope.launch {
                 try {
-                    val count = viewModel.saveImportedCsvGames(
+                    val count = CsvStatsImportSaver.saveImportedCsvGames(
+                        repository = repository,
                         fallbackDate = normalizedFallbackDate ?: fallbackDate,
                         fallbackOpponentName = fallbackOpponent,
                         fallbackTournamentName = fallbackTournament,
                         parseResult = result,
                         fallbackDivisionId = divisionId,
-                        duplicatePolicy = duplicatePolicy
+                        duplicatePolicy = duplicatePolicy,
+                        initialMyTeam = myTeam,
+                        initialMyDivisions = myTeamDivisions
                     )
                     if (count > 0) {
                         val policyNote = if (mode != CsvImportMode.GAME_RESULTS) {
