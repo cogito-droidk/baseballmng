@@ -803,10 +803,6 @@ fun GameDetailScreen(
 
                         Spacer(modifier = Modifier.height(AppSpacing.md))
 
-                        GameFlowGraphCard(summary = gameFlowSummary)
-
-                        Spacer(modifier = Modifier.height(AppSpacing.md))
-
                         val scoreSheetPreviewSection: @Composable () -> Unit = {
                             Text("公式スコアシート（タップで拡大）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -1076,6 +1072,9 @@ fun GameDetailScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     scoreSummarySection()
+                                    Spacer(modifier = Modifier.height(AppSpacing.md))
+                                    GameFlowGraphCard(summary = gameFlowSummary)
+                                    Spacer(modifier = Modifier.height(AppSpacing.md))
                                     gameReviewSummarySection()
                                     Spacer(modifier = Modifier.height(16.dp))
                                     shareButtonSection()
@@ -1089,6 +1088,9 @@ fun GameDetailScreen(
                             }
                         } else {
                             scoreSummarySection()
+                            Spacer(modifier = Modifier.height(AppSpacing.md))
+                            GameFlowGraphCard(summary = gameFlowSummary)
+                            Spacer(modifier = Modifier.height(AppSpacing.md))
                             gameReviewSummarySection()
                             Spacer(modifier = Modifier.height(16.dp))
                             scoreSheetPreviewSection()
