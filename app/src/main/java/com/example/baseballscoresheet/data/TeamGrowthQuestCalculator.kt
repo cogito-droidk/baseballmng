@@ -96,8 +96,8 @@ object TeamGrowthQuestCalculator {
             return TeamPowerRadar(0, 0, 0, 0, 0)
         }
         val totalErrors = snapshot.defenseErrorsByPosition.sumOf { it.totalErrors }
-        val hasTrackedDefense = snapshot.defenseErrorsByPosition.isNotEmpty() ||
-            snapshot.record.recentGames.any { !it.isManual }
+        val scoreRecordedGames = snapshot.record.recentGames.count { !it.isManual }
+        val hasTrackedDefense = snapshot.defenseErrorsByPosition.isNotEmpty() || scoreRecordedGames > 0
 
         return evaluateTeamPower(
             games = games.coerceAtLeast(1),
@@ -116,7 +116,8 @@ object TeamGrowthQuestCalculator {
             whip = pitching.whip,
             kPerBase = pitching.kPerBase,
             totalErrors = totalErrors,
-            hasTrackedDefense = hasTrackedDefense
+            hasTrackedDefense = hasTrackedDefense,
+            errorTrackedGames = scoreRecordedGames.coerceAtLeast(1)
         )
     }
 
@@ -174,9 +175,11 @@ object TeamGrowthQuestCalculator {
         whip: Double?,
         kPerBase: Double?,
         totalErrors: Int,
-        hasTrackedDefense: Boolean
+        hasTrackedDefense: Boolean,
+        errorTrackedGames: Int = games
     ): TeamPowerRadar {
         val safeGames = games.coerceAtLeast(1).toDouble()
+        val safeDefenseGames = errorTrackedGames.coerceAtLeast(1).toDouble()
         val runsPerGame = runsScored / safeGames
         val runsAllowedPerGame = runsAllowed / safeGames
 
@@ -203,7 +206,7 @@ object TeamGrowthQuestCalculator {
             linearScale(runsPerGame, 0.5, 10.0, 25.0, 90.0) * 0.20
 
         val defenseScore = if (hasTrackedDefense) {
-            inverseLinearScale(totalErrors / safeGames, 0.0, 5.0, 96.0, 22.0) * 0.72 + raScore * 0.28
+            inverseLinearScale(totalErrors / safeDefenseGames, 0.0, 5.0, 96.0, 22.0) * 0.72 + raScore * 0.28
         } else {
             inverseLinearScale(runsAllowedPerGame, 0.5, 10.5, 90.0, 25.0)
         }
@@ -274,6 +277,7 @@ object TeamGrowthQuestCalculator {
             val pitchingTracker = PitchingResponsibilityTracker()
             var currentDefHalfKey: Pair<Int, Boolean>? = null
             for (rec in gameRecords.sortedBy { it.id }) {
+                if (PlayClassification.isNeutralizedAfterThirdOut(rec)) continue
                 if (rec.isTop == myAttackIsTop) {
                     if (currentDefHalfKey != null) {
                         pitchingTracker.reset()
@@ -319,7 +323,11 @@ object TeamGrowthQuestCalculator {
                             val subNewId = rec.subNewPlayerId
                             if (subBase != null && subNewId != null && subBase in 1..3) {
                                 if (subNewId > 0L) pitchingTracker.onPinchRunner(subBase, subNewId)
-                            } else if (subNewId != null && rec.batterId > 0L) {
+                            } else if (
+                                subNewId != null &&
+                                rec.batterId > 0L &&
+                                rec.playResultDetail !in PlayClassification.NON_PINCH_HITTER_SUB_DETAILS
+                            ) {
                                 pitchingTracker.onPinchHitter(rec.batterId, subNewId)
                             }
                         }
@@ -331,9 +339,11 @@ object TeamGrowthQuestCalculator {
                                 acc.pitchingRunsAllowed += attr.runsAllowed
                                 acc.earnedRuns += attr.earnedRuns
                             }
-                            if (PlayClassification.isHit(rec)) acc.hitsAllowed += 1
-                            if (PlayClassification.isWalk(rec)) acc.pitchingWalks += 1
-                            if (PlayClassification.isStrikeout(rec)) acc.pitchingStrikeouts += 1
+                            if (PlayClassification.isPlateAppearance(rec)) {
+                                if (PlayClassification.isHit(rec)) acc.hitsAllowed += 1
+                                if (PlayClassification.isWalk(rec)) acc.pitchingWalks += 1
+                                if (PlayClassification.isStrikeout(rec)) acc.pitchingStrikeouts += 1
+                            }
                             acc.errors += countDefensiveErrors(rec)
                         }
                     }
@@ -351,19 +361,20 @@ object TeamGrowthQuestCalculator {
 
         val manual = game.manualStats ?: return
         val gameCount = manual.gameCountOverride.coerceAtLeast(0)
-        if (gameCount == 0) return
-        acc.games += gameCount
-        acc.runsScored += manual.myTeamScore
-        acc.runsAllowed += manual.opponentScore
-        if (manual.winsOverride != null || manual.lossesOverride != null || manual.drawsOverride != null) {
-            acc.wins += (manual.winsOverride ?: 0).coerceAtLeast(0)
-            acc.losses += (manual.lossesOverride ?: 0).coerceAtLeast(0)
-            acc.draws += (manual.drawsOverride ?: 0).coerceAtLeast(0)
-        } else {
-            when (resolveGameOutcome(manual.myTeamScore, manual.opponentScore, game.endReason)) {
-                GameOutcome.WIN -> acc.wins += gameCount
-                GameOutcome.LOSS -> acc.losses += gameCount
-                GameOutcome.DRAW -> acc.draws += gameCount
+        if (gameCount > 0) {
+            acc.games += gameCount
+            acc.runsScored += manual.myTeamScore
+            acc.runsAllowed += manual.opponentScore
+            if (manual.winsOverride != null || manual.lossesOverride != null || manual.drawsOverride != null) {
+                acc.wins += (manual.winsOverride ?: 0).coerceAtLeast(0)
+                acc.losses += (manual.lossesOverride ?: 0).coerceAtLeast(0)
+                acc.draws += (manual.drawsOverride ?: 0).coerceAtLeast(0)
+            } else {
+                when (resolveGameOutcome(manual.myTeamScore, manual.opponentScore, game.endReason)) {
+                    GameOutcome.WIN -> acc.wins += gameCount
+                    GameOutcome.LOSS -> acc.losses += gameCount
+                    GameOutcome.DRAW -> acc.draws += gameCount
+                }
             }
         }
         for (line in manual.batterLines) {
@@ -375,7 +386,8 @@ object TeamGrowthQuestCalculator {
         for (line in manual.pitcherLines) {
             acc.outsRecorded += line.outsRecorded; acc.hitsAllowed += line.hitsAllowed
             acc.pitchingRunsAllowed += line.runsAllowed
-            acc.earnedRuns += line.earnedRuns ?: line.runsAllowed
+            val safeRa = line.runsAllowed.coerceAtLeast(0)
+            acc.earnedRuns += (line.earnedRuns ?: safeRa).coerceIn(0, safeRa)
             acc.pitchingWalks += line.walks; acc.pitchingStrikeouts += line.strikeouts
         }
     }
@@ -409,7 +421,8 @@ object TeamGrowthQuestCalculator {
             whip = whip,
             kPerBase = kPerBase,
             totalErrors = acc.errors,
-            hasTrackedDefense = acc.scoreRecordedGames > 0
+            hasTrackedDefense = acc.scoreRecordedGames > 0,
+            errorTrackedGames = acc.scoreRecordedGames
         )
     }
 

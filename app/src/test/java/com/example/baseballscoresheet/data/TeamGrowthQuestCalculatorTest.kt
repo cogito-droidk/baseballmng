@@ -579,4 +579,47 @@ class TeamGrowthQuestCalculatorTest {
         // 半イニング最大3アウトかつエラー延命後の2失点は非自責なので、異常値にならず評価されること
         assertTrue(summary.growthTimeline.single().power.pitching >= 0)
     }
+
+    @Test
+    fun calculate_mixedGameCountZeroCsv_includesLinesAndClampsEarnedRuns() {
+        val myTeam = sampleTeam(1L, "自チーム", true)
+        val opp = sampleTeam(2L, "相手", false)
+        val teams = listOf(myTeam, opp)
+        val players = listOf(samplePlayer(1L, "選手1"))
+        val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
+
+        val csvBattingOnly = Game(
+            id = 100L,
+            homeTeamId = 1L,
+            visitorTeamId = 2L,
+            date = "2026-05-10",
+            location = "",
+            memo = "",
+            isFinished = true,
+            manualStats = ManualGameStats(
+                sourceLabel = "csv_import",
+                gameCountOverride = 0,
+                myTeamScore = 0,
+                opponentScore = 0,
+                batterLines = listOf(
+                    ManualBatterLine(playerId = 1L, pa = 10, ab = 10, hits = 5, totalBases = 10)
+                ),
+                pitcherLines = listOf(
+                    ManualPitcherLine(playerId = 1L, outsRecorded = 9, runsAllowed = 2, earnedRuns = 99)
+                )
+            )
+        )
+        val snapshot = StatsCalculator.calculate(teams, players, listOf(csvBattingOnly), emptyList(), filter)
+        val summary = TeamGrowthQuestCalculator.calculate(
+            teams = teams,
+            players = players,
+            games = listOf(csvBattingOnly),
+            pitchRecords = emptyList(),
+            filter = filter,
+            snapshot = snapshot,
+            referenceDate = refCalendar()
+        )
+        assertTrue(summary.growthTimeline.isNotEmpty())
+        assertTrue(summary.growthTimeline.last().power.batting > 0)
+    }
 }
