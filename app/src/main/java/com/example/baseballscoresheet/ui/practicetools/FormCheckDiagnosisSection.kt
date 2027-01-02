@@ -38,8 +38,7 @@ internal fun FormCheckDiagnosisSection(
     selectedItemKey: String?,
     onSeekToItem: (FormCheckItemResult) -> Unit,
     modifier: Modifier = Modifier,
-    previousDiagnosis: FormCheckDiagnosis? = null,
-    onShowReference: (FormCheckItemResult) -> Unit = {}
+    previousDiagnosis: FormCheckDiagnosis? = null
 ) {
     val focus = diagnosis.focusItem
     val previousRatingsByKey = previousDiagnosis?.items?.associate { it.key to it.rating }.orEmpty()
@@ -99,23 +98,9 @@ internal fun FormCheckDiagnosisSection(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilledTonalButton(
-                        onClick = { onShowReference(focus) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-                        ),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Text(
-                            text = "▶ お手本アニメ",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                    }
                     FilledTonalButton(
                         onClick = { onSeekToItem(focus) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -233,31 +218,12 @@ internal fun FormCheckDiagnosisSection(
                                 .weight(1f)
                                 .padding(end = AppSpacing.xs)
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                onClick = { onShowReference(item) },
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    text = "お手本",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
-                                )
-                            }
-                            Text(
-                                text = formatMs(item.keyFrameMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = formatMs(item.keyFrameMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
