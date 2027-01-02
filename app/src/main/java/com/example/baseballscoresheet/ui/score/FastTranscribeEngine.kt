@@ -757,7 +757,16 @@ object FastTranscribeEngine {
             FastTranscribeSubstitutionType.PINCH_RUNNER -> outLineup.position
         }
 
-        val isInPlayerActive = inLineup != null && (inLineup.battingOrder > 0 || inLineup.isDefenseOnly)
+        val hasActivePosition = inLineup != null &&
+            inLineup.position.isNotBlank() &&
+            inLineup.position != "控え"
+        val isInPlayerActive = inLineup != null &&
+            (inLineup.battingOrder > 0 || inLineup.isDefenseOnly || hasActivePosition)
+        val effectiveNewPos = if (isInPlayerActive && subType == FastTranscribeSubstitutionType.DEFENSE) {
+            inLineup.position
+        } else {
+            resolvedNewPos
+        }
         val updatedLineups = if (isInPlayerActive) {
             // 出場中選手同士の守備位置交換（打順スロットは維持）
             lineups.map { item ->
@@ -833,7 +842,7 @@ object FastTranscribeEngine {
             inPlayerId = inPlayerId,
             type = subType.label,
             oldPosition = outLineup.position,
-            newPosition = resolvedNewPos
+            newPosition = effectiveNewPos
         )
 
         val status = runnerBits(
@@ -849,7 +858,7 @@ object FastTranscribeEngine {
                     inLineup.position != "ピッチャー"
                 if (isActiveFielder) "${inLineup.position}→投" else "投手交代"
             }
-            FastTranscribeSubstitutionType.DEFENSE -> "${outLineup.position}→$resolvedNewPos"
+            FastTranscribeSubstitutionType.DEFENSE -> "${outLineup.position}→$effectiveNewPos"
             FastTranscribeSubstitutionType.PINCH_HITTER -> "PH"
             FastTranscribeSubstitutionType.PINCH_RUNNER -> "PR"
         }

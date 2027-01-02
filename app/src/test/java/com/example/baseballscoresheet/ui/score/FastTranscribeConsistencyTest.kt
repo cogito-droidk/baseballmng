@@ -691,4 +691,45 @@ class FastTranscribeConsistencyTest {
         assertTrue(updatedDefOnly.isDefenseOnly)
         assertEquals("ピッチャー", updatedDefOnly.position)
     }
+
+    @Test
+    fun buildSubstitution_dhStartingPitcherSwapAndNewPositionAlignment() {
+        val fielder = homePlayers[1] // 2番 キャッチャー
+        val dhPitcher = homePlayers[9] // battingOrder = 0, isDefenseOnly = false, position = ピッチャー
+        val lineupsWithDhPitcher = initialLineups.map { item ->
+            if (item.teamId == homeTeam.id && item.playerId == dhPitcher.id) {
+                item.copy(battingOrder = 0, position = "ピッチャー", isStarter = true, isDefenseOnly = false)
+            } else {
+                item
+            }
+        }
+        val live = LiveGameState(inning = 2, isTop = true, outs = 0)
+        val res = requireNotNull(
+            FastTranscribeEngine.buildSubstitution(
+                recordId = 600L,
+                subId = 601L,
+                game = game,
+                lineups = lineupsWithDhPitcher,
+                liveState = live,
+                subType = FastTranscribeSubstitutionType.DEFENSE,
+                teamId = homeTeam.id,
+                outPlayerId = fielder.id,
+                inPlayerId = dhPitcher.id,
+                newPosition = "サード"
+            )
+        )
+        val updatedFielder = res.updatedLineups.first { it.playerId == fielder.id }
+        val updatedDhPitcher = res.updatedLineups.first { it.playerId == dhPitcher.id }
+
+        // DH先発投手は控え扱いにならず、打順スロットと守備位置交換が保たれる
+        assertEquals(2, updatedFielder.battingOrder)
+        assertEquals("ピッチャー", updatedFielder.position)
+        assertEquals(0, updatedDhPitcher.battingOrder)
+        assertEquals("キャッチャー", updatedDhPitcher.position)
+
+        // GameSubstitution と memo は実際の交換先ポジションに一致する
+        assertEquals("キャッチャー", res.substitution.oldPosition)
+        assertEquals("ピッチャー", res.substitution.newPosition)
+        assertEquals("キャッチャー→ピッチャー", res.record.memo)
+    }
 }
