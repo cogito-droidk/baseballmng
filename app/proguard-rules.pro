@@ -36,3 +36,9 @@
     public <init>();
     public java.util.List getComponents();
 }
+
+# Keep MediaPipe Tasks Vision classes and JNI entrypoints
+-keep class com.google.mediapipe.** { *; }
+-dontwarn com.google.mediapipe.**
+-keepclassmembers class com.google.mediapipe.** { *; }
+

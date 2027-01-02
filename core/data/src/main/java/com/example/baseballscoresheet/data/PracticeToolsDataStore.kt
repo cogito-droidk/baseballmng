@@ -188,6 +188,33 @@ class PracticeToolsDataStore(
         }
     }
 
+    suspend fun saveFormCheckRecord(record: FormCheckRecord): Boolean = withContext(ioDispatcher) {
+        mutex.withLock {
+            val current = _data.value
+            val updatedRecords = FormCheckAnalyzer.upsertRecord(current.formCheckRecords, record)
+            val updated = current.copy(formCheckRecords = updatedRecords)
+            val ok = store.writeObject(dataFile, updated)
+            if (ok) {
+                _data.value = updated
+            }
+            ok
+        }
+    }
+
+    suspend fun deleteFormCheckRecord(recordId: Long): Boolean = withContext(ioDispatcher) {
+        mutex.withLock {
+            val current = _data.value
+            val remaining = current.formCheckRecords.filterNot { it.id == recordId }
+            if (remaining.size == current.formCheckRecords.size) return@withLock true
+            val updated = current.copy(formCheckRecords = remaining)
+            val ok = store.writeObject(dataFile, updated)
+            if (ok) {
+                _data.value = updated
+            }
+            ok
+        }
+    }
+
     suspend fun replaceFromBackup(newData: PracticeToolsData): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val migrated = PracticeToolsLogic.migrateLegacyRecordsIfNeeded(newData)

@@ -108,7 +108,8 @@ data class PracticeToolsData(
     val baseRunningRecords: List<BaseRunningRecord> = emptyList(),
     val speedGunSummaries: List<SpeedGunSummary> = emptyList(),
     val baseRunningSummaries: List<BaseRunningSummary> = emptyList(),
-    val settings: PracticeToolsSettings = PracticeToolsSettings()
+    val settings: PracticeToolsSettings = PracticeToolsSettings(),
+    val formCheckRecords: List<FormCheckRecord> = emptyList()
 )
 
 enum class PitchDistancePreset(val label: String, val shortLabel: String, val meters: Double?) {
@@ -169,5 +170,6 @@ data class DecibelReading(
 enum class PracticeToolTab(val label: String) {
     SPEED_GUN("球速"),
     STOPWATCH("走塁"),
-    DECIBEL("声出し")
+    DECIBEL("声出し"),
+    FORM_CHECK("フォーム")
 }

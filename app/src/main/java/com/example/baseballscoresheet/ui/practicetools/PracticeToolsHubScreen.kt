@@ -241,6 +241,19 @@ fun PracticeToolsHubScreen(
                             }
                         }
                     }
+
+                    PracticeToolTab.FORM_CHECK -> {
+                        FormCheckTab(
+                            players = myPlayers,
+                            records = toolsData.formCheckRecords,
+                            onSaveRecord = { record ->
+                                repository.saveFormCheckRecord(record)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    }
                 }
                 }
             }
