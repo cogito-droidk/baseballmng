@@ -98,7 +98,7 @@ fun RotationEditDialog(
                 addAll(initialItem.stations)
             } else {
                 val attackDefaults = stationTemplates.filter { it.category == "攻撃" }
-                (0 until groupCount).forEach { idx ->
+                for (idx in 0 until groupCount) {
                     val tpl = attackDefaults.getOrNull(idx)
                     val coach = availableCoaches.getOrNull(idx) ?: ""
                     add(
