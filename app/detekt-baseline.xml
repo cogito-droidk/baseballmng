@@ -101,7 +101,6 @@
     <ID>CyclomaticComplexMethod:TournamentBoardSheets.kt:@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class) @Composable fun TournamentBoardCreateSheet</ID>
     <ID>CyclomaticComplexMethod:TournamentBoardTab.kt:@Composable fun TournamentBoardTab</ID>
     <ID>CyclomaticComplexMethod:UmpireModeScreen.kt:@Composable fun UmpireModeScreen</ID>
-    <ID>ForEachOnRange:RotationEditDialog.kt:0 until groupCount</ID>
     <ID>LongMethod:AttendanceEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun AttendanceEditContent</ID>
     <ID>LongMethod:AttendanceListScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun AttendanceListScreen</ID>
     <ID>LongMethod:BaseRunningStopwatchTab.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun BaseRunningStopwatchTab</ID>
@@ -202,14 +201,5 @@
     <ID>MatchingDeclarationName:UmpireModeDialogs.kt:UmpireDialogStates</ID>
     <ID>MatchingDeclarationName:YearMonthGroup.kt:YearMonthSection&lt;T&gt;</ID>
     <ID>NestedBlockDepth:GameStateReducer.kt:GameStateReducer$fun reduceGameState: LiveGameState</ID>
-    <ID>NewLineAtEndOfFile:DrillImageHelper.kt:com.example.baseballscoresheet.ui.drill.DrillImageHelper.kt</ID>
-    <ID>NewLineAtEndOfFile:DrillNoteDetailScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteDetailScreen.kt</ID>
-    <ID>NewLineAtEndOfFile:DrillNoteEditScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteEditScreen.kt</ID>
-    <ID>NewLineAtEndOfFile:DrillNoteListScreen.kt:com.example.baseballscoresheet.ui.drill.DrillNoteListScreen.kt</ID>
-    <ID>NewLineAtEndOfFile:ScoreEntryScreen.kt:com.example.baseballscoresheet.ui.score.ScoreEntryScreen.kt</ID>
-    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ベンチ内のコーチや監督が、スマホをポケットに入れたり片手で強く握りしめたりしている際に、不意の画面接触により試合スケジュールや現在のイニング、累積球数などが勝手にリセット・変更されてしまうミスを防ぎます。\n\n" + "【動作仕様】\n" + "ロック中であっても、試合中に頻繁に行う「得点変更（＋/ー）」や「各種カウント入力（画面、音量キー）」は操作可能です。スケジュール変更、イニング手動変更、全リセット、投手交代、球数リセットなどのシステム設定項目のみがロックされ、誤操作をブロックします。"</ID>
-    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ポケットの中などで画面を見ずにブラインド操作している際、入力が正しく受け付けられたか、何に入力されたかを指先の振動パターンだけで確実に把握し、入力ミスを防ぎます。\n\n" + "【動作仕様】\n" + "・ストライク：ピッ・ピィー（短い＋少し長い2回振動）\n" + "・ボール：ピピッ（等間隔の短い2回振動）\n" + "・ファウル：ピィー・ピッ（少し長い＋短い2回振動）\n" + "・アウト：長めに2回（ブーブー）\n" + "・出塁 / 次打者：短い＋長い（ピッ、ブー）\n" + "・1球戻す (Undo)：細かく3回（ピピピッ）"</ID>
-    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "ランナーコーチの指示やバッター・守備陣の動きから目を離せない緊迫した試合中、スマホの画面を見ずに、手元やポケットの中で片手で正確にカウントを入力するために使用します。戦況から一切目を離さずに済みます。\n\n" + "【動作仕様】\n" + "消音（試合カウントモード）ONの時のみ動作。音量UP短（ストライク）、ダブル（ファウル）、長（アウト） / 音量DOWN短（ボール）、長（次打者）で操作します。"</ID>
-    <ID>StringShouldBeRawString:UmpireModeDialogs.kt:"【試合中の想定シーン】\n" + "少年野球など投球数制限ルールがある試合で、A投手→B投手→A投手と再登板が発生した際、どの背番号の投手が累計で何球投げているかを正確に管理し、ルール違反（球数制限オーバー）を完全に防ぎます。\n\n" + "【動作仕様】\n" + "投手名（投手1等）をタップすると背番号を入力・保持できます。`[&lt;]` `[&gt;]`（追加は `[+]`）で投手を切り替えると、それぞれの投手の球数が記憶されたまま戻ります。"</ID>
   </CurrentIssues>
 </SmellBaseline>
