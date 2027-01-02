@@ -108,6 +108,12 @@ internal class SpeedGunAudioDetector {
     }
 }
 
+private const val HPF_ALPHA = 0.944
+private const val MASK_NANOS = 250_000_000L
+private const val CANDIDATE_PEAK_UPDATE_RATIO = 1.15
+private const val CANDIDATE_DECAY_RATIO = 0.55
+private const val CANDIDATE_MAX_FRAMES = 3
+
 internal suspend fun runImpactMonitorLoop(
     buffer: ShortArray,
     startNanos: Long,
@@ -120,7 +126,11 @@ internal suspend fun runImpactMonitorLoop(
 ) {
     var baselineRms = 0.0
     var baselineSamples = 0
-    val maskNanos = 250_000_000L
+    var prevRaw = 0.0
+    var prevFiltered = 0.0
+    var candidateNanos: Long? = null
+    var candidatePeakRms = 0.0
+    var candidateFrames = 0
 
     var shouldContinue = true
     while (isStillActive() && shouldContinue) {
@@ -133,18 +143,36 @@ internal suspend fun runImpactMonitorLoop(
             val elapsed = now - startNanos
             var sumSq = 0.0
             for (i in 0 until read) {
-                val s = buffer[i].toDouble()
-                sumSq += s * s
+                val raw = buffer[i].toDouble()
+                val filtered = HPF_ALPHA * (prevFiltered + raw - prevRaw)
+                prevRaw = raw
+                prevFiltered = filtered
+                sumSq += filtered * filtered
             }
             val rms = sqrt(sumSq / read)
-            if (elapsed < maskNanos) {
+            val activeCandidateNanos = candidateNanos
+            if (elapsed < MASK_NANOS) {
                 baselineRms = if (baselineSamples == 0) rms else (baselineRms * 0.8 + rms * 0.2)
                 baselineSamples++
+            } else if (activeCandidateNanos != null) {
+                candidateFrames++
+                if (candidateFrames == 1 && rms > candidatePeakRms * CANDIDATE_PEAK_UPDATE_RATIO) {
+                    candidatePeakRms = rms
+                }
+                if (rms <= candidatePeakRms * CANDIDATE_DECAY_RATIO) {
+                    onImpactDetected(activeCandidateNanos)
+                    shouldContinue = false
+                } else if (candidateFrames >= CANDIDATE_MAX_FRAMES) {
+                    candidateNanos = null
+                    candidatePeakRms = 0.0
+                    candidateFrames = 0
+                }
             } else {
                 val threshold = maxOf(baselineRms * sensitivity.spikeRatio, sensitivity.minRms)
                 if (baselineSamples >= 1 && rms >= threshold) {
-                    onImpactDetected(now)
-                    shouldContinue = false
+                    candidateNanos = now
+                    candidatePeakRms = rms
+                    candidateFrames = 0
                 } else {
                     baselineRms = baselineRms * 0.92 + rms * 0.08
                     baselineSamples++
