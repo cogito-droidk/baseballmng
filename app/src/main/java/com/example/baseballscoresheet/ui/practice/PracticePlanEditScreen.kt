@@ -685,8 +685,7 @@ fun PracticePlanEditScreen(
                                         afternoonCount = afternoonCount,
                                         hasBothPeriods = hasBothPeriods,
                                         effectivePeriodFilter = effectivePeriodFilter,
-                                        onSelectPeriodFilter = { selectedPeriodFilter = it },
-                                        onShareClick = { dialogState.showShareDialog = true }
+                                        onSelectPeriodFilter = { selectedPeriodFilter = it }
                                     )
                                 }
 

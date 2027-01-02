@@ -41,7 +41,6 @@ object OpponentQuickLineupLogic {
     const val MAX_ROWS = 30
     const val MAX_NAME_LENGTH = 32
     const val MAX_UNIFORM_DIGITS = 3
-    private const val MIN_STARTER_DELETE_ORDER = 10
 
     /** チーム名または略称から仮選手名プレフィックス（最大4文字）を決定する */
     fun resolveTempPrefix(teamAbbr: String, teamName: String): String {
@@ -125,19 +124,10 @@ object OpponentQuickLineupLogic {
                 role = QuickOpponentRole.STARTER
             )
         }
-        val paddedStarters = if (starterRows.size >= minRows) {
+        val resolvedStarters = if (starterRows.isNotEmpty()) {
             starterRows
         } else {
-            val usedOrders = starterRows.map { it.battingOrder }.toSet()
-            val extra = mutableListOf<QuickOpponentRow>()
-            var nextOrder = 1
-            while (starterRows.size + extra.size < minRows) {
-                if (nextOrder !in usedOrders) {
-                    extra.add(QuickOpponentRow(battingOrder = nextOrder, role = QuickOpponentRole.STARTER))
-                }
-                nextOrder++
-            }
-            (starterRows + extra).sortedBy { it.battingOrder }
+            createEmptyRows(minRows)
         }
 
         val defenseOnlyRows = defenseOnly.map { slot ->
@@ -182,7 +172,7 @@ object OpponentQuickLineupLogic {
             )
         }
 
-        return paddedStarters + defenseOnlyRows + benchRows
+        return resolvedStarters + defenseOnlyRows + benchRows
     }
 
     /** スタメン打順行を1行追加する（上限 MAX_ROWS まで。スタメン末尾へ挿入） */
@@ -216,9 +206,9 @@ object OpponentQuickLineupLogic {
         )
     }
 
-    /** UI上で削除ボタンを表示できる行か判定する */
-    fun canRemoveRow(row: QuickOpponentRow): Boolean {
-        return row.role != QuickOpponentRole.STARTER || row.battingOrder >= MIN_STARTER_DELETE_ORDER
+    /** UI上で削除ボタンを表示できる行か判定する（スタメン行が2行以上ある場合は削除可能） */
+    fun canRemoveRow(row: QuickOpponentRow, starterCount: Int): Boolean {
+        return row.role != QuickOpponentRole.STARTER || starterCount > 1
     }
 
     /**

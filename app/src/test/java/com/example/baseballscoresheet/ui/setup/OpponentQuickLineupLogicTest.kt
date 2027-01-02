@@ -31,7 +31,7 @@ class OpponentQuickLineupLogicTest {
             GameLineup(gameId = 100L, playerId = 11L, teamId = 2L, battingOrder = 2, position = "控え", isStarter = true)
         )
         val rows = OpponentQuickLineupLogic.fromLineup(lineup, players, minRows = 9)
-        assertEquals(9, rows.size)
+        assertEquals(2, rows.size)
         assertEquals("7", rows[0].uniformNumberText)
         assertEquals("山田", rows[0].name)
         assertEquals("ショート", rows[0].position)
@@ -174,11 +174,12 @@ class OpponentQuickLineupLogicTest {
         assertEquals(1, rows.count { it.role == QuickOpponentRole.BENCH })
         assertTrue(OpponentQuickLineupLogic.hasAnyInput(rows))
 
-        // 削除可否チェック
-        assertFalse(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 9 }))
-        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 10 }))
-        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.role == QuickOpponentRole.DEFENSE_ONLY }))
-        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.role == QuickOpponentRole.BENCH }))
+        // 削除可否チェック（スタメンが2行以上あれば全スタメン行が削除可能）
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 9 }, starterCount = starters.size))
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 10 }, starterCount = starters.size))
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.role == QuickOpponentRole.DEFENSE_ONLY }, starterCount = starters.size))
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.role == QuickOpponentRole.BENCH }, starterCount = starters.size))
+        assertFalse(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 1 }, starterCount = 1))
 
         // 助っ人・控え・10番スタメンを削除
         rows = OpponentQuickLineupLogic.removeRowAt(rows, rows.indexOfFirst { it.role == QuickOpponentRole.DEFENSE_ONLY })
@@ -209,7 +210,7 @@ class OpponentQuickLineupLogicTest {
         )
 
         val rows = OpponentQuickLineupLogic.fromLineup(originalLineup, players, minRows = 9)
-        assertEquals(11, rows.size)
+        assertEquals(4, rows.size)
         val defenseRow = rows.single { it.role == QuickOpponentRole.DEFENSE_ONLY }
         assertEquals("助っ人太郎", defenseRow.name)
         assertEquals("99", defenseRow.uniformNumberText)
@@ -235,7 +236,7 @@ class OpponentQuickLineupLogicTest {
             existingBench = listOf(originalLineup.last()), // 重複しないことを確認
             idSeed = 3000L
         )
-        assertEquals(13, resolved.lineups.size)
+        assertEquals(6, resolved.lineups.size)
         assertEquals(1, resolved.lineups.count { it.playerId == 4L })
 
         val defenseLines = resolved.lineups.filter { it.isDefenseOnly }
@@ -289,7 +290,46 @@ class OpponentQuickLineupLogicTest {
             existingBench = emptyList(),
             idSeed = 4000L
         )
-        assertEquals(9, resolved.lineups.size)
+        assertEquals(2, resolved.lineups.size)
         assertTrue(resolved.lineups.none { it.playerId == 3L || it.playerId == 4L })
+    }
+
+    @Test
+    fun shortLineup_deleteNinthAndRestoreEightStartersPlusOneDefenseOnlyGuest() {
+        var rows = OpponentQuickLineupLogic.createEmptyRows(9)
+        val initialStarterCount = rows.count { it.role == QuickOpponentRole.STARTER }
+        assertTrue(rows.all { OpponentQuickLineupLogic.canRemoveRow(it, initialStarterCount) })
+
+        // 9番を削除して8人打順＋助っ人守備1人にできる
+        rows = OpponentQuickLineupLogic.removeRowAt(rows, index = 8)
+        assertEquals((1..8).toList(), rows.map { it.battingOrder })
+        rows = OpponentQuickLineupLogic.appendDefenseOnlyRow(rows)
+        assertEquals(9, rows.size)
+
+        // 保存後に fromLineup(..., minRows = 9) で復元しても9番目が補完されない
+        val resolved = OpponentQuickLineupLogic.resolveForSave(
+            rows = rows,
+            teamId = 50L,
+            teamAbbr = "鷹",
+            teamName = "ホークス",
+            planId = 500L,
+            existingPlayers = emptyList(),
+            defaultPositions = PositionUtils.standardPositions,
+            existingBench = emptyList(),
+            idSeed = 5000L
+        )
+        val restored = OpponentQuickLineupLogic.fromLineup(
+            lineup = resolved.lineups,
+            allPlayers = resolved.playersToUpsert,
+            minRows = 9
+        )
+        assertEquals(8, restored.count { it.role == QuickOpponentRole.STARTER })
+        assertEquals((1..8).toList(), restored.filter { it.role == QuickOpponentRole.STARTER }.map { it.battingOrder })
+        assertEquals(1, restored.count { it.role == QuickOpponentRole.DEFENSE_ONLY })
+
+        // スタメンが1人だけの時は削除不可
+        val singleStarter = OpponentQuickLineupLogic.createEmptyRows(1)
+        assertFalse(OpponentQuickLineupLogic.canRemoveRow(singleStarter.single(), starterCount = 1))
+        assertEquals(1, OpponentQuickLineupLogic.removeRowAt(singleStarter, 0).size)
     }
 }

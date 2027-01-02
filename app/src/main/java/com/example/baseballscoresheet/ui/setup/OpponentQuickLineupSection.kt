@@ -106,6 +106,7 @@ internal fun OpponentQuickLineupSection(
                 )
                 .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs)
         ) {
+            val starterCount = rows.count { it.role == QuickOpponentRole.STARTER }
             var defenseCounter = 0
             var benchCounter = 0
             var previousRole: QuickOpponentRole? = null
@@ -147,7 +148,7 @@ internal fun OpponentQuickLineupSection(
                         roleIndex = roleIndex
                     ),
                     positionOptions = positionOptions,
-                    canRemove = OpponentQuickLineupLogic.canRemoveRow(row),
+                    canRemove = OpponentQuickLineupLogic.canRemoveRow(row, starterCount),
                     onUniformChange = { onUniformChange(index, it) },
                     onNameChange = { onNameChange(index, it) },
                     onPositionChange = { onPositionChange(index, it) },

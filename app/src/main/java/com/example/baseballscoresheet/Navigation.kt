@@ -423,6 +423,7 @@ fun MainNavigation(repository: DataRepository) {
             repository = repository,
             editGameId = key.editGameId,
             onSaved = handleBack,
+            onNavigateToImport = { pushUnique(StatsImport) },
             onBack = handleBack,
             modifier = Modifier.safeDrawingPadding().padding(16.dp)
           )
