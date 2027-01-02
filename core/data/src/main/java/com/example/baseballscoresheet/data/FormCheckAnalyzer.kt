@@ -311,7 +311,9 @@ object FormCheckAnalyzer {
         val rWrist = strideFrame.point(FormCheckLandmarks.RIGHT_WRIST)
         val lShoulder = strideFrame.point(FormCheckLandmarks.LEFT_SHOULDER)
         val rShoulder = strideFrame.point(FormCheckLandmarks.RIGHT_SHOULDER)
-        if ((lWrist == null && rWrist == null) || (lShoulder == null && rShoulder == null) || bodyHeight == null) {
+        val hasWrist = lWrist != null || rWrist != null
+        val hasShoulder = lShoulder != null || rShoulder != null
+        if (!hasWrist || !hasShoulder || bodyHeight == null) {
             return FormCheckItemResult(
                 key = "batting_top",
                 title = "トップ（割れ）の位置",
@@ -541,15 +543,16 @@ object FormCheckAnalyzer {
         var bestRise = Float.NEGATIVE_INFINITY
         for (frame in followFrames) {
             val shoulderY = frame.midpoint(FormCheckLandmarks.LEFT_SHOULDER, FormCheckLandmarks.RIGHT_SHOULDER)?.y
-                ?: continue
             val wristY = listOfNotNull(
                 frame.point(FormCheckLandmarks.LEFT_WRIST)?.y,
                 frame.point(FormCheckLandmarks.RIGHT_WRIST)?.y
-            ).minOrNull() ?: continue
-            val rise = (shoulderY - wristY) / bodyHeight
-            if (rise > bestRise) {
-                bestRise = rise
-                bestFrame = frame
+            ).minOrNull()
+            if (shoulderY != null && wristY != null) {
+                val rise = (shoulderY - wristY) / bodyHeight
+                if (rise > bestRise) {
+                    bestRise = rise
+                    bestFrame = frame
+                }
             }
         }
         if (bestRise == Float.NEGATIVE_INFINITY) {
@@ -614,13 +617,15 @@ object FormCheckAnalyzer {
         var worstMs = fallbackMs
         var validCount = 0
         for (frame in accelFrames) {
-            val shoulder = frame.point(tShoulder) ?: continue
-            val elbow = frame.point(tElbow) ?: continue
-            validCount++
-            val drop = (elbow.y - shoulder.y) / bodyHeight
-            if (drop > worstDrop) {
-                worstDrop = drop
-                worstMs = frame.timeMs
+            val shoulder = frame.point(tShoulder)
+            val elbow = frame.point(tElbow)
+            if (shoulder != null && elbow != null) {
+                validCount++
+                val drop = (elbow.y - shoulder.y) / bodyHeight
+                if (drop > worstDrop) {
+                    worstDrop = drop
+                    worstMs = frame.timeMs
+                }
             }
         }
         if (validCount == 0) {
