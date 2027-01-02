@@ -1,6 +1,9 @@
 package com.example.baseballscoresheet.ui.setup
 
+import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.GameLineup
+import com.example.baseballscoresheet.data.LineupPlan
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,5 +65,73 @@ class GameSetupLineupValidationTest {
         )
         assertNotNull(validateStartingLineup("テストチーム", missingBattery, isTeeBall = false, isTossBall = false))
         assertNull(validateStartingLineup("テストチーム", missingBattery, isTeeBall = true, isTossBall = false))
+    }
+
+    @Test
+    fun importCandidates_neverFallbackToOtherTeamWhenTargetTeamSpecified() {
+        val g1 = Game(
+            id = 1L,
+            homeTeamId = 10L,
+            visitorTeamId = 20L,
+            date = "2026-05-01",
+            location = "",
+            memo = "",
+            isFinished = true
+        )
+        val g2 = Game(
+            id = 2L,
+            homeTeamId = 10L,
+            visitorTeamId = 30L,
+            date = "2026-05-02",
+            location = "",
+            memo = "",
+            isFinished = true
+        )
+        assertEquals(emptyList<Game>(), GameSetupLineupImportHelper.filterPastGameCandidates(listOf(g1, g2), 99L))
+        assertEquals(listOf(2L), GameSetupLineupImportHelper.filterPastGameCandidates(listOf(g1, g2), 30L).map { it.id })
+        assertEquals(listOf(2L, 1L), GameSetupLineupImportHelper.filterPastGameCandidates(listOf(g1, g2), null).map { it.id })
+
+        val p1 = LineupPlan(id = 1L, teamId = 10L, date = "2026-05-01", title = "A", createdAt = 1L)
+        val p2 = LineupPlan(id = 2L, teamId = 20L, date = "2026-05-02", title = "B", createdAt = 2L)
+        assertEquals(emptyList<LineupPlan>(), GameSetupLineupImportHelper.filterLineupPlanCandidates(listOf(p1, p2), 99L))
+        assertEquals(listOf(2L), GameSetupLineupImportHelper.filterLineupPlanCandidates(listOf(p1, p2), 20L).map { it.id })
+    }
+
+    @Test
+    fun buildImportedLineups_preservesDhStartingPitcherAndDefenseOnly() {
+        val source = listOf(
+            lineup(1L, 1, "センター", isStarter = true),
+            lineup(2L, 2, "ＤＨ", isStarter = true),
+            lineup(10L, 0, "ピッチャー", isStarter = true),
+            GameLineup(
+                gameId = 1L,
+                teamId = 10L,
+                playerId = 11L,
+                battingOrder = 0,
+                position = "レフト",
+                isStarter = true,
+                isDefenseOnly = true
+            ),
+            lineup(12L, 0, "ファースト", isStarter = false)
+        )
+
+        val imported = GameSetupLineupImportHelper.buildImportedLineups(
+            sourceLineups = source,
+            targetPlanId = 99L,
+            targetTeamId = 10L
+        )
+        val dhPitcher = imported.first { it.playerId == 10L }
+        assertTrue(dhPitcher.isStarter)
+        assertEquals(0, dhPitcher.battingOrder)
+        assertEquals("ピッチャー", dhPitcher.position)
+        assertEquals(99L, dhPitcher.gameId)
+
+        val defenseOnly = imported.first { it.playerId == 11L }
+        assertTrue(defenseOnly.isDefenseOnly)
+        assertEquals("レフト", defenseOnly.position)
+
+        val bench = imported.first { it.playerId == 12L }
+        assertEquals(false, bench.isStarter)
+        assertEquals("控え", bench.position)
     }
 }
