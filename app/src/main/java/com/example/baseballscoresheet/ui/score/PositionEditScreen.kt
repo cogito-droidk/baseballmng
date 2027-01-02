@@ -39,6 +39,7 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.GameSubstitution
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.Player
+import com.example.baseballscoresheet.data.insertPlayerWithCurrentSeason
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.getMultiColorBrush
 import com.example.baseballscoresheet.ui.toPositionShort
@@ -1020,7 +1021,7 @@ fun PositionEditScreen(
                                 defaultPosition = "控え",
                                 isTemporary = team?.isMyTeam != true
                             )
-                            repository.insertPlayer(newPlayer)
+                            repository.insertPlayerWithCurrentSeason(newPlayer)
                             currentLineups.add(
                                 GameLineup(
                                     gameId = gameId,

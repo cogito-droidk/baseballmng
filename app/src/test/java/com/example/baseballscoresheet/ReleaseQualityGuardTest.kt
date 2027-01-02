@@ -814,4 +814,26 @@ class ReleaseQualityGuardTest {
             hits.isEmpty()
         )
     }
+
+    @Test
+    fun uiCode_scoreAndPositionScreensSyncSeasonPlayer() {
+        val guardedFiles = setOf(
+            "ScoreEntrySubstitutionDelegate.kt",
+            "ScoreModeScreen.kt",
+            "PositionEditScreen.kt"
+        )
+        val rawInsertRegex = Regex("""\brepository\.insertPlayer\s*\(""")
+        val hits = productionKotlinFiles()
+            .filter { it.name in guardedFiles }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { rawInsertRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "Use repository.insertPlayerWithCurrentSeason(...) so SeasonPlayer stays synced: $hits",
+            hits.isEmpty()
+        )
+    }
 }

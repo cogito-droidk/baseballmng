@@ -16,6 +16,7 @@ import com.example.baseballscoresheet.data.RunnerMovement
 import com.example.baseballscoresheet.data.ScorebookSymbols
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.data.TournamentRuleConfig
+import com.example.baseballscoresheet.data.insertPlayerWithCurrentSeason
 import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.detail.PitchRecordEditHelper
 import com.example.baseballscoresheet.ui.detail.ScorebookConfig
@@ -302,7 +303,7 @@ internal fun ScoreEntryViewModel.quickEditPlayerImpl(
     )
     viewModelScope.launch {
         recordMutex.withLock {
-            repository.insertPlayer(updatedPlayer)
+            repository.insertPlayerWithCurrentSeason(updatedPlayer)
             val currentLineups = repository.lineups.value.filter { it.gameId == gameId }
             val targetLineup = currentLineups.find { it.playerId == player.id }
             if (targetLineup != null) {
@@ -387,7 +388,7 @@ internal fun ScoreEntryViewModel.updateTeamPlayerImpl(player: Player, newName: S
     val trimmed = newName.trim().ifBlank { player.name }
     viewModelScope.launch {
         recordMutex.withLock {
-            repository.insertPlayer(
+            repository.insertPlayerWithCurrentSeason(
                 player.copy(
                     name = trimmed,
                     defaultUniformNumber = newUniformNumber
@@ -463,7 +464,7 @@ internal fun ScoreEntryViewModel.addPlayerAndSubstituteImpl(
                     if (orig == null) return@withLock
                 }
             }
-            repository.insertPlayer(newPlayer)
+            repository.insertPlayerWithCurrentSeason(newPlayer)
             val baseLineups = state.lineups + GameLineup(
                 gameId = gameId,
                 playerId = newPlayerId,
