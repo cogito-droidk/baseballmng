@@ -481,6 +481,9 @@ internal class BackupCoordinator(
 
             onBeforeFinalize?.invoke()
             true
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            restoreSnapshot(snapshot)
+            throw ce
         } catch (e: Exception) {
             val rollbackFailures = restoreSnapshot(snapshot)
             failWithRollback(e.message ?: "バックアップ復元に失敗しました", rollbackFailures)
