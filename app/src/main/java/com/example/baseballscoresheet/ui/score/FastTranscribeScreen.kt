@@ -408,13 +408,35 @@ fun FastTranscribeScreen(
     }
 
     if (showFinishConfirmDialog) {
+        var selectedEndReason by remember(state.game?.endReason) { mutableStateOf(state.game?.endReason.orEmpty()) }
         AlertDialog(
             onDismissRequest = {
                 showFinishConfirmDialog = false
                 isFinishing = false
             },
             title = { Text("試合を終了しますか？") },
-            text = { Text("転記を完了して試合結果画面へ移動します。") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("転記を完了して試合結果画面へ移動します。")
+                    Text(
+                        text = "終了種別（任意）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        com.example.baseballscoresheet.data.Game.END_REASON_OPTIONS.forEach { (value, label) ->
+                            FilterChip(
+                                selected = selectedEndReason == value,
+                                onClick = { selectedEndReason = value },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     enabled = !isFinishing,
@@ -422,6 +444,7 @@ fun FastTranscribeScreen(
                         isFinishing = true
                         showFinishConfirmDialog = false
                         vm.finishGame(
+                            endReason = selectedEndReason,
                             onFinished = { id ->
                                 isFinishing = false
                                 AppToast.show("試合を終了しました")
