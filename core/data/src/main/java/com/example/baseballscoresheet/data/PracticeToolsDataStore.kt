@@ -160,12 +160,15 @@ class PracticeToolsDataStore(
             val current = _data.value
             val speedRem = current.speedGunSummaries.filterNot { it.playerId == playerId }
             val runRem = current.baseRunningSummaries.filterNot { it.playerId == playerId }
+            val formRem = current.formCheckRecords.filterNot { it.playerId == playerId }
             val unchanged = speedRem.size == current.speedGunSummaries.size &&
-                runRem.size == current.baseRunningSummaries.size
+                runRem.size == current.baseRunningSummaries.size &&
+                formRem.size == current.formCheckRecords.size
             if (unchanged) return@withLock true
             val updated = current.copy(
                 speedGunSummaries = speedRem,
-                baseRunningSummaries = runRem
+                baseRunningSummaries = runRem,
+                formCheckRecords = formRem
             )
             val ok = store.writeObject(dataFile, updated)
             if (ok) {

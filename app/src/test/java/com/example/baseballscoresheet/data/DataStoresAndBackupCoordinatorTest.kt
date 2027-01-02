@@ -513,4 +513,119 @@ class DataStoresAndBackupCoordinatorTest {
         assertTrue(ok)
         assertTrue(seasonExistsBeforeFinalize)
     }
+
+    @Test
+    fun practiceToolsStore_deleteSummariesForPlayer_removesFormCheckRecordsOnlyForTargetPlayer() = runBlocking {
+        val dir = tempFolder.newFolder("practice_tools_cleanup")
+        val jsonStore = JsonFileStore(dir)
+        val io = Dispatchers.Unconfined
+        val store = PracticeToolsDataStore(jsonStore, io)
+        val diag = FormCheckAnalyzer.analyze(FormCheckMode.PITCHING, emptyList())
+
+        val targetRec = FormCheckRecord(
+            id = 1L,
+            playerId = 10L,
+            mode = FormCheckMode.PITCHING,
+            videoUri = "file:///local/form_1.mp4",
+            durationMs = 3000L,
+            measuredAt = 1000L,
+            frames = emptyList(),
+            diagnosis = diag
+        )
+        val otherRec = targetRec.copy(id = 2L, playerId = 20L, videoUri = "file:///local/form_2.mp4")
+        val unassignedRec = targetRec.copy(id = 3L, playerId = null, videoUri = "file:///local/form_3.mp4")
+
+        assertTrue(store.saveFormCheckRecord(targetRec))
+        assertTrue(store.saveFormCheckRecord(otherRec))
+        assertTrue(store.saveFormCheckRecord(unassignedRec))
+        assertEquals(3, store.data.value.formCheckRecords.size)
+
+        assertTrue(store.deleteSummariesForPlayer(10L))
+        assertEquals(listOf(2L, 3L), store.data.value.formCheckRecords.map { it.id }.sorted())
+
+        // 永続化後（再ロード）も削除が維持されること
+        val reloaded = PracticeToolsDataStore(jsonStore, io)
+        reloaded.loadAll()
+        assertEquals(listOf(2L, 3L), reloaded.data.value.formCheckRecords.map { it.id }.sorted())
+    }
+
+    @Test
+    fun backupCoordinator_roundTripsPracticeToolsDataWithFormCheckRecords() = runBlocking {
+        val srcDir = tempFolder.newFolder("backup_tools_src")
+        val dstDir = tempFolder.newFolder("backup_tools_dst")
+        val io = Dispatchers.Unconfined
+
+        val srcJson = JsonFileStore(srcDir)
+        val srcDispatch = DispatchDataStore(srcJson, io)
+        val srcTeam = TeamDataStore(srcJson, srcDispatch, io)
+        val srcGame = GameDataStore(srcJson, io)
+        val srcPractice = PracticeDataStore(srcJson, InMemoryPracticeMigrationStore(), io)
+        val srcAttendance = AttendanceDataStore(srcJson, io)
+        val srcUmpire = UmpireDataStore(srcJson, io)
+        val srcSettings = SettingsDataStore(srcJson, io)
+        val srcTools = PracticeToolsDataStore(srcJson, io)
+
+        val frames = listOf(
+            PoseFrame(100L, mapOf(FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.2f, 0.5f, 0.95f))),
+            PoseFrame(400L, mapOf(FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.7f, 0.25f, 0.90f)))
+        )
+        val record = FormCheckRecord(
+            id = 5001L,
+            playerId = 10L,
+            mode = FormCheckMode.BATTING,
+            videoUri = "file:///data/user/0/app/files/form_check_videos/form_5001.mp4",
+            durationMs = 8_000L,
+            measuredAt = 1_750_000_000_000L,
+            frames = frames,
+            diagnosis = FormCheckAnalyzer.analyze(FormCheckMode.BATTING, frames),
+            clipStartMs = 1_200L,
+            clipEndMs = 4_700L,
+            peakActionMs = 3_200L
+        )
+        assertTrue(srcTools.saveFormCheckRecord(record))
+        assertTrue(srcTools.saveSpeedGunSession(playerId = 10L, distanceMeters = 16.0, sessionSpeedsKmh = listOf(88.5), measuredAt = 1000L))
+        assertTrue(srcTools.updateSettings(PracticeToolsSettings(speedSoundStopEnabled = true)))
+
+        val srcCoordinator = BackupCoordinator(
+            teamStore = srcTeam,
+            gameStore = srcGame,
+            practiceStore = srcPractice,
+            attendanceStore = srcAttendance,
+            dispatchStore = srcDispatch,
+            umpireStore = srcUmpire,
+            settingsStore = srcSettings,
+            ioDispatcher = io,
+            practiceToolsStore = srcTools
+        )
+
+        val json = srcCoordinator.exportSelectedData(BackupCategory.entries.toSet())
+        val decoded = requireNotNull(BackupCodec.decode(json))
+
+        val dstJson = JsonFileStore(dstDir)
+        val dstDispatch = DispatchDataStore(dstJson, io)
+        val dstTeam = TeamDataStore(dstJson, dstDispatch, io)
+        val dstGame = GameDataStore(dstJson, io)
+        val dstPractice = PracticeDataStore(dstJson, InMemoryPracticeMigrationStore(), io)
+        val dstAttendance = AttendanceDataStore(dstJson, io)
+        val dstUmpire = UmpireDataStore(dstJson, io)
+        val dstSettings = SettingsDataStore(dstJson, io)
+        val dstTools = PracticeToolsDataStore(dstJson, io)
+        val dstCoordinator = BackupCoordinator(
+            teamStore = dstTeam,
+            gameStore = dstGame,
+            practiceStore = dstPractice,
+            attendanceStore = dstAttendance,
+            dispatchStore = dstDispatch,
+            umpireStore = dstUmpire,
+            settingsStore = dstSettings,
+            ioDispatcher = io,
+            practiceToolsStore = dstTools
+        )
+
+        assertTrue(dstCoordinator.importAllData(decoded))
+        val restored = dstTools.data.value
+        assertEquals(listOf(record), restored.formCheckRecords)
+        assertEquals(true, restored.settings.speedSoundStopEnabled)
+        assertEquals(1, restored.speedGunSummaries.size)
+    }
 }

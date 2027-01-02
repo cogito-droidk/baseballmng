@@ -555,7 +555,12 @@ private fun computeAspectRatio(videoSize: VideoSize): Float? =
     } else null
 
 private fun preparePlayerSafely(player: ExoPlayer, videoUri: String, startMs: Long, onError: () -> Unit) {
-    if (videoUri.isBlank()) { player.stop(); player.clearMediaItems(); onError(); return }
+    if (!FormCheckVideoStorage.isVideoUriAvailable(videoUri)) {
+        player.stop()
+        player.clearMediaItems()
+        onError()
+        return
+    }
     runCatching {
         player.setMediaItem(MediaItem.fromUri(Uri.parse(videoUri)))
         player.prepare()

@@ -80,8 +80,16 @@ object FormCheckVideoStorage {
     suspend fun cleanupOrphanedVideos(
         context: Context,
         activeRecords: List<FormCheckRecord>
+    ) = cleanupOrphanedVideos(context.filesDir, activeRecords)
+
+    /**
+     * `activeRecords` の `videoUri` から参照されなくなった `filesDir/form_check_videos` 配下のファイルを削除する。
+     */
+    suspend fun cleanupOrphanedVideos(
+        filesDir: File,
+        activeRecords: List<FormCheckRecord>
     ) = withContext(Dispatchers.IO) {
-        val dir = storageDir(context)
+        val dir = File(filesDir, DIR_NAME)
         if (!dir.exists() || !dir.isDirectory) return@withContext
 
         val activePaths = activeRecords.mapNotNull { rec ->
@@ -97,6 +105,26 @@ object FormCheckVideoStorage {
                 runCatching { file.delete() }
             }
         }
+    }
+
+    /**
+     * 動画 URI が再生候補として有効か判定する。
+     * - 空文字なら `false`
+     * - `file://` スキームの場合はローカルファイルの実在を確認し、存在しなければ `false`
+     * - それ以外（`content://` 等）は `true` を返し、ExoPlayer 側のエラーハンドリングに委ねる
+     */
+    fun isVideoUriAvailable(videoUri: String): Boolean {
+        if (videoUri.isBlank()) return false
+        val uri = runCatching { Uri.parse(videoUri) }.getOrNull() ?: return false
+        if (uri.scheme?.equals("file", ignoreCase = true) == true) {
+            val path = uri.path
+            if (path.isNullOrBlank()) return false
+            return runCatching {
+                val file = File(path)
+                file.exists() && file.isFile
+            }.getOrDefault(false)
+        }
+        return true
     }
 
     private fun isAlreadyInAppStorage(uri: Uri, dir: File): Boolean {
