@@ -377,4 +377,67 @@ class DispatchLogicTest {
         )
         assertEquals(emptyList<Long>(), res.assignments.single().playerIds)
     }
+
+    @Test
+    fun resolveEligibleVehicles_excludesNewSeasonVehiclesFromPastSeason() {
+        val vOld = TeamVehicle(id = 1L, teamId = 10L, name = "旧車", isActive = true)
+        val vNew = TeamVehicle(id = 2L, teamId = 10L, name = "新年度車", isActive = true)
+        val sv2026 = listOf(
+            SeasonVehicle(seasonId = 2026L, vehicleId = 1L, isActive = true)
+        )
+
+        val resolved2026 = DispatchLogic.resolveEligibleVehicles(
+            vehicles = listOf(vOld, vNew),
+            seasonVehicles = sv2026,
+            teamId = 10L,
+            seasonId = 2026L
+        )
+        assertEquals(listOf(1L), resolved2026.map { it.id })
+
+        val resolvedAll = DispatchLogic.resolveEligibleVehicles(
+            vehicles = listOf(vOld, vNew),
+            seasonVehicles = sv2026,
+            teamId = 10L,
+            seasonId = null
+        )
+        assertEquals(listOf(1L, 2L), resolvedAll.map { it.id })
+    }
+
+    @Test
+    fun resolveFromAttendance_ignoresDeletedCoachIds() {
+        val activeCoach = Coach(id = 1L, teamId = 10L, name = "現任コーチ")
+        val record = AttendanceRecord(
+            id = 1L,
+            teamId = 10L,
+            date = "2026-06-01",
+            coachStatuses = mapOf(
+                1L to AttendanceStatus.PRESENT,
+                999L to AttendanceStatus.PRESENT
+            )
+        )
+        val result = DispatchLogic.resolveFromAttendance(
+            record = record,
+            eligibleVehicles = emptyList(),
+            coachesById = mapOf(1L to activeCoach)
+        )
+        assertEquals(listOf(1L), result.participatingCoachIds)
+        assertEquals(listOf("現任コーチ"), result.presentCoachNames)
+    }
+
+    @Test
+    fun autoAssignPlayers_handlesZeroCapacityVehicleWithoutCrash() {
+        val vehicleZero = TeamVehicle(id = 1L, teamId = 10L, name = "荷物車", normalCapacity = 0, luggageCapacity = 0)
+        val assignment = VehicleAssignment(id = 100L, vehicleId = 1L)
+        val p1 = Player(id = 1L, teamId = 10L, name = "太郎", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手")
+        val result = DispatchLogic.autoAssignPlayers(
+            assignments = listOf(assignment),
+            participatingPlayerIds = listOf(1L),
+            selfArrivalPlayerIds = emptyList(),
+            playersById = mapOf(1L to p1),
+            vehiclesById = mapOf(1L to vehicleZero),
+            mode = DispatchLogic.AutoAssignMode.GRADE_BALANCED_RANDOM
+        )
+        assertEquals(emptyList<Long>(), result.assignments.first().playerIds)
+        assertEquals(listOf(1L), result.unassignedPlayerIds)
+    }
 }
