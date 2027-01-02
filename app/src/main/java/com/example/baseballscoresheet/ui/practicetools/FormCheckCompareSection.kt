@@ -259,6 +259,7 @@ internal fun FormCheckCompareSection(
         }
 
         CompareVideosLayout(
+            mode = leftRecord.mode,
             isStacked = isStacked,
             leftLabel = "今回 (${formatPracticeSessionDate(leftRecord.measuredAt).ifEmpty { "最新" }})",
             leftPlayer = leftPlayer,
@@ -451,6 +452,7 @@ private fun CompareTransportRow(
 @OptIn(UnstableApi::class)
 @Composable
 private fun CompareVideosLayout(
+    mode: FormCheckMode,
     isStacked: Boolean,
     leftLabel: String,
     leftPlayer: ExoPlayer,
@@ -481,7 +483,7 @@ private fun CompareVideosLayout(
     if (isStacked) {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CompareVideoPane(
-                label = leftLabel, exoPlayer = leftPlayer, unavailable = leftUnavailable,
+                label = leftLabel, mode = mode, exoPlayer = leftPlayer, unavailable = leftUnavailable,
                 showSkeleton = showSkeleton, frame = leftFrame, baselineNoseY = leftBaseNose,
                 videoAspectRatio = leftAspectRatio, paneAspectRatio = paneAspectRatio,
                 positionMs = leftPosMs, showManualStep = showManualStep,
@@ -490,7 +492,7 @@ private fun CompareVideosLayout(
             )
             if (rightRecord != null) {
                 CompareVideoPane(
-                    label = rightLabel, exoPlayer = rightPlayer, unavailable = rightUnavailable,
+                    label = rightLabel, mode = mode, exoPlayer = rightPlayer, unavailable = rightUnavailable,
                     showSkeleton = showSkeleton, frame = rightFrame, baselineNoseY = rightBaseNose,
                     videoAspectRatio = rightAspectRatio, paneAspectRatio = paneAspectRatio,
                     positionMs = rightPosMs, showManualStep = showManualStep,
@@ -508,7 +510,7 @@ private fun CompareVideosLayout(
     } else {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CompareVideoPane(
-                label = leftLabel, exoPlayer = leftPlayer, unavailable = leftUnavailable,
+                label = leftLabel, mode = mode, exoPlayer = leftPlayer, unavailable = leftUnavailable,
                 showSkeleton = showSkeleton, frame = leftFrame, baselineNoseY = leftBaseNose,
                 videoAspectRatio = leftAspectRatio, paneAspectRatio = paneAspectRatio,
                 positionMs = leftPosMs, showManualStep = showManualStep,
@@ -517,7 +519,7 @@ private fun CompareVideosLayout(
             )
             if (rightRecord != null) {
                 CompareVideoPane(
-                    label = rightLabel, exoPlayer = rightPlayer, unavailable = rightUnavailable,
+                    label = rightLabel, mode = mode, exoPlayer = rightPlayer, unavailable = rightUnavailable,
                     showSkeleton = showSkeleton, frame = rightFrame, baselineNoseY = rightBaseNose,
                     videoAspectRatio = rightAspectRatio, paneAspectRatio = paneAspectRatio,
                     positionMs = rightPosMs, showManualStep = showManualStep,
@@ -608,6 +610,7 @@ private fun EmptyCompareVideoPane(
 @Composable
 private fun CompareVideoPane(
     label: String,
+    mode: FormCheckMode,
     exoPlayer: ExoPlayer,
     unavailable: Boolean,
     showSkeleton: Boolean,
@@ -683,6 +686,7 @@ private fun CompareVideoPane(
                     frame = frame,
                     baselineNoseY = baselineNoseY,
                     videoAspectRatio = videoAspectRatio,
+                    mode = mode,
                     modifier = Modifier.fillMaxSize()
                 )
             }
