@@ -83,6 +83,7 @@ fun DrillNoteDetailScreen(
     var selectedImageForZoom by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddToPlanDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     if (note == null) {
         Scaffold(
@@ -133,21 +134,6 @@ fun DrillNoteDetailScreen(
                 },
                 actions = {
                     IconButton(onClick = {
-                        val shareText = PracticeCategories.buildDrillNoteShareText(note)
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, note.title)
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(sendIntent, "ドリルノートを共有"))
-                        }.onFailure {
-                            AppToast.show("共有アプリを開けませんでした")
-                        }
-                    }) {
-                        Icon(Icons.Outlined.Share, contentDescription = "テキスト共有")
-                    }
-                    IconButton(onClick = {
                         scope.launch { repository.toggleDrillFavorite(note.id) }
                     }) {
                         Icon(
@@ -159,8 +145,54 @@ fun DrillNoteDetailScreen(
                     IconButton(onClick = { onItemClick(DrillNoteEdit(note.id)) }) {
                         Icon(Icons.Outlined.Edit, contentDescription = "編集")
                     }
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "削除", tint = MaterialTheme.colorScheme.error)
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "その他メニュー")
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("テキスト共有") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Share, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    val shareText = PracticeCategories.buildDrillNoteShareText(note)
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, note.title)
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(sendIntent, "ドリルノートを共有"))
+                                    }.onFailure {
+                                        AppToast.show("共有アプリを開けませんでした")
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "削除",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showDeleteConfirm = true
+                                }
+                            )
+                        }
                     }
                 }
             )

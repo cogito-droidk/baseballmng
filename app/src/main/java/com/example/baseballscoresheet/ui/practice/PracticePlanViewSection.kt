@@ -226,8 +226,7 @@ internal fun PracticePlanViewBody(
                 afternoonCount = afternoonCount,
                 hasBothPeriods = hasBothPeriods,
                 effectivePeriodFilter = effectivePeriodFilter,
-                onSelectPeriodFilter = onSelectPeriodFilter,
-                onShareClick = onShareClick
+                onSelectPeriodFilter = onSelectPeriodFilter
             )
         }
 

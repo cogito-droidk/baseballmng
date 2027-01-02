@@ -15,18 +15,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import com.example.baseballscoresheet.ui.icons.outlined.Save
+import com.example.baseballscoresheet.ui.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.DataRepository
 import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.ManualBatterLine
@@ -87,6 +93,7 @@ fun ManualGameEntryScreen(
     repository: DataRepository,
     editGameId: Long = 0L,
     onSaved: () -> Unit,
+    onNavigateToImport: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -145,6 +152,7 @@ fun ManualGameEntryScreen(
                 }
             }
         },
+        onNavigateToImport = onNavigateToImport,
         onBack = onBack,
         modifier = modifier
     )
@@ -180,6 +188,7 @@ private fun ManualGameEntryContent(
         pitchers: List<ManualPitcherLine>,
         divisionId: Long?
     ) -> Unit,
+    onNavigateToImport: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -347,6 +356,8 @@ private fun ManualGameEntryContent(
             availableTournaments = availableTournaments, availableLocations = availableLocations,
             input = currentHeader, dateError = dateError, optionalDetailsExpanded = optionalDetailsExpanded,
             batterDrafts = batterDrafts, pitcherDrafts = pitcherDrafts, isSaving = isSaving, isEditReady = isEditReady,
+            isEditMode = isEditMode,
+            onNavigateToImport = onNavigateToImport,
             onDateChange = { date = it; if (dateError != null) dateError = null },
             onDivisionSelect = { selectedDivisionId = it },
             onOpponentNameChange = { next ->
@@ -404,6 +415,8 @@ private fun ManualGameEntryList(
     pitcherDrafts: MutableList<PitcherDraft>,
     isSaving: Boolean,
     isEditReady: Boolean,
+    isEditMode: Boolean,
+    onNavigateToImport: () -> Unit,
     onDateChange: (String) -> Unit,
     onDivisionSelect: (Long?) -> Unit,
     onOpponentNameChange: (String) -> Unit,
@@ -457,6 +470,11 @@ private fun ManualGameEntryList(
         ) {
             when (currentStep) {
                 0 -> {
+                    if (!isEditMode) {
+                        item(key = "csv_import_banner") {
+                            ManualGameCsvImportBanner(onClick = onNavigateToImport)
+                        }
+                    }
                     item(key = "basic_info_header") {
                         SectionLabel(title = "試合結果（これだけでも登録可能）")
                     }
@@ -645,6 +663,48 @@ private fun ManualGameEntryList(
                 isPrimaryLoading = isSaving,
                 onPrimaryAction = onSubmit,
                 applyNavigationBarsPadding = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualGameCsvImportBanner(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.UploadFile,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "CSVファイルからまとめて取り込む",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "複数試合や過去データを一括インポート",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
             )
         }
     }

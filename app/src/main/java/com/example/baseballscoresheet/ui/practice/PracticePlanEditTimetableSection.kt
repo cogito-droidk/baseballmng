@@ -23,10 +23,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -188,8 +186,7 @@ internal fun PracticeTimetableHeader(
     afternoonCount: Int,
     hasBothPeriods: Boolean,
     effectivePeriodFilter: Int,
-    onSelectPeriodFilter: (Int) -> Unit,
-    onShareClick: () -> Unit
+    onSelectPeriodFilter: (Int) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -197,28 +194,12 @@ internal fun PracticeTimetableHeader(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "タイムテーブル (${totalCount}項目)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            FilledTonalButton(
-                onClick = onShareClick,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.height(30.dp)
-            ) {
-                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("画像共有", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
+        Text(
+            text = "タイムテーブル (${totalCount}項目)",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
 
         if (hasBothPeriods) {
             Row(

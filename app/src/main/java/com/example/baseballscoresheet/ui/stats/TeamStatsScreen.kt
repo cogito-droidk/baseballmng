@@ -43,16 +43,15 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.example.baseballscoresheet.ui.icons.automirrored.outlined.HelpOutline
 import com.example.baseballscoresheet.ui.icons.outlined.AddChart
 import com.example.baseballscoresheet.ui.icons.outlined.BarChart
-import com.example.baseballscoresheet.ui.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import com.example.baseballscoresheet.ui.icons.outlined.ExpandLess
 import com.example.baseballscoresheet.ui.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import com.example.baseballscoresheet.ui.icons.outlined.Tune
-import com.example.baseballscoresheet.ui.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -60,6 +59,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -70,7 +71,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -102,6 +103,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.baseballscoresheet.data.BatterStats
@@ -312,6 +314,7 @@ private fun TeamStatsScreenContent(
     var showDisplayCustomizeDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showGlossaryDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var previewImageKind by remember { mutableStateOf<StatsImageKind?>(null) }
     var showCustomMetricsDialog by remember { mutableStateOf(false) }
     var customMetricsInitialTarget by remember { mutableStateOf(CustomMetricTarget.BATTER) }
@@ -405,35 +408,10 @@ private fun TeamStatsScreenContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { selectedTab = 5 }) {
-                        Icon(
-                            imageVector = Icons.Outlined.EmojiEvents,
-                            contentDescription = "大会表へ移動",
-                            tint = if (selectedTab == 5) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     IconButton(onClick = onNavigateToManualEntry) {
                         Icon(
                             imageVector = Icons.Outlined.AddChart,
-                            contentDescription = "簡易試合登録"
-                        )
-                    }
-                    IconButton(onClick = onNavigateToImport) {
-                        Icon(
-                            imageVector = Icons.Outlined.UploadFile,
-                            contentDescription = "CSVインポート"
-                        )
-                    }
-                    IconButton(onClick = { showExportDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = "成績エクスポート"
-                        )
-                    }
-                    IconButton(onClick = { showGlossaryDialog = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                            contentDescription = "指標ガイド"
+                            contentDescription = "成績を追加（簡易登録・CSV）"
                         )
                     }
                     IconButton(onClick = { showSettingsDialog = true }) {
@@ -441,6 +419,45 @@ private fun TeamStatsScreenContent(
                             imageVector = Icons.Outlined.Tune,
                             contentDescription = "集計条件設定"
                         )
+                    }
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = "その他メニュー"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("成績エクスポート") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showExportDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("指標ガイド") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showGlossaryDialog = true
+                                }
+                            )
+                        }
                     }
                 }
             )
@@ -452,37 +469,31 @@ private fun TeamStatsScreenContent(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            SecondaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 0.dp) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("チーム", maxLines = 1) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("打撃", maxLines = 1) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("投球", maxLines = 1) }
-                )
-                Tab(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    text = { Text("グラフ", maxLines = 1) }
-                )
-                Tab(
-                    selected = selectedTab == 4,
-                    onClick = { selectedTab = 4 },
-                    text = { Text("成長", maxLines = 1) }
-                )
-                Tab(
-                    selected = selectedTab == 5,
-                    onClick = { selectedTab = 5 },
-                    text = { Text("大会表", maxLines = 1) }
-                )
+            SecondaryTabRow(selectedTabIndex = selectedTab) {
+                listOf("チーム", "打撃", "投球", "グラフ", "成長", "大会表").forEachIndexed { index, label ->
+                    val isSelected = selectedTab == index
+                    Tab(
+                        selected = isSelected,
+                        onClick = { selectedTab = index }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .padding(horizontal = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                    }
+                }
             }
 
             // 1行コンパクト絞込サマリーバー（タップで詳細フィルターシートを開く）
