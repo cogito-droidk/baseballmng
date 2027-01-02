@@ -17,7 +17,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import com.example.baseballscoresheet.ui.icons.outlined.Groups
-import com.example.baseballscoresheet.ui.icons.outlined.PhotoCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +38,6 @@ import com.example.baseballscoresheet.ui.components.FlatSectionCard
 import com.example.baseballscoresheet.ui.components.ResponsiveContentContainer
 import com.example.baseballscoresheet.ui.components.ResponsiveMaxWidth
 import com.example.baseballscoresheet.ui.getMultiColorBrush
-import com.example.baseballscoresheet.ui.setup.LineupOcrImportDialog
 import com.example.baseballscoresheet.ui.toPositionJapanese
 import com.example.baseballscoresheet.ui.toPositionShort
 import com.example.baseballscoresheet.ui.toPositionShortMulti
@@ -72,7 +70,6 @@ fun PlayerManagerScreen(
     var throwBat by remember { mutableStateOf("右投右打") }
     val selectedPositions = remember { mutableStateListOf<String>() }
     var playerToDelete by remember { mutableStateOf<Player?>(null) }
-    var showOcrDialog by rememberSaveable { mutableStateOf(false) }
 
     val throwBatOptions = listOf("右投右打", "右投左打", "左投左打", "左投右打")
     // 「控え」は選択肢から除外（スタメン外は自動で控え扱い）
@@ -85,17 +82,6 @@ fun PlayerManagerScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
-                    }
-                },
-                actions = {
-                    TextButton(onClick = { showOcrDialog = true }) {
-                        Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Outlined.PhotoCamera,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("写真OCR", fontWeight = FontWeight.Medium)
                     }
                 }
             )
@@ -431,52 +417,6 @@ fun PlayerManagerScreen(
                     playerToDelete = null
                 },
                 onDismiss = { playerToDelete = null }
-            )
-        }
-
-        if (showOcrDialog) {
-            LineupOcrImportDialog(
-                teamName = team?.name ?: "",
-                onDismiss = { showOcrDialog = false },
-                onConfirmImport = { rows ->
-                    scope.launch {
-                        val existingNames = players.map { it.name }.toMutableSet()
-                        val currentSeason = com.example.baseballscoresheet.data.SeasonLogic.resolveCurrentSeason(teamSeasons, teamId)
-                        val baseId = System.currentTimeMillis()
-                        var addedCount = 0
-                        rows.forEachIndexed { idx, row ->
-                            val trimmed = row.name.trim()
-                            if (trimmed.isBlank() || trimmed in existingNames) return@forEachIndexed
-                            val newId = baseId + idx + 1
-                            val uniform = row.uniformNumber ?: Player.UNIFORM_NUMBER_NONE
-                            repository.insertPlayer(
-                                Player(
-                                    id = newId,
-                                    teamId = teamId,
-                                    name = trimmed,
-                                    kana = "",
-                                    defaultUniformNumber = uniform,
-                                    defaultPosition = row.position,
-                                    throwBat = "右投右打"
-                                )
-                            )
-                            if (currentSeason != null) {
-                                repository.upsertSeasonPlayer(
-                                    com.example.baseballscoresheet.data.SeasonPlayer(
-                                        seasonId = currentSeason.id,
-                                        playerId = newId,
-                                        uniformNumber = uniform,
-                                        defaultPosition = row.position
-                                    )
-                                )
-                            }
-                            existingNames.add(trimmed)
-                            addedCount++
-                        }
-                        showOcrDialog = false
-                        AppToast.show("OCRから${addedCount}名の選手を登録しました")
-                    }
-                }
             )
         }
     }

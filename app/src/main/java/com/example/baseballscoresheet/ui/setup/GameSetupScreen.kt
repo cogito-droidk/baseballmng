@@ -230,10 +230,8 @@ fun GameSetupScreen(
     // 読込モーダル用（true=先攻向け, false=後攻向け）
     var showPastGamePickerForTop by remember { mutableStateOf<Boolean?>(null) }
     var showPlanPickerForTop by remember { mutableStateOf<Boolean?>(null) }
-    var showOcrImportForTop by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var showSourcePickerForTop by remember { mutableStateOf<Boolean?>(null) }
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
-    var opponentOrderMode by rememberSaveable { mutableIntStateOf(0) }
 
     // ラインナップ監視
     LaunchedEffect(dbLineups, visitorTeamId, homeTeamId, visitorPlanId, homePlanId) {
@@ -346,6 +344,77 @@ fun GameSetupScreen(
         return newLineups
     }
 
+    val isMyTeamTop = visitorTeamId != null && visitorTeamId == myTeam?.id
+    val isOpponentTop = !isMyTeamTop
+    val opponentPlanId = if (isOpponentTop) visitorPlanId else homePlanId
+    val opponentLineup = if (isOpponentTop) visitorLineup else homeLineup
+    val opponentPositionOptions = remember(formatType) {
+        when (formatType) {
+            1 -> PositionUtils.teeBallPositions
+            2 -> PositionUtils.tossBallPositions
+            else -> PositionUtils.selectionList
+        }
+    }
+
+    var quickOpponentRows by remember {
+        mutableStateOf(OpponentQuickLineupLogic.createEmptyRows(positions.size))
+    }
+    var quickOpponentDirty by remember { mutableStateOf(false) }
+
+    val opponentLineupSnapshotKey = remember(opponentLineup.toList(), allPlayers, opponentPlanId) {
+        val playersById = allPlayers.associateBy { it.id }
+        val slots = opponentLineup.joinToString("|") { slot ->
+            val p = playersById[slot.playerId]
+            "${slot.battingOrder}:${slot.playerId}:${slot.position}:${slot.guestDisplayName.orEmpty()}:${p?.name.orEmpty()}:${p?.defaultUniformNumber ?: Player.UNIFORM_NUMBER_NONE}"
+        }
+        "$opponentPlanId#$slots"
+    }
+
+    LaunchedEffect(opponentLineupSnapshotKey, positions.size) {
+        if (opponentLineup.isNotEmpty()) {
+            quickOpponentRows = OpponentQuickLineupLogic.fromLineup(
+                lineup = opponentLineup.toList(),
+                allPlayers = allPlayers,
+                minRows = positions.size
+            )
+            quickOpponentDirty = false
+        } else if (!quickOpponentDirty) {
+            quickOpponentRows = OpponentQuickLineupLogic.createEmptyRows(positions.size)
+        }
+    }
+
+    // クイック入力行をDBの Player / GameLineup として永続化
+    suspend fun persistQuickOpponentLineup(
+        teamId: Long,
+        teamName: String,
+        teamAbbr: String,
+        planId: Long,
+        existingBench: List<GameLineup> = emptyList()
+    ): List<GameLineup> {
+        val resolved = OpponentQuickLineupLogic.resolveForSave(
+            rows = quickOpponentRows,
+            teamId = teamId,
+            teamAbbr = teamAbbr,
+            teamName = teamName,
+            planId = planId,
+            existingPlayers = allPlayers,
+            defaultPositions = positions,
+            existingBench = existingBench
+        )
+        resolved.playersToUpsert.forEach { player ->
+            repository.insertPlayer(player)
+        }
+        repository.insertTeamPlanLineups(planId, teamId, resolved.lineups)
+        quickOpponentDirty = false
+        return resolved.lineups
+    }
+
+    fun shouldPersistQuickOpponent(isOpponentSide: Boolean, hasExistingStarters: Boolean): Boolean {
+        if (!isOpponentSide) return false
+        return quickOpponentDirty ||
+            (!hasExistingStarters && OpponentQuickLineupLogic.hasAnyInput(quickOpponentRows))
+    }
+
     // シミュレータ画面を開く前の準備
     var isOpeningSimulator by remember { mutableStateOf(false) }
     fun openSimulatorFor(isTop: Boolean) {
@@ -362,9 +431,19 @@ fun GameSetupScreen(
                         homeTeamId = it.first; homeTeamName = it.second
                     }
                 }
+                val tAbbr = if (isTop) visitorTeamAbbr else homeTeamAbbr
                 val planId = if (isTop) visitorPlanId else homePlanId
                 val current = dbLineups.filter { it.gameId == planId }
-                if (current.isEmpty()) {
+                if (shouldPersistQuickOpponent(isTop == isOpponentTop, current.isNotEmpty())) {
+                    val bench = current.filter { it.isDefenseOnly || it.battingOrder <= 0 }
+                    persistQuickOpponentLineup(
+                        teamId = tid,
+                        teamName = tName,
+                        teamAbbr = tAbbr,
+                        planId = planId,
+                        existingBench = bench
+                    )
+                } else if (current.isEmpty()) {
                     createTemporaryLineup(tid, tName, planId)
                 }
                 // 試合セットアップの一時スタメンはスタメン検討一覧（自チーム専用）へ混入させないため LineupPlan には登録しない
@@ -425,6 +504,7 @@ fun GameSetupScreen(
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasUnsavedInput = visitorLineup.isNotEmpty() ||
         homeLineup.isNotEmpty() ||
+        OpponentQuickLineupLogic.hasAnyInput(quickOpponentRows) ||
         tournamentName.isNotBlank() ||
         location.isNotBlank() ||
         memo.isNotBlank()
@@ -457,7 +537,15 @@ fun GameSetupScreen(
                 val visitorStarterIds = visitorStarters.map { it.playerId }.toSet()
                 val visitorBench = dbLineups.filter { it.gameId == visitorPlanId && (it.isDefenseOnly || it.battingOrder <= 0) && it.playerId !in visitorStarterIds }
                     .distinctBy { it.playerId }
-                val visitorAll = if (visitorStarters.isNotEmpty()) {
+                val visitorAll = if (shouldPersistQuickOpponent(isOpponentTop, visitorStarters.isNotEmpty())) {
+                    persistQuickOpponentLineup(
+                        teamId = finalVisitorId,
+                        teamName = finalVisitorName,
+                        teamAbbr = visitorTeamAbbr,
+                        planId = visitorPlanId,
+                        existingBench = visitorBench
+                    )
+                } else if (visitorStarters.isNotEmpty()) {
                     visitorStarters + visitorBench
                 } else {
                     val temp = createTemporaryLineup(finalVisitorId, finalVisitorName, visitorPlanId)
@@ -470,7 +558,15 @@ fun GameSetupScreen(
                 val homeStarterIds = homeStarters.map { it.playerId }.toSet()
                 val homeBench = dbLineups.filter { it.gameId == homePlanId && (it.isDefenseOnly || it.battingOrder <= 0) && it.playerId !in homeStarterIds }
                     .distinctBy { it.playerId }
-                val homeAll = if (homeStarters.isNotEmpty()) {
+                val homeAll = if (shouldPersistQuickOpponent(!isOpponentTop, homeStarters.isNotEmpty())) {
+                    persistQuickOpponentLineup(
+                        teamId = finalHomeId,
+                        teamName = finalHomeName,
+                        teamAbbr = homeTeamAbbr,
+                        planId = homePlanId,
+                        existingBench = homeBench
+                    )
+                } else if (homeStarters.isNotEmpty()) {
                     homeStarters + homeBench
                 } else {
                     val temp = createTemporaryLineup(finalHomeId, finalHomeName, homePlanId)
@@ -547,17 +643,16 @@ fun GameSetupScreen(
         }
     }
 
-    val isMyTeamTop = visitorTeamId != null && visitorTeamId == myTeam?.id
     val mySideLabel = if (isMyTeamTop) "先攻（自チーム）" else "後攻（自チーム）"
     val mySideTeamName = if (isMyTeamTop) visitorTeamName.ifBlank { "先攻チーム" } else homeTeamName.ifBlank { "後攻チーム" }
     val mySideLineup = if (isMyTeamTop) visitorLineup else homeLineup
     val mySidePlanId = if (isMyTeamTop) visitorPlanId else homePlanId
 
-    val isOpponentTop = !isMyTeamTop
     val opponentSideLabel = if (isOpponentTop) "先攻（相手）" else "後攻（相手）"
     val opponentTeamName = if (isOpponentTop) visitorTeamName.ifBlank { "先攻チーム" } else homeTeamName.ifBlank { "後攻チーム" }
-    val opponentLineup = if (isOpponentTop) visitorLineup else homeLineup
-    val opponentPlanId = if (isOpponentTop) visitorPlanId else homePlanId
+    val opponentTeamAbbr = if (isOpponentTop) visitorTeamAbbr else homeTeamAbbr
+    val opponentQuickEnteredCount = quickOpponentRows.count { it.hasUserInput }
+    val opponentDisplayCount = if (opponentLineup.isNotEmpty()) opponentLineup.size else opponentQuickEnteredCount
 
     val swapTeams: () -> Unit = {
         val tmpName = visitorTeamName
@@ -643,7 +738,7 @@ fun GameSetupScreen(
                         ),
                         StepWizardItem(
                             label = "相手・開始",
-                            badgeText = opponentLineup.size.takeIf { it > 0 }?.let { "${it}名" }
+                            badgeText = opponentDisplayCount.takeIf { it > 0 }?.let { "${it}名" }
                         )
                     ),
                     currentStep = currentStep,
@@ -732,7 +827,6 @@ fun GameSetupScreen(
                             lineup = mySideLineup,
                             allPlayers = allPlayers,
                             onOpenSourcePicker = { showSourcePickerForTop = isMyTeamTop },
-                            onOcrImport = { showOcrImportForTop = isMyTeamTop },
                             onOpenSimulator = { openSimulatorFor(isTop = isMyTeamTop) },
                             onCreateTempOrder = {
                                 scope.launch {
@@ -770,10 +864,38 @@ fun GameSetupScreen(
                         else -> GameSetupStep3OpponentAndStartContent(
                             opponentSideLabel = opponentSideLabel,
                             opponentTeamName = opponentTeamName,
+                            opponentTeamAbbr = opponentTeamAbbr,
                             opponentLineup = opponentLineup,
-                            allPlayers = allPlayers,
-                            opponentOrderMode = opponentOrderMode,
-                            onOpponentOrderModeChange = { opponentOrderMode = it },
+                            quickOpponentRows = quickOpponentRows,
+                            positionOptions = opponentPositionOptions,
+                            onQuickUniformChange = { index, value ->
+                                if (index in quickOpponentRows.indices) {
+                                    quickOpponentRows = quickOpponentRows.toMutableList().apply {
+                                        this[index] = this[index].copy(uniformNumberText = value)
+                                    }
+                                    quickOpponentDirty = true
+                                }
+                            },
+                            onQuickNameChange = { index, value ->
+                                if (index in quickOpponentRows.indices) {
+                                    quickOpponentRows = quickOpponentRows.toMutableList().apply {
+                                        this[index] = this[index].copy(name = value)
+                                    }
+                                    quickOpponentDirty = true
+                                }
+                            },
+                            onQuickPositionChange = { index, value ->
+                                if (index in quickOpponentRows.indices) {
+                                    quickOpponentRows = quickOpponentRows.toMutableList().apply {
+                                        this[index] = this[index].copy(position = value)
+                                    }
+                                    quickOpponentDirty = true
+                                }
+                            },
+                            onQuickAddRow = {
+                                quickOpponentRows = OpponentQuickLineupLogic.appendRow(quickOpponentRows)
+                                quickOpponentDirty = true
+                            },
                             onCreateOpponentTempOrder = {
                                 scope.launch {
                                     val fallback = if (isOpponentTop) "先攻チーム" else "後攻チーム"
@@ -787,10 +909,10 @@ fun GameSetupScreen(
                                         }
                                     }
                                     createTemporaryLineup(tid, tName, opponentPlanId)
+                                    quickOpponentDirty = false
                                     AppToast.show("${tName}の仮オーダーを作成しました")
                                 }
                             },
-                            onOpponentOcrImport = { showOcrImportForTop = isOpponentTop },
                             onOpponentOpenSimulator = { openSimulatorFor(isTop = isOpponentTop) },
                             onOpponentLoadFromPastGame = { showPastGamePickerForTop = isOpponentTop },
                             onOpponentOpenPlayerManager = {
@@ -817,8 +939,8 @@ fun GameSetupScreen(
                             ruleState = currentRuleState,
                             visitorTeamName = visitorTeamName,
                             homeTeamName = homeTeamName,
-                            visitorLineupCount = visitorLineup.size,
-                            homeLineupCount = homeLineup.size
+                            visitorLineupCount = if (isOpponentTop) opponentDisplayCount else visitorLineup.size,
+                            homeLineupCount = if (!isOpponentTop) opponentDisplayCount else homeLineup.size
                         )
                     }
                     Spacer(modifier = Modifier.height(AppSpacing.lg))
@@ -888,86 +1010,6 @@ fun GameSetupScreen(
                 }
             }
         }
-    }
-
-    // ── ダイアログ：スタメン表 写真OCR取込 ──
-    showOcrImportForTop?.let { isTop ->
-        val targetTeamName = if (isTop) visitorTeamName.ifBlank { "先攻チーム" } else homeTeamName.ifBlank { "後攻チーム" }
-        LineupOcrImportDialog(
-            teamName = targetTeamName,
-            expectedStarterCount = if (isTeeBall || isTossBall) 10 else 9,
-            onDismiss = { showOcrImportForTop = null },
-            onConfirmImport = { rows ->
-                scope.launch {
-                    val (tid, tName) = if (isTop) {
-                        ensureTeamSaved(visitorTeamName, visitorTeamId, "先攻チーム").also {
-                            visitorTeamId = it.first; visitorTeamName = it.second
-                        }
-                    } else {
-                        ensureTeamSaved(homeTeamName, homeTeamId, "後攻チーム").also {
-                            homeTeamId = it.first; homeTeamName = it.second
-                        }
-                    }
-                    val planId = if (isTop) visitorPlanId else homePlanId
-                    val existingTeamPlayers = allPlayers.filter { it.teamId == tid }.toMutableList()
-                    val newLineups = mutableListOf<GameLineup>()
-                    val baseId = System.currentTimeMillis()
-                    var starterOrderCounter = 1
-
-                    rows.forEachIndexed { idx, row ->
-                        val trimmedName = row.name.trim()
-                        if (trimmedName.isBlank()) return@forEachIndexed
-                        val matched = existingTeamPlayers.find { it.name == trimmedName }
-                        val playerId = if (matched != null) {
-                            matched.id
-                        } else {
-                            val newPlayer = Player(
-                                id = baseId + idx + 1,
-                                teamId = tid,
-                                name = trimmedName,
-                                kana = trimmedName,
-                                defaultUniformNumber = row.uniformNumber ?: -1,
-                                defaultPosition = row.position,
-                                throwBat = "右投右打"
-                            )
-                            repository.insertPlayer(newPlayer)
-                            existingTeamPlayers.add(newPlayer)
-                            newPlayer.id
-                        }
-                        if (row.isReserve) {
-                            newLineups.add(
-                                GameLineup(
-                                    gameId = planId,
-                                    playerId = playerId,
-                                    teamId = tid,
-                                    battingOrder = 0,
-                                    position = "控え",
-                                    isStarter = false
-                                )
-                            )
-                        } else {
-                            val order = row.battingOrder ?: starterOrderCounter
-                            starterOrderCounter = maxOf(starterOrderCounter + 1, order + 1)
-                            newLineups.add(
-                                GameLineup(
-                                    gameId = planId,
-                                    playerId = playerId,
-                                    teamId = tid,
-                                    battingOrder = order,
-                                    position = row.position.ifBlank { "控え" },
-                                    isStarter = true
-                                )
-                            )
-                        }
-                    }
-                    if (newLineups.isNotEmpty()) {
-                        repository.insertTeamPlanLineups(planId, tid, newLineups.distinctBy { it.playerId })
-                        AppToast.show("${tName}のスタメンをOCRから${newLineups.size}名登録しました")
-                    }
-                    showOcrImportForTop = null
-                }
-            }
-        )
     }
 
     // ── ダイアログ：過去スコアシート（過去試合）からスタメン読込 ──

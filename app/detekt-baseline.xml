@@ -4,12 +4,6 @@
   <CurrentIssues>
     <ID>ComplexCondition:DrillImageHelper.kt:DrillImageLoader$rawWidth &lt;= 0 || rawHeight &lt;= 0 || reqWidth &lt;= 0 || reqHeight &lt;= 0</ID>
     <ID>ComplexCondition:FlickActionButton.kt:!dx.isFinite() || !dy.isFinite() || !thresholdPx.isFinite() || thresholdPx &lt;= 0f</ID>
-    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$order == null &amp;&amp; position.isBlank() &amp;&amp; nameRaw.isBlank() &amp;&amp; uniformNum == null</ID>
-    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "守備" || t == "位置" || t == "守備位置" || t == "ポジション" || t == "ポ" || t == "守" || t == "POS"</ID>
-    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "打順" || t == "打" || t == "順" || t.contains("オーダー") || t == "ORDER"</ID>
-    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "氏名" || t == "名前" || t == "選手名" || t == "選手" || t == "メンバー" || t == "NAME"</ID>
-    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t == "背番号" || t == "背番" || t == "番号" || t == "NO" || t == "NO." || t == "№" || t == "#" || t == "背"</ID>
-    <ID>ComplexCondition:LineupOcrParser.kt:LineupOcrParser$t.contains("ふりがな") || t.contains("フリガナ") || t.contains("カナ") || t.contains("よみ") || t.contains("投打") || t.contains("投/打") || t.contains("学年") || t.contains("備考") || t.contains("身長") || t.contains("区分")</ID>
     <ID>ComplexCondition:LineupPlanListScreen.kt:trimmed == "{}" || trimmed == "[]" || trimmed == "null" || trimmed.isBlank()</ID>
     <ID>ComplexCondition:LineupSimulatorActions.kt:!isTeeBall &amp;&amp; !isTossBall &amp;&amp; useDH &amp;&amp; posName == "ピッチャー"</ID>
     <ID>ComplexCondition:LineupSimulatorActions.kt:newOrder == 0 &amp;&amp; !(!isTeeBall &amp;&amp; !isTossBall &amp;&amp; useDH &amp;&amp; posName == "ピッチャー")</ID>
@@ -49,9 +43,6 @@
     <ID>CyclomaticComplexMethod:HomeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun HomeScreenContent</ID>
     <ID>CyclomaticComplexMethod:LeagueStandingCalculator.kt:LeagueStandingCalculator$fun calculateStandings: List&lt;LeagueStandingRow&gt;</ID>
     <ID>CyclomaticComplexMethod:LineupComponents.kt:@Composable fun BattingOrderList</ID>
-    <ID>CyclomaticComplexMethod:LineupOcrDialog.kt:@Composable fun LineupOcrImportDialog</ID>
-    <ID>CyclomaticComplexMethod:LineupOcrParser.kt:LineupOcrParser$fun parse: LineupOcrParseResult</ID>
-    <ID>CyclomaticComplexMethod:LineupOcrParser.kt:LineupOcrParser$internal fun normalizePosition: String</ID>
     <ID>CyclomaticComplexMethod:LineupPlanListScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LineupPlanListScreen</ID>
     <ID>CyclomaticComplexMethod:LineupSimulatorActions.kt:internal fun handleSimulatorPositionTap</ID>
     <ID>CyclomaticComplexMethod:LineupSimulatorScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LineupSimulatorScreen</ID>
@@ -193,7 +184,6 @@
     <ID>LoopWithTooManyJumpStatements:FlickActionButton.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:GameDetailScreen.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:GameStateReducer.kt:GameStateReducer$for</ID>
-    <ID>LoopWithTooManyJumpStatements:LineupOcrParser.kt:LineupOcrParser$for</ID>
     <ID>LoopWithTooManyJumpStatements:PitchRecordEditHelper.kt:PitchRecordEditHelper$for</ID>
     <ID>LoopWithTooManyJumpStatements:PracticeAnalyticsCalculator.kt:PracticeAnalyticsCalculator$for</ID>
     <ID>LoopWithTooManyJumpStatements:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$for</ID>
