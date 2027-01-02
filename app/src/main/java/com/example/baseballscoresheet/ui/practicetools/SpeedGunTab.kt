@@ -62,6 +62,8 @@ private const val PB_JUMP_CONFIRM_THRESHOLD_KMH = 15.0
 @Composable
 internal fun SpeedGunTab(
     players: List<Player>,
+    selectedPlayerId: Long?,
+    onSelectPlayer: (Long?) -> Unit,
     summaries: List<SpeedGunSummary>,
     settings: PracticeToolsSettings,
     onUpdateSettings: (PracticeToolsSettings) -> Unit,
@@ -83,7 +85,6 @@ internal fun SpeedGunTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     val presetName = settings.speedPresetName
     val customDistanceText = settings.speedCustomDistanceText
     val isRubberBall = settings.speedIsRubberBall
@@ -509,7 +510,7 @@ internal fun SpeedGunTab(
                     invalidHint = null
                     AppToast.show("選手を切り替えたため未保存計測をクリアしました")
                 }
-                selectedPlayerId = nextId
+                onSelectPlayer(nextId)
             },
             pbBadgeText = pbBadgeText,
             onPbClick = if (savedSummary != null) { { showPbEditSheet = true } } else null

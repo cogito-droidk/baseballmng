@@ -116,6 +116,7 @@ fun PracticeToolsHubScreen(
         }
     }
 
+    var sharedSelectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedTabIndex by rememberSaveable {
         mutableIntStateOf(initialTab.coerceIn(0, PracticeToolTab.entries.lastIndex))
     }
@@ -177,6 +178,8 @@ fun PracticeToolsHubScreen(
                     PracticeToolTab.SPEED_GUN -> {
                         SpeedGunTab(
                             players = myPlayers,
+                            selectedPlayerId = sharedSelectedPlayerId,
+                            onSelectPlayer = { sharedSelectedPlayerId = it },
                             summaries = toolsData.speedGunSummaries,
                             settings = toolsData.settings,
                             onUpdateSettings = onUpdateSettings,
@@ -208,6 +211,8 @@ fun PracticeToolsHubScreen(
                     PracticeToolTab.STOPWATCH -> {
                         BaseRunningStopwatchTab(
                             players = myPlayers,
+                            selectedPlayerId = sharedSelectedPlayerId,
+                            onSelectPlayer = { sharedSelectedPlayerId = it },
                             summaries = toolsData.baseRunningSummaries,
                             settings = toolsData.settings,
                             onUpdateSettings = onUpdateSettings,
@@ -245,6 +250,8 @@ fun PracticeToolsHubScreen(
                     PracticeToolTab.FORM_CHECK -> {
                         FormCheckTab(
                             players = myPlayers,
+                            selectedPlayerId = sharedSelectedPlayerId,
+                            onSelectPlayer = { sharedSelectedPlayerId = it },
                             records = toolsData.formCheckRecords,
                             onSaveRecord = { record ->
                                 repository.saveFormCheckRecord(record)

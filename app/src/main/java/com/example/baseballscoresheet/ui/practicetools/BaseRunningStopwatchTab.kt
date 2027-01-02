@@ -81,6 +81,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun BaseRunningStopwatchTab(
     players: List<Player>,
+    selectedPlayerId: Long?,
+    onSelectPlayer: (Long?) -> Unit,
     summaries: List<BaseRunningSummary>,
     settings: PracticeToolsSettings,
     onUpdateSettings: (PracticeToolsSettings) -> Unit,
@@ -90,7 +92,6 @@ internal fun BaseRunningStopwatchTab(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     val basePresetName = settings.runBasePresetName
     val courseName = settings.runCourseName
     val volumeKeyEnabled = settings.runVolumeKeyEnabled
@@ -283,7 +284,7 @@ internal fun BaseRunningStopwatchTab(
                     hintMessage = null
                     AppToast.show("選手を切り替えたため未保存計測をクリアしました")
                 }
-                selectedPlayerId = nextId
+                onSelectPlayer(nextId)
             },
             pbBadgeText = pbBadgeText,
             onPbClick = if (savedSummary != null) { { showSettingsSheet = true } } else null
