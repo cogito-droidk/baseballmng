@@ -217,4 +217,57 @@ class TieBreakerConsistencyTest {
         assertEquals(1, tracker.actualOuts)
         assertEquals(1, tracker.virtualOuts)
     }
+
+    @Test
+    fun reduceGameState_customOrderTieBreaker_advancesBatterIndexWithoutSelfOnBase() {
+        val game = Game(
+            id = 1L,
+            homeTeamId = 2L,
+            visitorTeamId = 1L,
+            date = "2026-07-01",
+            location = "",
+            memo = "",
+            isFinished = false
+        )
+        val lineups = (1..9).map { order ->
+            GameLineup(
+                gameId = 1L,
+                playerId = 100L + order,
+                teamId = 1L,
+                battingOrder = order,
+                position = "控え",
+                isStarter = true
+            )
+        }
+        val activeOrder = GameStateReducer.getTeamOrder(lineups, 1L)
+        // 4番打者（index 3）から開始 → 3番(103)が1塁、2番(102)が2塁
+        val movements = TieBreakerGuideLogic.buildRunnerMovements(
+            preset = TieBreakerPreset.CUSTOM_ORDER,
+            activeOrder = activeOrder,
+            currentBatterIndex = 0,
+            customStartBatterIndex = 3
+        )
+        val tbRecord = TieBreakerGuideLogic.buildTieBreakerPitchRecord(
+            id = 10L,
+            gameId = 1L,
+            inning = 8,
+            isTop = true,
+            batterId = activeOrder[3].playerId,
+            pitcherId = 900L,
+            battingOrderNumber = 4,
+            preset = TieBreakerPreset.CUSTOM_ORDER,
+            movements = movements
+        )
+
+        val state = GameStateReducer.reduceGameState(
+            game = game,
+            lineups = lineups,
+            pitchRecords = listOf(tbRecord)
+        )
+        assertEquals(3, state.visitorBatterIndex)
+        assertEquals(103L, state.runner1)
+        assertEquals(102L, state.runner2)
+        val currentBatterId = activeOrder[state.visitorBatterIndex].playerId
+        assertTrue(currentBatterId != state.runner1 && currentBatterId != state.runner2)
+    }
 }

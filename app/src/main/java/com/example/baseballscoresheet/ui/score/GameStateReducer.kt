@@ -571,6 +571,12 @@ object GameStateReducer {
                         if (record.outsBefore >= 1 || record.memo.contains("一死")) {
                             outs = maxOf(outs, record.outsBefore.coerceIn(1, 2))
                         }
+                        val customOrder = record.battingOrder
+                        if (customOrder != null && record.memo.contains(TieBreakerPreset.CUSTOM_ORDER.memoLabel)) {
+                            val orderSize = if (isTop) visitorOrderSize else homeOrderSize
+                            val targetIdx = (customOrder - 1).coerceIn(0, maxOf(0, orderSize - 1))
+                            if (isTop) visitorBatterIndex = targetIdx else homeBatterIndex = targetIdx
+                        }
                     } else if (record.runnerMovements.isNotEmpty()) {
                         val applied = applyRunnerMovements(record.runnerMovements, runner1, runner2, runner3)
                         runner1 = applied.r1

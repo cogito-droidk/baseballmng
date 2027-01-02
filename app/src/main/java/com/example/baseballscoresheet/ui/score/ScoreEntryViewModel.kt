@@ -1127,6 +1127,12 @@ class ScoreEntryViewModel(
 
                 val curIdx = (if (live.isTop) live.visitorBatterIndex else live.homeBatterIndex)
                     .coerceIn(0, activeOrder.lastIndex)
+                val effectiveStartIdx = if (preset == TieBreakerPreset.CUSTOM_ORDER && customStartBatterIndex != null) {
+                    customStartBatterIndex.coerceIn(0, activeOrder.lastIndex)
+                } else {
+                    curIdx
+                }
+                val startLineup = activeOrder[effectiveStartIdx]
                 val movements = TieBreakerGuideLogic.buildRunnerMovements(
                     preset = preset,
                     activeOrder = activeOrder,
@@ -1143,9 +1149,17 @@ class ScoreEntryViewModel(
                     gameId = gameId,
                     inning = live.inning,
                     isTop = live.isTop,
-                    batterId = state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L,
+                    batterId = if (preset == TieBreakerPreset.CUSTOM_ORDER) {
+                        startLineup.playerId
+                    } else {
+                        state.currentBatter?.id ?: state.currentBatterLineup?.playerId ?: -1L
+                    },
                     pitcherId = state.currentPitcher?.id ?: state.currentPitcherLineup?.playerId ?: -1L,
-                    battingOrderNumber = state.currentBattingOrderNumber,
+                    battingOrderNumber = if (preset == TieBreakerPreset.CUSTOM_ORDER) {
+                        effectiveStartIdx + 1
+                    } else {
+                        state.currentBattingOrderNumber
+                    },
                     preset = preset,
                     movements = movements,
                     initialOuts = initialOuts,
