@@ -967,14 +967,29 @@ class TeamStatsViewModel(
                         divisions = myDivisions,
                         fallbackDivisionId = fallbackDivisionId
                     )
-                    val existing = findMatchingManualGame(
-                        date = row.date,
-                        opponentId = oppId,
-                        targetDivisionId = resolvedDivisionId,
-                        excludeGameIds = processedGameIds
-                    )
-                    if (existing != null && duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING) {
-                        processedGameIds.add(existing.id)
+                    val existingScoreSheet = if (duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING) {
+                        existingGames.firstOrNull { g ->
+                            val matchesHome = g.homeTeamId == myTeam.id && g.visitorTeamId == oppId
+                            val matchesAway = g.visitorTeamId == myTeam.id && g.homeTeamId == oppId
+                            val matchesMeta = g.isScoreSheetGame && g.date == row.date && g.divisionId == resolvedDivisionId
+                            g.id !in processedGameIds && matchesMeta && (matchesHome || matchesAway)
+                        }
+                    } else {
+                        null
+                    }
+                    val existing = if (existingScoreSheet == null) {
+                        findMatchingManualGame(
+                            date = row.date,
+                            opponentId = oppId,
+                            targetDivisionId = resolvedDivisionId,
+                            excludeGameIds = processedGameIds
+                        )
+                    } else {
+                        null
+                    }
+                    val skipGame = existingScoreSheet ?: existing.takeIf { duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING }
+                    if (skipGame != null) {
+                        processedGameIds.add(skipGame.id)
                         continue
                     }
                     val updatedGame = if (existing != null) {
