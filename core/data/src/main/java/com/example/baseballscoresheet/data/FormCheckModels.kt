@@ -62,7 +62,10 @@ data class FormCheckRecord(
     val durationMs: Long,
     val measuredAt: Long,
     val frames: List<PoseFrame>,
-    val diagnosis: FormCheckDiagnosis
+    val diagnosis: FormCheckDiagnosis,
+    val clipStartMs: Long = 0L,
+    val clipEndMs: Long = 0L,
+    val peakActionMs: Long? = null
 )
 
 /** MediaPipe Pose Landmarker で保存・描画対象とする主要関節インデックス。 */

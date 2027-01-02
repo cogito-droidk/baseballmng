@@ -2,6 +2,7 @@ package com.example.baseballscoresheet.ui.practicetools
 
 import android.content.Intent
 import android.net.Uri
+import android.view.LayoutInflater
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -65,21 +68,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player as Media3Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.baseballscoresheet.R
 import com.example.baseballscoresheet.data.FormCheckAnalyzer
 import com.example.baseballscoresheet.data.FormCheckCompareLogic
 import com.example.baseballscoresheet.data.FormCheckLandmarks
+import com.example.baseballscoresheet.data.FormCheckLoopRange
 import com.example.baseballscoresheet.data.FormCheckMode
 import com.example.baseballscoresheet.data.FormCheckRecord
+import com.example.baseballscoresheet.data.FormCheckTrailLogic
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PoseFrame
+import com.example.baseballscoresheet.data.TrailSample
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
@@ -93,6 +102,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val FORM_CHECK_FRAME_STEP_MS = 33L
+internal const val FORM_CHECK_IDLE_PAUSE_MS = 60_000L
 private val PLAYBACK_SPEEDS = listOf(1.0f, 0.5f, 0.25f)
 
 private val SKELETON_EDGES: List<Pair<Int, Int>> = listOf(
@@ -135,6 +145,7 @@ internal fun FormCheckTab(
     val selectedMode = FormCheckMode.entries[selectedModeIndex.coerceIn(0, FormCheckMode.entries.lastIndex)]
 
     var showSkeleton by rememberSaveable { mutableStateOf(true) }
+    var showTrail by rememberSaveable { mutableStateOf(true) }
     var speedIndex by rememberSaveable { mutableIntStateOf(0) }
     val playbackSpeed = PLAYBACK_SPEEDS[speedIndex.coerceIn(0, PLAYBACK_SPEEDS.lastIndex)]
     var compareMode by rememberSaveable { mutableStateOf(false) }
@@ -147,6 +158,7 @@ internal fun FormCheckTab(
 
     var isExtracting by remember { mutableStateOf(false) }
     var extractProgress by remember { mutableFloatStateOf(0f) }
+    var extractStageLabel by remember { mutableStateOf("骨格データを解析中…") }
     var isExtractingCompare by remember { mutableStateOf(false) }
     var compareExtractProgress by remember { mutableFloatStateOf(0f) }
     var isSaving by remember { mutableStateOf(false) }
@@ -158,13 +170,13 @@ internal fun FormCheckTab(
     var positionMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
     var selectedItemKey by remember { mutableStateOf<String?>(null) }
+    var loopEnabled by remember { mutableStateOf(false) }
+    var loopRange by remember { mutableStateOf<FormCheckLoopRange?>(null) }
+    var isCustomLoop by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedPlayerId) {
-        currentRecordsByMode = emptyMap()
-        customCompareRecord = null
-        selectedHistoryId = null
-        compareMode = false
-        extractErrorMessage = null
+        currentRecordsByMode = emptyMap(); customCompareRecord = null
+        selectedHistoryId = null; compareMode = false; extractErrorMessage = null
     }
 
     val historyForSelection = remember(records, selectedPlayerId, selectedMode) {
@@ -185,8 +197,13 @@ internal fun FormCheckTab(
         historyForSelection.firstOrNull { it.id == selectedHistoryId } ?: leftRecord
     } else leftRecord
 
+    LaunchedEffect(displayedRecord?.id) {
+        loopEnabled = false; loopRange = null; isCustomLoop = false
+    }
     LaunchedEffect(Unit) { modelMissing = !FormCheckPoseExtractor.hasModelAsset(context) }
 
+    val latestLoopEnabled by rememberUpdatedState(loopEnabled)
+    val latestLoopRange by rememberUpdatedState(loopRange)
     val singlePlayer = remember(context) {
         ExoPlayer.Builder(context).build().apply { repeatMode = Media3Player.REPEAT_MODE_OFF }
     }
@@ -194,9 +211,12 @@ internal fun FormCheckTab(
         val listener = object : Media3Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                videoAspectRatio = if (videoSize.width > 0 && videoSize.height > 0) {
-                    (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
-                } else null
+                videoAspectRatio = computeVideoAspectRatio(videoSize)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                handleSinglePlaybackEnded(singlePlayer, playbackState, latestLoopEnabled, latestLoopRange)?.let {
+                    positionMs = it
+                }
             }
             override fun onPlayerError(error: PlaybackException) { videoUnavailable = true; isPlaying = false }
         }
@@ -204,36 +224,45 @@ internal fun FormCheckTab(
         onDispose { singlePlayer.removeListener(listener); singlePlayer.release() }
     }
 
+    var singlePlayerView by remember { mutableStateOf<PlayerView?>(null) }
+    var playbackActivityNonce by remember { mutableLongStateOf(0L) }
+    FormCheckSinglePlayerLifecycleEffect(
+        player = singlePlayer, playerView = singlePlayerView, activeCompareMode = activeCompareMode,
+        videoUnavailable = videoUnavailable, positionProvider = { positionMs }, onPaused = { isPlaying = false }
+    )
+
     LaunchedEffect(playbackSpeed) { singlePlayer.setPlaybackSpeed(playbackSpeed) }
-    LaunchedEffect(activeCompareMode) { if (activeCompareMode) { singlePlayer.pause(); isPlaying = false } }
+    LaunchedEffect(activeCompareMode) {
+        if (activeCompareMode) {
+            singlePlayer.pause(); singlePlayer.stop(); singlePlayer.clearMediaItems(); isPlaying = false
+        }
+    }
     LaunchedEffect(displayedRecord?.videoUri, displayedRecord?.id, activeCompareMode) {
         if (activeCompareMode) return@LaunchedEffect
         val rec = displayedRecord
-        videoUnavailable = false; videoAspectRatio = null; positionMs = 0L
+        videoUnavailable = false; videoAspectRatio = null
+        val startMs = rec?.let { FormCheckTrailLogic.effectiveClipStartMs(it) } ?: 0L
+        positionMs = startMs
         selectedItemKey = rec?.diagnosis?.focusItem?.key
-        if (rec == null || rec.videoUri.isBlank()) {
-            singlePlayer.stop(); singlePlayer.clearMediaItems(); return@LaunchedEffect
-        }
-        runCatching {
-            singlePlayer.setMediaItem(MediaItem.fromUri(Uri.parse(rec.videoUri)))
-            singlePlayer.prepare(); singlePlayer.playWhenReady = false
-        }.onFailure { videoUnavailable = true }
+        if (!loadSinglePlayerMedia(singlePlayer, rec, startMs)) videoUnavailable = true
     }
-    LaunchedEffect(isPlaying, videoUnavailable, activeCompareMode) {
-        if (isPlaying && !videoUnavailable && !activeCompareMode) {
-            while (true) { positionMs = singlePlayer.currentPosition.coerceAtLeast(0L); delay(50L) }
-        }
-    }
+    FormCheckSinglePlaybackPoller(
+        player = singlePlayer, record = displayedRecord, isPlaying = isPlaying,
+        videoUnavailable = videoUnavailable, activeCompareMode = activeCompareMode,
+        loopEnabled = loopEnabled, loopRange = loopRange, activityNonce = playbackActivityNonce,
+        onPositionChanged = { positionMs = it }, onStopped = { isPlaying = false }
+    )
 
     val pickVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        selectedHistoryId = null; isExtracting = true; extractProgress = 0f; extractErrorMessage = null; videoUnavailable = false
+        selectedHistoryId = null; isExtracting = true; extractProgress = 0f
+        extractStageLabel = "準備中…"; extractErrorMessage = null; videoUnavailable = false
         val targetMode = selectedMode; val targetPlayerId = selectedPlayerId
         coroutineScope.launch {
             extractRecordFromVideo(
                 context = context, uri = uri, mode = targetMode, playerId = targetPlayerId,
-                onProgress = { extractProgress = it },
+                onProgress = { progress, stage -> extractProgress = progress; extractStageLabel = stage },
                 onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
                 onError = { extractErrorMessage = it; AppToast.show(it) },
                 onSuccess = { rec ->
@@ -250,12 +279,12 @@ internal fun FormCheckTab(
     val pickCompareVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        isExtractingCompare = true; compareExtractProgress = 0f; extractErrorMessage = null
+        isExtractingCompare = true; compareExtractProgress = 0f; extractStageLabel = "比較動画を解析中…"; extractErrorMessage = null
         val targetMode = selectedMode
         coroutineScope.launch {
             extractRecordFromVideo(
                 context = context, uri = uri, mode = targetMode, playerId = null,
-                onProgress = { compareExtractProgress = it },
+                onProgress = { progress, stage -> compareExtractProgress = progress; extractStageLabel = stage },
                 onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
                 onError = { extractErrorMessage = it; AppToast.show(it) },
                 onSuccess = { rec ->
@@ -269,8 +298,12 @@ internal fun FormCheckTab(
     }
 
     fun seekSingle(targetMs: Long) {
-        val clamped = targetMs.coerceIn(0L, (displayedRecord?.durationMs ?: 0L).coerceAtLeast(1L))
+        val rec = displayedRecord ?: return
+        val startMs = FormCheckTrailLogic.effectiveClipStartMs(rec)
+        val endMs = FormCheckTrailLogic.effectiveClipEndMs(rec)
+        val clamped = targetMs.coerceIn(startMs, endMs)
         positionMs = clamped
+        playbackActivityNonce = System.nanoTime()
         if (!videoUnavailable) { singlePlayer.pause(); singlePlayer.seekTo(clamped) }
     }
 
@@ -296,7 +329,7 @@ internal fun FormCheckTab(
             FormCheckNoticeBanner("モデルファイルが見つかりません（assets/pose_landmarker_lite.task を配置してください）", isError = true)
         }
         extractErrorMessage?.let { FormCheckNoticeBanner(it, isError = true) }
-        if (isExtracting) FormCheckExtractingCard(extractProgress)
+        if (isExtracting) FormCheckExtractingCard(extractProgress, extractStageLabel)
 
         val currentLeft = leftRecord
         if (currentLeft == null) {
@@ -308,10 +341,12 @@ internal fun FormCheckTab(
                 rightCompareRecord = rightCompareRecord, isCustomRight = customCompareRecord != null,
                 isExtractingCompare = isExtractingCompare, compareExtractProgress = compareExtractProgress,
                 selectedHistoryId = selectedHistoryId, activeCompareMode = activeCompareMode,
-                singlePlayer = singlePlayer, positionMs = positionMs, isPlaying = isPlaying,
+                singlePlayer = singlePlayer, positionProvider = { positionMs }, isPlaying = isPlaying,
                 videoUnavailable = videoUnavailable, videoAspectRatio = videoAspectRatio,
-                showSkeleton = showSkeleton, playbackSpeed = playbackSpeed, isSaving = isSaving,
+                showSkeleton = showSkeleton, showTrail = showTrail, playbackSpeed = playbackSpeed, isSaving = isSaving,
                 compareSeekRequest = compareSeekRequest, selectedItemKey = selectedItemKey,
+                loopEnabled = loopEnabled, loopRange = loopRange, isCustomLoop = isCustomLoop,
+                onPlayerViewChanged = { singlePlayerView = it },
                 onToggleCompare = { compareMode = it },
                 onSelectCurrent = { selectedHistoryId = null },
                 onSelectHistory = { id -> customCompareRecord = null; selectedHistoryId = id },
@@ -319,10 +354,31 @@ internal fun FormCheckTab(
                 onRequestDelete = { deleteTarget = it },
                 onCycleSpeed = { speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size },
                 onToggleSkeleton = { showSkeleton = !showSkeleton },
+                onToggleTrail = { showTrail = !showTrail },
+                onToggleLoop = {
+                    val res = nextLoopStateOnToggle(displayedRecord, loopEnabled, loopRange, isCustomLoop)
+                    loopEnabled = res.first; loopRange = res.second; isCustomLoop = res.third
+                },
+                onSetLoopStart = {
+                    val res = nextLoopRangeOnEdge(displayedRecord, loopRange, positionMs, isStart = true)
+                    if (res != null) { loopRange = res; loopEnabled = true; isCustomLoop = true }
+                },
+                onSetLoopEnd = {
+                    val res = nextLoopRangeOnEdge(displayedRecord, loopRange, positionMs, isStart = false)
+                    if (res != null) { loopRange = res; loopEnabled = true; isCustomLoop = true }
+                },
+                onResetLoop = {
+                    displayedRecord?.let { rec ->
+                        loopRange = FormCheckCompareLogic.resolveDefaultLoopRange(rec.diagnosis, FormCheckTrailLogic.effectiveClipEndMs(rec))
+                        isCustomLoop = false
+                    }
+                },
                 onSeekSingle = ::seekSingle,
                 onTogglePlaySingle = {
-                    if (!videoUnavailable) {
-                        if (singlePlayer.isPlaying) singlePlayer.pause() else singlePlayer.play()
+                    val rec = displayedRecord
+                    if (!videoUnavailable && rec != null) {
+                        playbackActivityNonce = System.nanoTime()
+                        positionMs = toggleSingleClipPlayback(singlePlayer, rec, positionMs, loopEnabled, loopRange)
                     }
                 },
                 onSaveUnsaved = { toSave ->
@@ -366,13 +422,13 @@ private suspend fun extractRecordFromVideo(
     uri: Uri,
     mode: FormCheckMode,
     playerId: Long?,
-    onProgress: (Float) -> Unit,
+    onProgress: (Float, String) -> Unit,
     onModelMissing: () -> Unit,
     onError: (String) -> Unit,
     onSuccess: (FormCheckRecord) -> Unit
 ) {
-    val res = FormCheckPoseExtractor.extract(context, uri) { progress ->
-        withContext(Dispatchers.Main.immediate) { onProgress(progress) }
+    val res = FormCheckPoseExtractor.extract(context, uri, mode) { progress, stageLabel ->
+        withContext(Dispatchers.Main.immediate) { onProgress(progress, stageLabel) }
     }
     when (res) {
         is FormCheckPoseExtractor.ExtractionResult.ModelMissing -> onModelMissing()
@@ -383,7 +439,8 @@ private suspend fun extractRecordFromVideo(
                 FormCheckRecord(
                     id = System.currentTimeMillis(), playerId = playerId, mode = mode,
                     videoUri = uri.toString(), durationMs = res.durationMs,
-                    measuredAt = System.currentTimeMillis(), frames = res.frames, diagnosis = diagnosis
+                    measuredAt = System.currentTimeMillis(), frames = res.frames, diagnosis = diagnosis,
+                    clipStartMs = res.clipStartMs, clipEndMs = res.clipEndMs, peakActionMs = res.peakActionMs
                 )
             )
         }
@@ -447,15 +504,20 @@ private fun FormCheckActiveContent(
     selectedHistoryId: Long?,
     activeCompareMode: Boolean,
     singlePlayer: ExoPlayer,
-    positionMs: Long,
+    positionProvider: () -> Long,
     isPlaying: Boolean,
     videoUnavailable: Boolean,
     videoAspectRatio: Float?,
     showSkeleton: Boolean,
+    showTrail: Boolean,
     playbackSpeed: Float,
     isSaving: Boolean,
     compareSeekRequest: CompareSeekRequest?,
     selectedItemKey: String?,
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange?,
+    isCustomLoop: Boolean,
+    onPlayerViewChanged: (PlayerView?) -> Unit,
     onToggleCompare: (Boolean) -> Unit,
     onSelectCurrent: () -> Unit,
     onSelectHistory: (Long) -> Unit,
@@ -463,6 +525,11 @@ private fun FormCheckActiveContent(
     onRequestDelete: (FormCheckRecord) -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleSkeleton: () -> Unit,
+    onToggleTrail: () -> Unit,
+    onToggleLoop: () -> Unit,
+    onSetLoopStart: () -> Unit,
+    onSetLoopEnd: () -> Unit,
+    onResetLoop: () -> Unit,
     onSeekSingle: (Long) -> Unit,
     onTogglePlaySingle: () -> Unit,
     onSaveUnsaved: (FormCheckRecord) -> Unit,
@@ -491,25 +558,37 @@ private fun FormCheckActiveContent(
         FormCheckCompareSection(
             leftRecord = currentLeft, rightRecord = rightCompareRecord, isCustomRight = isCustomRight,
             isExtractingCompare = isExtractingCompare, compareExtractProgress = compareExtractProgress,
-            showSkeleton = showSkeleton, playbackSpeed = playbackSpeed, seekRequest = compareSeekRequest,
-            onPickCompareVideo = onPickCompareVideo, onCycleSpeed = onCycleSpeed, onToggleSkeleton = onToggleSkeleton
+            showSkeleton = showSkeleton, showTrail = showTrail, playbackSpeed = playbackSpeed,
+            seekRequest = compareSeekRequest,
+            onPickCompareVideo = onPickCompareVideo, onCycleSpeed = onCycleSpeed,
+            onToggleSkeleton = onToggleSkeleton, onToggleTrail = onToggleTrail
         )
     } else if (displayedRecord != null) {
-        if (videoUnavailable) FormCheckNoticeBanner("動画ファイルが見つかりません（骨格データのみ表示）", isError = false)
-        val activeFrame = remember(displayedRecord.frames, positionMs) {
-            displayedRecord.frames.minByOrNull { kotlin.math.abs(it.timeMs - positionMs) }
+        if (FormCheckTrailLogic.isAutoTrimmed(displayedRecord)) {
+            AutoTrimBadgeStrip(displayedRecord)
         }
+        if (videoUnavailable) FormCheckNoticeBanner("動画ファイルが見つかりません（骨格データのみ表示）", isError = false)
         val baselineNoseY = remember(displayedRecord.frames) {
             FormCheckAnalyzer.estimateBaselineNoseY(displayedRecord.frames)
         }
+        val clipEndMs = FormCheckTrailLogic.effectiveClipEndMs(displayedRecord)
+        val displayLoopRange = remember(loopRange, displayedRecord.id, clipEndMs) {
+            loopRange ?: FormCheckCompareLogic.resolveDefaultLoopRange(displayedRecord.diagnosis, clipEndMs)
+        }
         FormCheckPlayerSection(
             exoPlayer = singlePlayer, mode = displayedRecord.mode,
-            durationMs = displayedRecord.durationMs.coerceAtLeast(1L), positionMs = positionMs,
-            isPlaying = isPlaying, videoUnavailable = videoUnavailable, videoAspectRatio = videoAspectRatio,
-            showSkeleton = showSkeleton, playbackSpeed = playbackSpeed,
-            activeFrame = activeFrame, baselineNoseY = baselineNoseY,
+            clipStartMs = FormCheckTrailLogic.effectiveClipStartMs(displayedRecord),
+            clipEndMs = clipEndMs,
+            positionProvider = positionProvider, isPlaying = isPlaying, videoUnavailable = videoUnavailable,
+            videoAspectRatio = videoAspectRatio, showSkeleton = showSkeleton, showTrail = showTrail,
+            frames = displayedRecord.frames, playbackSpeed = playbackSpeed,
+            baselineNoseY = baselineNoseY,
+            loopEnabled = loopEnabled, loopRange = displayLoopRange, isCustomLoop = isCustomLoop,
+            onPlayerViewChanged = onPlayerViewChanged,
             onSeek = onSeekSingle, onTogglePlay = onTogglePlaySingle, onCycleSpeed = onCycleSpeed,
-            onToggleSkeleton = onToggleSkeleton
+            onToggleSkeleton = onToggleSkeleton, onToggleTrail = onToggleTrail,
+            onToggleLoop = onToggleLoop, onSetLoopStart = onSetLoopStart,
+            onSetLoopEnd = onSetLoopEnd, onResetLoop = onResetLoop
         )
     }
 
@@ -525,6 +604,36 @@ private fun FormCheckActiveContent(
             onSelectItem(item.key, item.keyFrameMs, rightMs)
         }
     )
+}
+
+@Composable
+private fun AutoTrimBadgeStrip(record: FormCheckRecord) {
+    val startMs = FormCheckTrailLogic.effectiveClipStartMs(record)
+    val endMs = FormCheckTrailLogic.effectiveClipEndMs(record)
+    val clipLenMs = (endMs - startMs).coerceAtLeast(0L)
+    val text = String.format(
+        Locale.US,
+        "✂ 自動切出: %.1fs〜%.1fs（%.1fs） / 元%.1fs",
+        startMs / 1000.0,
+        endMs / 1000.0,
+        clipLenMs / 1000.0,
+        record.durationMs / 1000.0
+    )
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
 }
 
 @Composable
@@ -618,12 +727,7 @@ private fun FormCheckViewAndHistoryDropdownRow(
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     modifier = Modifier.fillMaxWidth().height(36.dp)
                 ) {
-                    Text(
-                        text = "$labelText ▾",
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(text = "$labelText ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     if (!activeCompareMode && hasUnsaved) {
@@ -655,9 +759,7 @@ private fun FormCheckViewAndHistoryDropdownRow(
                 onClick = onSave,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier.height(36.dp)
-            ) {
-                Text("保存", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            ) { Text("保存", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }
     }
 }
@@ -672,11 +774,11 @@ private fun FormCheckNoticeBanner(text: String, isError: Boolean) {
 }
 
 @Composable
-private fun FormCheckExtractingCard(progress: Float) {
+private fun FormCheckExtractingCard(progress: Float, stageLabel: String) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(AppSpacing.sm), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
             val percent = (progress * 100f).toInt().coerceIn(0, 100)
-            Text("骨格データを解析中… $percent%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text("$stageLabel $percent%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -697,7 +799,7 @@ private fun FormCheckEmptyGuideCard() {
         ) {
             Text("動画を選んでフォームチェック", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "真横から全身が入るように（60fps撮影がおすすめ・先頭6秒を解析）",
+                "真横から全身が入るように撮影（6秒超の長尺動画も本番動作を自動切り出し）",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -707,7 +809,7 @@ private fun FormCheckEmptyGuideCard() {
 }
 
 /**
- * 1動画・2動画比較で共通利用する 1行5ボタン操作バー（高さ 36.dp）。
+ * 1動画・2動画比較で共通利用する 1行6ボタン操作バー（高さ 36.dp）。
  */
 @Composable
 internal fun FormCheckTransportBar(
@@ -715,48 +817,59 @@ internal fun FormCheckTransportBar(
     playEnabled: Boolean,
     playbackSpeed: Float,
     showSkeleton: Boolean,
+    showTrail: Boolean,
     onStepMinus: () -> Unit,
     onTogglePlay: () -> Unit,
     onStepPlus: () -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleSkeleton: () -> Unit,
+    onToggleTrail: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth().height(36.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         OutlinedButton(
             onClick = onStepMinus,
-            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-            modifier = Modifier.weight(0.85f).height(36.dp)
-        ) { Text("-1", fontSize = 11.sp, maxLines = 1) }
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+            modifier = Modifier.weight(0.75f).height(36.dp)
+        ) { Text("-1", fontSize = 10.5.sp, maxLines = 1) }
         Button(
             onClick = onTogglePlay,
             enabled = playEnabled,
-            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-            modifier = Modifier.weight(1.35f).height(36.dp)
-        ) { Text(if (isPlaying) "⏸ 停止" else "▶ 再生", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1.25f).height(36.dp)
+        ) { Text(if (isPlaying) "⏸ 停止" else "▶ 再生", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         OutlinedButton(
             onClick = onStepPlus,
-            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-            modifier = Modifier.weight(0.85f).height(36.dp)
-        ) { Text("+1", fontSize = 11.sp, maxLines = 1) }
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+            modifier = Modifier.weight(0.75f).height(36.dp)
+        ) { Text("+1", fontSize = 10.5.sp, maxLines = 1) }
         OutlinedButton(
             onClick = onCycleSpeed,
-            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-            modifier = Modifier.weight(0.95f).height(36.dp)
-        ) { Text("${playbackSpeed}x", fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1) }
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+            modifier = Modifier.weight(0.9f).height(36.dp)
+        ) { Text("${playbackSpeed}x", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1) }
         OutlinedButton(
             onClick = onToggleSkeleton,
-            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
             border = BorderStroke(1.dp, if (showSkeleton) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = if (showSkeleton) Color(0x1A22C55E) else Color.Transparent
             ),
-            modifier = Modifier.weight(1f).height(36.dp)
-        ) { Text("骨格", fontSize = 11.sp, fontWeight = if (showSkeleton) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+            modifier = Modifier.weight(0.9f).height(36.dp)
+        ) { Text("骨格", fontSize = 10.5.sp, fontWeight = if (showSkeleton) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+        OutlinedButton(
+            onClick = onToggleTrail,
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+            border = BorderStroke(1.dp, if (showTrail) Color(0xFFFB923C) else MaterialTheme.colorScheme.outline),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (showTrail) Color(0x22FB923C) else Color.Transparent
+            ),
+            modifier = Modifier.weight(0.9f).height(36.dp)
+        ) { Text("軌道", fontSize = 10.5.sp, fontWeight = if (showTrail) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
     }
 }
 
@@ -765,20 +878,32 @@ internal fun FormCheckTransportBar(
 private fun FormCheckPlayerSection(
     exoPlayer: ExoPlayer,
     mode: FormCheckMode,
-    durationMs: Long,
-    positionMs: Long,
+    clipStartMs: Long,
+    clipEndMs: Long,
+    positionProvider: () -> Long,
     isPlaying: Boolean,
     videoUnavailable: Boolean,
     videoAspectRatio: Float?,
     showSkeleton: Boolean,
+    showTrail: Boolean,
+    frames: List<PoseFrame>,
     playbackSpeed: Float,
-    activeFrame: PoseFrame?,
     baselineNoseY: Float?,
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange,
+    isCustomLoop: Boolean,
+    onPlayerViewChanged: (PlayerView?) -> Unit,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onCycleSpeed: () -> Unit,
-    onToggleSkeleton: () -> Unit
+    onToggleSkeleton: () -> Unit,
+    onToggleTrail: () -> Unit,
+    onToggleLoop: () -> Unit,
+    onSetLoopStart: () -> Unit,
+    onSetLoopEnd: () -> Unit,
+    onResetLoop: () -> Unit
 ) {
+    val safeEnd = clipEndMs.coerceAtLeast(clipStartMs + 1L)
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
@@ -786,60 +911,134 @@ private fun FormCheckPlayerSection(
             if (!videoUnavailable) {
                 AndroidView(
                     factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            useController = false
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        (LayoutInflater.from(ctx).inflate(R.layout.view_form_check_player, null, false) as PlayerView).apply {
                             player = exoPlayer
+                            onPlayerViewChanged(this)
                         }
                     },
-                    update = { view -> if (view.player !== exoPlayer) view.player = exoPlayer },
+                    update = { view ->
+                        if (view.player !== exoPlayer) view.player = exoPlayer
+                        onPlayerViewChanged(view)
+                    },
+                    onRelease = { view ->
+                        view.player = null
+                        onPlayerViewChanged(null)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            if (showSkeleton) {
-                SkeletonOverlayCanvas(
-                    frame = activeFrame,
+            if (showSkeleton || showTrail) {
+                FormCheckSkeletonOverlaySlot(
+                    frames = frames,
+                    positionProvider = positionProvider,
                     baselineNoseY = baselineNoseY,
                     videoAspectRatio = videoAspectRatio,
                     mode = mode,
+                    showSkeleton = showSkeleton,
+                    showTrail = showTrail,
                     modifier = Modifier.fillMaxSize()
                 )
                 GuideLineLegendChip(
                     mode = mode,
+                    showSkeleton = showSkeleton,
+                    showTrail = showTrail,
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(26.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(formatMs(positionMs), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            Slider(
-                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                onValueChange = { onSeek(it.toLong()) },
-                valueRange = 0f..durationMs.toFloat(),
-                modifier = Modifier.weight(1f)
+        FormCheckSeekBarRow(
+            positionProvider = positionProvider,
+            clipStartMs = clipStartMs,
+            safeEnd = safeEnd,
+            onSeek = onSeek
+        )
+        if (loopEnabled) {
+            FormCheckLoopHighlightBar(
+                clipStartMs = clipStartMs,
+                clipEndMs = safeEnd,
+                loopRange = loopRange
             )
-            Text(formatMs(durationMs), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
+        FormCheckLoopBar(
+            loopEnabled = loopEnabled,
+            loopRange = loopRange,
+            isCustomLoop = isCustomLoop,
+            onToggleLoop = onToggleLoop,
+            onSetStart = onSetLoopStart,
+            onSetEnd = onSetLoopEnd,
+            onResetDefault = onResetLoop
+        )
         FormCheckTransportBar(
             isPlaying = isPlaying,
             playEnabled = !videoUnavailable,
             playbackSpeed = playbackSpeed,
             showSkeleton = showSkeleton,
-            onStepMinus = { onSeek(positionMs - FORM_CHECK_FRAME_STEP_MS) },
+            showTrail = showTrail,
+            onStepMinus = { onSeek(positionProvider() - FORM_CHECK_FRAME_STEP_MS) },
             onTogglePlay = onTogglePlay,
-            onStepPlus = { onSeek(positionMs + FORM_CHECK_FRAME_STEP_MS) },
+            onStepPlus = { onSeek(positionProvider() + FORM_CHECK_FRAME_STEP_MS) },
             onCycleSpeed = onCycleSpeed,
-            onToggleSkeleton = onToggleSkeleton
+            onToggleSkeleton = onToggleSkeleton,
+            onToggleTrail = onToggleTrail
         )
     }
 }
 
 @Composable
-private fun GuideLineLegendChip(mode: FormCheckMode, modifier: Modifier = Modifier) {
+private fun FormCheckSkeletonOverlaySlot(
+    frames: List<PoseFrame>,
+    positionProvider: () -> Long,
+    baselineNoseY: Float?,
+    videoAspectRatio: Float?,
+    mode: FormCheckMode,
+    showSkeleton: Boolean,
+    showTrail: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val posMs = positionProvider()
+    val activeFrame = if (showSkeleton) frames.minByOrNull { kotlin.math.abs(it.timeMs - posMs) } else null
+    val trailPoints = if (showTrail) FormCheckTrailLogic.buildWristTrailPoints(frames, posMs) else emptyList()
+    SkeletonOverlayCanvas(
+        frame = activeFrame,
+        baselineNoseY = if (showSkeleton) baselineNoseY else null,
+        videoAspectRatio = videoAspectRatio,
+        mode = mode,
+        trailPoints = trailPoints,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun FormCheckSeekBarRow(
+    positionProvider: () -> Long,
+    clipStartMs: Long,
+    safeEnd: Long,
+    onSeek: (Long) -> Unit
+) {
+    val posMs = positionProvider()
+    Row(
+        modifier = Modifier.fillMaxWidth().height(26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(formatMs(posMs), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        Slider(
+            value = posMs.toFloat().coerceIn(clipStartMs.toFloat(), safeEnd.toFloat()),
+            onValueChange = { onSeek(it.toLong()) },
+            valueRange = clipStartMs.toFloat()..safeEnd.toFloat(),
+            modifier = Modifier.weight(1f)
+        )
+        Text(formatMs(safeEnd), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun GuideLineLegendChip(
+    mode: FormCheckMode,
+    showSkeleton: Boolean,
+    showTrail: Boolean,
+    modifier: Modifier = Modifier
+) {
     val cyanLabel = if (mode == FormCheckMode.PITCHING) "肩ライン" else "体の軸"
     Surface(
         shape = RoundedCornerShape(999.dp),
@@ -851,11 +1050,20 @@ private fun GuideLineLegendChip(mode: FormCheckMode, modifier: Modifier = Modifi
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFACC15)))
-            Text("黄:頭", fontSize = 9.sp, color = Color.White, maxLines = 1)
-            Text("/", fontSize = 9.sp, color = Color.White.copy(alpha = 0.6f))
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF00E5FF)))
-            Text("水:$cyanLabel", fontSize = 9.sp, color = Color.White, maxLines = 1)
+            if (showSkeleton) {
+                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+                Text("黄:頭", fontSize = 9.sp, color = Color.White, maxLines = 1)
+                Text("/", fontSize = 9.sp, color = Color.White.copy(alpha = 0.6f))
+                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF00E5FF)))
+                Text("水:$cyanLabel", fontSize = 9.sp, color = Color.White, maxLines = 1)
+            }
+            if (showSkeleton && showTrail) {
+                Text("/", fontSize = 9.sp, color = Color.White.copy(alpha = 0.6f))
+            }
+            if (showTrail) {
+                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFB923C)))
+                Text("手首軌道", fontSize = 9.sp, color = Color.White, maxLines = 1)
+            }
         }
     }
 }
@@ -866,13 +1074,16 @@ internal fun SkeletonOverlayCanvas(
     baselineNoseY: Float?,
     videoAspectRatio: Float?,
     mode: FormCheckMode,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailPoints: List<TrailSample> = emptyList()
 ) {
     val lineColor = Color(0xFF4ADE80)
     val lineOutlineColor = Color(0x73000000)
     val jointColor = Color(0xFFFFFFFF)
     val baselineColor = Color(0xFFFACC15).copy(alpha = 0.7f)
     val guideLineColor = Color(0x9900E5FF)
+    val trailStartColor = Color(0xFFFB923C)
+    val trailEndColor = Color(0xFFFEF08A)
 
     Canvas(modifier = modifier) {
         val fit = FormCheckCompareLogic.computeVideoFitRect(
@@ -880,6 +1091,36 @@ internal fun SkeletonOverlayCanvas(
             canvasHeight = size.height,
             videoAspectRatio = videoAspectRatio
         )
+        // 手首の軌道トレース（オレンジ→ゴールドの残像ライン）
+        if (trailPoints.size >= 2) {
+            for (i in 1 until trailPoints.size) {
+                val p0 = trailPoints[i - 1]
+                val p1 = trailPoints[i]
+                val f = p1.ageFraction.coerceIn(0f, 1f)
+                val start = Offset(fit.offsetX + p0.x * fit.drawWidth, fit.offsetY + p0.y * fit.drawHeight)
+                val end = Offset(fit.offsetX + p1.x * fit.drawWidth, fit.offsetY + p1.y * fit.drawHeight)
+                val haloW = (2f + 4f * f).dp.toPx()
+                val mainW = (1.4f + 3f * f).dp.toPx()
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.4f * f),
+                    start = start,
+                    end = end,
+                    strokeWidth = haloW,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = lerp(trailStartColor, trailEndColor, f).copy(alpha = 0.25f + 0.75f * f),
+                    start = start,
+                    end = end,
+                    strokeWidth = mainW,
+                    cap = StrokeCap.Round
+                )
+            }
+            val tip = trailPoints.last()
+            val tipCenter = Offset(fit.offsetX + tip.x * fit.drawWidth, fit.offsetY + tip.y * fit.drawHeight)
+            drawCircle(color = Color.Black.copy(alpha = 0.45f), radius = 6.dp.toPx(), center = tipCenter)
+            drawCircle(color = trailEndColor, radius = 4.dp.toPx(), center = tipCenter)
+        }
         if (baselineNoseY != null) {
             val y = fit.offsetY + baselineNoseY.coerceIn(0f, 1f) * fit.drawHeight
             drawLine(
@@ -936,3 +1177,302 @@ private fun formatFormCheckDateTime(epochMillis: Long): String {
     if (epochMillis <= 0L) return ""
     return SimpleDateFormat("M/d HH:mm", Locale.US).format(Date(epochMillis))
 }
+
+private fun toggleSingleClipPlayback(
+    player: ExoPlayer,
+    record: FormCheckRecord,
+    currentPosMs: Long,
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange?
+): Long {
+    if (player.isPlaying) {
+        player.pause()
+        return currentPosMs
+    }
+    val startMs = FormCheckTrailLogic.effectiveClipStartMs(record)
+    val endMs = FormCheckTrailLogic.effectiveClipEndMs(record)
+    val target = when {
+        loopEnabled && loopRange != null && currentPosMs !in loopRange.startMs..(loopRange.endMs - 80L) -> {
+            player.seekTo(loopRange.startMs)
+            loopRange.startMs
+        }
+        currentPosMs >= endMs || currentPosMs < startMs -> {
+            player.seekTo(startMs)
+            startMs
+        }
+        else -> currentPosMs
+    }
+    player.play()
+    return target
+}
+
+private fun advanceSinglePlayback(
+    player: ExoPlayer,
+    pos: Long,
+    clipEnd: Long,
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange?
+): Pair<Long, Boolean> {
+    if (loopEnabled && loopRange != null && pos >= loopRange.endMs) {
+        player.seekTo(loopRange.startMs)
+        return loopRange.startMs to false
+    }
+    if (pos >= clipEnd) {
+        player.pause()
+        player.seekTo(clipEnd)
+        return clipEnd to true
+    }
+    return pos to false
+}
+
+/**
+ * 1動画・2動画比較で共通利用する A-B 区間ループ操作バー（1行、高さ 30.dp）。
+ */
+@Composable
+internal fun FormCheckLoopBar(
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange,
+    isCustomLoop: Boolean,
+    onToggleLoop: () -> Unit,
+    onSetStart: () -> Unit,
+    onSetEnd: () -> Unit,
+    onResetDefault: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeMint = Color(0xFF22C55E)
+    Row(
+        modifier = modifier.fillMaxWidth().height(30.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = onToggleLoop,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            border = BorderStroke(1.dp, if (loopEnabled) activeMint else MaterialTheme.colorScheme.outline),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (loopEnabled) Color(0x1A22C55E) else Color.Transparent
+            ),
+            modifier = Modifier.weight(1.05f).height(30.dp)
+        ) {
+            Text(
+                text = "🔁 ループ",
+                fontSize = 10.5.sp,
+                fontWeight = if (loopEnabled) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        OutlinedButton(
+            onClick = onSetStart,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1f).height(30.dp)
+        ) {
+            Text("A ${formatShortSec(loopRange.startMs)}", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+        }
+        OutlinedButton(
+            onClick = onSetEnd,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1f).height(30.dp)
+        ) {
+            Text("B ${formatShortSec(loopRange.endMs)}", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+        }
+        if (isCustomLoop) {
+            OutlinedButton(
+                onClick = onResetDefault,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.weight(0.7f).height(30.dp)
+            ) {
+                Text("基準", fontSize = 10.5.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * シークバー直下に A-B ループ区間を示す細いミント色ハイライトバー。
+ */
+@Composable
+internal fun FormCheckLoopHighlightBar(
+    clipStartMs: Long,
+    clipEndMs: Long,
+    loopRange: FormCheckLoopRange,
+    modifier: Modifier = Modifier
+) {
+    val span = (clipEndMs - clipStartMs).coerceAtLeast(1L).toFloat()
+    val startFrac = ((loopRange.startMs - clipStartMs).toFloat() / span).coerceIn(0f, 1f)
+    val endFrac = ((loopRange.endMs - clipStartMs).toFloat() / span).coerceIn(startFrac, 1f)
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+    ) {
+        drawLine(
+            color = Color(0xFF22C55E),
+            start = Offset(x = size.width * startFrac, y = size.height / 2f),
+            end = Offset(x = size.width * endFrac, y = size.height / 2f),
+            strokeWidth = size.height,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+internal fun formatShortSec(ms: Long): String =
+    String.format(Locale.US, "%.1fs", ms.coerceAtLeast(0L) / 1000.0)
+
+private fun nextLoopStateOnToggle(
+    record: FormCheckRecord?,
+    currentEnabled: Boolean,
+    currentRange: FormCheckLoopRange?,
+    currentCustom: Boolean
+): Triple<Boolean, FormCheckLoopRange?, Boolean> {
+    if (record == null) return Triple(currentEnabled, currentRange, currentCustom)
+    val nextEnabled = !currentEnabled
+    return if (nextEnabled && currentRange == null) {
+        val defaultRange = FormCheckCompareLogic.resolveDefaultLoopRange(
+            record.diagnosis,
+            FormCheckTrailLogic.effectiveClipEndMs(record)
+        )
+        Triple(true, defaultRange, false)
+    } else {
+        Triple(nextEnabled, currentRange, currentCustom)
+    }
+}
+
+private fun nextLoopRangeOnEdge(
+    record: FormCheckRecord?,
+    currentRange: FormCheckLoopRange?,
+    positionMs: Long,
+    isStart: Boolean
+): FormCheckLoopRange? {
+    val rec = record ?: return null
+    val dur = FormCheckTrailLogic.effectiveClipEndMs(rec)
+    val base = currentRange ?: FormCheckCompareLogic.resolveDefaultLoopRange(rec.diagnosis, dur)
+    return if (isStart) {
+        FormCheckCompareLogic.updateLoopStart(base, positionMs, dur)
+    } else {
+        FormCheckCompareLogic.updateLoopEnd(base, positionMs, dur)
+    }
+}
+
+
+
+private fun computeVideoAspectRatio(videoSize: VideoSize): Float? =
+    if (videoSize.width > 0 && videoSize.height > 0) {
+        (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+    } else null
+
+private fun loadSinglePlayerMedia(
+    player: ExoPlayer,
+    record: FormCheckRecord?,
+    startMs: Long
+): Boolean {
+    if (record == null || record.videoUri.isBlank()) {
+        player.stop()
+        player.clearMediaItems()
+        return true
+    }
+    return runCatching {
+        player.setMediaItem(MediaItem.fromUri(Uri.parse(record.videoUri)))
+        player.prepare()
+        if (startMs > 0L) player.seekTo(startMs)
+        player.playWhenReady = false
+    }.isSuccess
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun FormCheckSinglePlayerLifecycleEffect(
+    player: ExoPlayer,
+    playerView: PlayerView?,
+    activeCompareMode: Boolean,
+    videoUnavailable: Boolean,
+    positionProvider: () -> Long,
+    onPaused: () -> Unit
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestPlayerView by rememberUpdatedState(playerView)
+    val latestActiveCompareMode by rememberUpdatedState(activeCompareMode)
+    val latestVideoUnavailable by rememberUpdatedState(videoUnavailable)
+    val latestPositionProvider by rememberUpdatedState(positionProvider)
+    val latestOnPaused by rememberUpdatedState(onPaused)
+
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    player.pause()
+                    latestOnPaused()
+                    latestPlayerView?.onPause()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    latestPlayerView?.onResume()
+                    if (!latestActiveCompareMode && !latestVideoUnavailable && player.mediaItemCount > 0) {
+                        if (player.playbackState == Media3Player.STATE_IDLE) {
+                            player.prepare()
+                        }
+                        player.seekTo(latestPositionProvider().coerceAtLeast(0L))
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+private fun handleSinglePlaybackEnded(
+    player: ExoPlayer,
+    playbackState: Int,
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange?
+): Long? {
+    if (playbackState != Media3Player.STATE_ENDED || !loopEnabled || loopRange == null) return null
+    player.seekTo(loopRange.startMs)
+    player.play()
+    return loopRange.startMs
+}
+
+@Composable
+private fun FormCheckSinglePlaybackPoller(
+    player: ExoPlayer,
+    record: FormCheckRecord?,
+    isPlaying: Boolean,
+    videoUnavailable: Boolean,
+    activeCompareMode: Boolean,
+    loopEnabled: Boolean,
+    loopRange: FormCheckLoopRange?,
+    activityNonce: Long,
+    onPositionChanged: (Long) -> Unit,
+    onStopped: () -> Unit
+) {
+    LaunchedEffect(isPlaying, activityNonce) {
+        if (!isPlaying || videoUnavailable || activeCompareMode) return@LaunchedEffect
+        delay(FORM_CHECK_IDLE_PAUSE_MS)
+        player.pause()
+        onStopped()
+        AppToast.show("省電力のため一時停止しました")
+    }
+    LaunchedEffect(isPlaying, videoUnavailable, activeCompareMode, loopEnabled, loopRange, record?.id) {
+        val activeRec = record
+        val canTrackPlayback = isPlaying && !videoUnavailable && !activeCompareMode
+        if (!canTrackPlayback || activeRec == null) return@LaunchedEffect
+        val clipEnd = FormCheckTrailLogic.effectiveClipEndMs(activeRec)
+        val pollMs = if (loopEnabled) 30L else 50L
+        while (true) {
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            val stepResult = advanceSinglePlayback(player, pos, clipEnd, loopEnabled, loopRange)
+            onPositionChanged(stepResult.first)
+            if (stepResult.second) {
+                onStopped()
+                break
+            }
+            delay(pollMs)
+        }
+    }
+}
+
+
+

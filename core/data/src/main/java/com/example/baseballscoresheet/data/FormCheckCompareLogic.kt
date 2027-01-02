@@ -88,6 +88,69 @@ object FormCheckCompareLogic {
             )
         }
     }
+
+    /**
+     * 着地（投球）またはインパクト（打撃）を基準にした既定の A-B ループ区間を返す。
+     */
+    fun resolveDefaultLoopRange(
+        diagnosis: FormCheckDiagnosis,
+        durationMs: Long
+    ): FormCheckLoopRange {
+        val safeDur = durationMs.coerceAtLeast(1L)
+        val anchorMs = resolveAutoAlignKeyFrameMs(diagnosis).coerceIn(0L, safeDur)
+        val (beforeMs, afterMs) = when (diagnosis.mode) {
+            FormCheckMode.PITCHING -> 700L to 600L
+            FormCheckMode.BATTING -> 600L to 500L
+        }
+        var startMs = (anchorMs - beforeMs).coerceIn(0L, safeDur)
+        var endMs = (anchorMs + afterMs).coerceIn(0L, safeDur)
+        if (endMs - startMs < 300L) {
+            val minSpan = 300L.coerceAtMost(safeDur)
+            endMs = (startMs + minSpan).coerceAtMost(safeDur)
+            startMs = (endMs - minSpan).coerceAtLeast(0L)
+        }
+        return FormCheckLoopRange(startMs = startMs, endMs = endMs)
+    }
+
+    /**
+     * A点（開始時刻）を更新し、B点との最小間隔が保たれるよう安全に自動補正する。
+     */
+    fun updateLoopStart(
+        current: FormCheckLoopRange,
+        newStartMs: Long,
+        durationMs: Long
+    ): FormCheckLoopRange {
+        val safeDur = durationMs.coerceAtLeast(1L)
+        var startMs = newStartMs.coerceIn(0L, safeDur)
+        var endMs = current.endMs.coerceIn(0L, safeDur)
+        if (startMs >= endMs - 200L) {
+            endMs = (startMs + 500L).coerceAtMost(safeDur)
+            if (endMs - startMs < 200L) {
+                startMs = (endMs - 200L).coerceAtLeast(0L)
+            }
+        }
+        return FormCheckLoopRange(startMs = startMs, endMs = endMs)
+    }
+
+    /**
+     * B点（終了時刻）を更新し、A点との最小間隔が保たれるよう安全に自動補正する。
+     */
+    fun updateLoopEnd(
+        current: FormCheckLoopRange,
+        newEndMs: Long,
+        durationMs: Long
+    ): FormCheckLoopRange {
+        val safeDur = durationMs.coerceAtLeast(1L)
+        var startMs = current.startMs.coerceIn(0L, safeDur)
+        var endMs = newEndMs.coerceIn(0L, safeDur)
+        if (endMs <= startMs + 200L) {
+            startMs = (endMs - 500L).coerceAtLeast(0L)
+            if (endMs - startMs < 200L) {
+                endMs = (startMs + 200L).coerceAtMost(safeDur)
+            }
+        }
+        return FormCheckLoopRange(startMs = startMs, endMs = endMs)
+    }
 }
 
 /** `RESIZE_MODE_FIT` で描画される映像領域の矩形座標。 */
@@ -97,3 +160,10 @@ data class VideoFitRect(
     val drawWidth: Float,
     val drawHeight: Float
 )
+
+/** A-B 区間ループ再生の開始・終了時刻（ミリ秒）。 */
+data class FormCheckLoopRange(
+    val startMs: Long,
+    val endMs: Long
+)
+

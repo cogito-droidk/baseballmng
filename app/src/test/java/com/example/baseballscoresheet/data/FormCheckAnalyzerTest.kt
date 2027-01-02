@@ -266,6 +266,180 @@ class FormCheckAnalyzerTest {
         assertEquals(180f, fallback.drawHeight, 0.01f)
     }
 
+    @Test
+    fun trailLogic_computeAutoTrimWindow_shortVideoNotTrimmed() {
+        val window = FormCheckTrailLogic.computeAutoTrimWindow(
+            coarseFrames = emptyList(),
+            totalDurationMs = 6_000L,
+            mode = FormCheckMode.PITCHING
+        )
+        assertEquals(0L, window.startMs)
+        assertEquals(6_000L, window.endMs)
+        assertEquals(null, window.peakMs)
+        assertEquals(false, window.isTrimmed)
+    }
+
+    @Test
+    fun trailLogic_computeAutoTrimWindow_pitchingAndBattingWindowsAndClamping() {
+        // 20秒動画、10,000ms に手首移動速度ピークを配置
+        val coarseFrames = listOf(
+            PoseFrame(9_500L, mapOf(FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.20f, 0.50f))),
+            PoseFrame(9_750L, mapOf(FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.22f, 0.50f))),
+            PoseFrame(10_000L, mapOf(FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.82f, 0.25f))),
+            PoseFrame(10_250L, mapOf(FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.83f, 0.26f)))
+        )
+
+        val pitching = FormCheckTrailLogic.computeAutoTrimWindow(coarseFrames, 20_000L, FormCheckMode.PITCHING)
+        assertEquals(true, pitching.isTrimmed)
+        assertEquals(10_000L, pitching.peakMs)
+        assertEquals(7_500L, pitching.startMs)
+        assertEquals(11_500L, pitching.endMs)
+
+        val batting = FormCheckTrailLogic.computeAutoTrimWindow(coarseFrames, 20_000L, FormCheckMode.BATTING)
+        assertEquals(true, batting.isTrimmed)
+        assertEquals(10_000L, batting.peakMs)
+        assertEquals(8_000L, batting.startMs)
+        assertEquals(11_500L, batting.endMs)
+
+        // 先頭付近のピークは 0ms でクランプ
+        val earlyFrames = listOf(
+            PoseFrame(200L, mapOf(FormCheckLandmarks.LEFT_WRIST to PosePoint(0.2f, 0.5f))),
+            PoseFrame(500L, mapOf(FormCheckLandmarks.LEFT_WRIST to PosePoint(0.8f, 0.2f)))
+        )
+        val clampedLow = FormCheckTrailLogic.computeAutoTrimWindow(earlyFrames, 12_000L, FormCheckMode.PITCHING)
+        assertEquals(0L, clampedLow.startMs)
+        assertEquals(2_000L, clampedLow.endMs)
+
+        // 末尾付近のピークは totalDurationMs でクランプ
+        val lateFrames = listOf(
+            PoseFrame(11_500L, mapOf(FormCheckLandmarks.LEFT_WRIST to PosePoint(0.2f, 0.5f))),
+            PoseFrame(11_800L, mapOf(FormCheckLandmarks.LEFT_WRIST to PosePoint(0.8f, 0.2f)))
+        )
+        val clampedHigh = FormCheckTrailLogic.computeAutoTrimWindow(lateFrames, 12_000L, FormCheckMode.BATTING)
+        assertEquals(9_800L, clampedHigh.startMs)
+        assertEquals(12_000L, clampedHigh.endMs)
+    }
+
+    @Test
+    fun trailLogic_buildWristTrailPoints_selectsDominantWristAndFiltersWindow() {
+        val frames = listOf(
+            PoseFrame(
+                timeMs = 100L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.LEFT_WRIST to PosePoint(0.10f, 0.50f),
+                    FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.50f, 0.50f)
+                )
+            ),
+            PoseFrame(
+                timeMs = 500L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.LEFT_WRIST to PosePoint(0.40f, 0.30f),
+                    FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.51f, 0.50f)
+                )
+            ),
+            PoseFrame(
+                timeMs = 800L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.LEFT_WRIST to PosePoint(0.70f, 0.20f),
+                    FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.52f, 0.50f)
+                )
+            ),
+            PoseFrame(
+                timeMs = 1_100L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.LEFT_WRIST to PosePoint(0.90f, 0.25f),
+                    FormCheckLandmarks.RIGHT_WRIST to PosePoint(0.53f, 0.50f)
+                )
+            )
+        )
+
+        val trail = FormCheckTrailLogic.buildWristTrailPoints(frames, currentTimeMs = 1_100L, windowMs = 600L)
+        // windowMs=600 -> 500..1100 の3点、移動量の大きい左腕（LEFT_WRIST）が選ばれる
+        assertEquals(3, trail.size)
+        assertEquals(0.40f, trail[0].x, 0.001f)
+        assertEquals(0.0f, trail[0].ageFraction, 0.001f)
+        assertEquals(0.70f, trail[1].x, 0.001f)
+        assertEquals(0.5f, trail[1].ageFraction, 0.001f)
+        assertEquals(0.90f, trail[2].x, 0.001f)
+        assertEquals(1.0f, trail[2].ageFraction, 0.001f)
+    }
+
+    @Test
+    fun loopLogic_resolveDefaultLoopRange_pitchingBattingAndClamping() {
+        val pitchingItem = FormCheckItemResult(
+            key = "pitching_top_complete",
+            title = "着地時のトップ完成",
+            rating = FormCheckRating.OK,
+            summary = "ok",
+            coachingCue = "cue",
+            keyFrameMs = 2_000L,
+            priority = 2
+        )
+        val pitchingDiag = FormCheckDiagnosis(
+            mode = FormCheckMode.PITCHING,
+            focusItem = pitchingItem,
+            items = listOf(pitchingItem)
+        )
+        val pRange = FormCheckCompareLogic.resolveDefaultLoopRange(pitchingDiag, durationMs = 5_000L)
+        assertEquals(1_300L, pRange.startMs)
+        assertEquals(2_600L, pRange.endMs)
+
+        val battingItem = pitchingItem.copy(key = "batting_axis", keyFrameMs = 2_000L)
+        val battingDiag = FormCheckDiagnosis(
+            mode = FormCheckMode.BATTING,
+            focusItem = battingItem,
+            items = listOf(battingItem)
+        )
+        val bRange = FormCheckCompareLogic.resolveDefaultLoopRange(battingDiag, durationMs = 5_000L)
+        assertEquals(1_400L, bRange.startMs)
+        assertEquals(2_500L, bRange.endMs)
+
+        // 先頭クランプ
+        val earlyDiag = FormCheckDiagnosis(
+            mode = FormCheckMode.PITCHING,
+            focusItem = pitchingItem.copy(keyFrameMs = 100L),
+            items = listOf(pitchingItem.copy(keyFrameMs = 100L))
+        )
+        val earlyRange = FormCheckCompareLogic.resolveDefaultLoopRange(earlyDiag, durationMs = 2_000L)
+        assertEquals(0L, earlyRange.startMs)
+        assertEquals(700L, earlyRange.endMs)
+
+        // 末尾クランプ（最小300ms確保）
+        val lateDiag = FormCheckDiagnosis(
+            mode = FormCheckMode.BATTING,
+            focusItem = battingItem.copy(keyFrameMs = 1_950L),
+            items = listOf(battingItem.copy(keyFrameMs = 1_950L))
+        )
+        val lateRange = FormCheckCompareLogic.resolveDefaultLoopRange(lateDiag, durationMs = 2_000L)
+        assertEquals(1_350L, lateRange.startMs)
+        assertEquals(2_000L, lateRange.endMs)
+    }
+
+    @Test
+    fun loopLogic_updateLoopStartAndEnd_autoAdjustsWhenInverted() {
+        val initial = FormCheckLoopRange(startMs = 1_000L, endMs = 2_000L)
+
+        // A >= B - 200ms のとき B を +500ms へ自動調整
+        val movedStart = FormCheckCompareLogic.updateLoopStart(initial, newStartMs = 1_900L, durationMs = 5_000L)
+        assertEquals(1_900L, movedStart.startMs)
+        assertEquals(2_400L, movedStart.endMs)
+
+        // 末尾張り付き時は A を手前に戻す
+        val endClamped = FormCheckCompareLogic.updateLoopStart(initial, newStartMs = 4_950L, durationMs = 5_000L)
+        assertEquals(4_800L, endClamped.startMs)
+        assertEquals(5_000L, endClamped.endMs)
+
+        // B <= A + 200ms のとき A を -500ms へ自動調整
+        val movedEnd = FormCheckCompareLogic.updateLoopEnd(initial, newEndMs = 1_100L, durationMs = 5_000L)
+        assertEquals(600L, movedEnd.startMs)
+        assertEquals(1_100L, movedEnd.endMs)
+
+        // 先頭張り付き時は B を後ろへ押し出す
+        val startClamped = FormCheckCompareLogic.updateLoopEnd(initial, newEndMs = 50L, durationMs = 5_000L)
+        assertEquals(0L, startClamped.startMs)
+        assertEquals(200L, startClamped.endMs)
+    }
+
     private fun buildSampleFrames(count: Int): List<PoseFrame> =
         (0 until count).map { i ->
             val t = i * 67L
