@@ -51,4 +51,49 @@ object FormCheckCompareLogic {
         previous == FormCheckRating.FOCUS && current == FormCheckRating.OK -> "前進！"
         else -> null
     }
+
+    /**
+     * `AspectRatioFrameLayout.RESIZE_MODE_FIT` と一致する映像描画矩形を算出する。
+     * 黒帯（レターボックス／ピラーボックス）を除いた実際の映像表示領域を返す。
+     */
+    fun computeVideoFitRect(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        videoAspectRatio: Float?
+    ): VideoFitRect {
+        if (canvasWidth <= 0f || canvasHeight <= 0f) {
+            return VideoFitRect(0f, 0f, 0f, 0f)
+        }
+        val canvasAspect = canvasWidth / canvasHeight
+        val vAspect = videoAspectRatio?.takeIf { it > 0.01f } ?: canvasAspect
+        return if (vAspect > canvasAspect) {
+            // 上下に黒帯（レターボックス）
+            val drawWidth = canvasWidth
+            val drawHeight = canvasWidth / vAspect
+            VideoFitRect(
+                offsetX = 0f,
+                offsetY = (canvasHeight - drawHeight) / 2f,
+                drawWidth = drawWidth,
+                drawHeight = drawHeight
+            )
+        } else {
+            // 左右に黒帯（ピラーボックス）
+            val drawHeight = canvasHeight
+            val drawWidth = canvasHeight * vAspect
+            VideoFitRect(
+                offsetX = (canvasWidth - drawWidth) / 2f,
+                offsetY = 0f,
+                drawWidth = drawWidth,
+                drawHeight = drawHeight
+            )
+        }
+    }
 }
+
+/** `RESIZE_MODE_FIT` で描画される映像領域の矩形座標。 */
+data class VideoFitRect(
+    val offsetX: Float,
+    val offsetY: Float,
+    val drawWidth: Float,
+    val drawHeight: Float
+)
