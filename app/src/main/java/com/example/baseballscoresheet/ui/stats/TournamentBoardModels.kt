@@ -165,7 +165,9 @@ object TournamentBoardHelpers {
             myTeamId = myTeamId
         )
         return games.mapNotNull { game ->
-            if (!game.isFinished && game.manualStats == null) return@mapNotNull null
+            val manual = game.manualStats
+            if (manual == null && !game.isFinished) return@mapNotNull null
+            if (manual != null && manual.gameCountOverride != 1) return@mapNotNull null
             val summary = summaries[game.id] ?: return@mapNotNull null
             val myScore = summary.myTeamScore ?: return@mapNotNull null
             val oppScore = summary.opponentScore ?: return@mapNotNull null

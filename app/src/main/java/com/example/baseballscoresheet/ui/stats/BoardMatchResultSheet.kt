@@ -298,8 +298,22 @@ fun BoardMatchResultSheet(
                         valueText = "${scoreA}点",
                         canDecrement = scoreA > 0,
                         canIncrement = scoreA < 99,
-                        onDecrement = { scoreA = (scoreA - 1).coerceAtLeast(0); linkedGameId = null },
-                        onIncrement = { scoreA = (scoreA + 1).coerceAtMost(99); linkedGameId = null }
+                        onDecrement = {
+                            scoreA = (scoreA - 1).coerceAtLeast(0)
+                            linkedGameId = null
+                            if (scoreA != scoreB && isLotteryWin) {
+                                isLotteryWin = false
+                                status = BoardMatchStatus.FINAL
+                            }
+                        },
+                        onIncrement = {
+                            scoreA = (scoreA + 1).coerceAtMost(99)
+                            linkedGameId = null
+                            if (scoreA != scoreB && isLotteryWin) {
+                                isLotteryWin = false
+                                status = BoardMatchStatus.FINAL
+                            }
+                        }
                     )
                 }
                 Row(
@@ -319,11 +333,25 @@ fun BoardMatchResultSheet(
                         valueText = "${scoreB}点",
                         canDecrement = scoreB > 0,
                         canIncrement = scoreB < 99,
-                        onDecrement = { scoreB = (scoreB - 1).coerceAtLeast(0); linkedGameId = null },
-                        onIncrement = { scoreB = (scoreB + 1).coerceAtMost(99); linkedGameId = null }
+                        onDecrement = {
+                            scoreB = (scoreB - 1).coerceAtLeast(0)
+                            linkedGameId = null
+                            if (scoreA != scoreB && isLotteryWin) {
+                                isLotteryWin = false
+                                status = BoardMatchStatus.FINAL
+                            }
+                        },
+                        onIncrement = {
+                            scoreB = (scoreB + 1).coerceAtMost(99)
+                            linkedGameId = null
+                            if (scoreA != scoreB && isLotteryWin) {
+                                isLotteryWin = false
+                                status = BoardMatchStatus.FINAL
+                            }
+                        }
                     )
                 }
-                if (board.type == TournamentBoardType.BRACKET && (scoreA == scoreB || isLotteryWin)) {
+                if (scoreA == scoreB || isLotteryWin) {
                     Text(
                         text = "同点時の勝者（抽選勝ち）を選択できます",
                         style = MaterialTheme.typography.labelSmall,

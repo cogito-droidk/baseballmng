@@ -738,7 +738,11 @@ class DefaultDataRepository(
                     .filter { it.gameId == targetGameId }
                     .mapNotNull { lineup ->
                         val mappedTeamId = teamIdMap[lineup.teamId] ?: return@mapNotNull null
-                        val mappedPlayerId = playerIdMap[lineup.playerId] ?: return@mapNotNull null
+                        val mappedPlayerId = if (lineup.playerId < 0L) {
+                            lineup.playerId
+                        } else {
+                            playerIdMap[lineup.playerId] ?: return@mapNotNull null
+                        }
                         lineup.copy(
                             gameId = newGameId,
                             teamId = mappedTeamId,

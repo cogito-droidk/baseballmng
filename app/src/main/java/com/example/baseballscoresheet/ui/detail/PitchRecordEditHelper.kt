@@ -803,7 +803,9 @@ object PitchRecordEditHelper {
                     secondaryErrorFielder = null,
                     runnerMovements = emptyList(),
                     runnerStatusBefore = currentStatus,
-                    runnerStatusAfter = currentStatus
+                    runnerStatusAfter = currentStatus,
+                    isPending = false,
+                    memo = ""
                 )
                 if (neutralized != rec) {
                     changed.add(neutralized)
