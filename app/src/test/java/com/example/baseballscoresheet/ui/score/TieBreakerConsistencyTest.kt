@@ -1,5 +1,6 @@
 package com.example.baseballscoresheet.ui.score
 
+import com.example.baseballscoresheet.data.Game
 import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.PitchRecord
 import com.example.baseballscoresheet.data.PitchingResponsibilityTracker
