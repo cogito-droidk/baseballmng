@@ -259,63 +259,43 @@ internal fun FormCheckTab(
     val pickVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        extractJob?.cancel()
         selectedHistoryId = null; isExtracting = true; extractProgress = 0f
         extractStageLabel = "準備中…"; extractErrorMessage = null; videoUnavailable = false
         val targetMode = selectedMode; val targetPlayerId = selectedPlayerId
-        var launchedJob: Job? = null
-        launchedJob = coroutineScope.launch {
-            try {
-                extractRecordFromVideo(
-                    context = context, uri = uri, mode = targetMode, playerId = targetPlayerId,
-                    onProgress = { progress, stage -> extractProgress = progress; extractStageLabel = stage },
-                    onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
-                    onError = { extractErrorMessage = it; AppToast.show(it) },
-                    onSuccess = { rec ->
-                        modelMissing = false; extractErrorMessage = null
-                        currentRecordsByMode = currentRecordsByMode + (targetMode to rec)
-                        selectedItemKey = rec.diagnosis.focusItem.key
-                        AppToast.show("解析が完了しました（${rec.frames.size}フレーム）")
-                    }
-                )
-            } finally {
-                if (extractJob === launchedJob) {
-                    isExtracting = false
-                    extractJob = null
-                }
-            }
-        }
-        extractJob = launchedJob
+        extractJob = launchCancellableExtraction(
+            scope = coroutineScope, previousJob = extractJob,
+            context = context, uri = uri, mode = targetMode, playerId = targetPlayerId,
+            onProgress = { progress, stage -> extractProgress = progress; extractStageLabel = stage },
+            onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
+            onError = { extractErrorMessage = it; AppToast.show(it) },
+            onSuccess = { rec ->
+                modelMissing = false; extractErrorMessage = null
+                currentRecordsByMode = currentRecordsByMode + (targetMode to rec)
+                selectedItemKey = rec.diagnosis.focusItem.key
+                AppToast.show("解析が完了しました（${rec.frames.size}フレーム）")
+            },
+            onFinished = { job -> if (extractJob === job) { isExtracting = false; extractJob = null } }
+        )
     }
 
     val pickCompareVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        compareExtractJob?.cancel()
         isExtractingCompare = true; compareExtractProgress = 0f; extractStageLabel = "比較動画を解析中…"; extractErrorMessage = null
         val targetMode = selectedMode
-        var launchedJob: Job? = null
-        launchedJob = coroutineScope.launch {
-            try {
-                extractRecordFromVideo(
-                    context = context, uri = uri, mode = targetMode, playerId = null,
-                    onProgress = { progress, stage -> compareExtractProgress = progress; extractStageLabel = stage },
-                    onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
-                    onError = { extractErrorMessage = it; AppToast.show(it) },
-                    onSuccess = { rec ->
-                        modelMissing = false; extractErrorMessage = null
-                        customCompareRecord = rec; compareMode = true
-                        AppToast.show("比較動画を読み込みました（${rec.frames.size}フレーム）")
-                    }
-                )
-            } finally {
-                if (compareExtractJob === launchedJob) {
-                    isExtractingCompare = false
-                    compareExtractJob = null
-                }
-            }
-        }
-        compareExtractJob = launchedJob
+        compareExtractJob = launchCancellableExtraction(
+            scope = coroutineScope, previousJob = compareExtractJob,
+            context = context, uri = uri, mode = targetMode, playerId = null,
+            onProgress = { progress, stage -> compareExtractProgress = progress; extractStageLabel = stage },
+            onModelMissing = { modelMissing = true; AppToast.show("モデルファイルが見つかりません") },
+            onError = { extractErrorMessage = it; AppToast.show(it) },
+            onSuccess = { rec ->
+                modelMissing = false; extractErrorMessage = null
+                customCompareRecord = rec; compareMode = true
+                AppToast.show("比較動画を読み込みました（${rec.frames.size}フレーム）")
+            },
+            onFinished = { job -> if (compareExtractJob === job) { isExtractingCompare = false; compareExtractJob = null } }
+        )
     }
 
     DisposableEffect(Unit) {
@@ -443,6 +423,31 @@ internal fun FormCheckTab(
             onDismiss = { deleteTarget = null }
         )
     }
+}
+
+private fun launchCancellableExtraction(
+    scope: kotlinx.coroutines.CoroutineScope,
+    previousJob: Job?,
+    context: android.content.Context,
+    uri: Uri,
+    mode: FormCheckMode,
+    playerId: Long?,
+    onProgress: (Float, String) -> Unit,
+    onModelMissing: () -> Unit,
+    onError: (String) -> Unit,
+    onSuccess: (FormCheckRecord) -> Unit,
+    onFinished: (Job) -> Unit
+): Job {
+    previousJob?.cancel()
+    lateinit var launched: Job
+    launched = scope.launch {
+        try {
+            extractRecordFromVideo(context, uri, mode, playerId, onProgress, onModelMissing, onError, onSuccess)
+        } finally {
+            onFinished(launched)
+        }
+    }
+    return launched
 }
 
 private suspend fun extractRecordFromVideo(

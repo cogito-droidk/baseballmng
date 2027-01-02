@@ -481,14 +481,18 @@ internal class BackupCoordinator(
 
             onBeforeFinalize?.invoke()
             true
-        } catch (ce: kotlinx.coroutines.CancellationException) {
-            restoreSnapshot(snapshot)
-            throw ce
         } catch (e: Exception) {
-            val rollbackFailures = restoreSnapshot(snapshot)
-            failWithRollback(e.message ?: "バックアップ復元に失敗しました", rollbackFailures)
+            handleImportFailure(snapshot, e)
         }
         }
+    }
+
+    private suspend fun handleImportFailure(snapshot: AppBackupData, e: Exception): Boolean {
+        val rollbackFailures = restoreSnapshot(snapshot)
+        if (e is kotlinx.coroutines.CancellationException) {
+            throw e
+        }
+        return failWithRollback(e.message ?: "バックアップ復元に失敗しました", rollbackFailures)
     }
 
     private fun <T> dedupeLegacyByNonZeroId(items: List<T>, idSelector: (T) -> Long): List<T> {
