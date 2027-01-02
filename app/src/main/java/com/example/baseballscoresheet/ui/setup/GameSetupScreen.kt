@@ -361,19 +361,31 @@ fun GameSetupScreen(
     }
     var quickOpponentDirty by remember { mutableStateOf(false) }
 
-    val opponentLineupSnapshotKey = remember(opponentLineup.toList(), allPlayers, opponentPlanId) {
+    val opponentAllPlanLineups = remember(dbLineups, opponentPlanId) {
+        dbLineups
+            .filter { it.gameId == opponentPlanId }
+            .sortedWith(
+                compareBy<GameLineup>(
+                    { if (!it.isDefenseOnly && it.battingOrder > 0) 0 else if (it.isDefenseOnly) 1 else 2 },
+                    { if (it.battingOrder > 0) it.battingOrder else Int.MAX_VALUE },
+                    { it.playerId }
+                )
+            )
+    }
+
+    val opponentLineupSnapshotKey = remember(opponentAllPlanLineups, allPlayers, opponentPlanId) {
         val playersById = allPlayers.associateBy { it.id }
-        val slots = opponentLineup.joinToString("|") { slot ->
+        val slots = opponentAllPlanLineups.joinToString("|") { slot ->
             val p = playersById[slot.playerId]
-            "${slot.battingOrder}:${slot.playerId}:${slot.position}:${slot.guestDisplayName.orEmpty()}:${p?.name.orEmpty()}:${p?.defaultUniformNumber ?: Player.UNIFORM_NUMBER_NONE}"
+            "${slot.battingOrder}:${slot.isDefenseOnly}:${slot.playerId}:${slot.position}:${slot.guestDisplayName.orEmpty()}:${p?.name.orEmpty()}:${p?.defaultUniformNumber ?: Player.UNIFORM_NUMBER_NONE}"
         }
         "$opponentPlanId#$slots"
     }
 
     LaunchedEffect(opponentLineupSnapshotKey, positions.size) {
-        if (opponentLineup.isNotEmpty()) {
+        if (opponentAllPlanLineups.isNotEmpty()) {
             quickOpponentRows = OpponentQuickLineupLogic.fromLineup(
-                lineup = opponentLineup.toList(),
+                lineup = opponentAllPlanLineups,
                 allPlayers = allPlayers,
                 minRows = positions.size
             )
@@ -384,12 +396,12 @@ fun GameSetupScreen(
     }
 
     // クイック入力行をDBの Player / GameLineup として永続化
+    // 控え・助っ人守備も quickOpponentRows 側で直接管理するため existingBench は引き継がない（削除反映）
     suspend fun persistQuickOpponentLineup(
         teamId: Long,
         teamName: String,
         teamAbbr: String,
-        planId: Long,
-        existingBench: List<GameLineup> = emptyList()
+        planId: Long
     ): List<GameLineup> {
         val resolved = OpponentQuickLineupLogic.resolveForSave(
             rows = quickOpponentRows,
@@ -399,7 +411,7 @@ fun GameSetupScreen(
             planId = planId,
             existingPlayers = allPlayers,
             defaultPositions = positions,
-            existingBench = existingBench
+            existingBench = emptyList()
         )
         resolved.playersToUpsert.forEach { player ->
             repository.insertPlayer(player)
@@ -435,13 +447,11 @@ fun GameSetupScreen(
                 val planId = if (isTop) visitorPlanId else homePlanId
                 val current = dbLineups.filter { it.gameId == planId }
                 if (shouldPersistQuickOpponent(isTop == isOpponentTop, current.isNotEmpty())) {
-                    val bench = current.filter { it.isDefenseOnly || it.battingOrder <= 0 }
                     persistQuickOpponentLineup(
                         teamId = tid,
                         teamName = tName,
                         teamAbbr = tAbbr,
-                        planId = planId,
-                        existingBench = bench
+                        planId = planId
                     )
                 } else if (current.isEmpty()) {
                     createTemporaryLineup(tid, tName, planId)
@@ -542,8 +552,7 @@ fun GameSetupScreen(
                         teamId = finalVisitorId,
                         teamName = finalVisitorName,
                         teamAbbr = visitorTeamAbbr,
-                        planId = visitorPlanId,
-                        existingBench = visitorBench
+                        planId = visitorPlanId
                     )
                 } else if (visitorStarters.isNotEmpty()) {
                     visitorStarters + visitorBench
@@ -563,8 +572,7 @@ fun GameSetupScreen(
                         teamId = finalHomeId,
                         teamName = finalHomeName,
                         teamAbbr = homeTeamAbbr,
-                        planId = homePlanId,
-                        existingBench = homeBench
+                        planId = homePlanId
                     )
                 } else if (homeStarters.isNotEmpty()) {
                     homeStarters + homeBench
@@ -894,6 +902,18 @@ fun GameSetupScreen(
                             },
                             onQuickAddRow = {
                                 quickOpponentRows = OpponentQuickLineupLogic.appendRow(quickOpponentRows)
+                                quickOpponentDirty = true
+                            },
+                            onQuickAddBenchRow = {
+                                quickOpponentRows = OpponentQuickLineupLogic.appendBenchRow(quickOpponentRows)
+                                quickOpponentDirty = true
+                            },
+                            onQuickAddDefenseOnlyRow = {
+                                quickOpponentRows = OpponentQuickLineupLogic.appendDefenseOnlyRow(quickOpponentRows)
+                                quickOpponentDirty = true
+                            },
+                            onQuickRemoveRow = { index ->
+                                quickOpponentRows = OpponentQuickLineupLogic.removeRowAt(quickOpponentRows, index)
                                 quickOpponentDirty = true
                             },
                             onCreateOpponentTempOrder = {

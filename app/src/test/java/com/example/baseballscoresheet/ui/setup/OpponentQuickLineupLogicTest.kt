@@ -159,4 +159,137 @@ class OpponentQuickLineupLogicTest {
         assertEquals("別名選手", resolved.playersToUpsert.first { it.id == resolved.lineups[1].playerId }.name)
         assertEquals(22, resolved.playersToUpsert.first { it.id == resolved.lineups[1].playerId }.defaultUniformNumber)
     }
+
+    @Test
+    fun appendAndRemoveBenchDefenseOnlyAndExtraStarterRows() {
+        var rows = OpponentQuickLineupLogic.createEmptyRows(9)
+        rows = OpponentQuickLineupLogic.appendBenchRow(rows)
+        rows = OpponentQuickLineupLogic.appendDefenseOnlyRow(rows)
+        rows = OpponentQuickLineupLogic.appendRow(rows)
+
+        // グループ順: STARTER(1..10) -> DEFENSE_ONLY -> BENCH
+        val starters = rows.filter { it.role == QuickOpponentRole.STARTER }
+        assertEquals((1..10).toList(), starters.map { it.battingOrder })
+        assertEquals(1, rows.count { it.role == QuickOpponentRole.DEFENSE_ONLY })
+        assertEquals(1, rows.count { it.role == QuickOpponentRole.BENCH })
+        assertTrue(OpponentQuickLineupLogic.hasAnyInput(rows))
+
+        // 削除可否チェック
+        assertFalse(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 9 }))
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.battingOrder == 10 }))
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.role == QuickOpponentRole.DEFENSE_ONLY }))
+        assertTrue(OpponentQuickLineupLogic.canRemoveRow(rows.first { it.role == QuickOpponentRole.BENCH }))
+
+        // 助っ人・控え・10番スタメンを削除
+        rows = OpponentQuickLineupLogic.removeRowAt(rows, rows.indexOfFirst { it.role == QuickOpponentRole.DEFENSE_ONLY })
+        assertEquals(0, rows.count { it.role == QuickOpponentRole.DEFENSE_ONLY })
+        rows = OpponentQuickLineupLogic.removeRowAt(rows, rows.indexOfFirst { it.role == QuickOpponentRole.BENCH })
+        assertEquals(0, rows.count { it.role == QuickOpponentRole.BENCH })
+        rows = OpponentQuickLineupLogic.removeRowAt(rows, rows.indexOfFirst { it.battingOrder == 10 })
+        assertEquals(9, rows.size)
+
+        // 途中のSTARTER削除時は1から振り直す
+        val renumbered = OpponentQuickLineupLogic.removeRowAt(rows, 1)
+        assertEquals((1..8).toList(), renumbered.map { it.battingOrder })
+    }
+
+    @Test
+    fun fromLineupAndResolveForSave_roundTripsStartersDefenseOnlyAndBench() {
+        val players = listOf(
+            Player(1L, 50L, "投手1", "", 1, "右投右打", "ピッチャー", isTemporary = true),
+            Player(2L, 50L, "捕手2", "", 2, "右投右打", "キャッチャー", isTemporary = true),
+            Player(3L, 50L, "助っ人太郎", "", 99, "右投右打", "ライト", isTemporary = true),
+            Player(4L, 50L, "控え花子", "", 15, "右投右打", "控え", isTemporary = true)
+        )
+        val originalLineup = listOf(
+            GameLineup(100L, 1L, 50L, battingOrder = 1, position = "ピッチャー", isStarter = true, isDefenseOnly = false),
+            GameLineup(100L, 2L, 50L, battingOrder = 2, position = "キャッチャー", isStarter = true, isDefenseOnly = false),
+            GameLineup(100L, 3L, 50L, battingOrder = 0, position = "ライト", isStarter = true, isDefenseOnly = true, guestDisplayName = "助っ人太郎"),
+            GameLineup(100L, 4L, 50L, battingOrder = 0, position = "控え", isStarter = false, isDefenseOnly = false)
+        )
+
+        val rows = OpponentQuickLineupLogic.fromLineup(originalLineup, players, minRows = 9)
+        assertEquals(11, rows.size)
+        val defenseRow = rows.single { it.role == QuickOpponentRole.DEFENSE_ONLY }
+        assertEquals("助っ人太郎", defenseRow.name)
+        assertEquals("99", defenseRow.uniformNumberText)
+        assertEquals("ライト", defenseRow.position)
+
+        val benchRow = rows.single { it.role == QuickOpponentRole.BENCH }
+        assertEquals("控え花子", benchRow.name)
+        assertEquals("15", benchRow.uniformNumberText)
+        assertEquals("控え", benchRow.position)
+
+        // 空の控え行・助っ人守備行を追加して保存
+        val withExtra = OpponentQuickLineupLogic.appendBenchRow(
+            OpponentQuickLineupLogic.appendDefenseOnlyRow(rows)
+        )
+        val resolved = OpponentQuickLineupLogic.resolveForSave(
+            rows = withExtra,
+            teamId = 50L,
+            teamAbbr = "虎",
+            teamName = "タイガース",
+            planId = 100L,
+            existingPlayers = players,
+            defaultPositions = PositionUtils.standardPositions,
+            existingBench = listOf(originalLineup.last()), // 重複しないことを確認
+            idSeed = 3000L
+        )
+        assertEquals(13, resolved.lineups.size)
+        assertEquals(1, resolved.lineups.count { it.playerId == 4L })
+
+        val defenseLines = resolved.lineups.filter { it.isDefenseOnly }
+        assertEquals(2, defenseLines.size)
+        assertTrue(defenseLines.all { it.battingOrder == 0 && it.isStarter })
+        assertEquals("助っ人太郎", defenseLines[0].guestDisplayName)
+        assertEquals("", defenseLines[1].guestDisplayName)
+
+        val benchLines = resolved.lineups.filter { !it.isDefenseOnly && it.battingOrder == 0 }
+        assertEquals(2, benchLines.size)
+        assertTrue(benchLines.all { it.position == "控え" && !it.isStarter })
+        val secondBenchPlayer = resolved.playersToUpsert.first { it.id == benchLines[1].playerId }
+        assertEquals("虎控#2", secondBenchPlayer.name)
+        assertEquals(Player.UNIFORM_NUMBER_NONE, secondBenchPlayer.defaultUniformNumber)
+
+        val validationError = validateStartingLineup(
+            teamName = "タイガース",
+            teamLineups = resolved.lineups,
+            isTeeBall = false,
+            isTossBall = false
+        )
+        assertNull(validationError)
+    }
+
+    @Test
+    fun resolveForSave_withoutExistingBench_reflectsDeletedBenchAndDefenseOnly() {
+        val players = listOf(
+            Player(1L, 50L, "投手1", "", 1, "右投右打", "ピッチャー", isTemporary = true),
+            Player(2L, 50L, "捕手2", "", 2, "右投右打", "キャッチャー", isTemporary = true),
+            Player(3L, 50L, "助っ人", "", 99, "右投右打", "ライト", isTemporary = true),
+            Player(4L, 50L, "控え", "", 15, "右投右打", "控え", isTemporary = true)
+        )
+        val originalLineup = listOf(
+            GameLineup(100L, 1L, 50L, 1, "ピッチャー", true, isDefenseOnly = false),
+            GameLineup(100L, 2L, 50L, 2, "キャッチャー", true, isDefenseOnly = false),
+            GameLineup(100L, 3L, 50L, 0, "ライト", true, isDefenseOnly = true, guestDisplayName = "助っ人"),
+            GameLineup(100L, 4L, 50L, 0, "控え", false, isDefenseOnly = false)
+        )
+        var rows = OpponentQuickLineupLogic.fromLineup(originalLineup, players, minRows = 9)
+        rows = OpponentQuickLineupLogic.removeRowAt(rows, rows.indexOfFirst { it.role == QuickOpponentRole.DEFENSE_ONLY })
+        rows = OpponentQuickLineupLogic.removeRowAt(rows, rows.indexOfFirst { it.role == QuickOpponentRole.BENCH })
+
+        val resolved = OpponentQuickLineupLogic.resolveForSave(
+            rows = rows,
+            teamId = 50L,
+            teamAbbr = "虎",
+            teamName = "タイガース",
+            planId = 100L,
+            existingPlayers = players,
+            defaultPositions = PositionUtils.standardPositions,
+            existingBench = emptyList(),
+            idSeed = 4000L
+        )
+        assertEquals(9, resolved.lineups.size)
+        assertTrue(resolved.lineups.none { it.playerId == 3L || it.playerId == 4L })
+    }
 }

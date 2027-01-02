@@ -414,6 +414,9 @@ internal fun GameSetupStep3OpponentAndStartContent(
     onQuickNameChange: (index: Int, value: String) -> Unit,
     onQuickPositionChange: (index: Int, value: String) -> Unit,
     onQuickAddRow: () -> Unit,
+    onQuickAddBenchRow: () -> Unit,
+    onQuickAddDefenseOnlyRow: () -> Unit,
+    onQuickRemoveRow: (index: Int) -> Unit,
     onCreateOpponentTempOrder: () -> Unit,
     onOpponentOpenSimulator: () -> Unit,
     onOpponentLoadFromPastGame: () -> Unit,
@@ -514,7 +517,10 @@ internal fun GameSetupStep3OpponentAndStartContent(
                 onUniformChange = onQuickUniformChange,
                 onNameChange = onQuickNameChange,
                 onPositionChange = onQuickPositionChange,
-                onAddRow = onQuickAddRow
+                onAddRow = onQuickAddRow,
+                onAddBenchRow = onQuickAddBenchRow,
+                onAddDefenseOnlyRow = onQuickAddDefenseOnlyRow,
+                onRemoveRow = onQuickRemoveRow
             )
         }
     }
