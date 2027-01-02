@@ -42,8 +42,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.baseballscoresheet.data.Game
+import com.example.baseballscoresheet.data.GameFlowSummary
 import com.example.baseballscoresheet.data.PitchRecord
-import com.example.baseballscoresheet.data.ScorebookConfig
+import com.example.baseballscoresheet.data.ScoreHealthReport
 import com.example.baseballscoresheet.data.Team
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.LocalIsDarkTheme
