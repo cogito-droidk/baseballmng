@@ -123,11 +123,15 @@ object ShareFileHelper {
             for (child in children) {
                 if (child.isDirectory) {
                     walkAndDelete(child, isRoot = false)
-                } else if (child.lastModified() <= cutoff) {
-                    runCatching { child.delete() }
+                } else {
+                    val modified = child.lastModified()
+                    if (modified in 1L..cutoff) {
+                        runCatching { child.delete() }
+                    }
                 }
             }
-            if (!isRoot && (dir.listFiles()?.isEmpty() == true)) {
+            val dirModified = dir.lastModified()
+            if (!isRoot && dirModified in 1L..cutoff && (dir.listFiles()?.isEmpty() == true)) {
                 runCatching { dir.delete() }
             }
         }

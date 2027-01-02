@@ -7,8 +7,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
 
 object BackupCodec {
     private val json = Json {
@@ -24,10 +29,15 @@ object BackupCodec {
         return try {
             val trimmed = jsonString.removePrefix("\uFEFF").trim()
             if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
-            val parsed = json.decodeFromString<AppBackupData>(trimmed)
+            val root = json.parseToJsonElement(trimmed) as? JsonObject ?: return null
+            val version = (root["formatVersion"] as? JsonPrimitive)?.intOrNull ?: return null
+            if (version !in 1..AppBackupData.CURRENT_FORMAT_VERSION) return null
+            val parsed = json.decodeFromJsonElement<AppBackupData>(root)
             if (parsed.formatVersion !in 1..AppBackupData.CURRENT_FORMAT_VERSION) return null
             parsed
-        } catch (e: Exception) {
+        } catch (_: SerializationException) {
+            null
+        } catch (_: IllegalArgumentException) {
             null
         }
     }
