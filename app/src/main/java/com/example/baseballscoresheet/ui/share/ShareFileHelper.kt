@@ -135,7 +135,8 @@ object ShareFileHelper {
                     }
                 }
             }
-            if (!isRoot && (dir.listFiles()?.isEmpty() == true) && (deletedAnyChild || dirModifiedBefore in 1L..cutoff)) {
+            val shouldRemoveEmptyDir = deletedAnyChild || dirModifiedBefore in 1L..cutoff
+            if (!isRoot && shouldRemoveEmptyDir && (dir.listFiles()?.isEmpty() == true)) {
                 runCatching { dir.delete() }
             }
         }
