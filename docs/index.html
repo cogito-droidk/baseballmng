@@ -456,7 +456,7 @@
           <span class="text-xl shrink-0">📶</span>
           <div>
             <p class="font-bold text-slate-900">電波が弱いグラウンドでも安心</p>
-            <p class="text-slate-600 text-xs mt-0.5 leading-relaxed">AI骨格フォームチェックも99トピックのルール図解もアプリ内に同梱。通信量ゼロでサクサク動きます。</p>
+            <p class="text-slate-600 text-xs mt-0.5 leading-relaxed">骨格フォームチェックも99トピックのルール図解もアプリ内に同梱。通信量ゼロでサクサク動きます。</p>
           </div>
         </div>
       </div>
@@ -547,7 +547,7 @@
             <div class="text-[10px] text-slate-400 mt-0.5 truncate">99トピック・オフライン再生</div>
           </button>
           <button type="button" data-exp-tab="form" class="exp-tab-btn px-2.5 py-2.5 rounded-xl text-center border border-slate-700 bg-slate-900/80 text-slate-100 hover:border-turf-400 transition">
-            <div class="font-extrabold text-xs sm:text-sm">🎥 AIフォーム診断</div>
+            <div class="font-extrabold text-xs sm:text-sm">🎥 骨格フォーム診断</div>
             <div class="text-[10px] text-slate-400 mt-0.5 truncate">骨格アニメ・2動画比較・診断</div>
           </button>
         </div>
@@ -1247,7 +1247,7 @@
         <div id="exp-panel-form" class="exp-panel hidden app-card shadow-2xl shadow-black/40 overflow-hidden">
           <div class="bg-turf-700 text-white px-5 sm:px-7 py-3.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-bold text-turf-100">練習ツール ＞ AI骨格フォームチェック（MediaPipe 完全オフライン）</div>
+              <div class="text-xs font-bold text-turf-100">練習ツール ＞ 骨格フォームチェック（MediaPipe 完全オフライン）</div>
               <h3 class="text-base sm:text-lg font-extrabold mt-0.5">🎥 動画を撮るだけ！動く骨格解析・2動画比較＆6項目自動診断</h3>
             </div>
             <div class="flex flex-wrap items-center gap-1.5"><button id="fc-goto-tools-btn" type="button" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-white transition">⚡ 球速・走塁・声出しデモ</button><button type="button" data-pickup-screen="screen-14" class="px-3 py-1 rounded-full bg-amber-400/25 hover:bg-amber-400/35 border border-amber-300/40 text-xs font-bold text-white transition">14 練習ツールの実画面 →</button></div>
@@ -1255,7 +1255,7 @@
           <div class="p-5 sm:p-6 bg-[#e8efe9]">
             <div class="bg-white rounded-2xl border-2 border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs text-slate-600">端末同梱のAIモデルで完全オフライン骨格抽出。点数や偏差値は使わず、<strong>「◎ できている／○ まずまず／💡 意識」</strong>の3段階と声かけアドバイスを提示。スロー再生・コマ送り・<strong>2動画比較（今回 vs 前回）</strong>に対応します。</p>
+                <p class="text-xs text-slate-600">端末同梱の MediaPipe 軽量モデルで完全オフライン骨格検出。点数や偏差値は使わず、<strong>「◎ できている／○ まずまず／💡 意識」</strong>の3段階と声かけアドバイスを提示。<strong>長尺動画の本番自動切り出し・手首軌道トレース・基準ライン（体の軸／肩ライン）</strong>に加え、<strong>2動画比較（インパクト／着地トップ合わせ＆同期ロック）</strong>に対応します。</p>
                 <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button type="button" data-fc-mode="batting" class="fc-mode-btn px-3 py-1 rounded-full text-xs font-extrabold bg-turf-700 text-white transition">⚾ 打撃フォーム</button>
                   <button type="button" data-fc-mode="pitching" class="fc-mode-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">🥎 投球フォーム</button>
@@ -1263,6 +1263,8 @@
                     <button type="button" data-fc-view="single" class="fc-view-btn px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white transition">1動画</button>
                     <button type="button" data-fc-view="compare" class="fc-view-btn px-2.5 py-0.5 rounded-full text-[11px] font-bold text-slate-600 hover:text-slate-900 transition">🆚 2動画比較</button>
                   </div>
+                  <button id="fc-trail-btn" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-50 text-sky-800 border border-sky-300 transition">〰 軌道: ON</button>
+                  <button id="fc-guide-btn" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300 transition">📐 基準: ON</button>
                 </div>
               </div>
               <div class="grid md:grid-cols-12 gap-4 items-start">
@@ -1274,7 +1276,7 @@
                   <div id="fc-stage-wrap" class="grid grid-cols-1 gap-2">
                     <div class="relative rounded-lg bg-slate-950/90 border border-slate-800 overflow-hidden">
                       <div id="fc-left-tag" class="hidden absolute top-1.5 left-2 z-10 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[9px] font-extrabold text-emerald-300">今回（最新）</div>
-                      <svg id="fc-svg-main" viewBox="0 0 220 150" class="w-full h-40 block" aria-label="AI骨格フォームチェックのアニメーション図"></svg>
+                      <svg id="fc-svg-main" viewBox="0 0 220 150" class="w-full h-40 block" aria-label="骨格フォームチェックのアニメーション図"></svg>
                     </div>
                     <div id="fc-compare-box" class="hidden relative rounded-lg bg-slate-950/90 border border-amber-500/40 overflow-hidden">
                       <div class="absolute top-1.5 left-2 z-10 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-extrabold text-amber-300">前回（比較）</div>
@@ -1291,6 +1293,7 @@
                         <button id="fc-play-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold transition">⏸ 停止</button>
                         <button id="fc-step-prev" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition">-1コマ</button>
                         <button id="fc-step-next" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition">+1コマ</button>
+                        <button id="fc-align-btn" type="button" class="px-2 py-1 rounded-lg bg-cyan-900/70 hover:bg-cyan-800 text-cyan-200 font-bold border border-cyan-500/40 transition">🎯 インパクト合わせ</button>
                       </div>
                       <div class="flex items-center gap-1">
                         <button type="button" data-fc-speed="0.25" class="fc-speed-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono font-bold">0.25x</button>
@@ -1442,7 +1445,7 @@
                 <span class="text-turf-700 group-open:rotate-180 transition-transform shrink-0">▼</span>
               </summary>
               <p class="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                <strong>完全無料・広告ゼロ・アプリ内課金なし</strong>です。少年野球チームや個人での非営利利用であれば、期待得点シミュレーターやAI骨格フォームチェック、99トピックのルール図解を含め全14画面を制限なくお使いいただけます。
+                <strong>完全無料・広告ゼロ・アプリ内課金なし</strong>です。少年野球チームや個人での非営利利用であれば、期待得点シミュレーターや骨格フォームチェック、99トピックのルール図解を含め全14画面を制限なくお使いいただけます。
               </p>
             </details>
 
@@ -1609,7 +1612,7 @@
         ],
         points: [
           ['1画面に整理されたホーム＆進行状況バッジ', '記録中の試合数（記録中 N試合バッジ）・進行中の審判カウント・対象期間の勝敗/打率をホーム上でひと目で確認し、1タップで続きから再開できます。'],
-          ['準備・練習と現場計測ツールへ即アクセス', '出欠管理・練習メニュー・スタメン検討・配車設定・ドリルノート・野球ルール図解に加え、チーム管理と現場で使える練習ツール（球速・走塁・声出し・AI骨格フォームチェック）へ迷わず移動できます。'],
+          ['準備・練習と現場計測ツールへ即アクセス', '出欠管理・練習メニュー・スタメン検討・配車設定・ドリルノート・野球ルール図解に加え、チーム管理と現場で使える練習ツール（球速・走塁・声出し・骨格フォームチェック）へ迷わず移動できます。'],
           ['設定・SAF自動バックアップへすぐ到達', '右上の歯車から大会マスタ登録やテーマ切替、SAFローカル自動バックアップ同期へすぐアクセスできます。']
         ],
         related: ['screen-2', 'screen-6', 'screen-12']
@@ -1730,7 +1733,7 @@
           ['実施日の現在時刻ハイライト（「残り○分」＋自動スクロール）', '当日は今やるべきメニューへ自動スクロールし「残り○分」を強調表示。複数班のローテーション計画や定番テンプレート登録に対応します。'],
           ['屋外でも見やすい文字サイズ3段階切替（Aa）', '右上の「Aa」から標準(100%)・やや大(115%)・大(130%)を1タップ切替。日差しの強いグラウンドでも迷いません。'],
           ['出欠からの1タップ取込＆班分け調整', '参加選手・指導者・遅刻早退メモ・体験生を一括反映し、画面上でそのまま班分けを微調整できます。'],
-          ['PDF/画像共有・練習傾向分析＆1画面固定の練習ツール連携', 'ベンチ掲示用PDFやLINE用画像を1タップ出力。練習分析に加え、4種の練習ツール（捕球音自動停止・音量キー対応スピードガン／音量キー走塁ストップウォッチ／声出しデシベル計／MediaPipe完全オフラインのAI骨格フォームチェック＆2動画比較）で現場計測からフォーム改善まで完結します。']
+          ['PDF/画像共有・練習傾向分析＆1画面固定の練習ツール連携', 'ベンチ掲示用PDFやLINE用画像を1タップ出力。練習分析に加え、4種の練習ツール（捕球音自動停止・音量キー対応スピードガン／音量キー走塁ストップウォッチ／声出しデシベル計／MediaPipe完全オフラインの骨格フォームチェック＆2動画比較）で現場計測からフォーム改善まで完結します。']
         ],
         related: ['screen-14', 'screen-6', 'screen-10']
       },
@@ -1856,8 +1859,8 @@
       },
       {
         id: 'screen-14', num: '14', cat: 'prep',
-        title: '練習ツール（球速・走塁・声出し・AIフォーム）',
-        short: '現場計測3種（球速・走塁・声出し）の1画面片手UIに加え、オフラインAI骨格フォームチェック＆2動画比較を搭載。',
+        title: '練習ツール（球速・走塁・声出し・骨格フォーム）',
+        short: '現場計測3種（球速・走塁・声出し）の1画面片手UIに加え、オフライン骨格フォームチェック＆2動画比較を搭載。',
         whenTag: '球速や走塁タイムを測りたい／打撃・投球フォームを動画でチェックしたいとき',
         targets: ['ベンチコーチ', '管理者コーチ', '保護者・選手'],
         exports: ['PB履歴＆走力能力カード反映', '選手別フォーム記録（直近5件）'],
@@ -1867,7 +1870,7 @@
           '子どもの打撃・投球動画をオフラインで骨格解析し、前回動画と並べて成長を確かめたいとき'
         ],
         points: [
-          ['AI骨格フォームチェック＆2動画比較（MediaPipe完全オフライン）', '端末同梱モデルで打撃・投球の骨格を抽出し、6項目3段階診断（◎ できている／○ まずまず／💡 意識）と声かけアドバイスを提示。スロー再生・コマ送り・前回動画との2動画比較（上下／左右）に対応します。'],
+          ['骨格フォームチェック＆2動画比較（MediaPipe完全オフライン）', '端末同梱モデルで打撃・投球の骨格をオフライン検出し、6項目3段階診断と声かけアドバイスを提示。6秒超の長尺動画からの本番自動切り出し、手首軌道トレース、体の軸／肩ライン表示、インパクト／着地トップ自動合わせ＆同期ロック比較に対応します。'],
           ['簡易スピードガン（捕球音自動停止・物理音量キー計測）', '距離プリセット（14m／16m／18.44m／任意）に対応。2タップ／ホールド計測に加え、グラブ捕球音での自動停止や物理音量キーによるハンズフリー計測、PB編集シートを備えます。'],
           ['走塁ストップウォッチ（音量キー対応＆走力評価連携）', '塁間プリセット×コースでタイム・秒速・時速を計測。計測結果は選手能力カードの走力評価へ反映できます。'],
           ['声出しデシベル計＆1画面固定片手UI', '「1人で測る（目標80dB）」／「みんなで測る（目標85dB）」切替に対応。球速・走塁・声出しの3ツールはスクロール不要の1画面固定レイアウトでタブ往復時も状態を保持します。']
@@ -2011,7 +2014,7 @@
       { id: 'screen-7', img: 'images/screens/screen-07.png', top: '現在時刻「残り○分」自動強調', bottom: '屋外でも見やすいAa拡大' },
       { id: 'screen-5', img: 'images/screens/screen-05.png', top: '6軸能力カード＆114種特能', bottom: 'ベイズ平滑化で数値が荒れない' },
       { id: 'screen-11', img: 'images/screens/screen-11.png', top: '99トピックの2D/3D図解内蔵', bottom: '電波なしでもすぐ確認できる' },
-      { id: 'screen-14', img: 'images/screens/screen-14.png', top: 'AI骨格フォーム診断＆2動画比較', bottom: '球速・走塁・声出しも1画面で' }
+      { id: 'screen-14', img: 'images/screens/screen-14.png', top: '骨格フォーム診断＆2動画比較', bottom: '球速・走塁・声出しも1画面で' }
     ];
     let heroIdx = 0, heroTimer = null;
 
@@ -3225,7 +3228,7 @@
       }
     };
     const FC_EDGES = [['head','neck'],['neck','lSh'],['neck','rSh'],['lSh','lEl'],['lEl','lWr'],['rSh','rEl'],['rEl','rWr'],['lSh','lHip'],['rSh','rHip'],['lHip','rHip'],['lHip','lKn'],['lKn','lAn'],['rHip','rKn'],['rKn','rAn']];
-    let fcMode = 'batting', fcView = 'single', fcPlaying = true, fcSpeed = 0.5, fcProgress = 0.72, fcLastTs = 0, fcActiveCue = '';
+    let fcMode = 'batting', fcView = 'single', fcPlaying = true, fcSpeed = 0.5, fcProgress = 0.72, fcLastTs = 0, fcActiveCue = '', fcShowTrail = true, fcShowGuide = true;
 
     function fcLerpFrames(frames, normT) {
       const segs = frames.length - 1;
@@ -3241,8 +3244,35 @@
       return out;
     }
 
-    function fcRenderSvg(svgEl, pts, color, mode) {
+    function fcRenderSvg(svgEl, frames, normT, color, mode) {
       if (!svgEl) return;
+      const pts = fcLerpFrames(frames, normT);
+      let guide = '';
+      if (fcShowGuide) {
+        if (mode === 'batting') {
+          const ax = pts.head[0].toFixed(1);
+          guide = `<line x1="${ax}" y1="20" x2="${ax}" y2="140" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7"/>`;
+        } else {
+          const sy = ((pts.lSh[1] + pts.rSh[1]) / 2).toFixed(1);
+          guide = `<line x1="24" y1="${sy}" x2="196" y2="${sy}" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7"/>`;
+        }
+      }
+      let trail = '';
+      if (fcShowTrail) {
+        const steps = 8;
+        const tPts = [];
+        for (let i = steps; i >= 0; i--) {
+          const st = Math.max(0, normT - i * 0.032);
+          const sp = fcLerpFrames(frames, st);
+          const wx = mode === 'batting' ? (sp.lWr[0] + sp.rWr[0]) / 2 : sp.lWr[0];
+          const wy = mode === 'batting' ? (sp.lWr[1] + sp.rWr[1]) / 2 : sp.lWr[1];
+          tPts.push([wx, wy, 1 - i / (steps + 1)]);
+        }
+        for (let i = 1; i < tPts.length; i++) {
+          const [x1, y1] = tPts[i - 1], [x2, y2, op] = tPts[i];
+          trail += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#38bdf8" stroke-width="${(1.4 + op * 2.4).toFixed(1)}" stroke-linecap="round" opacity="${(op * 0.85).toFixed(2)}"/>`;
+        }
+      }
       const lines = FC_EDGES.map(([a, b]) => `<line x1="${pts[a][0].toFixed(1)}" y1="${pts[a][1].toFixed(1)}" x2="${pts[b][0].toFixed(1)}" y2="${pts[b][1].toFixed(1)}" stroke="${color}" stroke-width="2.8" stroke-linecap="round"/>`).join('');
       const dots = Object.entries(pts).filter(([k]) => k !== 'bat' && k !== 'ball').map(([k, [x, y]]) =>
         k === 'head'
@@ -3257,16 +3287,14 @@
       } else if (mode === 'pitching' && pts.ball) {
         prop = `<circle cx="${pts.ball[0].toFixed(1)}" cy="${pts.ball[1].toFixed(1)}" r="3.6" fill="#ffffff" stroke="#ef4444" stroke-width="1.2"/>`;
       }
-      svgEl.innerHTML = `<line x1="14" y1="140" x2="206" y2="140" stroke="#334155" stroke-width="1.5"/>` + lines + prop + dots;
+      svgEl.innerHTML = `<line x1="14" y1="140" x2="206" y2="140" stroke="#334155" stroke-width="1.5"/>` + guide + trail + lines + prop + dots;
     }
 
     function fcDrawFrame() {
       const d = FC_DATA[fcMode];
-      const selfPts = fcLerpFrames(d.selfFrames, fcProgress);
-      fcRenderSvg(document.getElementById('fc-svg-main'), selfPts, '#34d399', fcMode);
+      fcRenderSvg(document.getElementById('fc-svg-main'), d.selfFrames, fcProgress, '#34d399', fcMode);
       if (fcView === 'compare') {
-        const prevPts = fcLerpFrames(d.prevFrames, fcProgress);
-        fcRenderSvg(document.getElementById('fc-svg-prev'), prevPts, '#fbbf24', fcMode);
+        fcRenderSvg(document.getElementById('fc-svg-prev'), d.prevFrames, fcProgress, '#fbbf24', fcMode);
       }
       const pIdx = Math.min(d.phases.length - 1, Math.floor(fcProgress * d.phases.length));
       const badge = document.getElementById('fc-phase-badge');
@@ -3288,6 +3316,8 @@
       if (stage) stage.textContent = d.stage;
       if (cue) cue.textContent = fcActiveCue || d.defaultCue;
       if (diffBadge) diffBadge.textContent = d.diffLabel;
+      const aBtn = document.getElementById('fc-align-btn');
+      if (aBtn) aBtn.textContent = fcMode === 'batting' ? '🎯 インパクト合わせ' : '🎯 着地トップ合わせ';
       if (wrap && leftTag && compBox) {
         if (fcView === 'compare') {
           wrap.className = 'grid grid-cols-2 gap-2';
@@ -3384,6 +3414,31 @@
       const toolsSub = document.querySelector('[data-prac-sub="tools"]');
       if (pracTab) pracTab.click();
       if (toolsSub) toolsSub.click();
+    });
+    const fcTrailBtn = document.getElementById('fc-trail-btn');
+    if (fcTrailBtn) fcTrailBtn.addEventListener('click', () => {
+      fcShowTrail = !fcShowTrail;
+      fcTrailBtn.textContent = fcShowTrail ? '〰 軌道: ON' : '〰 軌道: OFF';
+      fcTrailBtn.className = fcShowTrail
+        ? 'px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-50 text-sky-800 border border-sky-300 transition'
+        : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-300 transition';
+      fcDrawFrame();
+    });
+    const fcGuideBtn = document.getElementById('fc-guide-btn');
+    if (fcGuideBtn) fcGuideBtn.addEventListener('click', () => {
+      fcShowGuide = !fcShowGuide;
+      fcGuideBtn.textContent = fcShowGuide ? '📐 基準: ON' : '📐 基準: OFF';
+      fcGuideBtn.className = fcShowGuide
+        ? 'px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300 transition'
+        : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-300 transition';
+      fcDrawFrame();
+    });
+    const fcAlignBtn = document.getElementById('fc-align-btn');
+    if (fcAlignBtn) fcAlignBtn.addEventListener('click', () => {
+      fcPlaying = false;
+      fcProgress = fcMode === 'batting' ? 0.74 : 0.50;
+      updateFcPlayBtn();
+      fcDrawFrame();
     });
     renderFormCheckUI();
     requestAnimationFrame(fcTick);
