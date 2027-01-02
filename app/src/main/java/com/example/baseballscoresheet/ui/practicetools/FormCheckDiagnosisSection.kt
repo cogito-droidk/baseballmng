@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.baseballscoresheet.data.FormCheckCompareLogic
 import com.example.baseballscoresheet.data.FormCheckDiagnosis
 import com.example.baseballscoresheet.data.FormCheckItemResult
 import com.example.baseballscoresheet.data.FormCheckRating
@@ -34,9 +35,11 @@ internal fun FormCheckDiagnosisSection(
     diagnosis: FormCheckDiagnosis,
     selectedItemKey: String?,
     onSeekToItem: (FormCheckItemResult) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    previousDiagnosis: FormCheckDiagnosis? = null
 ) {
     val focus = diagnosis.focusItem
+    val previousRatingsByKey = previousDiagnosis?.items?.associate { it.key to it.rating }.orEmpty()
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
@@ -166,7 +169,31 @@ internal fun FormCheckDiagnosisSection(
                                 .weight(1f)
                                 .padding(end = AppSpacing.xs)
                         )
-                        RatingBadge(rating = item.rating)
+                        val improvementBadge = FormCheckCompareLogic.resolveImprovementBadge(
+                            previous = previousRatingsByKey[item.key],
+                            current = item.rating
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (improvementBadge != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = improvementBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            RatingBadge(rating = item.rating)
+                        }
                     }
                     Text(
                         text = item.summary,
