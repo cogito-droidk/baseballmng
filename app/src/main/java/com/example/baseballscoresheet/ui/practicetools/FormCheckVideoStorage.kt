@@ -80,8 +80,16 @@ object FormCheckVideoStorage {
     suspend fun cleanupOrphanedVideos(
         context: Context,
         activeRecords: List<FormCheckRecord>
+    ) = cleanupOrphanedVideos(context.filesDir, activeRecords)
+
+    /**
+     * `activeRecords` の `videoUri` から参照されなくなった `filesDir/form_check_videos` 配下のファイルを削除する。
+     */
+    suspend fun cleanupOrphanedVideos(
+        filesDir: File,
+        activeRecords: List<FormCheckRecord>
     ) = withContext(Dispatchers.IO) {
-        val dir = storageDir(context)
+        val dir = File(filesDir, DIR_NAME)
         if (!dir.exists() || !dir.isDirectory) return@withContext
 
         val activePaths = activeRecords.mapNotNull { rec ->

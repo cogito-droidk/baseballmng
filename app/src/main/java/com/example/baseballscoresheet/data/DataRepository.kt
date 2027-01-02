@@ -327,7 +327,7 @@ internal class InMemoryPracticeMigrationStore(
  * 呼び出し元との後方互換性を維持しつつ、ドメイン別に責務を分離する。
  */
 class DefaultDataRepository(
-    baseDir: File,
+    private val baseDir: File,
     migrationStore: PracticeMigrationStore = InMemoryPracticeMigrationStore(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val tournamentBoardLoader: () -> List<TournamentBoard> = { emptyList() },
@@ -473,7 +473,7 @@ class DefaultDataRepository(
             practiceToolsStore.deleteSummariesForPlayer(playerId)
         }
         if (teamPlayerIds.isNotEmpty()) {
-            FormCheckVideoStorage.cleanupOrphanedVideos(context, practiceToolsStore.data.value.formCheckRecords)
+            FormCheckVideoStorage.cleanupOrphanedVideos(baseDir, practiceToolsStore.data.value.formCheckRecords)
         }
         teamStore.deleteTeam(teamId)
     }
@@ -481,7 +481,7 @@ class DefaultDataRepository(
     override suspend fun deletePlayer(playerId: Long) = afterInitUnit {
         teamStore.deletePlayer(playerId)
         practiceToolsStore.deleteSummariesForPlayer(playerId)
-        FormCheckVideoStorage.cleanupOrphanedVideos(context, practiceToolsStore.data.value.formCheckRecords)
+        FormCheckVideoStorage.cleanupOrphanedVideos(baseDir, practiceToolsStore.data.value.formCheckRecords)
     }
     override suspend fun setMyTeam(teamId: Long) = afterInitUnit { teamStore.setMyTeam(teamId) }
     override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
