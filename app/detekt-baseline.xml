@@ -18,7 +18,6 @@
     <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$live.outs != 0 || live.runner1 != null || live.runner2 != null || live.runner3 != null</ID>
     <ID>ComplexCondition:ScoreEntryViewModel.kt:ScoreEntryViewModel$pitchResult == "ストライク" &amp;&amp; ( live.strikes &gt;= 2 || (strikeoutDetail != null &amp;&amp; !isDroppedThirdStrike) )</ID>
     <ID>ComplexCondition:ScoreSheetModelBuilder.kt:ScoreSheetModelBuilder$isFlyTagUpContext &amp;&amp; !mv.isOut &amp;&amp; mv.toBase &gt; mv.fromBase &amp;&amp; !mv.scoredByError &amp;&amp; (mv.cause.isBlank() || mv.cause == "$order")</ID>
-    <ID>ComplexCondition:ScoreSheetRenderer.kt:ScoreSheetRenderer$i &lt; rawText.length &amp;&amp; rawText[i] != '⌒' &amp;&amp; rawText[i] != '¯' &amp;&amp; rawText[i] != 'ˇ'</ID>
     <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$rec.subBase == null &amp;&amp; newBatterId != null &amp;&amp; newBatterId &gt; 0L &amp;&amp; active != null &amp;&amp; (rec.playResultDetail == "代打" || (rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更") &amp;&amp; active.third == rec.batterId))</ID>
     <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$sub.outPlayerId == playerId &amp;&amp; sub.type == "守備交代" &amp;&amp; sub.newPosition.isNotBlank() &amp;&amp; sub.newPosition != "控え"</ID>
     <ID>ComplexCondition:ScoreStatsUtils.kt:ScoreStatsUtils$subBase == null &amp;&amp; newId != null &amp;&amp; newId &gt; 0L &amp;&amp; (rec.playResultDetail == "代打" || rec.playResultDetail !in setOf("投手交代", "守備交代", "守備変更"))</ID>
