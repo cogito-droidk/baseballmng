@@ -8,7 +8,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,7 +37,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -83,6 +85,9 @@ import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,6 +136,7 @@ internal fun FormCheckTab(
 
     var showSkeleton by rememberSaveable { mutableStateOf(true) }
     var showGhost by rememberSaveable { mutableStateOf(false) }
+    var useFixedGhostPhase by remember { mutableStateOf(false) }
     var speedIndex by rememberSaveable { mutableIntStateOf(0) }
     val playbackSpeed = PLAYBACK_SPEEDS[speedIndex.coerceIn(0, PLAYBACK_SPEEDS.lastIndex)]
     var compareMode by rememberSaveable { mutableStateOf(false) }
@@ -172,9 +178,7 @@ internal fun FormCheckTab(
     val activeCompareMode = compareMode && leftRecord != null
     val displayedRecord: FormCheckRecord? = if (!activeCompareMode && selectedHistoryId != null) {
         historyForSelection.firstOrNull { it.id == selectedHistoryId } ?: leftRecord
-    } else {
-        leftRecord
-    }
+    } else leftRecord
 
     LaunchedEffect(Unit) { modelMissing = !FormCheckPoseExtractor.hasModelAsset(context) }
 
@@ -189,33 +193,25 @@ internal fun FormCheckTab(
                     (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
                 } else null
             }
-            override fun onPlayerError(error: PlaybackException) {
-                videoUnavailable = true
-                isPlaying = false
-            }
+            override fun onPlayerError(error: PlaybackException) { videoUnavailable = true; isPlaying = false }
         }
         singlePlayer.addListener(listener)
         onDispose { singlePlayer.removeListener(listener); singlePlayer.release() }
     }
 
     LaunchedEffect(playbackSpeed) { singlePlayer.setPlaybackSpeed(playbackSpeed) }
-    LaunchedEffect(activeCompareMode) {
-        if (activeCompareMode) { singlePlayer.pause(); isPlaying = false }
-    }
+    LaunchedEffect(activeCompareMode) { if (activeCompareMode) { singlePlayer.pause(); isPlaying = false } }
     LaunchedEffect(displayedRecord?.videoUri, displayedRecord?.id, activeCompareMode) {
         if (activeCompareMode) return@LaunchedEffect
         val rec = displayedRecord
-        videoUnavailable = false
-        videoAspectRatio = null
-        positionMs = 0L
+        videoUnavailable = false; videoAspectRatio = null; positionMs = 0L; useFixedGhostPhase = false
         selectedItemKey = rec?.diagnosis?.focusItem?.key
         if (rec == null || rec.videoUri.isBlank()) {
             singlePlayer.stop(); singlePlayer.clearMediaItems(); return@LaunchedEffect
         }
         runCatching {
             singlePlayer.setMediaItem(MediaItem.fromUri(Uri.parse(rec.videoUri)))
-            singlePlayer.prepare()
-            singlePlayer.playWhenReady = false
+            singlePlayer.prepare(); singlePlayer.playWhenReady = false
         }.onFailure { videoUnavailable = true }
     }
     LaunchedEffect(isPlaying, videoUnavailable, activeCompareMode) {
@@ -238,7 +234,7 @@ internal fun FormCheckTab(
                 onSuccess = { rec ->
                     modelMissing = false; extractErrorMessage = null
                     currentRecordsByMode = currentRecordsByMode + (targetMode to rec)
-                    selectedItemKey = rec.diagnosis.focusItem.key
+                    selectedItemKey = rec.diagnosis.focusItem.key; useFixedGhostPhase = false
                     AppToast.show("解析が完了しました（${rec.frames.size}フレーム）")
                 }
             )
@@ -267,15 +263,16 @@ internal fun FormCheckTab(
         }
     }
 
-    fun seekSingle(targetMs: Long) {
+    fun seekSingle(targetMs: Long, keepFixedPhase: Boolean = false) {
         val clamped = targetMs.coerceIn(0L, (displayedRecord?.durationMs ?: 0L).coerceAtLeast(1L))
         positionMs = clamped
+        useFixedGhostPhase = keepFixedPhase
         if (!videoUnavailable) { singlePlayer.pause(); singlePlayer.seekTo(clamped) }
     }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         CompactPlayerSelectorBar(
             players = players, selectedPlayerId = selectedPlayerId, pbBadgeText = null, onPbClick = null,
@@ -289,8 +286,8 @@ internal fun FormCheckTab(
         FormCheckModeAndPickRow(
             selectedModeIndex = selectedModeIndex, isExtracting = isExtracting,
             onSelectMode = { index, _ ->
-                selectedModeIndex = index; customCompareRecord = null
-                selectedHistoryId = null; compareMode = false; extractErrorMessage = null
+                selectedModeIndex = index; customCompareRecord = null; selectedHistoryId = null
+                compareMode = false; extractErrorMessage = null; useFixedGhostPhase = false
             },
             onPickVideo = { pickVideoLauncher.launch(arrayOf("video/*")) }
         )
@@ -312,7 +309,8 @@ internal fun FormCheckTab(
                 selectedHistoryId = selectedHistoryId, activeCompareMode = activeCompareMode,
                 singlePlayer = singlePlayer, positionMs = positionMs, isPlaying = isPlaying,
                 videoUnavailable = videoUnavailable, videoAspectRatio = videoAspectRatio,
-                showSkeleton = showSkeleton, showGhost = showGhost, playbackSpeed = playbackSpeed, isSaving = isSaving,
+                showSkeleton = showSkeleton, showGhost = showGhost, useFixedGhostPhase = useFixedGhostPhase,
+                playbackSpeed = playbackSpeed, isSaving = isSaving,
                 compareSeekRequest = compareSeekRequest, selectedItemKey = selectedItemKey,
                 onToggleCompare = { compareMode = it },
                 onSelectCurrent = { selectedHistoryId = null },
@@ -322,9 +320,11 @@ internal fun FormCheckTab(
                 onCycleSpeed = { speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size },
                 onToggleSkeleton = { showSkeleton = !showSkeleton },
                 onToggleGhost = { showGhost = !showGhost },
-                onSeekSingle = ::seekSingle,
+                onSeekSingle = { seekSingle(it, keepFixedPhase = false) },
                 onTogglePlaySingle = {
-                    if (!videoUnavailable) { if (singlePlayer.isPlaying) singlePlayer.pause() else singlePlayer.play() }
+                    if (!videoUnavailable) {
+                        if (singlePlayer.isPlaying) singlePlayer.pause() else { useFixedGhostPhase = false; singlePlayer.play() }
+                    }
                 },
                 onSaveUnsaved = { toSave ->
                     isSaving = true
@@ -339,7 +339,7 @@ internal fun FormCheckTab(
                     selectedItemKey = itemKey
                     if (activeCompareMode && rightMs != null) {
                         compareSeekRequest = CompareSeekRequest(leftMs, rightMs, System.nanoTime())
-                    } else seekSingle(leftMs)
+                    } else seekSingle(leftMs, keepFixedPhase = true)
                 },
                 onShowReference = { item -> referenceSheetItem = item }
             )
@@ -366,12 +366,7 @@ internal fun FormCheckTab(
         val facingRight = remember(leftRecord?.frames, selectedMode) {
             FormCheckReferencePoses.estimateFacingRight(leftRecord?.frames.orEmpty(), selectedMode)
         }
-        FormCheckReferenceSheet(
-            mode = selectedMode,
-            item = item,
-            initialFacingRight = facingRight,
-            onDismiss = { referenceSheetItem = null }
-        )
+        FormCheckReferenceSheet(mode = selectedMode, item = item, initialFacingRight = facingRight, onDismiss = { referenceSheetItem = null })
     }
 }
 
@@ -436,7 +431,7 @@ private suspend fun deleteFormCheckWithCleanup(
 
 @Composable
 private fun FormCheckDeleteConfirmDialog(target: FormCheckRecord, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val date = formatPracticeSessionDate(target.measuredAt)
+    val date = formatFormCheckDateTime(target.measuredAt)
     DeleteConfirmDialog(
         content = DeleteConfirmContent(
             title = "フォーム記録を削除",
@@ -467,6 +462,7 @@ private fun FormCheckActiveContent(
     videoAspectRatio: Float?,
     showSkeleton: Boolean,
     showGhost: Boolean,
+    useFixedGhostPhase: Boolean,
     playbackSpeed: Float,
     isSaving: Boolean,
     compareSeekRequest: CompareSeekRequest?,
@@ -485,17 +481,20 @@ private fun FormCheckActiveContent(
     onSelectItem: (itemKey: String, leftMs: Long, rightMs: Long?) -> Unit,
     onShowReference: (FormCheckItemResult) -> Unit
 ) {
-    FormCheckViewAndHistoryRow(
+    val dropdownItems = if (activeCompareMode) compareCandidates else historyForSelection
+    val dropdownSelectedId = if (activeCompareMode) rightCompareRecord?.takeUnless { isCustomRight }?.id else selectedHistoryId
+    val deletableRecord = dropdownItems.firstOrNull { it.id == dropdownSelectedId }
+        ?: if (!activeCompareMode && unsavedCurrent == null) dropdownItems.firstOrNull() else null
+
+    FormCheckViewAndHistoryDropdownRow(
         activeCompareMode = activeCompareMode,
-        historyItems = if (activeCompareMode) compareCandidates else historyForSelection,
-        selectedHistoryId = if (activeCompareMode) rightCompareRecord?.takeUnless { isCustomRight }?.id else selectedHistoryId,
-        isCustomRight = isCustomRight,
-        isExtractingCompare = isExtractingCompare,
+        historyItems = dropdownItems,
+        selectedHistoryId = dropdownSelectedId,
         hasUnsaved = unsavedCurrent != null,
+        deletableRecord = deletableRecord,
         onToggleCompare = onToggleCompare,
         onSelectCurrent = onSelectCurrent,
         onSelectHistory = onSelectHistory,
-        onPickCompareVideo = onPickCompareVideo,
         onRequestDelete = onRequestDelete
     )
 
@@ -514,32 +513,36 @@ private fun FormCheckActiveContent(
         val baselineNoseY = remember(displayedRecord.frames) {
             FormCheckAnalyzer.estimateBaselineNoseY(displayedRecord.frames)
         }
+        val videoHeightSpan = remember(displayedRecord.frames) {
+            FormCheckReferencePoses.estimateVideoHeightSpan(displayedRecord.frames)
+        }
         val facingRight = remember(displayedRecord.frames, displayedRecord.mode) {
             FormCheckReferencePoses.estimateFacingRight(displayedRecord.frames, displayedRecord.mode)
         }
-        val targetPhase = remember(displayedRecord.mode, selectedItemKey, displayedRecord.diagnosis.focusItem.key) {
-            FormCheckReferencePoses.phaseForItemKey(
-                displayedRecord.mode,
-                selectedItemKey ?: displayedRecord.diagnosis.focusItem.key
-            )
-        }
-        val ghostFrame = if (showGhost && !isPlaying && activeFrame != null) {
-            remember(targetPhase, activeFrame, facingRight) {
-                FormCheckReferencePoses.fitReferencePoseToPlayer(
-                    reference = FormCheckReferencePoses.referencePoints(targetPhase),
-                    playerFrame = activeFrame,
-                    facingRight = facingRight
-                )
-            }
+        val durationMs = displayedRecord.durationMs.coerceAtLeast(1L)
+        val progress = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+        val phaseForLabel = if (useFixedGhostPhase) {
+            FormCheckReferencePoses.phaseForItemKey(displayedRecord.mode, selectedItemKey ?: displayedRecord.diagnosis.focusItem.key)
         } else {
-            null
+            FormCheckReferencePoses.phaseAtProgress(displayedRecord.mode, progress)
         }
+        val ghostFrame = if (showGhost && activeFrame != null) {
+            val refPoints = if (useFixedGhostPhase) {
+                FormCheckReferencePoses.referencePoints(phaseForLabel)
+            } else {
+                FormCheckReferencePoses.interpolateReferencePose(displayedRecord.mode, progress)
+            }
+            FormCheckReferencePoses.fitReferencePoseToPlayer(
+                reference = refPoints, playerFrame = activeFrame,
+                facingRight = facingRight, videoHeightSpan = videoHeightSpan
+            )
+        } else null
         FormCheckPlayerSection(
-            exoPlayer = singlePlayer, durationMs = displayedRecord.durationMs.coerceAtLeast(1L),
-            positionMs = positionMs, isPlaying = isPlaying, videoUnavailable = videoUnavailable,
-            videoAspectRatio = videoAspectRatio, showSkeleton = showSkeleton, showGhost = showGhost,
-            ghostPhaseLabel = targetPhase.label, ghostFrame = ghostFrame, playbackSpeed = playbackSpeed,
-            activeFrame = activeFrame, baselineNoseY = baselineNoseY,
+            exoPlayer = singlePlayer, durationMs = durationMs, positionMs = positionMs,
+            isPlaying = isPlaying, videoUnavailable = videoUnavailable, videoAspectRatio = videoAspectRatio,
+            showSkeleton = showSkeleton, showGhost = showGhost, ghostPhaseLabel = phaseForLabel.label,
+            ghostFrame = ghostFrame, ghostAlpha = if (isPlaying) 0.30f else 1f,
+            playbackSpeed = playbackSpeed, activeFrame = activeFrame, baselineNoseY = baselineNoseY,
             canSave = unsavedCurrent != null && selectedHistoryId == null && !isSaving,
             onSeek = onSeekSingle, onTogglePlay = onTogglePlaySingle, onCycleSpeed = onCycleSpeed,
             onToggleSkeleton = onToggleSkeleton, onToggleGhost = onToggleGhost,
@@ -574,86 +577,114 @@ private fun FormCheckModeAndPickRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f).height(36.dp)) {
             FormCheckMode.entries.forEachIndexed { index, mode ->
                 SegmentedButton(
                     selected = index == selectedModeIndex,
                     onClick = { if (selectedModeIndex != index) onSelectMode(index, mode) },
                     shape = SegmentedButtonDefaults.itemShape(index, FormCheckMode.entries.size),
                     icon = {},
-                    label = { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    label = {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (index == selectedModeIndex) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 )
             }
         }
         Button(
             onClick = onPickVideo,
             enabled = !isExtracting,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-        ) { Text(text = "動画を選ぶ", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.height(36.dp)
+        ) { Text(text = "動画を選ぶ", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
     }
 }
 
 @Composable
-private fun FormCheckViewAndHistoryRow(
+private fun FormCheckViewAndHistoryDropdownRow(
     activeCompareMode: Boolean,
     historyItems: List<FormCheckRecord>,
     selectedHistoryId: Long?,
-    isCustomRight: Boolean,
-    isExtractingCompare: Boolean,
     hasUnsaved: Boolean,
+    deletableRecord: FormCheckRecord?,
     onToggleCompare: (Boolean) -> Unit,
     onSelectCurrent: () -> Unit,
     onSelectHistory: (Long) -> Unit,
-    onPickCompareVideo: () -> Unit,
     onRequestDelete: (FormCheckRecord) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-            FilterChip(
-                selected = !activeCompareMode,
-                onClick = { onToggleCompare(false) },
-                label = { Text("1動画", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-            )
-            FilterChip(
-                selected = activeCompareMode,
-                onClick = { onToggleCompare(true) },
-                label = { Text("2動画比較", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-            )
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1.15f).height(36.dp)) {
+            listOf("1動画", "2動画比較").forEachIndexed { idx, label ->
+                val selected = (idx == 1) == activeCompareMode
+                SegmentedButton(
+                    selected = selected,
+                    onClick = { onToggleCompare(idx == 1) },
+                    shape = SegmentedButtonDefaults.itemShape(idx, 2),
+                    icon = {},
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    label = {
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+            }
         }
-        if (historyItems.isNotEmpty() || activeCompareMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (activeCompareMode) {
-                    FilterChip(
-                        selected = isCustomRight,
-                        enabled = !isExtractingCompare,
-                        onClick = onPickCompareVideo,
-                        label = { Text("別動画を選ぶ", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    )
-                } else if (hasUnsaved) {
-                    FilterChip(
-                        selected = selectedHistoryId == null,
-                        onClick = onSelectCurrent,
-                        label = { Text("今回(未保存)", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        if (historyItems.isNotEmpty()) {
+            val activeItem = historyItems.firstOrNull { it.id == selectedHistoryId }
+                ?: if (hasUnsaved && !activeCompareMode) null else historyItems.first()
+            val labelText = if (activeItem == null) "履歴: 今回(未保存)" else "履歴: ${formatFormCheckDateTime(activeItem.measuredAt)}"
+            Box(modifier = Modifier.weight(0.95f)) {
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.fillMaxWidth().height(36.dp)
+                ) {
+                    Text(
+                        text = "$labelText ▾",
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                historyItems.forEach { rec ->
-                    val date = formatPracticeSessionDate(rec.measuredAt).ifEmpty { "履歴" }
-                    val selected = !isCustomRight &&
-                        (selectedHistoryId == rec.id || (activeCompareMode && selectedHistoryId == null && rec == historyItems.first()))
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectHistory(rec.id) },
-                        label = { Text(date, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    )
-                    if (!activeCompareMode && selected) {
-                        TextButton(
-                            onClick = { onRequestDelete(rec) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                        ) { Text("削除", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    if (!activeCompareMode && hasUnsaved) {
+                        DropdownMenuItem(
+                            text = { Text(if (selectedHistoryId == null) "✓ 今回（未保存）" else "今回（未保存）") },
+                            onClick = { expanded = false; onSelectCurrent() }
+                        )
+                    }
+                    historyItems.forEach { rec ->
+                        val isSelected = activeItem?.id == rec.id
+                        val date = formatFormCheckDateTime(rec.measuredAt).ifEmpty { "保存済み" }
+                        DropdownMenuItem(
+                            text = { Text(if (isSelected) "✓ $date" else date) },
+                            onClick = { expanded = false; onSelectHistory(rec.id) }
+                        )
+                    }
+                    if (deletableRecord != null) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("表示中の記録を削除", color = MaterialTheme.colorScheme.error) },
+                            onClick = { expanded = false; onRequestDelete(deletableRecord) }
+                        )
                     }
                 }
             }
@@ -666,7 +697,7 @@ private fun FormCheckNoticeBanner(text: String, isError: Boolean) {
     val bg = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
     val fg = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
     Surface(shape = RoundedCornerShape(10.dp), color = bg, modifier = Modifier.fillMaxWidth()) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = fg, modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = 8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = fg, modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = 6.dp))
     }
 }
 
@@ -718,6 +749,7 @@ private fun FormCheckPlayerSection(
     showGhost: Boolean,
     ghostPhaseLabel: String,
     ghostFrame: PoseFrame?,
+    ghostAlpha: Float,
     playbackSpeed: Float,
     activeFrame: PoseFrame?,
     baselineNoseY: Float?,
@@ -729,7 +761,7 @@ private fun FormCheckPlayerSection(
     onToggleGhost: () -> Unit,
     onSave: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
         ) {
@@ -752,6 +784,7 @@ private fun FormCheckPlayerSection(
                     baselineNoseY = if (showSkeleton) baselineNoseY else null,
                     videoAspectRatio = videoAspectRatio,
                     ghostFrame = ghostFrame,
+                    ghostAlpha = ghostAlpha,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -759,61 +792,87 @@ private fun FormCheckPlayerSection(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.Black.copy(alpha = 0.68f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                 ) {
                     Text(
-                        text = "緑:自分 / 水色:お手本（$ghostPhaseLabel）",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "緑:自分 / シアン:お手本（$ghostPhaseLabel）",
+                        fontSize = 10.sp,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }
         }
+        // スリムシークバー（高さ 26.dp）
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(26.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+            Text(formatMs(positionMs), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Slider(
                 value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
                 onValueChange = { onSeek(it.toLong()) },
                 valueRange = 0f..durationMs.toFloat(),
                 modifier = Modifier.weight(1f)
             )
-            Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+            Text(formatMs(durationMs), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onClick = { onSeek(positionMs - FRAME_STEP_MS) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) {
-                Text("-1コマ", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-            Button(onClick = onTogglePlay, enabled = !videoUnavailable, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), modifier = Modifier.weight(1.2f)) {
-                Text(if (isPlaying) "停止" else "再生", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-            FilledTonalButton(onClick = { onSeek(positionMs + FRAME_STEP_MS) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) {
-                Text("+1コマ", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onCycleSpeed, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp), modifier = Modifier.weight(0.85f)) {
-                Text("${playbackSpeed}x", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, maxLines = 1)
-            }
-            OutlinedButton(onClick = onToggleSkeleton, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) {
-                Text(if (showSkeleton) "骨格ON" else "骨格OFF", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-            OutlinedButton(onClick = onToggleGhost, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp), modifier = Modifier.weight(1.1f)) {
-                Text(if (showGhost) "お手本ON" else "お手本OFF", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
+        // スリム1行操作バー（高さ 34.dp・6ボタン横並び）
+        Row(
+            modifier = Modifier.fillMaxWidth().height(34.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = { onSeek(positionMs - FRAME_STEP_MS) },
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                modifier = Modifier.weight(0.8f).height(34.dp)
+            ) { Text("-1", fontSize = 11.sp, maxLines = 1) }
+            Button(
+                onClick = onTogglePlay,
+                enabled = !videoUnavailable,
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF10B981),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.weight(1.25f).height(34.dp)
+            ) { Text(if (isPlaying) "⏸ 停止" else "▶ 再生", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            OutlinedButton(
+                onClick = { onSeek(positionMs + FRAME_STEP_MS) },
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                modifier = Modifier.weight(0.8f).height(34.dp)
+            ) { Text("+1", fontSize = 11.sp, maxLines = 1) }
+            OutlinedButton(
+                onClick = onCycleSpeed,
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                modifier = Modifier.weight(0.9f).height(34.dp)
+            ) { Text("${playbackSpeed}x", fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1) }
+            OutlinedButton(
+                onClick = onToggleSkeleton,
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                border = BorderStroke(1.dp, if (showSkeleton) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline),
+                modifier = Modifier.weight(0.95f).height(34.dp)
+            ) { Text("骨格", fontSize = 11.sp, fontWeight = if (showSkeleton) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+            OutlinedButton(
+                onClick = onToggleGhost,
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                border = BorderStroke(1.dp, if (showGhost) Color(0xFF00B8D4) else MaterialTheme.colorScheme.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (showGhost) Color(0x2200E5FF) else Color.Transparent
+                ),
+                modifier = Modifier.weight(1.05f).height(34.dp)
+            ) { Text("お手本", fontSize = 11.sp, fontWeight = if (showGhost) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
         }
         if (canSave) {
-            FilledTonalButton(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-                Text("この解析を保存", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            }
+            FilledTonalButton(
+                onClick = onSave,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.fillMaxWidth().height(34.dp)
+            ) { Text("この解析を保存", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
         }
     }
 }
@@ -824,13 +883,15 @@ internal fun SkeletonOverlayCanvas(
     baselineNoseY: Float?,
     videoAspectRatio: Float?,
     modifier: Modifier = Modifier,
-    ghostFrame: PoseFrame? = null
+    ghostFrame: PoseFrame? = null,
+    ghostAlpha: Float = 1f
 ) {
     val lineColor = Color(0xFF4ADE80)
+    val lineOutlineColor = Color(0x73000000)
     val jointColor = Color(0xFFFFFFFF)
     val baselineColor = Color(0xFFFACC15).copy(alpha = 0.7f)
-    val ghostLineColor = Color(0xAA38BDF8)
-    val ghostJointColor = Color(0xCC7DD3FC)
+    val ghostOutlineColor = Color(0xBF000000).copy(alpha = 0.75f * ghostAlpha)
+    val ghostMainColor = Color(0xFF00E5FF).copy(alpha = ghostAlpha)
 
     Canvas(modifier = modifier) {
         val fit = FormCheckCompareLogic.computeVideoFitRect(
@@ -838,31 +899,28 @@ internal fun SkeletonOverlayCanvas(
             canvasHeight = size.height,
             videoAspectRatio = videoAspectRatio
         )
-        // お手本ゴースト骨格（背面・破線）
+        // お手本ゴースト骨格（背面・黒縁取り＋鮮やかシアン2重破線）
         val ghostLandmarks = ghostFrame?.landmarks
         if (ghostLandmarks != null) {
-            val ghostDash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            val ghostDash = PathEffect.dashPathEffect(floatArrayOf(18f, 10f), 0f)
+            val outlineW = 6.dp.toPx()
+            val innerW = 3.2.dp.toPx()
             SKELETON_EDGES.forEach { (fromIdx, toIdx) ->
                 val a = ghostLandmarks[fromIdx]
                 val b = ghostLandmarks[toIdx]
                 if (a != null && b != null) {
-                    drawLine(
-                        color = ghostLineColor,
-                        start = Offset(fit.offsetX + a.x * fit.drawWidth, fit.offsetY + a.y * fit.drawHeight),
-                        end = Offset(fit.offsetX + b.x * fit.drawWidth, fit.offsetY + b.y * fit.drawHeight),
-                        strokeWidth = 4f,
-                        cap = StrokeCap.Round,
-                        pathEffect = ghostDash
-                    )
+                    val start = Offset(fit.offsetX + a.x * fit.drawWidth, fit.offsetY + a.y * fit.drawHeight)
+                    val end = Offset(fit.offsetX + b.x * fit.drawWidth, fit.offsetY + b.y * fit.drawHeight)
+                    drawLine(color = ghostOutlineColor, start = start, end = end, strokeWidth = outlineW, cap = StrokeCap.Round, pathEffect = ghostDash)
+                    drawLine(color = ghostMainColor, start = start, end = end, strokeWidth = innerW, cap = StrokeCap.Round, pathEffect = ghostDash)
                 }
             }
-            ghostLandmarks.forEach { (idx, pt) ->
-                val radius = if (idx == FormCheckLandmarks.NOSE) 6f else 3.5f
-                drawCircle(
-                    color = ghostJointColor,
-                    radius = radius,
-                    center = Offset(fit.offsetX + pt.x * fit.drawWidth, fit.offsetY + pt.y * fit.drawHeight)
-                )
+            val outerR = 5.2.dp.toPx()
+            val innerR = 3.6.dp.toPx()
+            ghostLandmarks.forEach { (_, pt) ->
+                val center = Offset(fit.offsetX + pt.x * fit.drawWidth, fit.offsetY + pt.y * fit.drawHeight)
+                drawCircle(color = ghostOutlineColor, radius = outerR, center = center)
+                drawCircle(color = ghostMainColor, radius = innerR, center = center)
             }
         }
         if (baselineNoseY != null) {
@@ -876,21 +934,20 @@ internal fun SkeletonOverlayCanvas(
             )
         }
         val landmarks = frame?.landmarks ?: return@Canvas
+        val playerOutlineW = 4.5.dp.toPx()
+        val playerInnerW = 2.8.dp.toPx()
         SKELETON_EDGES.forEach { (fromIdx, toIdx) ->
             val a = landmarks[fromIdx]
             val b = landmarks[toIdx]
             if (a != null && b != null) {
-                drawLine(
-                    color = lineColor,
-                    start = Offset(fit.offsetX + a.x * fit.drawWidth, fit.offsetY + a.y * fit.drawHeight),
-                    end = Offset(fit.offsetX + b.x * fit.drawWidth, fit.offsetY + b.y * fit.drawHeight),
-                    strokeWidth = 5f,
-                    cap = StrokeCap.Round
-                )
+                val start = Offset(fit.offsetX + a.x * fit.drawWidth, fit.offsetY + a.y * fit.drawHeight)
+                val end = Offset(fit.offsetX + b.x * fit.drawWidth, fit.offsetY + b.y * fit.drawHeight)
+                drawLine(color = lineOutlineColor, start = start, end = end, strokeWidth = playerOutlineW, cap = StrokeCap.Round)
+                drawLine(color = lineColor, start = start, end = end, strokeWidth = playerInnerW, cap = StrokeCap.Round)
             }
         }
         landmarks.forEach { (idx, pt) ->
-            val radius = if (idx == FormCheckLandmarks.NOSE) 8f else 5f
+            val radius = if (idx == FormCheckLandmarks.NOSE) 6.dp.toPx() else 3.8.dp.toPx()
             val color = if (idx == FormCheckLandmarks.NOSE) Color(0xFFFACC15) else jointColor
             drawCircle(
                 color = color,
@@ -899,4 +956,9 @@ internal fun SkeletonOverlayCanvas(
             )
         }
     }
+}
+
+private fun formatFormCheckDateTime(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    return SimpleDateFormat("M/d HH:mm", Locale.US).format(Date(epochMillis))
 }
