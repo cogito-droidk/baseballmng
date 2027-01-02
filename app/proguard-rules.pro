@@ -1,7 +1,7 @@
 # Add project specific ProGuard / R8 rules here.
 
 # Keep kotlinx.serialization runtime & generated serializers
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 -dontnote kotlinx.serialization.AnnotationsKt
 
 -keepclassmembers class kotlinx.serialization.json.** {
@@ -21,7 +21,7 @@
 }
 -keep class com.example.baseballscoresheet.data.** { *; }
 
-# Keep @Serializable navigation route classes
+# Keep @Serializable navigation route classes & enums under AGP 9+ R8 full mode
 -keep @kotlinx.serialization.Serializable class com.example.baseballscoresheet.** { *; }
 -keep,includedescriptorclasses class com.example.baseballscoresheet.**$$serializer { *; }
 -keepclassmembers class com.example.baseballscoresheet.** {
@@ -30,10 +30,16 @@
 -keepclasseswithmembers class com.example.baseballscoresheet.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep class * implements androidx.navigation3.runtime.NavKey { *; }
+-keepclassmembers enum com.example.baseballscoresheet.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 
 # Keep Firebase ComponentRegistrar for AGP 9+ R8 full mode
+-keep interface com.google.firebase.components.ComponentRegistrar { *; }
 -keep class * implements com.google.firebase.components.ComponentRegistrar {
-    public <init>();
+    <init>();
     public java.util.List getComponents();
 }
 

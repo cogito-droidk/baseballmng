@@ -318,9 +318,8 @@ internal fun LiveScoreSheetPreviewDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
+        onDismissRequest = onDismiss
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),

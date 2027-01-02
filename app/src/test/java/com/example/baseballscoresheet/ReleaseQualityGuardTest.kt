@@ -723,4 +723,95 @@ class ReleaseQualityGuardTest {
             hits.isEmpty()
         )
     }
+
+    @Test
+    fun proguardRules_protectsR8FullModeForSerializationMediaPipeAndNav3() {
+        val buildGradle = File("build.gradle.kts").readText()
+        assertTrue(
+            "release buildType must keep isMinifyEnabled = true",
+            buildGradle.contains("isMinifyEnabled = true")
+        )
+        assertTrue(
+            "release buildType must include proguard-rules.pro",
+            buildGradle.contains("\"proguard-rules.pro\"")
+        )
+
+        val rules = File("proguard-rules.pro").readText()
+        val requiredSnippets = listOf(
+            "Signature",
+            "EnclosingMethod",
+            "*Annotation*",
+            "InnerClasses",
+            "kotlinx.serialization.KSerializer serializer(...)",
+            "@kotlinx.serialization.Serializable",
+            "\$\$serializer",
+            "Companion;",
+            "implements androidx.navigation3.runtime.NavKey",
+            "-keepclassmembers enum com.example.baseballscoresheet.**",
+            "-keep interface com.google.firebase.components.ComponentRegistrar",
+            "implements com.google.firebase.components.ComponentRegistrar",
+            "com.google.mediapipe.**"
+        )
+        val missing = requiredSnippets.filterNot { rules.contains(it) }
+        assertTrue(
+            "app/proguard-rules.pro is missing required R8 full-mode keep rules: $missing",
+            missing.isEmpty()
+        )
+    }
+
+    @Test
+    fun serializableClasses_areAllCoveredByProguardPackageAndNavKeysAreSerializable() {
+        val uncoveredPackages = productionKotlinFiles()
+            .filter { file ->
+                val withoutComments = file.readLines()
+                    .joinToString("\n") { it.substringBefore("//") }
+                withoutComments.contains("@Serializable")
+            }
+            .filter { file ->
+                val pkgLine = file.readLines().firstOrNull { it.trimStart().startsWith("package ") }.orEmpty()
+                !pkgLine.contains("com.example.baseballscoresheet")
+            }
+            .map { it.name }
+        assertTrue(
+            "@Serializable classes outside com.example.baseballscoresheet are not covered by proguard-rules.pro: $uncoveredPackages",
+            uncoveredPackages.isEmpty()
+        )
+
+        val navKeysFile = File(main, "java/com/example/baseballscoresheet/NavigationKeys.kt")
+        if (navKeysFile.isFile) {
+            val lines = navKeysFile.readLines()
+            val navKeyRegex = Regex("""\bdata\s+(?:class|object)\s+([A-Za-z_][A-Za-z0-9_]*)\b[^:]*:\s*NavKey""")
+            val missingAnnotation = mutableListOf<String>()
+            lines.forEachIndexed { idx, line ->
+                val match = navKeyRegex.find(line)
+                if (match != null) {
+                    val prevWindow = lines.subList((idx - 3).coerceAtLeast(0), idx + 1).joinToString("\n")
+                    if (!prevWindow.contains("@Serializable")) {
+                        missingAnnotation.add(match.groupValues[1])
+                    }
+                }
+            }
+            assertTrue(
+                "NavKey declarations must be annotated @Serializable: $missingAnnotation",
+                missingAnnotation.isEmpty()
+            )
+        }
+    }
+
+    @Test
+    fun uiCode_usesAppFullScreenDialogInsteadOfRawFullScreenDialog() {
+        val rawFullScreenRegex = Regex("""\busePlatformDefaultWidth\s*=\s*false\b""")
+        val hits = productionKotlinFiles()
+            .filter { it.name != "AppFullScreenDialog.kt" }
+            .filter { file ->
+                file.readLines()
+                    .map { it.substringBefore("//") }
+                    .any { rawFullScreenRegex.containsMatchIn(it) }
+            }
+            .map { it.name }
+        assertTrue(
+            "Use AppFullScreenDialog instead of raw Dialog(usePlatformDefaultWidth = false) so AppToast stays visible: $hits",
+            hits.isEmpty()
+        )
+    }
 }

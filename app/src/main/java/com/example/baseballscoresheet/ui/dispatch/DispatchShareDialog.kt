@@ -43,7 +43,7 @@ fun DispatchShareDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val shareText = remember(plan, playersById, coachesById) {
         DispatchLogic.buildShareText(plan, playersById, coachesById)
     }

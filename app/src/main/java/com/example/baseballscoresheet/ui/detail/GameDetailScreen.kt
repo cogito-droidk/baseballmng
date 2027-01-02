@@ -1706,9 +1706,8 @@ fun GameDetailScreen(
 
     val zoomBitmap = zoomPreviewBitmap ?: previewBitmap
     if (showZoomDialog && zoomBitmap != null) {
-        Dialog(
-            onDismissRequest = { showZoomDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+        com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
+            onDismissRequest = { showZoomDialog = false }
         ) {
             Box(
                 modifier = Modifier

@@ -100,7 +100,10 @@ fun DispatchPlanListScreen(
     val coachesById = remember(allCoaches) { allCoaches.associateBy { it.id } }
 
     var planToDelete by remember { mutableStateOf<DispatchPlan?>(null) }
-    var planToShare by remember { mutableStateOf<DispatchPlan?>(null) }
+    var planToShareId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val planToShare = remember(planToShareId, filteredPlans) {
+        planToShareId?.let { id -> filteredPlans.find { it.id == id } }
+    }
 
     DispatchPlanListContent(
         plans = filteredPlans,
@@ -115,7 +118,7 @@ fun DispatchPlanListScreen(
         onNavigateToMessageBuilder = onNavigateToMessageBuilder,
         onAddNew = { onNavigateToEdit(0L, activeTeamId, false) },
         onEdit = { plan -> onNavigateToEdit(plan.id, plan.teamId, false) },
-        onShare = { planToShare = it },
+        onShare = { planToShareId = it.id },
         onDuplicate = { plan -> onNavigateToEdit(plan.id, plan.teamId, true) },
         onRequestDelete = { planToDelete = it },
         onBack = onBack,
@@ -127,7 +130,7 @@ fun DispatchPlanListScreen(
             plan = target,
             playersById = playersById,
             coachesById = coachesById,
-            onDismiss = { planToShare = null }
+            onDismiss = { planToShareId = null }
         )
     }
 

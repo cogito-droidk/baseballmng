@@ -328,9 +328,8 @@ fun LeagueStandingView(
     }
 
     if (showFullscreenMatrix) {
-        Dialog(
-            onDismissRequest = { showFullscreenMatrix = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+        com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
+            onDismissRequest = { showFullscreenMatrix = false }
         ) {
             Scaffold(
                 topBar = {

@@ -225,9 +225,8 @@ fun DrillImageZoomDialog(
     var scale by remember(pathOrUri) { mutableStateOf(1f) }
     var offset by remember(pathOrUri) { mutableStateOf(Offset.Zero) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
+        onDismissRequest = onDismiss
     ) {
         Box(
             modifier = Modifier

@@ -487,9 +487,8 @@ private fun TournamentRuleEditSheet(
         }
     }
 
-    Dialog(
-        onDismissRequest = requestDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
+        onDismissRequest = requestDismiss
     ) {
         BackHandler(enabled = hasUnsavedChanges) {
             showDiscardConfirm = true

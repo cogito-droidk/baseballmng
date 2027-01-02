@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,7 +103,10 @@ fun StatsImportScreen(
     val viewModel = remember(repository) { TeamStatsViewModel(repository, scope) }
     val uiState by viewModel.uiState.collectAsState()
 
-    var mode by remember { mutableStateOf(CsvImportMode.GAME_RESULTS) }
+    var modeName by rememberSaveable { mutableStateOf(CsvImportMode.GAME_RESULTS.name) }
+    val mode = remember(modeName) {
+        CsvImportMode.entries.find { it.name == modeName } ?: CsvImportMode.GAME_RESULTS
+    }
     var rawText by remember { mutableStateOf("") }
     var fileLoadError by remember { mutableStateOf<String?>(null) }
 
@@ -113,17 +117,23 @@ fun StatsImportScreen(
             .distinct()
             .sortedDescending()
     }
-    var selectedFiscalYear by remember(currentFiscalYear) { mutableStateOf(currentFiscalYear) }
-    var selectedDivisionId by remember { mutableStateOf<Long?>(null) }
+    var selectedFiscalYear by rememberSaveable(currentFiscalYear) { mutableStateOf(currentFiscalYear) }
+    var selectedDivisionId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingTemplateModeName by rememberSaveable { mutableStateOf<String?>(null) }
 
     val fileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             try {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    rawText = SecurityUtils.readTextAutoCharsetWithLimit(stream, MAX_CSV_IMPORT_BYTES)
-                    fileLoadError = null
+                val stream = context.contentResolver.openInputStream(uri)
+                if (stream == null) {
+                    fileLoadError = "ファイルを開けませんでした"
+                } else {
+                    stream.use {
+                        rawText = SecurityUtils.readTextAutoCharsetWithLimit(it, MAX_CSV_IMPORT_BYTES)
+                        fileLoadError = null
+                    }
                 }
             } catch (_: InputSizeLimitExceededException) {
                 fileLoadError = "ファイルサイズが大きすぎます（上限 5MB）"
@@ -136,15 +146,22 @@ fun StatsImportScreen(
     val saveTemplateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri: Uri? ->
+        val templateMode = CsvImportMode.entries.find { it.name == pendingTemplateModeName } ?: mode
+        pendingTemplateModeName = null
         if (uri != null) {
             try {
-                val sample = CsvStatsImporter.formatGuide(mode).sampleCsv
-                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    // Excel文字化け防止のためUTF-8 BOM付きで出力
-                    out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-                    out.write(sample.toByteArray(Charsets.UTF_8))
+                val sample = CsvStatsImporter.formatGuide(templateMode).sampleCsv
+                val out = context.contentResolver.openOutputStream(uri, "wt")
+                if (out == null) {
+                    AppToast.show("テンプレート保存に失敗しました")
+                } else {
+                    out.use {
+                        // Excel文字化け防止のためUTF-8 BOM付きで出力
+                        it.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                        it.write(sample.toByteArray(Charsets.UTF_8))
+                    }
+                    AppToast.show("テンプレートCSVを保存しました")
                 }
-                AppToast.show("テンプレートCSVを保存しました")
             } catch (_: Exception) {
                 AppToast.show("テンプレート保存に失敗しました")
             }
@@ -170,7 +187,10 @@ fun StatsImportScreen(
     }
 
     var isImporting by remember { mutableStateOf(false) }
-    var duplicatePolicy by remember { mutableStateOf(CsvDuplicateMergePolicy.SKIP_EXISTING) }
+    var duplicatePolicyName by rememberSaveable { mutableStateOf(CsvDuplicateMergePolicy.SKIP_EXISTING.name) }
+    val duplicatePolicy = remember(duplicatePolicyName) {
+        CsvDuplicateMergePolicy.entries.find { it.name == duplicatePolicyName } ?: CsvDuplicateMergePolicy.SKIP_EXISTING
+    }
 
     StatsImportContent(
         mode = mode,
@@ -187,8 +207,8 @@ fun StatsImportScreen(
         availableTournaments = uiState.availableTournaments,
         isImporting = isImporting,
         duplicatePolicy = duplicatePolicy,
-        onDuplicatePolicyChange = { duplicatePolicy = it },
-        onModeChange = { mode = it },
+        onDuplicatePolicyChange = { duplicatePolicyName = it.name },
+        onModeChange = { modeName = it.name },
         onFiscalYearChange = { selectedFiscalYear = it },
         onDivisionChange = { selectedDivisionId = it },
         onRawTextChange = { rawText = it },
@@ -201,6 +221,7 @@ fun StatsImportScreen(
         },
         onSaveTemplate = {
             val fileName = CsvStatsImporter.formatGuide(mode).templateFileName
+            pendingTemplateModeName = mode.name
             saveTemplateLauncher.safeLaunch(fileName, context)
         },
         onPasteSample = {

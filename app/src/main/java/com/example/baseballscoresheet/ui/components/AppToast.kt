@@ -27,9 +27,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** 共通フローティングトーストの種別。 */
 enum class AppToastType {
@@ -66,11 +69,36 @@ data class AppToastMessage(
 /**
  * アプリ全体から呼び出せる共通フローティングトーストのコントローラ。
  * Composable 外（Exporter・Helper・ViewModel 等）からも安全に呼び出せる。
+ * 全画面 Dialog など複数 Window に AppToastHost が配置された場合、
+ * LIFO スタックの最上位ホストのみが描画・自動消去タイマーを担当する。
  */
 object AppToastController {
     private val idGenerator = AtomicLong(0L)
+    private val hostIdGenerator = AtomicLong(0L)
     private val _current = MutableStateFlow<AppToastMessage?>(null)
     val current: StateFlow<AppToastMessage?> = _current.asStateFlow()
+
+    private val _hostStack = MutableStateFlow<List<Long>>(emptyList())
+    private val _activeHostId = MutableStateFlow<Long?>(null)
+    val activeHostId: StateFlow<Long?> = _activeHostId.asStateFlow()
+
+    fun nextHostId(): Long = hostIdGenerator.incrementAndGet()
+
+    fun registerHost(hostId: Long) {
+        _hostStack.update { stack ->
+            val next = stack.filterNot { it == hostId } + hostId
+            _activeHostId.value = next.lastOrNull()
+            next
+        }
+    }
+
+    fun unregisterHost(hostId: Long) {
+        _hostStack.update { stack ->
+            val next = stack.filterNot { it == hostId }
+            _activeHostId.value = next.lastOrNull()
+            next
+        }
+    }
 
     fun show(
         title: String,
@@ -194,9 +222,18 @@ fun AppToastHost(
     modifier: Modifier = Modifier,
     controller: AppToastController = AppToastController
 ) {
+    val hostId = remember(controller) { controller.nextHostId() }
+    DisposableEffect(controller, hostId) {
+        controller.registerHost(hostId)
+        onDispose { controller.unregisterHost(hostId) }
+    }
+
+    val activeHostId by controller.activeHostId.collectAsState()
+    val isActiveHost = activeHostId == hostId
     val message by controller.current.collectAsState()
 
-    LaunchedEffect(message?.id) {
+    LaunchedEffect(isActiveHost, message?.id) {
+        if (!isActiveHost) return@LaunchedEffect
         val currentMsg = message ?: return@LaunchedEffect
         delay(currentMsg.durationMillis)
         if (controller.current.value?.id == currentMsg.id) {
@@ -205,7 +242,7 @@ fun AppToastHost(
     }
 
     AnimatedVisibility(
-        visible = message != null,
+        visible = isActiveHost && message != null,
         enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
         modifier = modifier
