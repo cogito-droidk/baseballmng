@@ -30,7 +30,9 @@ object BackupCodec {
             val trimmed = jsonString.removePrefix("\uFEFF").trim()
             if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
             val root = json.parseToJsonElement(trimmed) as? JsonObject ?: return null
-            val version = (root["formatVersion"] as? JsonPrimitive)?.intOrNull ?: return null
+            val versionElement = root["formatVersion"] as? JsonPrimitive ?: return null
+            if (versionElement.isString) return null
+            val version = versionElement.intOrNull ?: return null
             if (version !in 1..AppBackupData.CURRENT_FORMAT_VERSION) return null
             val parsed = json.decodeFromJsonElement<AppBackupData>(root)
             if (parsed.formatVersion !in 1..AppBackupData.CURRENT_FORMAT_VERSION) return null

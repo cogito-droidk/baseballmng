@@ -379,15 +379,16 @@ class DispatchLogicTest {
     }
 
     @Test
-    fun resolveEligibleVehicles_excludesNewSeasonVehiclesFromPastSeason() {
-        val vOld = TeamVehicle(id = 1L, teamId = 10L, name = "旧車", isActive = true)
-        val vNew = TeamVehicle(id = 2L, teamId = 10L, name = "新年度車", isActive = true)
+    fun resolveEligibleVehicles_respectsExplicitInactiveOverrideAndFallback() {
+        val vOld = TeamVehicle(id = 1L, teamId = 10L, name = "A旧車", isActive = true)
+        val vDeactivated = TeamVehicle(id = 2L, teamId = 10L, name = "B無効車", isActive = true)
         val sv2026 = listOf(
-            SeasonVehicle(seasonId = 2026L, vehicleId = 1L, isActive = true)
+            SeasonVehicle(seasonId = 2026L, vehicleId = 1L, isActive = true),
+            SeasonVehicle(seasonId = 2026L, vehicleId = 2L, isActive = false)
         )
 
         val resolved2026 = DispatchLogic.resolveEligibleVehicles(
-            vehicles = listOf(vOld, vNew),
+            vehicles = listOf(vOld, vDeactivated),
             seasonVehicles = sv2026,
             teamId = 10L,
             seasonId = 2026L
@@ -395,7 +396,7 @@ class DispatchLogicTest {
         assertEquals(listOf(1L), resolved2026.map { it.id })
 
         val resolvedAll = DispatchLogic.resolveEligibleVehicles(
-            vehicles = listOf(vOld, vNew),
+            vehicles = listOf(vOld, vDeactivated),
             seasonVehicles = sv2026,
             teamId = 10L,
             seasonId = null
