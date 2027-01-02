@@ -281,6 +281,15 @@ fun BoardMatchResultSheet(
 
             // 得点手入力（共通 NumberStepperRow 使用）
             if (status == BoardMatchStatus.FINAL || isLotteryWin) {
+                val applyScores: (Int, Int) -> Unit = { nextA, nextB ->
+                    scoreA = nextA.coerceIn(0, 99)
+                    scoreB = nextB.coerceIn(0, 99)
+                    linkedGameId = null
+                    if (scoreA != scoreB && isLotteryWin) {
+                        isLotteryWin = false
+                        status = BoardMatchStatus.FINAL
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -298,22 +307,8 @@ fun BoardMatchResultSheet(
                         valueText = "${scoreA}点",
                         canDecrement = scoreA > 0,
                         canIncrement = scoreA < 99,
-                        onDecrement = {
-                            scoreA = (scoreA - 1).coerceAtLeast(0)
-                            linkedGameId = null
-                            if (scoreA != scoreB && isLotteryWin) {
-                                isLotteryWin = false
-                                status = BoardMatchStatus.FINAL
-                            }
-                        },
-                        onIncrement = {
-                            scoreA = (scoreA + 1).coerceAtMost(99)
-                            linkedGameId = null
-                            if (scoreA != scoreB && isLotteryWin) {
-                                isLotteryWin = false
-                                status = BoardMatchStatus.FINAL
-                            }
-                        }
+                        onDecrement = { applyScores(scoreA - 1, scoreB) },
+                        onIncrement = { applyScores(scoreA + 1, scoreB) }
                     )
                 }
                 Row(
@@ -333,22 +328,8 @@ fun BoardMatchResultSheet(
                         valueText = "${scoreB}点",
                         canDecrement = scoreB > 0,
                         canIncrement = scoreB < 99,
-                        onDecrement = {
-                            scoreB = (scoreB - 1).coerceAtLeast(0)
-                            linkedGameId = null
-                            if (scoreA != scoreB && isLotteryWin) {
-                                isLotteryWin = false
-                                status = BoardMatchStatus.FINAL
-                            }
-                        },
-                        onIncrement = {
-                            scoreB = (scoreB + 1).coerceAtMost(99)
-                            linkedGameId = null
-                            if (scoreA != scoreB && isLotteryWin) {
-                                isLotteryWin = false
-                                status = BoardMatchStatus.FINAL
-                            }
-                        }
+                        onDecrement = { applyScores(scoreA, scoreB - 1) },
+                        onIncrement = { applyScores(scoreA, scoreB + 1) }
                     )
                 }
                 if (scoreA == scoreB || isLotteryWin) {

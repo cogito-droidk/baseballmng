@@ -121,14 +121,10 @@ internal fun buildHomeSummary(
         emptyList()
     }
 
-    val teamGames = if (myTeamId != null) {
-        games.filter { it.homeTeamId == myTeamId || it.visitorTeamId == myTeamId }
-    } else {
-        emptyList()
-    }
-    val teamPractices = if (myTeamId != null) practicePlans.filter { it.teamId == myTeamId } else emptyList()
-    val teamAttendances = if (myTeamId != null) attendanceRecords.filter { it.teamId == myTeamId } else emptyList()
-    val teamDispatches = if (myTeamId != null) dispatchPlans.filter { it.teamId == myTeamId } else emptyList()
+    val teamGames = myTeamId?.let { tid -> games.filter { it.homeTeamId == tid || it.visitorTeamId == tid } }.orEmpty()
+    val teamPractices = myTeamId?.let { tid -> practicePlans.filter { it.teamId == tid } }.orEmpty()
+    val teamAttendances = myTeamId?.let { tid -> attendanceRecords.filter { it.teamId == tid } }.orEmpty()
+    val teamDispatches = myTeamId?.let { tid -> dispatchPlans.filter { it.teamId == tid } }.orEmpty()
 
     val scoreGames = teamGames.filter { it.isScoreSheetGame }
     val activeScoreGames = scoreGames.filter { !it.isFinished }
