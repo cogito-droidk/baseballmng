@@ -234,6 +234,43 @@ object TournamentBracketLogic {
     }
 
     /**
+     * 削除された試合 ID を参照している大会表の試合を未消化状態に戻し、
+     * トーナメント表の場合は下流ラウンドも再計算して返す。
+     * @return 更新後の大会表リストと、1件以上変更があったかどうか
+     */
+    fun unlinkDeletedGameFromBoards(
+        boards: List<TournamentBoard>,
+        deletedGameId: Long
+    ): Pair<List<TournamentBoard>, Boolean> {
+        var changed = false
+        val updatedBoards = boards.map { board ->
+            if (board.matches.none { it.linkedGameId == deletedGameId }) {
+                return@map board
+            }
+            changed = true
+            val clearedMatches = board.matches.map { match ->
+                if (match.linkedGameId == deletedGameId) {
+                    match.copy(
+                        scoreA = null,
+                        scoreB = null,
+                        status = BoardMatchStatus.UNPLAYED,
+                        linkedGameId = null
+                    )
+                } else {
+                    match
+                }
+            }
+            val clearedBoard = board.copy(matches = clearedMatches)
+            if (board.type == TournamentBoardType.BRACKET) {
+                propagateBracketResults(clearedBoard)
+            } else {
+                clearedBoard
+            }
+        }
+        return updatedBoards to changed
+    }
+
+    /**
      * ラウンドごとの試合リストへグループ化する（描画用）。
      */
     fun roundsOf(board: TournamentBoard): List<List<BoardMatchResult>> {
