@@ -977,18 +977,19 @@ class TeamStatsViewModel(
                     } else {
                         null
                     }
-                    if (existingScoreSheet != null) {
-                        processedGameIds.add(existingScoreSheet.id)
-                        continue
+                    val existing = if (existingScoreSheet == null) {
+                        findMatchingManualGame(
+                            date = row.date,
+                            opponentId = oppId,
+                            targetDivisionId = resolvedDivisionId,
+                            excludeGameIds = processedGameIds
+                        )
+                    } else {
+                        null
                     }
-                    val existing = findMatchingManualGame(
-                        date = row.date,
-                        opponentId = oppId,
-                        targetDivisionId = resolvedDivisionId,
-                        excludeGameIds = processedGameIds
-                    )
-                    if (existing != null && duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING) {
-                        processedGameIds.add(existing.id)
+                    val skipGame = existingScoreSheet ?: existing.takeIf { duplicatePolicy == CsvDuplicateMergePolicy.SKIP_EXISTING }
+                    if (skipGame != null) {
+                        processedGameIds.add(skipGame.id)
                         continue
                     }
                     val updatedGame = if (existing != null) {
