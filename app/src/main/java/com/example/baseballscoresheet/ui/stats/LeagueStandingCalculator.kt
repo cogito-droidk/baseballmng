@@ -244,8 +244,39 @@ object LeagueStandingCalculator {
             (m.teamAId == teamBId && m.teamBId == teamAId)
     }
 
+    private fun resolveAutoSyncMatchUpdate(
+        boardTournamentName: String,
+        match: BoardMatchResult,
+        teamA: BoardTeam?,
+        teamB: BoardTeam?,
+        candidates: List<BoardGameCandidate>
+    ): BoardMatchResult? {
+        if (match.isSeedBye) return null
+        val targetCandidate = if (match.isPlayed) {
+            val linkedId = match.linkedGameId ?: return null
+            candidates.firstOrNull { it.gameId == linkedId } ?: return null
+        } else {
+            TournamentBoardHelpers
+                .matchCandidatesForPair(boardTournamentName, teamA, teamB, candidates)
+                .firstOrNull() ?: return null
+        }
+        val aIsMy = teamA?.isMyTeam == true
+        val expectedScoreA = if (aIsMy) targetCandidate.myScore else targetCandidate.opponentScore
+        val expectedScoreB = if (aIsMy) targetCandidate.opponentScore else targetCandidate.myScore
+        val expectedStatus = TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(targetCandidate, aIsMy)
+        val scoreMatches = match.scoreA == expectedScoreA && match.scoreB == expectedScoreB
+        val isUnchanged = match.isPlayed && scoreMatches && match.status == expectedStatus
+        if (isUnchanged) return null
+        return match.copy(
+            scoreA = expectedScoreA,
+            scoreB = expectedScoreB,
+            status = expectedStatus,
+            linkedGameId = targetCandidate.gameId
+        )
+    }
+
     /**
-     * 大会マスタ・対戦相手が一致する未反映の登録済み試合件数を返す。
+     * 大会マスタ・対戦相手が一致する未反映試合、および連携済み試合のスコア・勝敗変更件数を返す。
      */
     fun countPendingAutoSyncMatches(
         board: TournamentBoard,
@@ -253,10 +284,9 @@ object LeagueStandingCalculator {
     ): Int {
         var count = 0
         board.matches.forEach { m ->
-            if (m.isPlayed || m.isSeedBye) return@forEach
             val a = board.teamById(m.teamAId)
             val b = board.teamById(m.teamBId)
-            if (TournamentBoardHelpers.matchCandidatesForPair(board.tournamentName, a, b, candidates).isNotEmpty()) {
+            if (resolveAutoSyncMatchUpdate(board.tournamentName, m, a, b, candidates) != null) {
                 count += 1
             }
         }
@@ -264,7 +294,7 @@ object LeagueStandingCalculator {
     }
 
     /**
-     * 大会マスタ・対戦相手が一致する未反映の自チーム試合をすべて1タップで自動反映する。
+     * 大会マスタ・対戦相手が一致する未反映試合および連携済み試合の変更をすべて1タップで自動反映する。
      */
     fun syncAllMatchingGames(
         board: TournamentBoard,
@@ -276,22 +306,18 @@ object LeagueStandingCalculator {
             val rounds = currentBoard.matches.map { it.round }.distinct().sorted()
             for (round in rounds) {
                 val updatedMatches = currentBoard.matches.map { m ->
-                    if (m.round != round || m.isPlayed || m.isSeedBye) return@map m
+                    if (m.round != round) return@map m
                     val a = currentBoard.teamById(m.teamAId)
                     val b = currentBoard.teamById(m.teamBId)
-                    val latest = TournamentBoardHelpers
-                        .matchCandidatesForPair(currentBoard.tournamentName, a, b, candidates)
-                        .firstOrNull() ?: return@map m
-
+                    val updated = resolveAutoSyncMatchUpdate(
+                        currentBoard.tournamentName,
+                        m,
+                        a,
+                        b,
+                        candidates
+                    ) ?: return@map m
                     syncedCount += 1
-                    val aIsMy = a?.isMyTeam == true
-                    val resolvedStatus = TournamentBoardHelpers.resolveBoardMatchStatusForCandidate(latest, aIsMy)
-                    m.copy(
-                        scoreA = if (aIsMy) latest.myScore else latest.opponentScore,
-                        scoreB = if (aIsMy) latest.opponentScore else latest.myScore,
-                        status = resolvedStatus,
-                        linkedGameId = latest.gameId
-                    )
+                    updated
                 }
                 currentBoard = TournamentBracketLogic.propagateBracketResults(
                     currentBoard.copy(matches = updatedMatches)
@@ -300,29 +326,17 @@ object LeagueStandingCalculator {
             return currentBoard to syncedCount
         }
         val updatedMatches = board.matches.map { m ->
-            if (m.isPlayed || m.isSeedBye) return@map m
             val a = board.teamById(m.teamAId)
             val b = board.teamById(m.teamBId)
-            val latest = TournamentBoardHelpers
-                .matchCandidatesForPair(board.tournamentName, a, b, candidates)
-                .firstOrNull() ?: return@map m
-
+            val updated = resolveAutoSyncMatchUpdate(
+                board.tournamentName,
+                m,
+                a,
+                b,
+                candidates
+            ) ?: return@map m
             syncedCount += 1
-            val aIsMy = a?.isMyTeam == true
-            val isTieLottery = latest.myScore == latest.opponentScore &&
-                GameOutcomeLogic.isLottery(latest.endReason)
-            val resolvedStatus = if (isTieLottery) {
-                val myWon = GameOutcomeLogic.isLotteryWin(latest.endReason)
-                if (aIsMy == myWon) BoardMatchStatus.FORFEIT_A else BoardMatchStatus.FORFEIT_B
-            } else {
-                BoardMatchStatus.FINAL
-            }
-            m.copy(
-                scoreA = if (aIsMy) latest.myScore else latest.opponentScore,
-                scoreB = if (aIsMy) latest.opponentScore else latest.myScore,
-                status = resolvedStatus,
-                linkedGameId = latest.gameId
-            )
+            updated
         }
         return board.copy(matches = updatedMatches) to syncedCount
     }

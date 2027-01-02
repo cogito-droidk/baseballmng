@@ -348,4 +348,138 @@ class LeagueStandingCalculatorTest {
         assertEquals(5, candidates.first().myScore)
         assertEquals(3, candidates.first().opponentScore)
     }
+
+    @Test
+    fun unlinkDeletedGameFromBoards_clearsLinkedMatchAndPropagatesBracket() {
+        val teams = sampleTeams()
+        val bracket = TournamentBoard(
+            id = "b1",
+            title = "春季大会",
+            tournamentName = "春季大会",
+            type = TournamentBoardType.BRACKET,
+            bracketSize = 4,
+            teams = teams,
+            matches = listOf(
+                BoardMatchResult(
+                    id = "r1_s0",
+                    teamAId = "my",
+                    teamBId = "b",
+                    scoreA = 6,
+                    scoreB = 2,
+                    status = BoardMatchStatus.FINAL,
+                    linkedGameId = 99L,
+                    round = 1,
+                    slotIndex = 0
+                ),
+                BoardMatchResult(
+                    id = "r1_s1",
+                    teamAId = "c",
+                    teamBId = "d",
+                    scoreA = 4,
+                    scoreB = 1,
+                    status = BoardMatchStatus.FINAL,
+                    round = 1,
+                    slotIndex = 1
+                ),
+                BoardMatchResult(
+                    id = "r2_s0",
+                    teamAId = "my",
+                    teamBId = "c",
+                    scoreA = 3,
+                    scoreB = 1,
+                    status = BoardMatchStatus.FINAL,
+                    linkedGameId = 100L,
+                    round = 2,
+                    slotIndex = 0
+                )
+            )
+        )
+
+        val (updatedBoards, changed) = TournamentBracketLogic.unlinkDeletedGameFromBoards(
+            boards = listOf(bracket),
+            deletedGameId = 99L
+        )
+        assertTrue(changed)
+        val updated = updatedBoards.single()
+        val r1s0 = updated.matches.first { it.id == "r1_s0" }
+        assertEquals(BoardMatchStatus.UNPLAYED, r1s0.status)
+        assertEquals(null, r1s0.scoreA)
+        assertEquals(null, r1s0.scoreB)
+        assertEquals(null, r1s0.linkedGameId)
+
+        val r2s0 = updated.matches.first { it.id == "r2_s0" }
+        assertEquals(null, r2s0.teamAId)
+        assertEquals("c", r2s0.teamBId)
+        assertEquals(BoardMatchStatus.UNPLAYED, r2s0.status)
+        assertEquals(null, r2s0.linkedGameId)
+
+        val (_, unchanged) = TournamentBracketLogic.unlinkDeletedGameFromBoards(
+            boards = updatedBoards,
+            deletedGameId = 999L
+        )
+        assertEquals(false, unchanged)
+    }
+
+    @Test
+    fun syncAllMatchingGames_updatesLinkedGameWhenScoreOrStatusChanges() {
+        val teams = sampleTeams()
+        val board = TournamentBoard(
+            id = "league_sync",
+            title = "春季リーグ",
+            tournamentName = "春季リーグ",
+            type = TournamentBoardType.LEAGUE,
+            teams = teams,
+            matches = listOf(
+                BoardMatchResult(
+                    id = "m1",
+                    teamAId = "my",
+                    teamBId = "b",
+                    scoreA = 3,
+                    scoreB = 2,
+                    status = BoardMatchStatus.FINAL,
+                    linkedGameId = 50L
+                ),
+                BoardMatchResult(
+                    id = "m2",
+                    teamAId = "my",
+                    teamBId = "c",
+                    scoreA = 4,
+                    scoreB = 4,
+                    status = BoardMatchStatus.FINAL,
+                    linkedGameId = 51L
+                )
+            )
+        )
+        val editedCandidates = listOf(
+            BoardGameCandidate(
+                gameId = 50L,
+                date = "2026-05-01",
+                tournamentName = "春季リーグ",
+                opponentTeamId = 2L,
+                opponentName = "イーグルス",
+                myScore = 7,
+                opponentScore = 2,
+                endReason = ""
+            ),
+            BoardGameCandidate(
+                gameId = 51L,
+                date = "2026-05-02",
+                tournamentName = "春季リーグ",
+                opponentTeamId = 3L,
+                opponentName = "タイガース",
+                myScore = 4,
+                opponentScore = 4,
+                endReason = ""
+            )
+        )
+
+        assertEquals(1, LeagueStandingCalculator.countPendingAutoSyncMatches(board, editedCandidates))
+        val (synced, count) = LeagueStandingCalculator.syncAllMatchingGames(board, editedCandidates)
+        assertEquals(1, count)
+        val m1 = synced.matches.first { it.id == "m1" }
+        assertEquals(7, m1.scoreA)
+        assertEquals(2, m1.scoreB)
+        assertEquals(50L, m1.linkedGameId)
+        assertEquals(0, LeagueStandingCalculator.countPendingAutoSyncMatches(synced, editedCandidates))
+    }
 }

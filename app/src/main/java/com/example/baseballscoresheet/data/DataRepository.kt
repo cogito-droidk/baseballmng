@@ -2,6 +2,7 @@ package com.example.baseballscoresheet.data
 
 import android.content.Context
 import com.example.baseballscoresheet.ui.stats.TournamentBoard
+import com.example.baseballscoresheet.ui.stats.TournamentBracketLogic
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -575,7 +576,18 @@ class DefaultDataRepository(
 
     // --- 試合・スコア・ラインナップ・プリセット ---
     override suspend fun insertGame(game: Game) = afterInitUnit { gameStore.insertGame(game, currentMyTeamSeasonId = teamStore::currentMyTeamSeasonId) }
-    override suspend fun deleteGame(gameId: Long) = afterInit { gameStore.deleteGame(gameId) }
+    override suspend fun deleteGame(gameId: Long) = afterInit {
+        gameStore.deleteGame(gameId)
+        if (gameStore.games.value.none { it.id == gameId }) {
+            withContext(ioDispatcher) {
+                val boards = tournamentBoardLoader()
+                val (updatedBoards, changed) = TournamentBracketLogic.unlinkDeletedGameFromBoards(boards, gameId)
+                if (changed) {
+                    tournamentBoardSaver(updatedBoards)
+                }
+            }
+        }
+    }
 
     override suspend fun insertLineups(lineups: List<GameLineup>) = afterInitUnit {
         gameStore.insertLineups(lineups, { teamStore.players.value }, { teamStore.seasonPlayers.value })
