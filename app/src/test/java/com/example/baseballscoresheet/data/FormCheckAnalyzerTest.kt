@@ -230,6 +230,83 @@ class FormCheckAnalyzerTest {
         assertEquals(null, FormCheckCompareLogic.resolveImprovementBadge(null, FormCheckRating.GOOD))
     }
 
+    @Test
+    fun compareLogic_computeVideoFitRect_letterboxAndPillarbox() {
+        // 横長 16:9 動画を縦長 9:10 枠（180 x 200）に収めた場合 -> 上下に黒帯
+        val letterbox = FormCheckCompareLogic.computeVideoFitRect(
+            canvasWidth = 180f,
+            canvasHeight = 200f,
+            videoAspectRatio = 16f / 9f
+        )
+        assertEquals(0f, letterbox.offsetX, 0.01f)
+        assertEquals(180f, letterbox.drawWidth, 0.01f)
+        assertEquals(101.25f, letterbox.drawHeight, 0.01f)
+        assertEquals(49.375f, letterbox.offsetY, 0.01f)
+
+        // 縦長 9:16 動画を横長 16:9 枠（320 x 180）に収めた場合 -> 左右に黒帯
+        val pillarbox = FormCheckCompareLogic.computeVideoFitRect(
+            canvasWidth = 320f,
+            canvasHeight = 180f,
+            videoAspectRatio = 9f / 16f
+        )
+        assertEquals(0f, pillarbox.offsetY, 0.01f)
+        assertEquals(180f, pillarbox.drawHeight, 0.01f)
+        assertEquals(101.25f, pillarbox.drawWidth, 0.01f)
+        assertEquals(109.375f, pillarbox.offsetX, 0.01f)
+
+        // アスペクト比未取得（null）時は Canvas 全体
+        val fallback = FormCheckCompareLogic.computeVideoFitRect(
+            canvasWidth = 320f,
+            canvasHeight = 180f,
+            videoAspectRatio = null
+        )
+        assertEquals(0f, fallback.offsetX, 0.01f)
+        assertEquals(0f, fallback.offsetY, 0.01f)
+        assertEquals(320f, fallback.drawWidth, 0.01f)
+        assertEquals(180f, fallback.drawHeight, 0.01f)
+    }
+
+    @Test
+    fun referencePoses_fitToPlayer_appliesHipCenterHeightSpanAndFacingFlip() {
+        val playerFrame = PoseFrame(
+            timeMs = 500L,
+            landmarks = mapOf(
+                FormCheckLandmarks.NOSE to PosePoint(0.50f, 0.20f),
+                FormCheckLandmarks.LEFT_HIP to PosePoint(0.45f, 0.50f),
+                FormCheckLandmarks.RIGHT_HIP to PosePoint(0.55f, 0.50f),
+                FormCheckLandmarks.LEFT_ANKLE to PosePoint(0.40f, 0.80f),
+                FormCheckLandmarks.RIGHT_ANKLE to PosePoint(0.60f, 0.80f)
+            )
+        )
+        // hipCenter=(0.50, 0.50), heightSpan=0.80-0.20=0.60
+        val ref = mapOf(
+            FormCheckLandmarks.NOSE to PosePoint(0.10f, -0.50f)
+        )
+        val fittedRight = FormCheckReferencePoses.fitReferencePoseToPlayer(ref, playerFrame, facingRight = true)
+        val noseRight = fittedRight.landmarks[FormCheckLandmarks.NOSE]
+        assertEquals(0.56f, noseRight?.x ?: -1f, 0.001f)
+        assertEquals(0.20f, noseRight?.y ?: -1f, 0.001f)
+
+        val fittedLeft = FormCheckReferencePoses.fitReferencePoseToPlayer(ref, playerFrame, facingRight = false)
+        val noseLeft = fittedLeft.landmarks[FormCheckLandmarks.NOSE]
+        assertEquals(0.44f, noseLeft?.x ?: -1f, 0.001f)
+        assertEquals(0.20f, noseLeft?.y ?: -1f, 0.001f)
+    }
+
+    @Test
+    fun referencePoses_interpolate_returnsAllKeyLandmarksForBattingAndPitching() {
+        for (mode in FormCheckMode.entries) {
+            for (progress in listOf(0f, 0.5f, 1f)) {
+                val pose = FormCheckReferencePoses.interpolateReferencePose(mode, progress)
+                assertEquals(
+                    "Missing landmarks for $mode at $progress",
+                    FormCheckLandmarks.KEY_INDICES,
+                    pose.keys
+                )
+            }
+        }
+    }
+
     private fun buildSampleFrames(count: Int): List<PoseFrame> =
         (0 until count).map { i ->
             val t = i * 67L

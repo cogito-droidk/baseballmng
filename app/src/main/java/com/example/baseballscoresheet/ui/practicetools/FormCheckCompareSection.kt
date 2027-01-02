@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -36,12 +37,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player as Media3Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -58,10 +61,14 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun FormCheckCompareSection(
     leftRecord: FormCheckRecord,
-    rightRecord: FormCheckRecord,
+    rightRecord: FormCheckRecord?,
+    isCustomRight: Boolean,
+    isExtractingCompare: Boolean,
+    compareExtractProgress: Float,
     showSkeleton: Boolean,
     playbackSpeed: Float,
     seekRequest: CompareSeekRequest?,
+    onPickCompareVideo: () -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleSkeleton: () -> Unit,
     modifier: Modifier = Modifier
@@ -79,17 +86,24 @@ internal fun FormCheckCompareSection(
     var rightPosMs by remember { mutableLongStateOf(0L) }
     var leftUnavailable by remember { mutableStateOf(false) }
     var rightUnavailable by remember { mutableStateOf(false) }
+    var leftAspectRatio by remember { mutableStateOf<Float?>(null) }
+    var rightAspectRatio by remember { mutableStateOf<Float?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var syncLocked by remember { mutableStateOf(false) }
     var offsetMs by remember { mutableLongStateOf(0L) }
 
     val leftDurationMs = leftRecord.durationMs.coerceAtLeast(1L)
-    val rightDurationMs = rightRecord.durationMs.coerceAtLeast(1L)
+    val rightDurationMs = (rightRecord?.durationMs ?: 1L).coerceAtLeast(1L)
+    val hasRight = rightRecord != null
 
     DisposableEffect(leftPlayer, rightPlayer) {
         val leftListener = object : Media3Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing || rightPlayer.isPlaying
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                leftAspectRatio = computeAspectRatio(videoSize)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -100,6 +114,10 @@ internal fun FormCheckCompareSection(
         val rightListener = object : Media3Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing || leftPlayer.isPlaying
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                rightAspectRatio = computeAspectRatio(videoSize)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -123,98 +141,84 @@ internal fun FormCheckCompareSection(
     }
     LaunchedEffect(leftRecord.id, leftRecord.videoUri) {
         leftUnavailable = false
+        leftAspectRatio = null
         leftPosMs = 0L
         preparePlayerSafely(leftPlayer, leftRecord.videoUri) { leftUnavailable = true }
     }
-    LaunchedEffect(rightRecord.id, rightRecord.videoUri) {
+    LaunchedEffect(rightRecord?.id, rightRecord?.videoUri) {
         rightUnavailable = false
+        rightAspectRatio = null
         rightPosMs = 0L
-        preparePlayerSafely(rightPlayer, rightRecord.videoUri) { rightUnavailable = true }
+        syncLocked = false
+        if (rightRecord == null) {
+            rightPlayer.stop()
+            rightPlayer.clearMediaItems()
+        } else {
+            preparePlayerSafely(rightPlayer, rightRecord.videoUri) { rightUnavailable = true }
+        }
     }
     LaunchedEffect(seekRequest?.nonce) {
         val req = seekRequest ?: return@LaunchedEffect
-        leftPlayer.pause()
-        rightPlayer.pause()
         isPlaying = false
-        val clampedL = req.leftMs.coerceIn(0L, leftDurationMs)
-        val clampedR = req.rightMs.coerceIn(0L, rightDurationMs)
-        leftPosMs = clampedL
-        rightPosMs = clampedR
-        if (!leftUnavailable) leftPlayer.seekTo(clampedL)
-        if (!rightUnavailable) rightPlayer.seekTo(clampedR)
+        leftPosMs = seekPlayerSafely(leftPlayer, req.leftMs, leftDurationMs, !leftUnavailable)
+        if (hasRight) {
+            rightPosMs = seekPlayerSafely(rightPlayer, req.rightMs, rightDurationMs, !rightUnavailable)
+        }
     }
-    LaunchedEffect(isPlaying, syncLocked, leftUnavailable, rightUnavailable) {
-        if (isPlaying) {
-            while (true) {
-                if (!leftUnavailable) leftPosMs = leftPlayer.currentPosition.coerceAtLeast(0L)
-                if (!rightUnavailable) rightPosMs = rightPlayer.currentPosition.coerceAtLeast(0L)
-                val leftEnded = !leftUnavailable && leftPosMs >= leftDurationMs
-                val rightEnded = !rightUnavailable && rightPosMs >= rightDurationMs
-                if (syncLocked && (leftEnded || rightEnded)) {
-                    leftPlayer.pause()
-                    rightPlayer.pause()
-                    isPlaying = false
-                    break
-                }
-                delay(40L)
+    LaunchedEffect(isPlaying, syncLocked, leftUnavailable, rightUnavailable, hasRight) {
+        if (!isPlaying) return@LaunchedEffect
+        while (true) {
+            if (!leftUnavailable) leftPosMs = leftPlayer.currentPosition.coerceAtLeast(0L)
+            if (hasRight && !rightUnavailable) rightPosMs = rightPlayer.currentPosition.coerceAtLeast(0L)
+            val reachedEnd = shouldStopSyncedPlayback(
+                syncLocked, leftUnavailable, leftPosMs, leftDurationMs, hasRight, rightUnavailable, rightPosMs, rightDurationMs
+            )
+            if (reachedEnd) {
+                leftPlayer.pause()
+                rightPlayer.pause()
+                isPlaying = false
+                break
             }
+            delay(40L)
         }
     }
 
     fun seekLeft(targetMs: Long) {
-        val clamped = targetMs.coerceIn(0L, leftDurationMs)
-        leftPosMs = clamped
-        if (!leftUnavailable) {
-            leftPlayer.pause()
-            leftPlayer.seekTo(clamped)
-        }
+        leftPosMs = seekPlayerSafely(leftPlayer, targetMs, leftDurationMs, !leftUnavailable)
     }
 
     fun seekRight(targetMs: Long) {
-        val clamped = targetMs.coerceIn(0L, rightDurationMs)
-        rightPosMs = clamped
-        if (!rightUnavailable) {
-            rightPlayer.pause()
-            rightPlayer.seekTo(clamped)
+        if (hasRight) {
+            rightPosMs = seekPlayerSafely(rightPlayer, targetMs, rightDurationMs, !rightUnavailable)
         }
     }
 
     fun seekSynced(targetLeftMs: Long) {
         val (clampedL, clampedR) = FormCheckCompareLogic.computeSyncedPositions(
-            targetLeftMs = targetLeftMs,
-            offsetMs = offsetMs,
-            leftDurationMs = leftDurationMs,
-            rightDurationMs = rightDurationMs
+            targetLeftMs, offsetMs, leftDurationMs, rightDurationMs
         )
-        leftPosMs = clampedL
-        rightPosMs = clampedR
-        if (!leftUnavailable) {
-            leftPlayer.pause()
-            leftPlayer.seekTo(clampedL)
-        }
-        if (!rightUnavailable) {
-            rightPlayer.pause()
-            rightPlayer.seekTo(clampedR)
-        }
+        leftPosMs = seekPlayerSafely(leftPlayer, clampedL, leftDurationMs, !leftUnavailable)
+        rightPosMs = seekPlayerSafely(rightPlayer, clampedR, rightDurationMs, hasRight && !rightUnavailable)
     }
 
     val leftFrame = remember(leftRecord.frames, leftPosMs) {
         leftRecord.frames.minByOrNull { kotlin.math.abs(it.timeMs - leftPosMs) }
     }
-    val rightFrame = remember(rightRecord.frames, rightPosMs) {
-        rightRecord.frames.minByOrNull { kotlin.math.abs(it.timeMs - rightPosMs) }
+    val rightFrame = remember(rightRecord?.frames, rightPosMs) {
+        rightRecord?.frames.orEmpty().minByOrNull { kotlin.math.abs(it.timeMs - rightPosMs) }
     }
     val leftBaseNose = remember(leftRecord.frames) {
         FormCheckAnalyzer.estimateBaselineNoseY(leftRecord.frames)
     }
-    val rightBaseNose = remember(rightRecord.frames) {
-        FormCheckAnalyzer.estimateBaselineNoseY(rightRecord.frames)
+    val rightBaseNose = remember(rightRecord?.frames) {
+        FormCheckAnalyzer.estimateBaselineNoseY(rightRecord?.frames.orEmpty())
     }
-    val alignLabel = if (leftRecord.mode == FormCheckMode.BATTING) {
-        "インパクトで合わせる"
-    } else {
-        "着地トップで合わせる"
-    }
+    val alignLabel = if (leftRecord.mode == FormCheckMode.BATTING) "インパクトで合わせる" else "着地トップで合わせる"
+    val rightLabel = resolveRightPaneLabel(rightRecord, isCustomRight)
+
+    var userStackedOverride by remember { mutableStateOf<Boolean?>(null) }
+    val isLandscape = (leftAspectRatio ?: rightAspectRatio ?: 1.77f) >= 1.1f
+    val isStacked = userStackedOverride ?: isLandscape
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -222,75 +226,77 @@ internal fun FormCheckCompareSection(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            CompareVideoPane(
-                label = "今回 (${formatPracticeSessionDate(leftRecord.measuredAt).ifEmpty { "最新" }})",
-                exoPlayer = leftPlayer,
-                unavailable = leftUnavailable,
-                showSkeleton = showSkeleton,
-                frame = leftFrame,
-                baselineNoseY = leftBaseNose,
-                positionMs = leftPosMs,
-                showManualStep = !syncLocked,
-                onStepMinus = { seekLeft(leftPosMs - 33L) },
-                onStepPlus = { seekLeft(leftPosMs + 33L) },
-                modifier = Modifier.weight(1f)
-            )
-            CompareVideoPane(
-                label = "前回 (${formatPracticeSessionDate(rightRecord.measuredAt).ifEmpty { "比較" }})",
-                exoPlayer = rightPlayer,
-                unavailable = rightUnavailable,
-                showSkeleton = showSkeleton,
-                frame = rightFrame,
-                baselineNoseY = rightBaseNose,
-                positionMs = rightPosMs,
-                showManualStep = !syncLocked,
-                onStepMinus = { seekRight(rightPosMs - 33L) },
-                onStepPlus = { seekRight(rightPosMs + 33L) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // ワンタップ自動合わせ＆同期ロック
-        Row(
-            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalButton(
-                onClick = {
+            Text(
+                text = "配置:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilterChip(
+                selected = isStacked,
+                onClick = { userStackedOverride = true },
+                label = { Text("上下", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+            )
+            FilterChip(
+                selected = !isStacked,
+                onClick = { userStackedOverride = false },
+                label = { Text("左右", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+            )
+        }
+
+        CompareVideosLayout(
+            isStacked = isStacked,
+            leftLabel = "今回 (${formatPracticeSessionDate(leftRecord.measuredAt).ifEmpty { "最新" }})",
+            leftPlayer = leftPlayer,
+            leftUnavailable = leftUnavailable,
+            leftFrame = leftFrame,
+            leftBaseNose = leftBaseNose,
+            leftAspectRatio = leftAspectRatio,
+            leftPosMs = leftPosMs,
+            onLeftStepMinus = { seekLeft(leftPosMs - 33L) },
+            onLeftStepPlus = { seekLeft(leftPosMs + 33L) },
+            rightRecord = rightRecord,
+            rightLabel = rightLabel,
+            rightPlayer = rightPlayer,
+            rightUnavailable = rightUnavailable,
+            rightFrame = rightFrame,
+            rightBaseNose = rightBaseNose,
+            rightAspectRatio = rightAspectRatio,
+            rightPosMs = rightPosMs,
+            onRightStepMinus = { seekRight(rightPosMs - 33L) },
+            onRightStepPlus = { seekRight(rightPosMs + 33L) },
+            showSkeleton = showSkeleton,
+            showManualStep = !syncLocked,
+            isExtractingCompare = isExtractingCompare,
+            compareExtractProgress = compareExtractProgress,
+            onPickCompareVideo = onPickCompareVideo
+        )
+
+        CompareSyncControlRow(
+            hasRight = hasRight,
+            alignLabel = alignLabel,
+            syncLocked = syncLocked,
+            onAutoAlign = {
+                if (rightRecord != null) {
                     val leftKeyMs = FormCheckCompareLogic.resolveAutoAlignKeyFrameMs(leftRecord.diagnosis)
                     val rightKeyMs = FormCheckCompareLogic.resolveAutoAlignKeyFrameMs(rightRecord.diagnosis)
                     seekLeft(leftKeyMs)
                     seekRight(rightKeyMs)
                     offsetMs = FormCheckCompareLogic.computeSyncOffsetMs(leftKeyMs, rightKeyMs)
                     syncLocked = true
-                },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1.3f)
-            ) {
-                Text(alignLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            FilterChip(
-                selected = syncLocked,
-                onClick = {
-                    if (!syncLocked) {
-                        offsetMs = FormCheckCompareLogic.computeSyncOffsetMs(leftPosMs, rightPosMs)
-                    }
-                    syncLocked = !syncLocked
-                },
-                label = {
-                    Text(
-                        text = if (syncLocked) "同期ロック中" else "同期ロック",
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
-                    )
                 }
-            )
-        }
+            },
+            onToggleSyncLock = {
+                if (!syncLocked) {
+                    offsetMs = FormCheckCompareLogic.computeSyncOffsetMs(leftPosMs, rightPosMs)
+                }
+                syncLocked = !syncLocked
+            }
+        )
 
-        if (syncLocked) {
+        if (syncLocked && hasRight) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -315,55 +321,272 @@ internal fun FormCheckCompareSection(
             }
         }
 
-        // 共通再生操作バー
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        CompareTransportRow(
+            syncLocked = syncLocked && hasRight,
+            isPlaying = isPlaying,
+            playEnabled = !leftUnavailable || (hasRight && !rightUnavailable),
+            playbackSpeed = playbackSpeed,
+            showSkeleton = showSkeleton,
+            onStepMinus = { seekSynced(leftPosMs - 33L) },
+            onStepPlus = { seekSynced(leftPosMs + 33L) },
+            onTogglePlay = {
+                if (isPlaying) {
+                    leftPlayer.pause()
+                    rightPlayer.pause()
+                    isPlaying = false
+                } else {
+                    if (!leftUnavailable) leftPlayer.play()
+                    if (hasRight && !rightUnavailable) rightPlayer.play()
+                    isPlaying = !leftUnavailable || (hasRight && !rightUnavailable)
+                }
+            },
+            onCycleSpeed = onCycleSpeed,
+            onToggleSkeleton = onToggleSkeleton
+        )
+    }
+}
+
+@Composable
+private fun CompareSyncControlRow(
+    hasRight: Boolean,
+    alignLabel: String,
+    syncLocked: Boolean,
+    onAutoAlign: () -> Unit,
+    onToggleSyncLock: () -> Unit
+) {
+    if (!hasRight) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilledTonalButton(
+            onClick = onAutoAlign,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1.3f)
         ) {
-            if (syncLocked) {
-                FilledTonalButton(
-                    onClick = { seekSynced(leftPosMs - 33L) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("-1コマ", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+            Text(alignLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        FilterChip(
+            selected = syncLocked,
+            onClick = onToggleSyncLock,
+            label = {
+                Text(
+                    text = if (syncLocked) "同期ロック中" else "同期ロック",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
             }
-            Button(
-                onClick = {
-                    if (isPlaying) {
-                        leftPlayer.pause()
-                        rightPlayer.pause()
-                        isPlaying = false
-                    } else {
-                        if (!leftUnavailable) leftPlayer.play()
-                        if (!rightUnavailable) rightPlayer.play()
-                        isPlaying = !leftUnavailable || !rightUnavailable
-                    }
-                },
-                enabled = !leftUnavailable || !rightUnavailable,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1.1f)
-            ) { Text(if (isPlaying) "停止" else "再生", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-            if (syncLocked) {
-                FilledTonalButton(
-                    onClick = { seekSynced(leftPosMs + 33L) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("+1コマ", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-            }
-            OutlinedButton(
-                onClick = onCycleSpeed,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                modifier = Modifier.weight(0.9f)
-            ) {
-                Text("${playbackSpeed}x", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onToggleSkeleton,
+        )
+    }
+}
+
+@Composable
+private fun CompareTransportRow(
+    syncLocked: Boolean,
+    isPlaying: Boolean,
+    playEnabled: Boolean,
+    playbackSpeed: Float,
+    showSkeleton: Boolean,
+    onStepMinus: () -> Unit,
+    onStepPlus: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onToggleSkeleton: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (syncLocked) {
+            FilledTonalButton(
+                onClick = onStepMinus,
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                 modifier = Modifier.weight(1f)
+            ) { Text("-1コマ", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        }
+        Button(
+            onClick = onTogglePlay,
+            enabled = playEnabled,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1.1f)
+        ) { Text(if (isPlaying) "停止" else "再生", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        if (syncLocked) {
+            FilledTonalButton(
+                onClick = onStepPlus,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("+1コマ", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        }
+        OutlinedButton(
+            onClick = onCycleSpeed,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.weight(0.9f)
+        ) {
+            Text("${playbackSpeed}x", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, maxLines = 1)
+        }
+        OutlinedButton(
+            onClick = onToggleSkeleton,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(if (showSkeleton) "骨格ON" else "骨格OFF", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun CompareVideosLayout(
+    isStacked: Boolean,
+    leftLabel: String,
+    leftPlayer: ExoPlayer,
+    leftUnavailable: Boolean,
+    leftFrame: PoseFrame?,
+    leftBaseNose: Float?,
+    leftAspectRatio: Float?,
+    leftPosMs: Long,
+    onLeftStepMinus: () -> Unit,
+    onLeftStepPlus: () -> Unit,
+    rightRecord: FormCheckRecord?,
+    rightLabel: String,
+    rightPlayer: ExoPlayer,
+    rightUnavailable: Boolean,
+    rightFrame: PoseFrame?,
+    rightBaseNose: Float?,
+    rightAspectRatio: Float?,
+    rightPosMs: Long,
+    onRightStepMinus: () -> Unit,
+    onRightStepPlus: () -> Unit,
+    showSkeleton: Boolean,
+    showManualStep: Boolean,
+    isExtractingCompare: Boolean,
+    compareExtractProgress: Float,
+    onPickCompareVideo: () -> Unit
+) {
+    val paneAspectRatio = if (isStacked) 16f / 9f else 9f / 10f
+    if (isStacked) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompareVideoPane(
+                label = leftLabel, exoPlayer = leftPlayer, unavailable = leftUnavailable,
+                showSkeleton = showSkeleton, frame = leftFrame, baselineNoseY = leftBaseNose,
+                videoAspectRatio = leftAspectRatio, paneAspectRatio = paneAspectRatio,
+                positionMs = leftPosMs, showManualStep = showManualStep,
+                onStepMinus = onLeftStepMinus, onStepPlus = onLeftStepPlus,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (rightRecord != null) {
+                CompareVideoPane(
+                    label = rightLabel, exoPlayer = rightPlayer, unavailable = rightUnavailable,
+                    showSkeleton = showSkeleton, frame = rightFrame, baselineNoseY = rightBaseNose,
+                    videoAspectRatio = rightAspectRatio, paneAspectRatio = paneAspectRatio,
+                    positionMs = rightPosMs, showManualStep = showManualStep,
+                    onStepMinus = onRightStepMinus, onStepPlus = onRightStepPlus,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                EmptyCompareVideoPane(
+                    label = rightLabel, isExtracting = isExtractingCompare, progress = compareExtractProgress,
+                    paneAspectRatio = paneAspectRatio, onPickCompareVideo = onPickCompareVideo,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompareVideoPane(
+                label = leftLabel, exoPlayer = leftPlayer, unavailable = leftUnavailable,
+                showSkeleton = showSkeleton, frame = leftFrame, baselineNoseY = leftBaseNose,
+                videoAspectRatio = leftAspectRatio, paneAspectRatio = paneAspectRatio,
+                positionMs = leftPosMs, showManualStep = showManualStep,
+                onStepMinus = onLeftStepMinus, onStepPlus = onLeftStepPlus,
+                modifier = Modifier.weight(1f)
+            )
+            if (rightRecord != null) {
+                CompareVideoPane(
+                    label = rightLabel, exoPlayer = rightPlayer, unavailable = rightUnavailable,
+                    showSkeleton = showSkeleton, frame = rightFrame, baselineNoseY = rightBaseNose,
+                    videoAspectRatio = rightAspectRatio, paneAspectRatio = paneAspectRatio,
+                    positionMs = rightPosMs, showManualStep = showManualStep,
+                    onStepMinus = onRightStepMinus, onStepPlus = onRightStepPlus,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                EmptyCompareVideoPane(
+                    label = rightLabel, isExtracting = isExtractingCompare, progress = compareExtractProgress,
+                    paneAspectRatio = paneAspectRatio, onPickCompareVideo = onPickCompareVideo,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyCompareVideoPane(
+    label: String,
+    isExtracting: Boolean,
+    progress: Float,
+    paneAspectRatio: Float,
+    onPickCompareVideo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(paneAspectRatio)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(if (showSkeleton) "骨格ON" else "骨格OFF", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                if (isExtracting) {
+                    val percent = (progress * 100f).toInt().coerceIn(0, 100)
+                    Text(
+                        text = "解析中 $percent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        text = "お手本や別テイクと比較できます",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    FilledTonalButton(
+                        onClick = onPickCompareVideo,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "比較する動画を選ぶ",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -378,6 +601,8 @@ private fun CompareVideoPane(
     showSkeleton: Boolean,
     frame: PoseFrame?,
     baselineNoseY: Float?,
+    videoAspectRatio: Float?,
+    paneAspectRatio: Float,
     positionMs: Long,
     showManualStep: Boolean,
     onStepMinus: () -> Unit,
@@ -410,7 +635,7 @@ private fun CompareVideoPane(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(9f / 10f)
+                .aspectRatio(paneAspectRatio)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.Black)
         ) {
@@ -445,6 +670,7 @@ private fun CompareVideoPane(
                 SkeletonOverlayCanvas(
                     frame = frame,
                     baselineNoseY = baselineNoseY,
+                    videoAspectRatio = videoAspectRatio,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -469,6 +695,13 @@ private fun CompareVideoPane(
     }
 }
 
+private fun computeAspectRatio(videoSize: VideoSize): Float? =
+    if (videoSize.width > 0 && videoSize.height > 0) {
+        (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+    } else {
+        null
+    }
+
 private fun preparePlayerSafely(
     player: ExoPlayer,
     videoUri: String,
@@ -485,4 +718,43 @@ private fun preparePlayerSafely(
         player.prepare()
         player.playWhenReady = false
     }.onFailure { onError() }
+}
+
+private fun seekPlayerSafely(
+    player: ExoPlayer,
+    targetMs: Long,
+    durationMs: Long,
+    available: Boolean
+): Long {
+    val clamped = targetMs.coerceIn(0L, durationMs)
+    if (available) {
+        player.pause()
+        player.seekTo(clamped)
+    }
+    return clamped
+}
+
+private fun shouldStopSyncedPlayback(
+    syncLocked: Boolean,
+    leftUnavailable: Boolean,
+    leftPosMs: Long,
+    leftDurationMs: Long,
+    hasRight: Boolean,
+    rightUnavailable: Boolean,
+    rightPosMs: Long,
+    rightDurationMs: Long
+): Boolean {
+    if (!syncLocked) return false
+    val leftEnded = !leftUnavailable && leftPosMs >= leftDurationMs
+    val rightEnded = hasRight && !rightUnavailable && rightPosMs >= rightDurationMs
+    return leftEnded || rightEnded
+}
+
+private fun resolveRightPaneLabel(
+    rightRecord: FormCheckRecord?,
+    isCustomRight: Boolean
+): String = when {
+    rightRecord == null -> "比較動画"
+    isCustomRight -> "別動画"
+    else -> "前回 (${formatPracticeSessionDate(rightRecord.measuredAt).ifEmpty { "比較" }})"
 }

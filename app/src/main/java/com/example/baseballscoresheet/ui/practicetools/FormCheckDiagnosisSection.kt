@@ -36,7 +36,8 @@ internal fun FormCheckDiagnosisSection(
     selectedItemKey: String?,
     onSeekToItem: (FormCheckItemResult) -> Unit,
     modifier: Modifier = Modifier,
-    previousDiagnosis: FormCheckDiagnosis? = null
+    previousDiagnosis: FormCheckDiagnosis? = null,
+    onShowReference: (FormCheckItemResult) -> Unit = {}
 ) {
     val focus = diagnosis.focusItem
     val previousRatingsByKey = previousDiagnosis?.items?.associate { it.key to it.rating }.orEmpty()
@@ -215,12 +216,31 @@ internal fun FormCheckDiagnosisSection(
                                 .weight(1f)
                                 .padding(end = AppSpacing.xs)
                         )
-                        Text(
-                            text = formatMs(item.keyFrameMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = { onShowReference(item) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "お手本",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = formatMs(item.keyFrameMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
