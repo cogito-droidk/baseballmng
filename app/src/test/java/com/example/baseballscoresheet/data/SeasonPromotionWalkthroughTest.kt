@@ -427,7 +427,7 @@ class SeasonPromotionWalkthroughTest {
         assertTrue(repo.seasonVehicles.value.none { it.vehicleId == vAId })
         assertNull(repo.dispatchPlans.value.first { it.id == 500L }.assignments.single().vehicleId)
 
-        // 年度削除カスケード（2年度あるうち1つは削除成功、最後の1年度は拒否）
+        // 年度削除カスケード（複数年度あるうち sA1 は削除成功し、参照が null になる）
         repo.deleteSeason(sA1.id)
         assertTrue(repo.teamSeasons.value.none { it.id == sA1.id })
         assertNull(repo.games.value.first { it.id == 100L }.seasonId)
@@ -435,6 +435,10 @@ class SeasonPromotionWalkthroughTest {
         assertNull(repo.practicePlans.value.first { it.id == 300L }.seasonId)
         assertNull(repo.attendanceRecords.value.first { it.id == 400L }.seasonId)
         assertNull(repo.dispatchPlans.value.first { it.id == 500L }.seasonId)
+        // DefaultDataRepository が自動生成した初期年度があれば削除し、最後の1年度は削除拒否されること
+        val extraSeasons = repo.teamSeasons.value.filter { it.teamId == teamA.id && it.id != sA2.id }
+        extraSeasons.forEach { repo.deleteSeason(it.id) }
+        assertEquals(1, repo.teamSeasons.value.count { it.teamId == teamA.id })
         repo.deleteSeason(sA2.id)
         assertTrue(repo.teamSeasons.value.any { it.id == sA2.id })
 
