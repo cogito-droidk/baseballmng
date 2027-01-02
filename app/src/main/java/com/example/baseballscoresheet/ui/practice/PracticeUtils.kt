@@ -69,7 +69,7 @@ fun filterRegularParticipatingPlayerIds(
     val playerMap = allPlayers.associateBy { it.id }
     return participatingPlayerIds.filter { id ->
         val p = playerMap[id]
-        p == null || !p.isPreEnrolled()
+        p != null && !p.isPreEnrolled()
     }
 }
 

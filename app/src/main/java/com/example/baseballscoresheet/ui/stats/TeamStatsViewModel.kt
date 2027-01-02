@@ -460,13 +460,18 @@ class TeamStatsViewModel(
             emptyList()
         }
         val opponents = raw.teams.filter { it.isSelectableOpponent }.sortedBy { it.name }
-        val availableTournaments = (raw.savedTournaments.map { it.trim() } + raw.games.map { it.tournamentName.trim() })
+        val myGames = if (myTeamId != null) {
+            raw.games.filter { it.homeTeamId == myTeamId || it.visitorTeamId == myTeamId }
+        } else {
+            emptyList()
+        }
+        val availableTournaments = (raw.savedTournaments.map { it.trim() } + myGames.map { it.tournamentName.trim() })
             .filter { it.isNotBlank() }
             .distinct()
-        val availableLocations = (raw.savedLocations.map { it.trim() } + raw.games.map { it.location.trim() })
+        val availableLocations = (raw.savedLocations.map { it.trim() } + myGames.map { it.location.trim() })
             .filter { it.isNotBlank() }
             .distinct()
-        val manualGames = raw.games
+        val manualGames = myGames
             .filter { !it.isScoreSheetGame }
             .sortedWith(compareByDescending<Game> { it.date }.thenByDescending { it.id })
         val defaultPeriod = StatsPeriodFilter.fromKey(raw.defaultStatsPeriodKey)

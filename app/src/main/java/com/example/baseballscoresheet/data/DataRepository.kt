@@ -452,7 +452,10 @@ class DefaultDataRepository(
     }
     override suspend fun setMyTeam(teamId: Long) = afterInitUnit { teamStore.setMyTeam(teamId) }
     override suspend fun insertCoach(coach: Coach) = afterInitUnit { teamStore.insertCoach(coach) }
-    override suspend fun deleteCoach(coachId: Long) = afterInitUnit { teamStore.deleteCoach(coachId) }
+    override suspend fun deleteCoach(coachId: Long) = afterInitUnit {
+        teamStore.deleteCoach(coachId)
+        dispatchStore.removeCoachReference(coachId)
+    }
     override suspend fun insertTeamDivision(division: TeamDivision): Long = afterInit { teamStore.insertTeamDivision(division) }
     override suspend fun updateTeamDivision(division: TeamDivision) = afterInitUnit { teamStore.updateTeamDivision(division) }
 

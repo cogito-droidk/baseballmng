@@ -151,6 +151,26 @@ class DispatchDataStore(
         }
     }
 
+    suspend fun removeCoachReference(coachId: Long) = withContext(ioDispatcher) {
+        mutex.withLock {
+            val prevPlans = _dispatchPlans.value
+            val updatedPlans = prevPlans.map { plan ->
+                val nextSelf = plan.selfArrivalCoachIds.filterNot { it == coachId }
+                val nextAssignments = plan.assignments.map { a ->
+                    if (coachId in a.coachIds) a.copy(coachIds = a.coachIds.filterNot { it == coachId }) else a
+                }
+                if (nextSelf != plan.selfArrivalCoachIds || nextAssignments != plan.assignments) {
+                    plan.copy(selfArrivalCoachIds = nextSelf, assignments = nextAssignments)
+                } else {
+                    plan
+                }
+            }
+            if (updatedPlans != prevPlans) {
+                store.commitList(dispatchPlansFile, _dispatchPlans, updatedPlans)
+            }
+        }
+    }
+
     suspend fun upsertSeasonVehicle(
         seasonVehicle: SeasonVehicle,
         isCurrentSeason: (Long) -> Boolean

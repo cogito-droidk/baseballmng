@@ -105,7 +105,8 @@ class TeamDataStore(
             val currentTeams = _teams.value
             if (currentTeams.none { it.isMyTeam }) {
                 if (currentTeams.isNotEmpty()) {
-                    setMyTeamLocked(currentTeams.first().id)
+                    val fallbackTeam = currentTeams.firstOrNull { !it.isHiddenFromPicker } ?: currentTeams.first()
+                    setMyTeamLocked(fallbackTeam.id)
                 } else {
                     val defaultTeam = Team(1L, "マイチーム", "マイチーム", isMyTeam = true)
                     insertTeamLocked(defaultTeam)
@@ -153,7 +154,7 @@ class TeamDataStore(
             val baseTeams = prevTeams.filter { it.id != teamId }
             val finalTeams = if (deletedWasMyTeam || baseTeams.none { it.isMyTeam }) {
                 if (baseTeams.isNotEmpty()) {
-                    val nextMyId = baseTeams.first().id
+                    val nextMyId = (baseTeams.firstOrNull { !it.isHiddenFromPicker } ?: baseTeams.first()).id
                     baseTeams.map { it.copy(isMyTeam = it.id == nextMyId) }
                 } else {
                     val nextTeamId = ((baseTeams.maxOfOrNull { it.id } ?: 0L).coerceAtLeast(teamId)) + 1L
@@ -411,7 +412,8 @@ class TeamDataStore(
                     deactivateGraduated = deactivateGraduated
                 )
                 val allSc = _seasonCoaches.value + copiedCoaches
-                if (commitRosterTransaction(seasons = updatedSeasons, seasonPlayers = allSp, seasonCoaches = allSc)) {
+                val committed = commitRosterTransaction(seasons = updatedSeasons, seasonPlayers = allSp, seasonCoaches = allSc)
+                if (committed) {
                     dispatchStore.copyVehiclesForSeason(
                         sourceSeasonId = copyFromSeasonId,
                         newSeasonId = newId,
@@ -419,12 +421,13 @@ class TeamDataStore(
                         deactivateGraduated = deactivateGraduated
                     )
                 }
+                committed
             } else {
                 store.commitList(teamSeasonsFile, _teamSeasons, updatedSeasons)
-            }
-
-            if (setAsCurrent) {
-                syncSeasonToMasterFiles(teamId, newId)
+            }.also { committed ->
+                if (setAsCurrent && committed) {
+                    syncSeasonToMasterFiles(teamId, newId)
+                }
             }
             newSeason
         }

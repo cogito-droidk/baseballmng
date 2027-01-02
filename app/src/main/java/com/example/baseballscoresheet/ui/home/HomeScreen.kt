@@ -121,14 +121,23 @@ internal fun buildHomeSummary(
         emptyList()
     }
 
-    val scoreGames = games.filter { it.isScoreSheetGame }
+    val teamGames = if (myTeamId != null) {
+        games.filter { it.homeTeamId == myTeamId || it.visitorTeamId == myTeamId }
+    } else {
+        emptyList()
+    }
+    val teamPractices = if (myTeamId != null) practicePlans.filter { it.teamId == myTeamId } else emptyList()
+    val teamAttendances = if (myTeamId != null) attendanceRecords.filter { it.teamId == myTeamId } else emptyList()
+    val teamDispatches = if (myTeamId != null) dispatchPlans.filter { it.teamId == myTeamId } else emptyList()
+
+    val scoreGames = teamGames.filter { it.isScoreSheetGame }
     val activeScoreGames = scoreGames.filter { !it.isFinished }
     val activeGames = activeScoreGames.size
     val latestActiveGameId = activeScoreGames.maxByOrNull { "${it.date}_${it.id}" }?.id
     val latestGame = scoreGames.maxByOrNull { "${it.date}_${it.id}" }
-    val latestPractice = practicePlans.maxByOrNull { "${it.date}_${it.id}" }
-    val latestAttendance = attendanceRecords.maxByOrNull { "${it.date}_${it.id}" }
-    val latestDispatch = dispatchPlans.maxByOrNull { "${it.date}_${it.id}" }
+    val latestPractice = teamPractices.maxByOrNull { "${it.date}_${it.id}" }
+    val latestAttendance = teamAttendances.maxByOrNull { "${it.date}_${it.id}" }
+    val latestDispatch = teamDispatches.maxByOrNull { "${it.date}_${it.id}" }
 
     val umpireLabel = umpireState?.let { st ->
         val hasProgress = st.inning > 1 ||

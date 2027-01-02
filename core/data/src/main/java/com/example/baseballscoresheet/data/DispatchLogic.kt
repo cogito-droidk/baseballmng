@@ -78,7 +78,14 @@ object DispatchLogic {
         return vehicles
             .asSequence()
             .filter { it.teamId == teamId }
-            .map { v -> v.withSeason(svMap[v.id]) }
+            .mapNotNull { v ->
+                if (seasonId != null) {
+                    val sv = svMap[v.id] ?: return@mapNotNull null
+                    v.withSeason(sv)
+                } else {
+                    v
+                }
+            }
             .filter { it.isActive }
             .filter { v ->
                 divisionId == null || v.divisionIds.isEmpty() || divisionId in v.divisionIds
