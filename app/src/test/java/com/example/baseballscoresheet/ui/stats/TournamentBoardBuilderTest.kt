@@ -30,4 +30,31 @@ class TournamentBoardBuilderTest {
         assertEquals(2, merged.matches[1].scoreA)
         assertEquals(3, merged.matches[1].scoreB)
     }
+
+    @Test
+    fun buildBracketSlotHeaders_matchesAutoByeAssignmentInBracketLogic() {
+        val teams = (1..5).map { idx ->
+            BoardTeam(id = "t$idx", name = "チーム$idx", shortName = "T$idx")
+        }
+        val headers = buildBracketSlotHeaders(
+            boardType = TournamentBoardType.BRACKET,
+            assembledTeams = teams,
+            seedTeamIds = emptyList()
+        )
+        // 5チーム・シード指定なし → 8枠トーナメントの末尾3チーム（T3/T4/T5）が不戦勝シード
+        assertEquals("第1試合：T1 vs T2", headers[0]?.first)
+        assertEquals(false, headers[0]?.second)
+        assertEquals(true, headers[2]?.second)
+        assertEquals(true, headers[3]?.second)
+        assertEquals(true, headers[4]?.second)
+
+        val generated = TournamentBracketLogic.buildInitialBracketMatches(
+            teams = teams,
+            bracketSize = 8,
+            seedTeamIds = emptyList()
+        ).filter { it.round == 1 }
+        val actualPlaying = generated.firstOrNull { it.teamAId != null && it.teamBId != null }
+        assertEquals("t1", actualPlaying?.teamAId)
+        assertEquals("t2", actualPlaying?.teamBId)
+    }
 }

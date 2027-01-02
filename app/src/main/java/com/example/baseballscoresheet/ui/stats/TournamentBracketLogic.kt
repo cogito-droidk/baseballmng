@@ -46,6 +46,34 @@ object TournamentBracketLogic {
     }
 
     /**
+     * 明示シード指定と末尾からの自動不戦勝（bye）割当を統合し、
+     * 実際に1回戦免除となるチームID集合を返す（プレビュー表示と生成ロジックの単一ソース）。
+     */
+    fun resolveEffectiveByeTeamIds(
+        teams: List<BoardTeam>,
+        bracketSize: Int,
+        seedTeamIds: List<String>
+    ): Set<String> {
+        if (teams.isEmpty()) return emptySet()
+        val size = effectiveBracketSize(teams.size, bracketSize)
+        val totalByes = (size - teams.size).coerceAtLeast(0)
+        if (totalByes == 0) return emptySet()
+        val seedSet = seedTeamIds.toSet()
+        val byeTeamIds = mutableSetOf<String>()
+        for (team in teams) {
+            if (byeTeamIds.size >= totalByes) break
+            if (team.id in seedSet) byeTeamIds.add(team.id)
+        }
+        if (byeTeamIds.size < totalByes) {
+            for (team in teams.asReversed()) {
+                if (byeTeamIds.size >= totalByes) break
+                if (team.id !in byeTeamIds) byeTeamIds.add(team.id)
+            }
+        }
+        return byeTeamIds
+    }
+
+    /**
      * 初期トーナメント試合スロットを構築する。
      * シード（不戦勝）指定チームや参加人数不足の空き枠は1回戦で不戦勝扱いとし、次ラウンドへ自動勝ち上がりさせる。
      */
@@ -60,7 +88,6 @@ object TournamentBracketLogic {
         if (teams.isEmpty()) return emptyList()
         val size = effectiveBracketSize(teams.size, bracketSize)
         val maxRound = totalRounds(size)
-        val seedSet = seedTeamIds.toSet()
 
         val firstRoundCount = size / 2
         val slotsA = arrayOfNulls<BoardTeam>(firstRoundCount)
@@ -68,20 +95,7 @@ object TournamentBracketLogic {
 
         // 空き枠（bye）が同一1回戦カードに2つ固まらないよう、
         // シード指定チーム優先→不足分は末尾側の非シードチームへ自動割り当てし、null vs null を構造的に防ぐ。
-        val totalByes = (size - teams.size).coerceAtLeast(0)
-        val byeTeamIds = mutableSetOf<String>()
-        if (totalByes > 0) {
-            for (team in teams) {
-                if (byeTeamIds.size >= totalByes) break
-                if (team.id in seedSet) byeTeamIds.add(team.id)
-            }
-            if (byeTeamIds.size < totalByes) {
-                for (team in teams.asReversed()) {
-                    if (byeTeamIds.size >= totalByes) break
-                    if (team.id !in byeTeamIds) byeTeamIds.add(team.id)
-                }
-            }
-        }
+        val byeTeamIds = resolveEffectiveByeTeamIds(teams, size, seedTeamIds)
 
         // 並べた順（上から順）に直感的に対戦を組む（例: 1 vs 2, 3 vs 4）。
         var slotCursor = 0
