@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -564,7 +566,19 @@ fun PracticePlanEditScreen(
                             onStepSelected = { currentStep = it }
                         )
 
+                        val lazyListState = rememberLazyListState()
+                        val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
+                            val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
+                            val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+                            val fromIdx = items.indexOfFirst { it.id == fromKey }
+                            val toIdx = items.indexOfFirst { it.id == toKey }
+                            if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                                items.add(toIdx, items.removeAt(fromIdx))
+                            }
+                        }
+
                         LazyColumn(
+                            state = lazyListState,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -691,6 +705,7 @@ fun PracticePlanEditScreen(
 
                                 practiceTimetableItems(
                                     items = items,
+                                    reorderableState = reorderableLazyListState,
                                     itemTimes = itemTimes,
                                     itemPeriods = itemPeriods,
                                     effectivePeriodFilter = effectivePeriodFilter,

@@ -197,6 +197,9 @@ dependencies {
 
   // WebViewAssetLoader（野球ルール図解のオフラインローカルアセット配信用）
   implementation(libs.androidx.webkit)
+
+  // Reorderable（練習計画タイムテーブルのドラッグ並び替え用）
+  implementation(libs.reorderable)
 }
 
 // Compose Material Icons の KMP メタデータが Lint チェック用クラスパスで

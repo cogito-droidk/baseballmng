@@ -20,9 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.example.baseballscoresheet.ui.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import com.example.baseballscoresheet.ui.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -37,10 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.PracticeItem
 import com.example.baseballscoresheet.data.PracticeItemType
@@ -255,6 +258,7 @@ internal fun PracticeTimetableEmptyCard() {
 
 internal fun LazyListScope.practiceTimetableItems(
     items: MutableList<PracticeItem>,
+    reorderableState: ReorderableLazyListState,
     itemTimes: List<Pair<String, String>>,
     itemPeriods: List<PracticeSessionPeriod>,
     effectivePeriodFilter: Int,
@@ -278,77 +282,67 @@ internal fun LazyListScope.practiceTimetableItems(
         }
     }
     items(indexedItems, key = { (_, item) -> item.id }) { (index, item) ->
-        val (itemStart, itemEnd) = itemTimes.getOrElse(index) { "" to "" }
-        val period = itemPeriods.getOrElse(index) { PracticeSessionPeriod.MORNING }
-        val prevPeriod = if (index > 0) itemPeriods.getOrNull(index - 1) else null
-        val showPeriodHeader = effectivePeriodFilter == 0 && period != PracticeSessionPeriod.LUNCH && period != prevPeriod
-        val isBreak = isBreakCategory(item.category) && item.type == PracticeItemType.GENERAL
+        ReorderableItem(reorderableState, key = item.id) { isDragging ->
+            val haptics = LocalHapticFeedback.current
+            val (itemStart, itemEnd) = itemTimes.getOrElse(index) { "" to "" }
+            val period = itemPeriods.getOrElse(index) { PracticeSessionPeriod.MORNING }
+            val prevPeriod = if (index > 0) itemPeriods.getOrNull(index - 1) else null
+            val showPeriodHeader = effectivePeriodFilter == 0 && period != PracticeSessionPeriod.LUNCH && period != prevPeriod
+            val isBreak = isBreakCategory(item.category) && item.type == PracticeItemType.GENERAL
 
-        val onDuplicate: () -> Unit = {
-            val currentIdx = items.indexOfFirst { it.id == item.id }
-            if (currentIdx in items.indices) {
-                onDuplicateItem(currentIdx, item)
+            val onDuplicate: () -> Unit = {
+                val currentIdx = items.indexOfFirst { it.id == item.id }
+                if (currentIdx in items.indices) {
+                    onDuplicateItem(currentIdx, item)
+                }
             }
-        }
-        val onEdit: () -> Unit = { onEditItem(item) }
-        val onMoveUp: () -> Unit = {
-            val currentIdx = items.indexOfFirst { it.id == item.id }
-            if (currentIdx > 0) {
-                val temp = items[currentIdx]
-                items[currentIdx] = items[currentIdx - 1]
-                items[currentIdx - 1] = temp
+            val onEdit: () -> Unit = { onEditItem(item) }
+            val onDelete: () -> Unit = {
+                val currentIdx = items.indexOfFirst { it.id == item.id }
+                if (currentIdx in items.indices) {
+                    items.removeAt(currentIdx)
+                }
             }
-        }
-        val onMoveDown: () -> Unit = {
-            val currentIdx = items.indexOfFirst { it.id == item.id }
-            if (currentIdx in 0 until items.lastIndex) {
-                val temp = items[currentIdx]
-                items[currentIdx] = items[currentIdx + 1]
-                items[currentIdx + 1] = temp
-            }
-        }
-        val onDelete: () -> Unit = {
-            val currentIdx = items.indexOfFirst { it.id == item.id }
-            if (currentIdx in items.indices) {
-                items.removeAt(currentIdx)
-            }
-        }
-
-        if (showPeriodHeader) {
-            PracticePeriodSectionBanner(period = period, isDark = isDark)
-        }
-
-        if (isBreak) {
-            PracticeBreakItemCard(
-                item = item,
-                itemStart = itemStart,
-                itemEnd = itemEnd,
-                isDark = isDark,
-                canMoveUp = index > 0,
-                canMoveDown = index < items.size - 1,
-                onEdit = onEdit,
-                onMoveUp = onMoveUp,
-                onMoveDown = onMoveDown,
-                onDuplicate = onDuplicate,
-                onDelete = onDelete
+            val dragHandleModifier = Modifier.draggableHandle(
+                onDragStarted = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
             )
-        } else {
-            PracticeMenuItemCard(
-                item = item,
-                itemStart = itemStart,
-                itemEnd = itemEnd,
-                isDark = isDark,
-                allPlayers = allPlayers,
-                coachAttendances = coachAttendances,
-                playerAttendances = playerAttendances,
-                canMoveUp = index > 0,
-                canMoveDown = index < items.size - 1,
-                onEdit = onEdit,
-                onMoveUp = onMoveUp,
-                onMoveDown = onMoveDown,
-                onDuplicate = onDuplicate,
-                onDelete = onDelete
-            )
+
+            Column(modifier = Modifier.animateItem()) {
+                if (showPeriodHeader) {
+                    PracticePeriodSectionBanner(period = period, isDark = isDark)
+                }
+
+                if (isBreak) {
+                    PracticeBreakItemCard(
+                        item = item,
+                        itemStart = itemStart,
+                        itemEnd = itemEnd,
+                        isDark = isDark,
+                        isDragging = isDragging,
+                        dragHandleModifier = dragHandleModifier,
+                        onEdit = onEdit,
+                        onDuplicate = onDuplicate,
+                        onDelete = onDelete
+                    )
+                } else {
+                    PracticeMenuItemCard(
+                        item = item,
+                        itemStart = itemStart,
+                        itemEnd = itemEnd,
+                        isDark = isDark,
+                        allPlayers = allPlayers,
+                        coachAttendances = coachAttendances,
+                        playerAttendances = playerAttendances,
+                        isDragging = isDragging,
+                        dragHandleModifier = dragHandleModifier,
+                        onEdit = onEdit,
+                        onDuplicate = onDuplicate,
+                        onDelete = onDelete
+                    )
+                }
+            }
         }
     }
 }
@@ -396,11 +390,9 @@ internal fun PracticeBreakItemCard(
     itemStart: String,
     itemEnd: String,
     isDark: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
+    isDragging: Boolean,
+    dragHandleModifier: Modifier,
     onEdit: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -413,15 +405,33 @@ internal fun PracticeBreakItemCard(
         colors = CardDefaults.cardColors(
             containerColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else Color(0xFFF3F4F6)
         ),
-        border = BorderStroke(1.dp, if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E7EB))
+        border = if (isDragging) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(1.dp, if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E7EB))
+        },
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 8.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(start = 2.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 28.dp, height = 36.dp)
+                    .then(dragHandleModifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DragHandle,
+                    contentDescription = "ドラッグして並び替え",
+                    modifier = Modifier.size(18.dp),
+                    tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
@@ -444,24 +454,11 @@ internal fun PracticeBreakItemCard(
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isDark) MaterialTheme.colorScheme.onSurface else Color(0xFF334155),
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = canMoveUp,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "上へ", modifier = Modifier.size(18.dp))
-                }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = canMoveDown,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "下へ", modifier = Modifier.size(18.dp))
-                }
                 IconButton(
                     onClick = onDuplicate,
                     modifier = Modifier.size(28.dp)
@@ -488,11 +485,9 @@ internal fun PracticeMenuItemCard(
     allPlayers: List<Player>,
     coachAttendances: Map<String, String>,
     playerAttendances: Map<Long, String>,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
+    isDragging: Boolean,
+    dragHandleModifier: Modifier,
     onEdit: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -512,20 +507,24 @@ internal fun PracticeMenuItemCard(
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
-        border = BorderStroke(
-            1.dp,
-            when {
-                isRotation -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
-                isTwoTeam -> Color(0xFFFB923C).copy(alpha = 0.6f)
-                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = if (isDragging) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(
+                1.dp,
+                when {
+                    isRotation -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
+                    isTwoTeam -> Color(0xFFFB923C).copy(alpha = 0.6f)
+                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                }
+            )
+        },
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 8.dp else 2.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -536,6 +535,19 @@ internal fun PracticeMenuItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 28.dp, height = 36.dp)
+                            .then(dragHandleModifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DragHandle,
+                            contentDescription = "ドラッグして並び替え",
+                            modifier = Modifier.size(18.dp),
+                            tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Surface(
                         color = when {
                             isRotation -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
@@ -641,20 +653,6 @@ internal fun PracticeMenuItemCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onMoveUp,
-                        enabled = canMoveUp,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "上へ", modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(
-                        onClick = onMoveDown,
-                        enabled = canMoveDown,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "下へ", modifier = Modifier.size(20.dp))
-                    }
                     IconButton(
                         onClick = onDuplicate,
                         modifier = Modifier.size(30.dp)
