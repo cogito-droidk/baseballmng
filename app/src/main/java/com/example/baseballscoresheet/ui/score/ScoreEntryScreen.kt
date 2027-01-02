@@ -30,7 +30,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import com.example.baseballscoresheet.ui.components.rememberPitchHaptics
-import com.example.baseballscoresheet.ui.icons.automirrored.outlined.Assignment
+import com.example.baseballscoresheet.ui.icons.outlined.Group
 import com.example.baseballscoresheet.ui.icons.outlined.ReportProblem
 import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import com.example.baseballscoresheet.ui.icons.outlined.Vibration
@@ -219,8 +219,6 @@ fun ScoreEntryScreen(
     Scaffold(
         topBar = {
             ScoreEntryTopBar(
-                visitorAbbr = visitorAbbr,
-                homeAbbr = homeAbbr,
                 state = state,
                 appSettings = appSettings,
                 refined = refined,
@@ -232,7 +230,6 @@ fun ScoreEntryScreen(
                         AppToast.show("${mode.label}モードに切替")
                     }
                 },
-                onNavigateToPositionEdit = onNavigateToPositionEdit,
                 onSwitchToFastTranscribe = { onSwitchToFastTranscribe(gameId) }
             )
         },
@@ -536,32 +533,16 @@ private fun ScoreEntryLoadingScaffold(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScoreEntryTopBar(
-    visitorAbbr: String,
-    homeAbbr: String,
     state: ScoreEntryUiState,
     appSettings: com.example.baseballscoresheet.data.AppSettings,
     refined: Boolean,
     dialogState: ScoreEntryDialogHostState,
     onBackClick: () -> Unit,
     onSelectInputMode: (ScoreInputMode) -> Unit,
-    onNavigateToPositionEdit: (Boolean) -> Unit,
     onSwitchToFastTranscribe: () -> Unit
 ) {
-    val live = state.liveState
     TopAppBar(
-        title = {
-            Text(
-                text = "$visitorAbbr ${live.visitorTotalRuns} - ${live.homeTotalRuns} $homeAbbr",
-                style = if (refined) {
-                    MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
-                } else {
-                    MaterialTheme.typography.titleMedium
-                },
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
+        title = {},
         navigationIcon = {
             IconButton(onClick = onBackClick) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る")
@@ -582,7 +563,7 @@ private fun ScoreEntryTopBar(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(if (refined) 8.dp else 12.dp),
                     modifier = Modifier
-                        .padding(end = 4.dp)
+                        .padding(end = 2.dp)
                         .height(34.dp)
                 ) {
                     Text(
@@ -594,29 +575,20 @@ private fun ScoreEntryTopBar(
                     )
                 }
             }
-            FilledTonalButton(
-                onClick = { dialogState.showLiveSheetDialog = true },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(if (refined) 8.dp else 12.dp),
-                modifier = Modifier.height(34.dp)
+            IconButton(
+                onClick = { dialogState.showRosterEditDialog = true },
+                modifier = Modifier.size(40.dp)
             ) {
-                if (refined) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Assignment,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                Text(
-                    text = "シート",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
+                Icon(
+                    imageVector = Icons.Outlined.Group,
+                    contentDescription = "登録選手の編集（先攻／後攻）",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = { dialogState.showAssistSettingsSheet = true }) {
+            IconButton(
+                onClick = { dialogState.showAssistSettingsSheet = true },
+                modifier = Modifier.size(40.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Vibration,
                     contentDescription = "バイブ・音量ボタン操作設定",
@@ -627,12 +599,36 @@ private fun ScoreEntryTopBar(
                     }
                 )
             }
+            OutlinedButton(
+                onClick = {
+                    if (shouldShowFinishPendingConfirm(state.pitchRecords)) {
+                        dialogState.showFinishPendingConfirm = true
+                    } else {
+                        dialogState.showFinishGameConfirm = true
+                    }
+                },
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(if (refined) 8.dp else 12.dp),
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .height(34.dp)
+            ) {
+                Text(
+                    text = "試合終了",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
             ScoreEntryOverflowMenu(
-                state = state,
                 appSettings = appSettings,
                 dialogState = dialogState,
                 onSelectInputMode = onSelectInputMode,
-                onNavigateToPositionEdit = onNavigateToPositionEdit,
                 onSwitchToFastTranscribe = onSwitchToFastTranscribe
             )
         }
@@ -641,16 +637,16 @@ private fun ScoreEntryTopBar(
 
 @Composable
 private fun ScoreEntryOverflowMenu(
-    state: ScoreEntryUiState,
     appSettings: com.example.baseballscoresheet.data.AppSettings,
     dialogState: ScoreEntryDialogHostState,
     onSelectInputMode: (ScoreInputMode) -> Unit,
-    onNavigateToPositionEdit: (Boolean) -> Unit,
     onSwitchToFastTranscribe: () -> Unit
 ) {
-    val live = state.liveState
     Box {
-        IconButton(onClick = { dialogState.showOverflowMenu = true }) {
+        IconButton(
+            onClick = { dialogState.showOverflowMenu = true },
+            modifier = Modifier.size(40.dp)
+        ) {
             Icon(Icons.Outlined.MoreVert, contentDescription = "メニュー")
         }
         DropdownMenu(
@@ -658,18 +654,10 @@ private fun ScoreEntryOverflowMenu(
             onDismissRequest = { dialogState.showOverflowMenu = false }
         ) {
             DropdownMenuItem(
-                text = {
-                    Text(
-                        text = if (appSettings.scoreVolumeKeyEnabled) {
-                            "バイブ・音量ボタン操作（音量ON）"
-                        } else {
-                            "バイブ・音量ボタン操作設定"
-                        }
-                    )
-                },
+                text = { Text("スコアシートを見る") },
                 onClick = {
                     dialogState.showOverflowMenu = false
-                    dialogState.showAssistSettingsSheet = true
+                    dialogState.showLiveSheetDialog = true
                 }
             )
             DropdownMenuItem(
@@ -700,31 +688,10 @@ private fun ScoreEntryOverflowMenu(
             }
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("守備配置・選手交代（守備側）") },
-                onClick = {
-                    dialogState.showOverflowMenu = false
-                    onNavigateToPositionEdit(live.isTop)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("登録選手の編集（先攻／後攻）") },
-                onClick = {
-                    dialogState.showOverflowMenu = false
-                    dialogState.showRosterEditDialog = true
-                }
-            )
-            DropdownMenuItem(
                 text = { Text("ルール・球数制限設定") },
                 onClick = {
                     dialogState.showOverflowMenu = false
                     dialogState.showLocalSettingsDialog = true
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("タイブレーク開始（走者配置）") },
-                onClick = {
-                    dialogState.showOverflowMenu = false
-                    dialogState.showTieBreakerDialog = true
                 }
             )
             HorizontalDivider()
@@ -733,24 +700,6 @@ private fun ScoreEntryOverflowMenu(
                 onClick = {
                     dialogState.showOverflowMenu = false
                     onSwitchToFastTranscribe()
-                }
-            )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = "試合を終了する",
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                onClick = {
-                    dialogState.showOverflowMenu = false
-                    if (shouldShowFinishPendingConfirm(state.pitchRecords)) {
-                        dialogState.showFinishPendingConfirm = true
-                    } else {
-                        dialogState.showFinishGameConfirm = true
-                    }
                 }
             )
         }
