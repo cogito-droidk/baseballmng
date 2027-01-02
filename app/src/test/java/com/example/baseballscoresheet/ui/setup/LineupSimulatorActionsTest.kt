@@ -422,4 +422,31 @@ class LineupSimulatorActionsTest {
             )
         )
     }
+
+    @Test
+    fun resolveSimulatorTeamPlayers_excludesNewSeasonPlayersAndRespectsDivisionForBench() {
+        val p2026 = Player(id = 1L, teamId = 10L, name = "既存", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手", isActive = true, divisionIds = listOf(100L))
+        val p2027New = Player(id = 2L, teamId = 10L, name = "新入団", kana = "", defaultUniformNumber = 2, throwBat = "右投右打", defaultPosition = "捕手", isActive = true, divisionIds = listOf(100L))
+        val pOtherDiv = Player(id = 3L, teamId = 10L, name = "他部門", kana = "", defaultUniformNumber = 3, throwBat = "右投右打", defaultPosition = "一塁", isActive = true, divisionIds = listOf(200L))
+
+        val sp2026 = listOf(
+            SeasonPlayer(seasonId = 2026L, playerId = 1L, uniformNumber = 10, isActive = true, divisionIds = listOf(100L)),
+            SeasonPlayer(seasonId = 2026L, playerId = 3L, uniformNumber = 30, isActive = true, divisionIds = listOf(200L))
+        )
+        val benchLineups = listOf(
+            GameLineup(gameId = 99L, playerId = 1L, teamId = 10L, battingOrder = 1, position = "ピッチャー", isStarter = true),
+            GameLineup(gameId = 99L, playerId = 3L, teamId = 10L, battingOrder = 0, position = "控え", isStarter = false)
+        )
+
+        val resolved = resolveSimulatorTeamPlayers(
+            allPlayers = listOf(p2026, p2027New, pOtherDiv),
+            selectedTeamId = 10L,
+            planSeasonId = 2026L,
+            allSeasonPlayers = sp2026,
+            simulatorLineups = benchLineups,
+            selectedDivisionFilterId = 100L
+        )
+        assertEquals(listOf(1L), resolved.map { it.id })
+        assertEquals(10, resolved.first().defaultUniformNumber)
+    }
 }

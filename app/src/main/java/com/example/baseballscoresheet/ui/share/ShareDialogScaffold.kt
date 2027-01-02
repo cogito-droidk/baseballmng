@@ -34,8 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.example.baseballscoresheet.ui.components.AppFullScreenDialog
 import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.theme.BaseballScoreSheetTheme
 
@@ -53,10 +52,7 @@ fun ShareFullScreenDialogScaffold(
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    AppFullScreenDialog(onDismissRequest = onDismiss) {
         Scaffold(
             topBar = {
                 TopAppBar(

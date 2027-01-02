@@ -242,33 +242,20 @@ fun GameDetailScreen(
         }
     }
 
-    fun buildTextReport(): String = GameHighlightGenerator.generate(
+    fun buildTextReport(): String = GameDetailExportHelper.buildTextReport(
         game = game,
         visitorTeam = visitorTeam,
         homeTeam = homeTeam,
         liveState = liveState,
         pitchRecords = pitchRecords,
         allPlayers = allPlayers,
-        visitorPitchers = bottomSheetModel.opponentPitchers,
-        homePitchers = topSheetModel.opponentPitchers
-    ).fullText
+        topSheetModel = topSheetModel,
+        bottomSheetModel = bottomSheetModel
+    )
 
-    fun copyTextReport() {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("試合結果速報", buildTextReport()))
-        AppToast.show("試合結果テキストをコピーしました！", longDuration = true)
-    }
+    fun copyTextReport() = GameDetailExportHelper.copyTextReport(context, buildTextReport())
 
-    fun shareTextReport() {
-        val shared = ShareFileHelper.sharePlainText(
-            context = context,
-            text = buildTextReport(),
-            chooserTitle = "試合結果をテキスト共有"
-        )
-        if (!shared) {
-            AppToast.show("テキスト共有に失敗しました")
-        }
-    }
+    fun shareTextReport() = GameDetailExportHelper.shareTextReport(context, buildTextReport())
 
     var isExporting by remember { mutableStateOf(false) }
 
@@ -291,246 +278,96 @@ fun GameDetailScreen(
         }
     }
 
-    suspend fun shareCustomBitmapAsync(bitmap: Bitmap, fileName: String, chooserTitle: String) {
-        try {
-            val file = withContext(Dispatchers.IO) {
-                ShareFileHelper.createSharedFile(
-                    context = context,
-                    subDir = "game_images",
-                    rawFileName = fileName,
-                    extension = "png"
-                ).also { target ->
-                    FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-                }
-            }
-            val shared = ShareFileHelper.shareFile(
-                context = context,
-                file = file,
-                mimeType = "image/png",
-                chooserTitle = chooserTitle
-            )
-            if (!shared) {
-                AppToast.show("画像の共有に失敗しました")
-            }
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
     fun shareScoreSheetImage(isTop: Boolean) {
         val model = if (isTop) topSheetModel else bottomSheetModel
-        val side = if (isTop) visitorTeam?.abbreviation ?: "visitor" else homeTeam?.abbreviation ?: "home"
         launchExport("画像の共有に失敗しました") {
-            val bitmap = withContext(Dispatchers.Default) {
-                ScoreSheetRenderer.renderToBitmap(model, scale = 2.2f, substitutions = substitutions, allPlayers = allPlayers)
-            }
-            if (bitmap == null) {
-                AppToast.show("画像生成に失敗しました（メモリ不足）")
-                return@launchExport
-            }
-            shareCustomBitmapAsync(bitmap, "score_${game.date}_$side.png", "スコアシート画像を共有")
+            GameDetailExportHelper.shareScoreSheetImage(
+                context = context,
+                game = game,
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                model = model,
+                isTop = isTop,
+                substitutions = substitutions,
+                allPlayers = allPlayers
+            )
         }
     }
 
     fun shareHighlightWithScoreboardImage(highlightText: String) {
-        val visitorName = visitorTeam?.name ?: "先攻"
-        val homeName = homeTeam?.name ?: "後攻"
-        val visitorAbbr = visitorTeam?.abbreviation?.ifBlank { visitorName } ?: "先攻"
-        val homeAbbr = homeTeam?.abbreviation?.ifBlank { homeName } ?: "後攻"
-        val fileName = "scoreboard_${game.date}_${visitorAbbr}_vs_${homeAbbr}.png"
         launchExport("スコアボード画像の共有に失敗しました") {
-            val bitmap = withContext(Dispatchers.Default) {
-                createScoreboardShareBitmap(
-                    game = game,
-                    visitorName = visitorName,
-                    homeName = homeName,
-                    visitorAbbr = visitorAbbr,
-                    homeAbbr = homeAbbr,
-                    liveState = liveState
-                )
-            }
-            if (bitmap == null) {
-                AppToast.show("画像生成に失敗しました（メモリ不足）")
-                return@launchExport
-            }
-            try {
-                val file = withContext(Dispatchers.IO) {
-                    ShareFileHelper.createSharedFile(
-                        context = context,
-                        subDir = "game_images",
-                        rawFileName = fileName,
-                        extension = "png"
-                    ).also { target ->
-                        FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-                    }
-                }
-                val shared = ShareFileHelper.shareFile(
-                    context = context,
-                    file = file,
-                    mimeType = "image/png",
-                    chooserTitle = "スコアボード画像と速報を共有",
-                    text = highlightText
-                )
-                if (!shared) {
-                    AppToast.show("スコアボード画像の共有に失敗しました")
-                }
-            } finally {
-                bitmap.recycle()
-            }
-        }
-    }
-
-    suspend fun saveCustomBitmapAsync(bitmap: Bitmap, fileName: String, successMessage: String) {
-        try {
-            val outcome = ShareFileHelper.saveBitmapToGalleryOrShareFallback(
+            GameDetailExportHelper.shareHighlightWithScoreboardImage(
                 context = context,
-                bitmap = bitmap,
-                fileName = fileName,
-                shareSubDir = "game_images"
+                game = game,
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                liveState = liveState,
+                highlightText = highlightText
             )
-            when (outcome) {
-                ShareFileHelper.GallerySaveOutcome.SavedToGallery -> AppToast.show(successMessage)
-                ShareFileHelper.GallerySaveOutcome.SharedFallback -> Unit
-                ShareFileHelper.GallerySaveOutcome.Failed -> AppToast.show("画像の保存に失敗しました")
-            }
-        } finally {
-            bitmap.recycle()
         }
     }
 
     fun exportTeamComparisonImage(share: Boolean) {
-        val fileName = "team_stats_${game.date}_${visitorTeam?.abbreviation ?: "V"}_vs_${homeTeam?.abbreviation ?: "H"}.png"
-        val visitorName = visitorTeam?.name ?: "先攻"
-        val homeName = homeTeam?.name ?: "後攻"
         launchExport(if (share) "画像の共有に失敗しました" else "画像の保存に失敗しました") {
-            val bitmap = withContext(Dispatchers.Default) {
-                createTeamComparisonBitmap(
-                    game = game,
-                    visitorName = visitorName,
-                    homeName = homeName,
-                    visitorStats = liveState.visitorTeamStats,
-                    homeStats = liveState.homeTeamStats,
-                    totalVisitor = totalVisitor,
-                    totalHome = totalHome
-                )
-            }
-            if (bitmap == null) {
-                AppToast.show("画像生成に失敗しました（メモリ不足）")
-                return@launchExport
-            }
-            if (share) shareCustomBitmapAsync(bitmap, fileName, "チーム別表の画像を共有")
-            else saveCustomBitmapAsync(bitmap, fileName, "チーム別表の画像を保存しました")
+            GameDetailExportHelper.exportTeamComparisonImage(
+                context = context,
+                game = game,
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                liveState = liveState,
+                totalVisitor = totalVisitor,
+                totalHome = totalHome,
+                share = share
+            )
         }
     }
 
     fun exportTeamCombinedStatsImage(isVisitor: Boolean, share: Boolean) {
-        val teamName = if (isVisitor) visitorTeam?.name ?: "先攻" else homeTeam?.name ?: "後攻"
-        val teamAbbr = if (isVisitor) visitorTeam?.abbreviation ?: "V" else homeTeam?.abbreviation ?: "H"
-        val sideLabel = if (isVisitor) "先攻" else "後攻"
-        val battingRows = if (isVisitor) topSheetModel.rows else bottomSheetModel.rows
-        val battingTotal = if (isVisitor) liveState.visitorTeamStats else liveState.homeTeamStats
-        val pitchers = if (isVisitor) bottomSheetModel.opponentPitchers else topSheetModel.opponentPitchers
-        val visitorName = visitorTeam?.name ?: "先攻"
-        val homeName = homeTeam?.name ?: "後攻"
-        val fileName = "team_result_${game.date}_${teamAbbr}.png"
-
         launchExport(if (share) "画像の共有に失敗しました" else "画像の保存に失敗しました") {
-            val bitmap = withContext(Dispatchers.Default) {
-                createTeamStatsSummaryBitmap(
-                    game = game,
-                    teamName = teamName,
-                    sideLabel = sideLabel,
-                    visitorName = visitorName,
-                    homeName = homeName,
-                    totalVisitor = totalVisitor,
-                    totalHome = totalHome,
-                    battingRows = battingRows,
-                    teamBattingTotal = battingTotal,
-                    pitchers = pitchers
-                )
-            }
-            if (bitmap == null) {
-                AppToast.show("画像生成に失敗しました（メモリ不足）")
-                return@launchExport
-            }
-            if (share) shareCustomBitmapAsync(bitmap, fileName, "${teamName}の打撃・投手成績を共有")
-            else saveCustomBitmapAsync(bitmap, fileName, "${teamName}の打撃・投手成績を保存しました")
+            GameDetailExportHelper.exportTeamCombinedStatsImage(
+                context = context,
+                game = game,
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                topSheetModel = topSheetModel,
+                bottomSheetModel = bottomSheetModel,
+                liveState = liveState,
+                totalVisitor = totalVisitor,
+                totalHome = totalHome,
+                isVisitor = isVisitor,
+                share = share
+            )
         }
     }
 
     fun saveScoreSheetImage(isTop: Boolean) {
         val model = if (isTop) topSheetModel else bottomSheetModel
-        val teamName = if (isTop) visitorTeam?.name ?: "先攻" else homeTeam?.name ?: "後攻"
         launchExport("画像の保存に失敗しました") {
-            val bitmap = withContext(Dispatchers.Default) {
-                ScoreSheetRenderer.renderToBitmap(
-                    model = model,
-                    scale = 2.2f,
-                    substitutions = substitutions,
-                    allPlayers = allPlayers,
-                    maxDimensionPx = 8192
-                )
-            }
-            if (bitmap == null) {
-                AppToast.show("画像生成に失敗しました（メモリ不足）")
-                return@launchExport
-            }
-            saveCustomBitmapAsync(bitmap, "score_${game.date}_${teamName}.png", "${teamName}のスコアシート画像を保存しました")
+            GameDetailExportHelper.saveScoreSheetImage(
+                context = context,
+                game = game,
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                model = model,
+                isTop = isTop,
+                substitutions = substitutions,
+                allPlayers = allPlayers
+            )
         }
     }
 
     fun exportToPdf() {
-        val fileName = "score_${game.date}_${visitorTeam?.abbreviation ?: "V"}_vs_${homeTeam?.abbreviation ?: "H"}"
         launchExport("PDF出力に失敗しました") {
-            val file = withContext(Dispatchers.IO) {
-                val pdfDocument = PdfDocument()
-                try {
-                    val topPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(topSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
-                    val bottomPageWidthPt = ScoreSheetLayoutHelper.computePageWidth(bottomSheetModel.maxColumn, ScoreSheetRenderer.PAGE_WIDTH)
-                    val sharedPageWidthPt = maxOf(topPageWidthPt, bottomPageWidthPt)
-                    val pageInfo1 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(sharedPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 1).create()
-                    val page1 = pdfDocument.startPage(pageInfo1)
-                    ScoreSheetRenderer.drawScoreSheet(
-                        canvas = page1.canvas,
-                        model = topSheetModel,
-                        substitutions = substitutions,
-                        allPlayers = allPlayers,
-                        pageWidthOverride = sharedPageWidthPt
-                    )
-                    pdfDocument.finishPage(page1)
-
-                    val pageInfo2 = PdfDocument.PageInfo.Builder(kotlin.math.ceil(sharedPageWidthPt).toInt(), ScoreSheetRenderer.PAGE_HEIGHT, 2).create()
-                    val page2 = pdfDocument.startPage(pageInfo2)
-                    ScoreSheetRenderer.drawScoreSheet(
-                        canvas = page2.canvas,
-                        model = bottomSheetModel,
-                        substitutions = substitutions,
-                        allPlayers = allPlayers,
-                        pageWidthOverride = sharedPageWidthPt
-                    )
-                    pdfDocument.finishPage(page2)
-
-                    ShareFileHelper.createSharedFile(
-                        context = context,
-                        subDir = "game_pdf",
-                        rawFileName = fileName,
-                        extension = "pdf"
-                    ).also { target ->
-                        FileOutputStream(target).use { pdfDocument.writeTo(it) }
-                    }
-                } finally {
-                    pdfDocument.close()
-                }
-            }
-            val shared = ShareFileHelper.shareFile(
+            GameDetailExportHelper.exportToPdf(
                 context = context,
-                file = file,
-                mimeType = "application/pdf",
-                chooserTitle = "スコアシートPDFを共有"
+                game = game,
+                visitorTeam = visitorTeam,
+                homeTeam = homeTeam,
+                topSheetModel = topSheetModel,
+                bottomSheetModel = bottomSheetModel,
+                substitutions = substitutions,
+                allPlayers = allPlayers
             )
-            if (!shared) {
-                AppToast.show("PDF出力に失敗しました")
-            }
         }
     }
 
@@ -1345,269 +1182,65 @@ fun GameDetailScreen(
     }
 
     pendingPlayEditImpact?.let { (updated, normalizedChanges, neutralizedCount) ->
-        AlertDialog(
-            onDismissRequest = { pendingPlayEditImpact = null },
-            title = { Text("後続プレーが無効化されます") },
-            text = {
-                Text(
-                    "この編集により3アウトに達するため、後続の記録${neutralizedCount}件の得点・アウト・走者記録がクリアされます。このまま保存しますか？"
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (isMutatingHistory) return@TextButton
-                        pendingPlayEditImpact = null
-                        isMutatingHistory = true
-                        coroutineScope.launch {
-                            try {
-                                val latestGameRecords = repository.pitchRecords.value
-                                    .filter { it.gameId == gameId }
-                                    .sortedBy { it.id }
-                                val previous = latestGameRecords.find { it.id == updated.id }
-                                repository.insertPitchRecord(updated)
-                                propagateUnfinishedPitchIds(repository, latestGameRecords, previous, updated)
-                                normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
-                                AppToast.show("記録を更新し、成績を再計算しました")
-                            } finally {
-                                isMutatingHistory = false
-                            }
-                        }
+        PlayEditImpactConfirmDialog(
+            neutralizedCount = neutralizedCount,
+            onConfirm = {
+                if (isMutatingHistory) return@PlayEditImpactConfirmDialog
+                pendingPlayEditImpact = null
+                isMutatingHistory = true
+                coroutineScope.launch {
+                    try {
+                        val latestGameRecords = repository.pitchRecords.value
+                            .filter { it.gameId == gameId }
+                            .sortedBy { it.id }
+                        val previous = latestGameRecords.find { it.id == updated.id }
+                        repository.insertPitchRecord(updated)
+                        propagateUnfinishedPitchIds(repository, latestGameRecords, previous, updated)
+                        normalizedChanges.forEach { rec -> repository.insertPitchRecord(rec) }
+                        AppToast.show("記録を更新し、成績を再計算しました")
+                    } finally {
+                        isMutatingHistory = false
                     }
-                ) {
-                    Text("保存して再計算")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingPlayEditImpact = null }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { pendingPlayEditImpact = null }
         )
     }
 
     if (showResumeConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showResumeConfirmDialog = false },
-            title = { Text("試合終了を解除しますか？") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("試合ステータスを「記録中」に戻し、スコア入力画面を開きます。Undoや追加記録、再度の試合終了が行えます。")
-                    OutlinedButton(
-                        onClick = {
-                            showResumeConfirmDialog = false
-                            coroutineScope.launch {
-                                repository.insertGame(game.copy(isFinished = false, endTime = "", endReason = ""))
-                                onResumeFastTranscribe(game.id)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("高速転記で再開する")
-                    }
+        ResumeGameConfirmDialog(
+            onResumeScoreEntry = {
+                showResumeConfirmDialog = false
+                coroutineScope.launch {
+                    repository.insertGame(game.copy(isFinished = false, endTime = "", endReason = ""))
+                    onResumeScoreEntry(game.id)
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showResumeConfirmDialog = false
-                        coroutineScope.launch {
-                            repository.insertGame(game.copy(isFinished = false, endTime = "", endReason = ""))
-                            onResumeScoreEntry(game.id)
-                        }
-                    }
-                ) {
-                    Text("通常入力で再開する", color = MaterialTheme.colorScheme.error)
+            onResumeFastTranscribe = {
+                showResumeConfirmDialog = false
+                coroutineScope.launch {
+                    repository.insertGame(game.copy(isFinished = false, endTime = "", endReason = ""))
+                    onResumeFastTranscribe(game.id)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showResumeConfirmDialog = false }) {
-                    Text("キャンセル")
-                }
-            }
+            onDismiss = { showResumeConfirmDialog = false }
         )
     }
 
     if (showMetaEditDialog) {
-        var tournament by remember(game.id) { mutableStateOf(game.tournamentName) }
-        var startTime by remember(game.id) { mutableStateOf(game.startTime) }
-        var endTime by remember(game.id) { mutableStateOf(game.endTime) }
-        var location by remember(game.id) { mutableStateOf(game.location) }
-        var weather by remember(game.id) { mutableStateOf(game.weather) }
-        var endReason by remember(game.id) { mutableStateOf(game.endReason) }
-        var plateUmpire by remember(game.id) { mutableStateOf(game.plateUmpire) }
-        var baseUmpires by remember(game.id) { mutableStateOf(game.baseUmpires) }
-        var lineUmpire by remember(game.id) { mutableStateOf(game.lineUmpire) }
-        var managerName by remember(game.id) { mutableStateOf(game.managerName) }
-        var announcerName by remember(game.id) { mutableStateOf(game.announcerName) }
-        var scorerName by remember(game.id) { mutableStateOf(game.scorerName) }
-        var memo by remember(game.id) { mutableStateOf(game.memo) }
-
-        AppFormBottomSheet(
-            title = "公式シート情報の編集",
-            onDismiss = { showMetaEditDialog = false },
-            confirmText = "保存",
-            onConfirm = {
-                val updated = game.copy(
-                    tournamentName = tournament.trim(),
-                    startTime = startTime.trim(),
-                    endTime = endTime.trim(),
-                    location = location.trim(),
-                    weather = weather.trim(),
-                    endReason = endReason.trim(),
-                    plateUmpire = plateUmpire.trim(),
-                    baseUmpires = baseUmpires.trim(),
-                    lineUmpire = lineUmpire.trim(),
-                    managerName = managerName.trim(),
-                    announcerName = announcerName.trim(),
-                    scorerName = scorerName.trim(),
-                    memo = memo.trim()
-                )
+        GameMetaEditBottomSheet(
+            game = game,
+            games = games,
+            appSettings = appSettings,
+            onSave = { updated ->
                 coroutineScope.launch {
                     repository.insertGame(updated)
                 }
                 showMetaEditDialog = false
                 AppToast.show("公式シート情報を保存しました")
-            }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val tournamentSuggestions = remember(games, appSettings.savedTournaments) {
-                    (appSettings.savedTournaments.map { it.trim() } + games.map { it.tournamentName.trim() })
-                        .filter { it.isNotEmpty() }
-                        .distinct()
-                }
-                val locationSuggestions = remember(games, appSettings.savedLocations) {
-                    (appSettings.savedLocations.map { it.trim() } + games.map { it.location.trim() })
-                        .filter { it.isNotEmpty() }
-                        .distinct()
-                }
-                TournamentNameField(
-                    value = tournament,
-                    onValueChange = { tournament = it },
-                    suggestions = tournamentSuggestions,
-                    label = "大会名・回戦"
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TimeInputField(
-                        value = startTime,
-                        onValueChange = { startTime = it },
-                        label = "開始時刻",
-                        onClear = { startTime = "" },
-                        compact = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TimeInputField(
-                        value = endTime,
-                        onValueChange = { endTime = it },
-                        label = "終了時刻",
-                        onClear = { endTime = "" },
-                        compact = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                LocationNameField(
-                    value = location,
-                    onValueChange = { location = it },
-                    suggestions = locationSuggestions,
-                    label = "球場",
-                    placeholder = "例: 中央小学校、市民球場"
-                )
-                OutlinedTextField(
-                    value = weather,
-                    onValueChange = { weather = it },
-                    label = { Text("天候・風向") },
-                    singleLine = true,
-                    shape = AppInputFieldShape,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "終了種別",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Game.END_REASON_OPTIONS.forEach { (value, label) ->
-                            FilterChip(
-                                selected = endReason == value,
-                                onClick = { endReason = value },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = plateUmpire,
-                        onValueChange = { plateUmpire = it },
-                        label = { Text("球審") },
-                        singleLine = true,
-                        shape = AppInputFieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = lineUmpire,
-                        onValueChange = { lineUmpire = it },
-                        label = { Text("線審") },
-                        singleLine = true,
-                        shape = AppInputFieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = baseUmpires,
-                    onValueChange = { baseUmpires = it },
-                    label = { Text("塁審（① ② ③）") },
-                    singleLine = true,
-                    shape = AppInputFieldShape,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = managerName,
-                        onValueChange = { managerName = it },
-                        label = { Text("監督") },
-                        singleLine = true,
-                        shape = AppInputFieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = scorerName,
-                        onValueChange = { scorerName = it },
-                        label = { Text("記録者") },
-                        singleLine = true,
-                        shape = AppInputFieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = announcerName,
-                        onValueChange = { announcerName = it },
-                        label = { Text("放送者") },
-                        singleLine = true,
-                        shape = AppInputFieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = memo,
-                        onValueChange = { memo = it },
-                        label = { Text("メモ") },
-                        singleLine = true,
-                        shape = AppInputFieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+            },
+            onDismiss = { showMetaEditDialog = false }
+        )
     }
 
     if (showShareActionSheet) {
@@ -1706,82 +1339,10 @@ fun GameDetailScreen(
 
     val zoomBitmap = zoomPreviewBitmap ?: previewBitmap
     if (showZoomDialog && zoomBitmap != null) {
-        Dialog(
-            onDismissRequest = { showZoomDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.95f))
-            ) {
-                var scale by remember { mutableFloatStateOf(1f) }
-                var offset by remember { mutableStateOf(Offset.Zero) }
-                var containerSize by remember { mutableStateOf(IntSize.Zero) }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { containerSize = it }
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val newScale = (scale * zoom).coerceIn(1f, 4f)
-                                scale = newScale
-                                if (newScale > 1f) {
-                                    val aspect = if (zoomBitmap.height > 0) zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat() else 1f
-                                    val renderedH = minOf(containerSize.height.toFloat(), containerSize.width / aspect)
-                                    val maxX = (containerSize.width * (newScale - 1f)) / 2f
-                                    val maxY = ((renderedH * newScale - containerSize.height.toFloat()) / 2f).coerceAtLeast(0f)
-                                    offset = Offset(
-                                        x = (offset.x + pan.x).coerceIn(-maxX, maxX),
-                                        y = (offset.y + pan.y).coerceIn(-maxY, maxY)
-                                    )
-                                } else {
-                                    offset = Offset.Zero
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val imageAspect = if (zoomBitmap.width > 0 && zoomBitmap.height > 0) {
-                        zoomBitmap.width.toFloat() / zoomBitmap.height.toFloat()
-                    } else {
-                        1f
-                    }
-                    Image(
-                        bitmap = zoomBitmap,
-                        contentDescription = "スコアシート拡大",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(imageAspect)
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offset.x,
-                                translationY = offset.y
-                            )
-                    )
-                }
-
-                Button(
-                    onClick = { showZoomDialog = false },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(16.dp)
-                ) {
-                    Text("閉じる")
-                }
-
-                Text(
-                    text = "ピンチ操作で拡大縮小 / ドラッグで移動",
-                    color = Color.LightGray,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                )
-            }
-        }
+        ScoreSheetZoomDialog(
+            zoomBitmap = zoomBitmap,
+            onDismiss = { showZoomDialog = false }
+        )
     }
 
     if (showPendingCheckSheet) {

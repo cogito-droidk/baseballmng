@@ -117,7 +117,7 @@ fun DrillNoteEditScreen(
             )
         )
     }
-    var isInitialized by remember(noteId) { mutableStateOf(isNew || existingNote != null) }
+    var isInitialized by androidx.compose.runtime.saveable.rememberSaveable(noteId) { mutableStateOf(isNew || existingNote != null) }
     LaunchedEffect(existingNote, noteId) {
         if (!isInitialized && existingNote != null) {
             title = existingNote.title
@@ -200,9 +200,11 @@ fun DrillNoteEditScreen(
                         }
                     }.getOrNull()
                 }
-                if (persistedPaths.isNotEmpty()) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (persistedPaths.isNotEmpty()) {
                         imageUris = (imageUris + persistedPaths).distinct()
+                    } else {
+                        AppToast.error("画像を読み込めませんでした")
                     }
                 }
             }

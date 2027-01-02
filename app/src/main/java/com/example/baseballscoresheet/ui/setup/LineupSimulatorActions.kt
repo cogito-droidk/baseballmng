@@ -22,18 +22,21 @@ internal fun resolveSimulatorTeamPlayers(
     } else {
         emptyMap()
     }
-    val lineupPlayerIds = simulatorLineups.map { it.playerId }.toSet()
+    val starterPlayerIds = simulatorLineups.filter { it.isStarter }.map { it.playerId }.toSet()
     val resolved = allPlayers
         .filter { it.teamId == selectedTeamId }
         .map { p ->
-            val sp = spMap[p.id]
-            if (sp != null) p.withSeason(sp) else p
+            if (planSeasonId != null) {
+                SeasonLogic.resolvePlayerForSeason(p, planSeasonId, spMap[p.id])
+            } else {
+                p
+            }
         }
-    val activeOrUsed = resolved.filter { it.isActive || it.id in lineupPlayerIds }
+    val activeOrUsed = resolved.filter { it.isActive || it.id in starterPlayerIds }
     val baseList = activeOrUsed.ifEmpty { resolved }
     val filteredBase = if (selectedDivisionFilterId != null) {
         baseList.filter { p ->
-            p.id in lineupPlayerIds || SeasonLogic.playerBelongsToDivision(p, selectedDivisionFilterId)
+            p.id in starterPlayerIds || SeasonLogic.playerBelongsToDivision(p, selectedDivisionFilterId)
         }
     } else {
         baseList

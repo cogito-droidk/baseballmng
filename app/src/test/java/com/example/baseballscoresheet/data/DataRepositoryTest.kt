@@ -1020,4 +1020,50 @@ class DataRepositoryTest {
         assertTrue(repo.teams.value.any { it.id == myTeam.id && it.isMyTeam })
         assertTrue(repo.players.value.any { it.id == localPlayer.id && it.teamId == myTeam.id })
     }
+
+    @Test
+    fun ensureMyTeam_andDeleteTeam_preferNonHiddenTeam() = kotlinx.coroutines.runBlocking {
+        val baseDir = tempFolder.newFolder("team_hidden_test")
+        val repo = DefaultDataRepository(baseDir)
+        repo.awaitInitialized()
+
+        repo.insertTeam(Team(id = 50L, name = "CSV取り込み", abbreviation = "CSV", isMyTeam = false, isHiddenFromPicker = true))
+        repo.insertTeam(Team(id = 60L, name = "実チームB", abbreviation = "B", isMyTeam = false, isHiddenFromPicker = false))
+
+        val initialMy = repo.teams.value.first { it.isMyTeam }
+        repo.deleteTeam(initialMy.id)
+
+        val nextMy = repo.teams.value.first { it.isMyTeam }
+        assertFalse(nextMy.isHiddenFromPicker)
+        assertTrue(nextMy.id != 50L)
+    }
+
+    @Test
+    fun deleteCoach_removesCoachFromDispatchPlans() = kotlinx.coroutines.runBlocking {
+        val baseDir = tempFolder.newFolder("dispatch_coach_delete")
+        val repo = DefaultDataRepository(baseDir)
+        repo.awaitInitialized()
+        val myTeam = repo.teams.value.first { it.isMyTeam }
+
+        val coach = Coach(id = 77L, teamId = myTeam.id, name = "削除対象コーチ")
+        repo.insertCoach(coach)
+        val plan = DispatchPlan(
+            id = 501L,
+            teamId = myTeam.id,
+            date = "2026-05-01",
+            title = "テスト配車",
+            destination = "グラウンド",
+            assignments = listOf(
+                VehicleAssignment(vehicleId = 1L, vehicleName = "車A", coachIds = listOf(77L, 88L))
+            ),
+            selfArrivalCoachIds = listOf(77L, 99L)
+        )
+        repo.insertDispatchPlan(plan)
+
+        repo.deleteCoach(77L)
+
+        val updated = repo.dispatchPlans.value.first { it.id == 501L }
+        assertEquals(listOf(88L), updated.assignments.first().coachIds)
+        assertEquals(listOf(99L), updated.selfArrivalCoachIds)
+    }
 }

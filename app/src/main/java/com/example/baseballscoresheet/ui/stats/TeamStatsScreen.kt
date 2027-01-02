@@ -318,8 +318,8 @@ private fun TeamStatsScreenContent(
     var previewImageKind by remember { mutableStateOf<StatsImageKind?>(null) }
     var showCustomMetricsDialog by remember { mutableStateOf(false) }
     var customMetricsInitialTarget by remember { mutableStateOf(CustomMetricTarget.BATTER) }
-    var anonymizeExport by remember { mutableStateOf(false) }
-    var pendingCsvContent by remember { mutableStateOf<String?>(null) }
+    var anonymizeExport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var pendingCsvTempPath by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var selectedBatterDetail by remember { mutableStateOf<BatterStats?>(null) }
     var selectedPitcherDetail by remember { mutableStateOf<PitcherStats?>(null) }
     var selectedAbilityPlayerId by remember { mutableStateOf<Long?>(null) }
@@ -331,18 +331,41 @@ private fun TeamStatsScreenContent(
     val createCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
-        val content = pendingCsvContent
-        if (uri != null && content != null) {
-            try {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    out.write(content.toByteArray(Charsets.UTF_8))
+        val tempPath = pendingCsvTempPath
+        pendingCsvTempPath = null
+        if (uri == null) {
+            if (!tempPath.isNullOrBlank()) {
+                runCatching { java.io.File(tempPath).delete() }
+            }
+            return@rememberLauncherForActivityResult
+        }
+        if (tempPath.isNullOrBlank()) {
+            AppToast.error("CSVデータが見つかりませんでした。もう一度お試しください")
+            return@rememberLauncherForActivityResult
+        }
+        uiScope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val tempFile = java.io.File(tempPath)
+                try {
+                    if (!tempFile.exists()) return@withContext Result.failure<Unit>(IllegalStateException("一時ファイルが見つかりません"))
+                    val out = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext Result.failure<Unit>(IllegalStateException("出力ストリームを開けませんでした"))
+                    out.use { stream ->
+                        tempFile.inputStream().use { input -> input.copyTo(stream) }
+                    }
+                    Result.success(Unit)
+                } catch (e: Exception) {
+                    Result.failure(e)
+                } finally {
+                    runCatching { tempFile.delete() }
                 }
+            }
+            if (saved.isSuccess) {
                 AppToast.show("CSVファイルを保存しました")
-            } catch (e: Exception) {
-                AppToast.show("保存に失敗しました: ${e.message}")
+            } else {
+                AppToast.show("保存に失敗しました: ${saved.exceptionOrNull()?.message ?: "不明なエラー"}")
             }
         }
-        pendingCsvContent = null
     }
 
     val snapshot = uiState.snapshot
@@ -1038,7 +1061,7 @@ private fun TeamStatsScreenContent(
                 previewImageKind = imgKind
             },
             onSaveCsv = { kind ->
-                pendingCsvContent = StatsExporter.export(
+                val csvText = StatsExporter.export(
                     kind = kind,
                     snapshot = snapshot,
                     periodLabel = activeExportConditionLabel,
@@ -1047,7 +1070,18 @@ private fun TeamStatsScreenContent(
                     qualifiedBatters = uiState.filteredBatters,
                     qualifiedPitchers = uiState.filteredPitchers
                 )
-                createCsvLauncher.safeLaunch("baseball_stats_${kind.fileSuffix}.csv", context)
+                val tempPath = runCatching {
+                    val dir = java.io.File(context.cacheDir, "shared/pending_csv").apply { mkdirs() }
+                    val file = java.io.File(dir, "stats_${System.currentTimeMillis()}.csv")
+                    file.writeText(csvText, Charsets.UTF_8)
+                    file.absolutePath
+                }.getOrNull()
+                if (tempPath == null) {
+                    AppToast.error("一時CSVファイルの作成に失敗しました")
+                } else {
+                    pendingCsvTempPath = tempPath
+                    createCsvLauncher.safeLaunch("baseball_stats_${kind.fileSuffix}.csv", context)
+                }
                 showExportDialog = false
             },
             onShareText = { kind ->

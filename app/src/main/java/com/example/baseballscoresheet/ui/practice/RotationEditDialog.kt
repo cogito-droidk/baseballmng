@@ -297,13 +297,10 @@ fun RotationEditDialog(
 
     val categoryOptions = com.example.baseballscoresheet.data.PracticeCategories.ROTATION_CATEGORIES
 
-    Dialog(
+    com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false
-        )
+        dismissOnBackPress = true,
+        dismissOnClickOutside = false
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

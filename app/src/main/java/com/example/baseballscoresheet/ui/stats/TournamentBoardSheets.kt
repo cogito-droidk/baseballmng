@@ -243,9 +243,10 @@ fun TournamentBoardCreateSheet(
 
     var currentStep by rememberSaveable(initialBoardId, initialBoardUpdatedAt) { mutableIntStateOf(0) }
 
-    Dialog(
+    com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
         onDismissRequest = requestDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false
     ) {
         BackHandler(enabled = true) { requestDismiss() }
         Scaffold(

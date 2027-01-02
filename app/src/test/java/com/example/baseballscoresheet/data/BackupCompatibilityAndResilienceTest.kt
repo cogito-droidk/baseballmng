@@ -327,4 +327,30 @@ class BackupCompatibilityAndResilienceTest {
         assertNotNull(stats)
         assertFalse(stats.record.games < 0)
     }
+
+    @Test
+    fun backupCodec_rejectsObjectsWithoutFormatVersion() {
+        assertNull(BackupCodec.decode("{}"))
+        assertNull(BackupCodec.decode("""{"hello":"world"}"""))
+        assertNull(BackupCodec.decode("""{"game":{"id":1},"lineups":[]}"""))
+        assertNull(BackupCodec.decode("""{"formatVersion":"1"}"""))
+        assertNull(BackupCodec.decode("""{"formatVersion":999}"""))
+    }
+
+    @Test
+    fun backupCodec_roundTripWithBomAndUnknownKeys() {
+        val original = AppBackupData(
+            formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
+            teams = listOf(Team(id = 1L, name = "テストチーム", abbreviation = "テスト", isMyTeam = true)),
+            players = listOf(
+                Player(id = 10L, teamId = 1L, name = "太郎", kana = "たろう", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手")
+            )
+        )
+        val encoded = "\uFEFF" + BackupCodec.encode(original)
+            .replaceFirst("{", "{\"futureUnknownKey\": 123,")
+        val decoded = BackupCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(original.teams, decoded?.teams)
+        assertEquals(original.players, decoded?.players)
+    }
 }

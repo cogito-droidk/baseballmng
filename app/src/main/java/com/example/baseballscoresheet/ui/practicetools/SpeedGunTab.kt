@@ -48,6 +48,7 @@ import com.example.baseballscoresheet.theme.AppSpacing
 import com.example.baseballscoresheet.ui.components.AppToast
 import com.example.baseballscoresheet.ui.components.DeleteConfirmContent
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
+import com.example.baseballscoresheet.ui.components.safeLaunch
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -99,7 +100,7 @@ internal fun SpeedGunTab(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPbEditSheet by remember { mutableStateOf(false) }
     var showPbJumpConfirm by remember { mutableStateOf(false) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var pendingSaveSpeeds by remember { mutableStateOf<List<Double>>(emptyList()) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -473,7 +474,11 @@ internal fun SpeedGunTab(
                     audioDetector.stop()
                 } else {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (granted) onUpdateSettings(settings.copy(speedSoundStopEnabled = true)) else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    if (granted) {
+                        onUpdateSettings(settings.copy(speedSoundStopEnabled = true))
+                    } else {
+                        micPermissionLauncher.safeLaunch(Manifest.permission.RECORD_AUDIO, context)
+                    }
                 }
             },
             onSelectSensitivity = { onUpdateSettings(settings.copy(speedSoundSensitivityName = it.name)) },

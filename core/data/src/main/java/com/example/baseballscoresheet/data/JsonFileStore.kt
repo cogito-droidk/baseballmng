@@ -122,6 +122,7 @@ class JsonFileStore(
             if (!file.exists()) return null
             try {
                 val content = file.readText().removePrefix("\uFEFF")
+                if (content.isBlank()) return null
                 storageJson.decodeFromString<T>(content)
             } catch (_: Exception) {
                 corruptedFiles.add(file.absolutePath)

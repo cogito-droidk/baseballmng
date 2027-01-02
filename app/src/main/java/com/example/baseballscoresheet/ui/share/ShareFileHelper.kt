@@ -119,15 +119,24 @@ object ShareFileHelper {
         if (!rootDir.exists() || !rootDir.isDirectory) return
         val cutoff = nowMs - maxAgeMs
         fun walkAndDelete(dir: File, isRoot: Boolean) {
+            val dirModifiedBefore = dir.lastModified()
             val children = dir.listFiles() ?: return
+            var deletedAnyChild = false
             for (child in children) {
                 if (child.isDirectory) {
                     walkAndDelete(child, isRoot = false)
-                } else if (child.lastModified() <= cutoff) {
-                    runCatching { child.delete() }
+                    if (!child.exists()) deletedAnyChild = true
+                } else {
+                    val modified = child.lastModified()
+                    if (modified in 1L..cutoff) {
+                        if (runCatching { child.delete() }.getOrDefault(false)) {
+                            deletedAnyChild = true
+                        }
+                    }
                 }
             }
-            if (!isRoot && (dir.listFiles()?.isEmpty() == true)) {
+            val shouldRemoveEmptyDir = deletedAnyChild || dirModifiedBefore in 1L..cutoff
+            if (!isRoot && shouldRemoveEmptyDir && (dir.listFiles()?.isEmpty() == true)) {
                 runCatching { dir.delete() }
             }
         }

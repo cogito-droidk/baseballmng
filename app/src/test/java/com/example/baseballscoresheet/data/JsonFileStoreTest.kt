@@ -181,4 +181,14 @@ class JsonFileStoreTest {
         assertEquals(SampleItem(2, "花子"), item)
         assertNull(store.lastError.value)
     }
+
+    @Test
+    fun readObject_blankFileReturnsNullWithoutQuarantine() {
+        val store = JsonFileStore(tempFolder.newFolder("blank_obj"))
+        val file = store.file("blank_settings.json").apply { writeText("   \n\t  ") }
+        val result: SampleItem? = store.readObject(file)
+        assertNull(result)
+        assertTrue(file.exists())
+        assertTrue(file.parentFile?.listFiles()?.none { it.name.contains(".corrupted.") } == true)
+    }
 }

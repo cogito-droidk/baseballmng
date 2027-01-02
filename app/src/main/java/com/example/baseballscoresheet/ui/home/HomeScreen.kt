@@ -93,6 +93,31 @@ data class HomeSummary(
         get() = playerCount == 0 && totalGames == 0
 }
 
+private data class HomeScopedRecords(
+    val games: List<Game>,
+    val practicePlans: List<PracticePlan>,
+    val attendanceRecords: List<AttendanceRecord>,
+    val dispatchPlans: List<DispatchPlan>
+)
+
+private fun scopeRecordsToMyTeam(
+    myTeamId: Long?,
+    games: List<Game>,
+    practicePlans: List<PracticePlan>,
+    attendanceRecords: List<AttendanceRecord>,
+    dispatchPlans: List<DispatchPlan>
+): HomeScopedRecords {
+    if (myTeamId == null) {
+        return HomeScopedRecords(emptyList(), emptyList(), emptyList(), emptyList())
+    }
+    return HomeScopedRecords(
+        games = games.filter { it.homeTeamId == myTeamId || it.visitorTeamId == myTeamId },
+        practicePlans = practicePlans.filter { it.teamId == myTeamId },
+        attendanceRecords = attendanceRecords.filter { it.teamId == myTeamId },
+        dispatchPlans = dispatchPlans.filter { it.teamId == myTeamId }
+    )
+}
+
 internal fun buildHomeSummary(
     teams: List<Team>,
     players: List<Player>,
@@ -121,14 +146,15 @@ internal fun buildHomeSummary(
         emptyList()
     }
 
-    val scoreGames = games.filter { it.isScoreSheetGame }
+    val scoped = scopeRecordsToMyTeam(myTeamId, games, practicePlans, attendanceRecords, dispatchPlans)
+    val scoreGames = scoped.games.filter { it.isScoreSheetGame }
     val activeScoreGames = scoreGames.filter { !it.isFinished }
     val activeGames = activeScoreGames.size
     val latestActiveGameId = activeScoreGames.maxByOrNull { "${it.date}_${it.id}" }?.id
     val latestGame = scoreGames.maxByOrNull { "${it.date}_${it.id}" }
-    val latestPractice = practicePlans.maxByOrNull { "${it.date}_${it.id}" }
-    val latestAttendance = attendanceRecords.maxByOrNull { "${it.date}_${it.id}" }
-    val latestDispatch = dispatchPlans.maxByOrNull { "${it.date}_${it.id}" }
+    val latestPractice = scoped.practicePlans.maxByOrNull { "${it.date}_${it.id}" }
+    val latestAttendance = scoped.attendanceRecords.maxByOrNull { "${it.date}_${it.id}" }
+    val latestDispatch = scoped.dispatchPlans.maxByOrNull { "${it.date}_${it.id}" }
 
     val umpireLabel = umpireState?.let { st ->
         val hasProgress = st.inning > 1 ||

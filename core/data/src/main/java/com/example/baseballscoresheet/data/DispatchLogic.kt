@@ -349,6 +349,8 @@ object DispatchLogic {
         val presentCoachIds = record.coachStatuses
             .filterValues { it == AttendanceStatus.PRESENT }
             .keys
+            .filter { it in coachesById }
+            .toSet()
 
         val priorityVehicleIds = eligibleVehicles
             .filter { vehicle ->

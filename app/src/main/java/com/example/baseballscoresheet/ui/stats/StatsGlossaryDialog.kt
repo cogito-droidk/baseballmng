@@ -279,9 +279,8 @@ fun StatsGlossaryDialog(
         else -> TEAM_COMMON_GLOSSARY
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    com.example.baseballscoresheet.ui.components.AppFullScreenDialog(
+        onDismissRequest = onDismiss
     ) {
         Scaffold(
             topBar = {

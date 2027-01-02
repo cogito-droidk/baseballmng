@@ -527,4 +527,12 @@ class PracticeAnalyticsCalculatorTest {
         val snap = PracticeAnalyticsCalculator.calculate(plans = plans)
         assertEquals(55, snap.totalMinutes)
     }
+
+    @Test
+    fun calculate_emptyPlans_returnsZeroSummaryWithoutCrash() {
+        val snapshot = PracticeAnalyticsCalculator.calculate(plans = emptyList())
+        assertEquals(0, snapshot.planCount)
+        assertEquals(0, snapshot.totalMinutes)
+        assertTrue(snapshot.categoryDistributions.isEmpty())
+    }
 }

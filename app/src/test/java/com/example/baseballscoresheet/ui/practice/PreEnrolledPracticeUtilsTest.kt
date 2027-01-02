@@ -104,4 +104,14 @@ class PreEnrolledPracticeUtilsTest {
         assertEquals("体験生 (1名): 体験花子", guestOnly?.toBannerText())
         assertEquals("🌟 体験生 (1名): 体験花子", guestOnly?.toBannerText(includeEmoji = true))
     }
+
+    @Test
+    fun filterRegularParticipatingPlayerIds_excludesDeletedOrphanIds() {
+        val regular = Player(id = 1L, teamId = 10L, name = "正規", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手", isActive = true)
+        val result = filterRegularParticipatingPlayerIds(
+            participatingPlayerIds = listOf(1L, 999L),
+            allPlayers = listOf(regular)
+        )
+        assertEquals(listOf(1L), result)
+    }
 }

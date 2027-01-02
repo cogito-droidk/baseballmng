@@ -256,22 +256,11 @@ class AutoBackupManager internal constructor(
     private fun copyStreamSafely(resolver: ContentResolver, sourceUri: Uri, targetUri: Uri): Boolean {
         return try {
             val input = resolver.openInputStream(sourceUri) ?: return false
-            val firstChunk = ByteArray(8192)
-            val firstRead = try {
-                input.read(firstChunk)
-            } catch (_: Exception) {
-                input.close()
-                return false
-            }
-            if (firstRead <= 0) {
-                input.close()
-                return false
-            }
-            val output = resolver.openOutputStream(targetUri, "wt") ?: run {
-                input.close()
-                return false
-            }
             input.use { inStream ->
+                val firstChunk = ByteArray(8192)
+                val firstRead = inStream.read(firstChunk)
+                if (firstRead <= 0) return false
+                val output = resolver.openOutputStream(targetUri, "wt") ?: return false
                 output.use { outStream ->
                     outStream.write(firstChunk, 0, firstRead)
                     val buffer = ByteArray(8192)

@@ -520,4 +520,19 @@ class ChouseisanCsvImporterTest {
         assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席出来ません（未定）"))
         assertEquals(AttendanceStatus.ABSENT, ChouseisanCsvImporter.parseStatusSymbol("出席できない（未定）"))
     }
+
+    @Test
+    fun parseCsv_handlesBomAndBlankLinesSafely() {
+        val csv = "\uFEFF練習日程\n\n日程,6/1(土),6/2(日)\n\n山田太郎,○,×\n\n"
+        val result = ChouseisanCsvImporter.parseCsv(
+            bytes = csv.toByteArray(Charsets.UTF_8),
+            defaultYear = 2026,
+            eligiblePlayers = listOf(
+                Player(id = 1L, teamId = 10L, name = "山田太郎", kana = "", defaultUniformNumber = 1, throwBat = "右投右打", defaultPosition = "投手")
+            ),
+            eligibleCoaches = emptyList()
+        )
+        assertTrue(result.events.isNotEmpty())
+        assertTrue(result.members.any { it.rawName == "山田太郎" })
+    }
 }

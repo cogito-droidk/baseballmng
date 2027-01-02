@@ -210,7 +210,7 @@ fun DispatchPlanEditScreen(
 
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showAttendancePicker by remember { mutableStateOf(false) }
-    var showShareDialog by remember { mutableStateOf(false) }
+    var showShareDialog by rememberSaveable { mutableStateOf(false) }
     var showAddVehicleDialog by remember { mutableStateOf(false) }
     var showAddTempVehicleDialog by remember { mutableStateOf(false) }
     var showParticipantsDialog by remember { mutableStateOf(false) }

@@ -281,4 +281,35 @@ class SecurityRemediationTest {
         assertFalse(insideImage.exists())
         assertTrue(protectedFile.exists())
     }
+
+    @Test
+    fun cleanupOldFilesInDir_preservesFreshEmptySubdir() {
+        val root = tempFolder.newFolder("shared_cleanup_fresh")
+        val now = 1_000_000_000L
+        val maxAge = 86_400_000L
+
+        val freshDir = File(root, "fresh_ocr").apply {
+            mkdirs()
+            setLastModified(now - 1_000L)
+        }
+        val staleDir = File(root, "stale_dir").apply {
+            mkdirs()
+            setLastModified(now - maxAge - 10_000L)
+        }
+        val staleFile = File(staleDir, "old.png").apply {
+            writeText("old")
+            setLastModified(now - maxAge - 10_000L)
+        }
+        val freshFile = File(root, "recent.png").apply {
+            writeText("recent")
+            setLastModified(now - 1_000L)
+        }
+
+        ShareFileHelper.cleanupOldFilesInDir(root, nowMs = now, maxAgeMs = maxAge)
+
+        assertTrue(freshDir.exists())
+        assertTrue(freshFile.exists())
+        assertFalse(staleFile.exists())
+        assertFalse(staleDir.exists())
+    }
 }
