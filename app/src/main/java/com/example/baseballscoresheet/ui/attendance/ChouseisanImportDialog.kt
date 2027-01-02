@@ -69,6 +69,7 @@ fun ChouseisanImportDialog(
     divisions: List<TeamDivision>,
     initialDivisionId: Long?,
     onToggleOrientation: () -> Unit,
+    onSeasonChanged: (Long?) -> Unit = {},
     onConfirmImport: (
         selectedEventIndices: Set<Int>,
         memberMappings: Map<Int, ChouseisanCsvImporter.MemberMapping>,
@@ -201,7 +202,10 @@ fun ChouseisanImportDialog(
                             seasons.forEach { season ->
                                 FilterChip(
                                     selected = selectedSeasonId == season.id,
-                                    onClick = { selectedSeasonId = season.id },
+                                    onClick = {
+                                        selectedSeasonId = season.id
+                                        onSeasonChanged(season.id)
+                                    },
                                     label = { Text(season.name, style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier.height(30.dp)
                                 )

@@ -131,58 +131,69 @@ fun AttendanceListScreen(
     }
 
     val activeSeasonId = selectedSeasonId ?: currentSeasonId
-    val seasonRecords = remember(allRecords, activeTeamId, selectedSeasonId, currentSeasonId, selectedSeason) {
-        allRecords.filter { it.teamId == activeTeamId }.filterBySeason(
-            selectedSeasonId = selectedSeasonId,
-            currentSeasonId = currentSeasonId,
-            selectedSeason = selectedSeason,
-            dateSelector = { it.date },
-            seasonIdSelector = { it.seasonId }
-        )
-    }
-
-    val eligiblePlayersForActiveSeason = remember(players, seasonPlayers, activeTeamId, activeSeasonId) {
-        AttendanceLogic.resolveEligiblePlayers(
-            players = players,
-            seasonPlayers = seasonPlayers,
-            teamId = activeTeamId,
-            seasonId = activeSeasonId,
-            divisionIds = emptyList()
-        )
-    }
-    val eligibleCoachesForActiveSeason = remember(coaches, seasonCoaches, activeTeamId, activeSeasonId) {
-        AttendanceLogic.resolveEligibleCoaches(
-            coaches = coaches,
-            seasonCoaches = seasonCoaches,
-            teamId = activeTeamId,
-            seasonId = activeSeasonId
-        )
-    }
 
     var recordToDelete by remember { mutableStateOf<AttendanceRecord?>(null) }
     var pendingCsvBytes by remember { mutableStateOf<ByteArray?>(null) }
     var forceTransposed by remember { mutableStateOf<Boolean?>(null) }
+    var importSeasonIdOverride by remember { mutableStateOf<Long?>(null) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    val effectiveImportSeasonId = importSeasonIdOverride ?: activeSeasonId
+    val effectiveImportSeason = remember(mySeasons, effectiveImportSeasonId) {
+        mySeasons.firstOrNull { it.id == effectiveImportSeasonId }
+    }
+    val importSeasonRecords = remember(
+        allRecords,
+        activeTeamId,
+        effectiveImportSeasonId,
+        currentSeasonId,
+        effectiveImportSeason
+    ) {
+        allRecords.filter { it.teamId == activeTeamId }.filterBySeason(
+            selectedSeasonId = effectiveImportSeasonId,
+            currentSeasonId = currentSeasonId,
+            selectedSeason = effectiveImportSeason,
+            dateSelector = { it.date },
+            seasonIdSelector = { it.seasonId }
+        )
+    }
+    val eligiblePlayersForImport = remember(players, seasonPlayers, activeTeamId, effectiveImportSeasonId) {
+        AttendanceLogic.resolveEligiblePlayers(
+            players = players,
+            seasonPlayers = seasonPlayers,
+            teamId = activeTeamId,
+            seasonId = effectiveImportSeasonId,
+            divisionIds = emptyList()
+        )
+    }
+    val eligibleCoachesForImport = remember(coaches, seasonCoaches, activeTeamId, effectiveImportSeasonId) {
+        AttendanceLogic.resolveEligibleCoaches(
+            coaches = coaches,
+            seasonCoaches = seasonCoaches,
+            teamId = activeTeamId,
+            seasonId = effectiveImportSeasonId
+        )
+    }
 
     val parseResult = remember(
         pendingCsvBytes,
         forceTransposed,
-        eligiblePlayersForActiveSeason,
-        eligibleCoachesForActiveSeason,
-        seasonRecords,
+        eligiblePlayersForImport,
+        eligibleCoachesForImport,
+        importSeasonRecords,
         teamImportAliases,
-        mySeasons,
-        activeSeasonId
+        effectiveImportSeason,
+        effectiveImportSeasonId
     ) {
         val bytes = pendingCsvBytes ?: return@remember null
-        val targetSeasonYear = mySeasons.find { it.id == activeSeasonId }?.fiscalYear
+        val targetSeasonYear = effectiveImportSeason?.fiscalYear
             ?: Calendar.getInstance().get(Calendar.YEAR)
         ChouseisanCsvImporter.parseCsv(
             bytes = bytes,
             defaultYear = targetSeasonYear,
-            eligiblePlayers = eligiblePlayersForActiveSeason,
-            eligibleCoaches = eligibleCoachesForActiveSeason,
-            existingRecords = seasonRecords,
+            eligiblePlayers = eligiblePlayersForImport,
+            eligibleCoaches = eligibleCoachesForImport,
+            existingRecords = importSeasonRecords,
             savedAliases = teamImportAliases,
             forceTransposed = forceTransposed
         )
@@ -203,6 +214,7 @@ fun AttendanceListScreen(
                     AppToast.show("CSVファイルを読み込めませんでした")
                 } else {
                     forceTransposed = null
+                    importSeasonIdOverride = null
                     pendingCsvBytes = bytes
                 }
             } catch (_: InputSizeLimitExceededException) {
@@ -260,14 +272,17 @@ fun AttendanceListScreen(
     if (parseResult != null) {
         ChouseisanImportDialog(
             parseResult = parseResult,
-            players = eligiblePlayersForActiveSeason,
-            coaches = eligibleCoachesForActiveSeason,
+            players = eligiblePlayersForImport,
+            coaches = eligibleCoachesForImport,
             seasons = mySeasons,
-            initialSeasonId = activeSeasonId,
+            initialSeasonId = effectiveImportSeasonId,
             divisions = teamDivisions,
             initialDivisionId = selectedDivisionId,
             onToggleOrientation = {
                 forceTransposed = !parseResult.isTransposed
+            },
+            onSeasonChanged = { newSeasonId ->
+                importSeasonIdOverride = newSeasonId
             },
             onConfirmImport = { selectedIndices, memberMappings, importSeasonId, importDivisionIds ->
                 val importSeason = mySeasons.firstOrNull { it.id == importSeasonId }
@@ -319,6 +334,7 @@ fun AttendanceListScreen(
             onDismiss = {
                 pendingCsvBytes = null
                 forceTransposed = null
+                importSeasonIdOverride = null
             }
         )
     }
