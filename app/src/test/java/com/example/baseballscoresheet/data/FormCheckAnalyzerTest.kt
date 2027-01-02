@@ -134,6 +134,102 @@ class FormCheckAnalyzerTest {
         assertEquals(listOf(7L, 6L, 5L, 4L, 3L), list.map { it.id })
     }
 
+    @Test
+    fun upsertRecord_samePlayerBattingAndPitching_keptSeparately() {
+        val battingDiag = FormCheckAnalyzer.analyze(FormCheckMode.BATTING, emptyList())
+        val pitchingDiag = FormCheckAnalyzer.analyze(FormCheckMode.PITCHING, emptyList())
+        var list = emptyList<FormCheckRecord>()
+        for (i in 1..5) {
+            list = FormCheckAnalyzer.upsertRecord(
+                list,
+                FormCheckRecord(
+                    id = i.toLong(),
+                    playerId = 10L,
+                    mode = FormCheckMode.BATTING,
+                    videoUri = "content://batting/$i",
+                    durationMs = 3000L,
+                    measuredAt = i * 1000L,
+                    frames = emptyList(),
+                    diagnosis = battingDiag
+                )
+            )
+            list = FormCheckAnalyzer.upsertRecord(
+                list,
+                FormCheckRecord(
+                    id = (100 + i).toLong(),
+                    playerId = 10L,
+                    mode = FormCheckMode.PITCHING,
+                    videoUri = "content://pitching/$i",
+                    durationMs = 3000L,
+                    measuredAt = i * 1000L + 500L,
+                    frames = emptyList(),
+                    diagnosis = pitchingDiag
+                )
+            )
+        }
+        assertEquals(10, list.size)
+        assertEquals(5, list.count { it.mode == FormCheckMode.BATTING })
+        assertEquals(5, list.count { it.mode == FormCheckMode.PITCHING })
+    }
+
+    @Test
+    fun compareLogic_syncOffsetAndClamping() {
+        val offset = FormCheckCompareLogic.computeSyncOffsetMs(leftPosMs = 1500L, rightPosMs = 1000L)
+        assertEquals(500L, offset)
+
+        val (left1, right1) = FormCheckCompareLogic.computeSyncedPositions(
+            targetLeftMs = 2000L,
+            offsetMs = offset,
+            leftDurationMs = 4000L,
+            rightDurationMs = 4000L
+        )
+        assertEquals(2000L, left1)
+        assertEquals(1500L, right1)
+
+        // 下限・上限クランプ
+        val (leftLow, rightLow) = FormCheckCompareLogic.computeSyncedPositions(
+            targetLeftMs = 200L,
+            offsetMs = 500L,
+            leftDurationMs = 4000L,
+            rightDurationMs = 4000L
+        )
+        assertEquals(200L, leftLow)
+        assertEquals(0L, rightLow)
+
+        val (leftHigh, rightHigh) = FormCheckCompareLogic.computeSyncedPositions(
+            targetLeftMs = 5000L,
+            offsetMs = -1000L,
+            leftDurationMs = 3000L,
+            rightDurationMs = 3500L
+        )
+        assertEquals(3000L, leftHigh)
+        assertEquals(3500L, rightHigh)
+    }
+
+    @Test
+    fun compareLogic_autoAlignKeyFrameAndImprovementBadge() {
+        val battingItems = listOf(
+            FormCheckItemResult("batting_head", "頭", FormCheckRating.GOOD, "", "", 100L, 90),
+            FormCheckItemResult("batting_axis", "軸", FormCheckRating.OK, "", "", 1234L, 85)
+        )
+        val battingDiag = FormCheckDiagnosis(FormCheckMode.BATTING, battingItems.first(), battingItems)
+        assertEquals(1234L, FormCheckCompareLogic.resolveAutoAlignKeyFrameMs(battingDiag))
+
+        val pitchingItems = listOf(
+            FormCheckItemResult("pitching_elbow", "肘", FormCheckRating.FOCUS, "", "", 800L, 100),
+            FormCheckItemResult("pitching_top_complete", "トップ", FormCheckRating.OK, "", "", 650L, 90)
+        )
+        val pitchingDiag = FormCheckDiagnosis(FormCheckMode.PITCHING, pitchingItems.first(), pitchingItems)
+        assertEquals(650L, FormCheckCompareLogic.resolveAutoAlignKeyFrameMs(pitchingDiag))
+
+        assertEquals("改善！", FormCheckCompareLogic.resolveImprovementBadge(FormCheckRating.FOCUS, FormCheckRating.GOOD))
+        assertEquals("UP!", FormCheckCompareLogic.resolveImprovementBadge(FormCheckRating.OK, FormCheckRating.GOOD))
+        assertEquals("前進！", FormCheckCompareLogic.resolveImprovementBadge(FormCheckRating.FOCUS, FormCheckRating.OK))
+        assertEquals(null, FormCheckCompareLogic.resolveImprovementBadge(FormCheckRating.GOOD, FormCheckRating.FOCUS))
+        assertEquals(null, FormCheckCompareLogic.resolveImprovementBadge(FormCheckRating.GOOD, FormCheckRating.GOOD))
+        assertEquals(null, FormCheckCompareLogic.resolveImprovementBadge(null, FormCheckRating.GOOD))
+    }
+
     private fun buildSampleFrames(count: Int): List<PoseFrame> =
         (0 until count).map { i ->
             val t = i * 67L

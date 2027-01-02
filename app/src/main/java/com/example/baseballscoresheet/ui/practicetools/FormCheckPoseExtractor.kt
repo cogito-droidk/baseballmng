@@ -27,9 +27,9 @@ import kotlinx.coroutines.withContext
 object FormCheckPoseExtractor {
     private const val TAG = "FormCheckPoseExtractor"
     const val MODEL_ASSET_PATH = "pose_landmarker_lite.task"
-    private const val FRAME_INTERVAL_MS = 67L // 約15fps
-    private const val MAX_FRAMES = 120 // 上限約8秒
-    private const val MAX_DURATION_MS = 8_000L
+    private const val FRAME_INTERVAL_MS = 33L // 約30fps
+    private const val MAX_FRAMES = 180 // 上限6秒
+    private const val MAX_DURATION_MS = 6_000L
     private const val MAX_FRAME_DIM_PX = 640
 
     sealed interface ExtractionResult {
@@ -123,11 +123,7 @@ object FormCheckPoseExtractor {
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "extract failed", t)
-            val causePart = t.cause?.let { cause ->
-                " / cause=${cause::class.java.simpleName}: ${cause.message}"
-            }.orEmpty()
-            val detail = "${t::class.java.simpleName}: ${t.message ?: "詳細不明"}$causePart"
-            ExtractionResult.Error("動画の骨格解析に失敗しました（$detail）")
+            ExtractionResult.Error("動画の骨格解析に失敗しました。別の動画でお試しください")
         } finally {
             runCatching { landmarker?.close() }
             runCatching { retriever.release() }
@@ -179,18 +175,12 @@ object FormCheckPoseExtractor {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             retriever.getScaledFrameAtTime(
                 timeUs,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                MAX_FRAME_DIM_PX,
-                MAX_FRAME_DIM_PX
-            ) ?: retriever.getScaledFrameAtTime(
-                timeUs,
                 MediaMetadataRetriever.OPTION_CLOSEST,
                 MAX_FRAME_DIM_PX,
                 MAX_FRAME_DIM_PX
             )
         } else {
-            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
         }
 
     private fun scaleDownIfNeeded(bitmap: Bitmap): Bitmap {

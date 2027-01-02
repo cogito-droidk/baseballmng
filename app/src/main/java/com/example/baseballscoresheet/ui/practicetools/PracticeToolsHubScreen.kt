@@ -249,6 +249,9 @@ fun PracticeToolsHubScreen(
                             onSaveRecord = { record ->
                                 repository.saveFormCheckRecord(record)
                             },
+                            onDeleteRecord = { recordId ->
+                                repository.deleteFormCheckRecord(recordId)
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
