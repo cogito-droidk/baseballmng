@@ -582,8 +582,8 @@ class TeamGrowthQuestCalculatorTest {
 
     @Test
     fun calculate_mixedGameCountZeroCsv_includesLinesAndClampsEarnedRuns() {
-        val myTeam = sampleTeam(1L, "自チーム", true)
-        val opp = sampleTeam(2L, "相手", false)
+        val myTeam = Team(id = 1L, name = "自チーム", abbreviation = "自", isMyTeam = true)
+        val opp = Team(id = 2L, name = "相手", abbreviation = "相", isMyTeam = false)
         val teams = listOf(myTeam, opp)
         val players = listOf(samplePlayer(1L, "選手1"))
         val filter = StatsFilterConfig(period = StatsPeriodFilter.ALL)
@@ -602,7 +602,7 @@ class TeamGrowthQuestCalculatorTest {
                 myTeamScore = 0,
                 opponentScore = 0,
                 batterLines = listOf(
-                    ManualBatterLine(playerId = 1L, pa = 10, ab = 10, hits = 5, totalBases = 10)
+                    ManualBatterLine(playerId = 1L, pa = 10, singles = 3, doubles = 2)
                 ),
                 pitcherLines = listOf(
                     ManualPitcherLine(playerId = 1L, outsRecorded = 9, runsAllowed = 2, earnedRuns = 99)
