@@ -198,6 +198,8 @@ interface DataRepository {
     suspend fun deleteSpeedGunSummary(playerId: Long, distanceMeters: Double): Boolean = false
     suspend fun deleteBaseRunningSummary(playerId: Long, baseLengthMeters: Double, baseCount: Int): Boolean = false
     suspend fun updatePracticeToolsSettings(settings: PracticeToolsSettings): Boolean = false
+    suspend fun saveFormCheckRecord(record: FormCheckRecord): Boolean = false
+    suspend fun deleteFormCheckRecord(recordId: Long): Boolean = false
 
     val appSettings: StateFlow<AppSettings>
     suspend fun updateThemeMode(mode: ThemeMode)
@@ -909,6 +911,12 @@ class DefaultDataRepository(
     }
     override suspend fun updatePracticeToolsSettings(settings: PracticeToolsSettings): Boolean = afterInit {
         practiceToolsStore.updateSettings(settings)
+    }
+    override suspend fun saveFormCheckRecord(record: FormCheckRecord): Boolean = afterInit {
+        practiceToolsStore.saveFormCheckRecord(record)
+    }
+    override suspend fun deleteFormCheckRecord(recordId: Long): Boolean = afterInit {
+        practiceToolsStore.deleteFormCheckRecord(recordId)
     }
 
     // --- アプリ設定 ---

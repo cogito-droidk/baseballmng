@@ -200,6 +200,11 @@ dependencies {
 
   // Reorderable（練習計画タイムテーブルのドラッグ並び替え用）
   implementation(libs.reorderable)
+
+  // フォームチェック（動画再生・骨格検出、オフライン完結）
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.ui)
+  implementation(libs.mediapipe.tasks.vision)
 }
 
 // Compose Material Icons の KMP メタデータが Lint チェック用クラスパスで
