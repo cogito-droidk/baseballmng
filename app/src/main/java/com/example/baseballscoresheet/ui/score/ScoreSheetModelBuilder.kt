@@ -614,12 +614,30 @@ internal object ScoreSheetModelBuilder {
         return result.take(record.runsScored)
     }
 
+    private fun resolvePitcherOrGuest(ctx: ScoreSheetBuildContext, pitcherId: Long): Player? {
+        if (!GameStateReducer.isValidPlayerId(pitcherId)) return null
+        ctx.opponentPlayers.find { it.id == pitcherId }?.let { return it }
+        ctx.allPlayers.find { it.id == pitcherId }?.let { return it }
+        val lu = ctx.lineups.find { it.playerId == pitcherId } ?: return null
+        if (lu.playerId >= 0L && lu.guestDisplayName.isBlank()) return null
+        return Player(
+            id = lu.playerId,
+            teamId = lu.teamId,
+            name = lu.guestDisplayName.takeIf { it.isNotBlank() } ?: "助っ人",
+            kana = "",
+            defaultUniformNumber = lu.uniformNumber ?: Player.UNIFORM_NUMBER_NONE,
+            throwBat = "右投右打",
+            defaultPosition = lu.position,
+            isActive = true,
+            isTemporary = true
+        )
+    }
+
     private fun resolvePitcherChangeLabel(ctx: ScoreSheetBuildContext, record: PitchRecord): String? {
         if (!GameStateReducer.isValidPlayerId(record.pitcherId)) return null
         var label: String? = null
         if (ctx.lastPitcherId != null && ctx.lastPitcherId != record.pitcherId) {
-            val newPitcher = ctx.opponentPlayers.find { it.id == record.pitcherId }
-                ?: ctx.allPlayers.find { it.id == record.pitcherId }
+            val newPitcher = resolvePitcherOrGuest(ctx, record.pitcherId)
             val pLabel = newPitcher?.let {
                 if (it.hasUniformNumber) "#${it.uniformNumberDisplay}" else it.name.take(3)
             } ?: ""
@@ -727,9 +745,9 @@ internal object ScoreSheetModelBuilder {
             )
         }
         val allRows = rows + defenseOnlyRows
-        val activePitcherIds = teamRecords.map { it.pitcherId }.filter { it != 0L && it != -1L }.distinct()
+        val activePitcherIds = teamRecords.map { it.pitcherId }.filter { GameStateReducer.isValidPlayerId(it) }.distinct()
         val opponentPitcherList = activePitcherIds.mapNotNull { pid ->
-            val p = ctx.opponentPlayers.find { it.id == pid } ?: ctx.allPlayers.find { it.id == pid }
+            val p = resolvePitcherOrGuest(ctx, pid)
             val stats = liveState.pitcherStatsMap[pid] ?: PitcherGameStats(pid)
             p?.let { it to stats }
         }

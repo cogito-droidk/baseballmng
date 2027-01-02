@@ -1108,6 +1108,51 @@ class ScoreSheetModelBuilderTest {
         assertEquals(1, fieldingByPlayer[guest1Id]?.putOuts ?: 0)
     }
 
+    @Test
+    fun negativeIdGuestPitcher_synthesizedInOpponentPitchersAndChangeLabel() {
+        val vPlayers = teamPlayers(visitorTeam.id, 1000L, 9)
+        val hPlayers = teamPlayers(homeTeam.id, 2000L, 9)
+        val guestPitcherId = -1005L
+        val vLineups = starterLineups(visitorTeam.id, vPlayers)
+        val hLineups = starterLineups(homeTeam.id, hPlayers) + listOf(
+            GameLineup(
+                gameId = game.id,
+                playerId = guestPitcherId,
+                teamId = homeTeam.id,
+                battingOrder = 0,
+                position = "ピッチャー",
+                isStarter = false,
+                uniformNumber = 99,
+                guestDisplayName = "助っ人投手"
+            )
+        )
+        val records = listOf(
+            atBat(1L, 1, 1, vPlayers[0].id, playResultType = "アウト", playResultDetail = "ゴロ", fielderInvolved = 6)
+                .copy(pitcherId = hPlayers[0].id),
+            atBat(2L, 1, 2, vPlayers[1].id, playResultType = "安打", playResultDetail = "単打", fielderInvolved = 8)
+                .copy(pitcherId = guestPitcherId)
+        )
+
+        val model = ScoreSheetModelBuilder.buildScoreSheetModel(
+            isTop = true,
+            game = game,
+            visitorTeam = visitorTeam,
+            homeTeam = homeTeam,
+            lineups = vLineups + hLineups,
+            allPlayers = vPlayers + hPlayers,
+            pitchRecords = records
+        )
+
+        val guestPitcherEntry = model.opponentPitchers.find { it.first.id == guestPitcherId }
+        assertNotNull(guestPitcherEntry)
+        assertEquals("助っ人投手", guestPitcherEntry?.first?.name)
+        assertEquals(99, guestPitcherEntry?.first?.defaultUniformNumber)
+
+        val changedCell = model.cells[0 to 2]
+        assertNotNull(changedCell)
+        assertTrue(changedCell?.pitcherChangeLabel.orEmpty().contains("#99"))
+    }
+
     private fun vTeam() = visitorTeam
     private fun hTeam() = homeTeam
 }
