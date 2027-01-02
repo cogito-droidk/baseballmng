@@ -469,18 +469,15 @@ fun GameSetupScreen(
         scope.launch {
             val planId = if (isTop) visitorPlanId else homePlanId
             val targetTeamId = if (isTop) visitorTeamId else homeTeamId
+            if (targetTeamId != null && sourceTeamId != targetTeamId) {
+                AppToast.show("別チームのスタメンは読み込めません")
+                return@launch
+            }
             val sourceLineups = dbLineups.filter { it.gameId == sourceGameOrPlanId && it.teamId == sourceTeamId }
             if (sourceLineups.isEmpty()) {
                 AppToast.show("読み込み元のスタメンが見つかりませんでした")
                 return@launch
             }
-            // スタメン先発者を優先しつつ現在の打順を復元
-            val starters = sourceLineups.filter { it.isStarter && !it.isDefenseOnly && it.battingOrder > 0 }.sortedBy { it.battingOrder }
-            val activeList = if (starters.isNotEmpty()) starters else sourceLineups.filter { !it.isDefenseOnly && it.battingOrder > 0 }.sortedBy { it.battingOrder }
-            val activeIds = activeList.map { it.playerId }.toSet()
-            val defenseOnlyList = sourceLineups.filter { it.isDefenseOnly && it.playerId !in activeIds }
-            val defenseOnlyIds = defenseOnlyList.map { it.playerId }.toSet()
-            val bench = sourceLineups.filter { it.playerId !in activeIds && it.playerId !in defenseOnlyIds }
 
             val tid = targetTeamId ?: sourceTeamId
             if (isTop) {
@@ -491,20 +488,11 @@ fun GameSetupScreen(
                 if (homeTeamName.isBlank()) homeTeamName = teams.find { it.id == tid }?.name ?: "後攻"
             }
 
-            val usedOrders = mutableSetOf<Int>()
-            val copied = activeList.map { l ->
-                val preservedOrder = if (l.battingOrder >= 1 && l.battingOrder !in usedOrders) {
-                    l.battingOrder
-                } else {
-                    generateSequence(1) { it + 1 }.first { it !in usedOrders }
-                }
-                usedOrders.add(preservedOrder)
-                l.copy(gameId = planId, teamId = tid, battingOrder = preservedOrder, isStarter = true)
-            } + defenseOnlyList.map { l ->
-                l.copy(gameId = planId, teamId = tid, battingOrder = 0, isStarter = true, isDefenseOnly = true)
-            } + bench.map { l ->
-                l.copy(gameId = planId, teamId = tid, battingOrder = 0, position = "控え", isStarter = false)
-            }
+            val copied = GameSetupLineupImportHelper.buildImportedLineups(
+                sourceLineups = sourceLineups,
+                targetPlanId = planId,
+                targetTeamId = tid
+            )
             repository.insertTeamPlanLineups(planId, tid, copied)
             AppToast.show("「$sourceLabel」からスタメンを読み込みました")
         }
@@ -1035,13 +1023,9 @@ fun GameSetupScreen(
     // ── ダイアログ：過去スコアシート（過去試合）からスタメン読込 ──
     showPastGamePickerForTop?.let { isTop ->
         val targetTeamId = if (isTop) visitorTeamId else homeTeamId
-        // 該当チームの試合を優先表示し、なければ全過去試合を表示
+        // 該当チームの試合のみを表示（他チーム選手 ID 混入を防ぐため全件フォールバックしない）
         val candidateGames = remember(games, targetTeamId) {
-            val sorted = games.sortedByDescending { it.id }
-            if (targetTeamId != null) {
-                val matching = sorted.filter { it.homeTeamId == targetTeamId || it.visitorTeamId == targetTeamId }
-                matching.ifEmpty { sorted }
-            } else sorted
+            GameSetupLineupImportHelper.filterPastGameCandidates(games, targetTeamId)
         }
 
         AppFormBottomSheet(
@@ -1054,7 +1038,14 @@ fun GameSetupScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (candidateGames.isEmpty()) {
-                    Text("過去の試合記録がありません。", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (targetTeamId != null) {
+                            "このチームの過去の試合記録がありません。"
+                        } else {
+                            "過去の試合記録がありません。"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
                 candidateGames.forEach { pastGame ->
                     val vTeam = teams.find { it.id == pastGame.visitorTeamId }
@@ -1104,10 +1095,7 @@ fun GameSetupScreen(
     showPlanPickerForTop?.let { isTop ->
         val targetTeamId = if (isTop) visitorTeamId else homeTeamId
         val candidatePlans = remember(lineupPlans, targetTeamId) {
-            if (targetTeamId != null) {
-                val filtered = lineupPlans.filter { it.teamId == targetTeamId }
-                filtered.ifEmpty { lineupPlans }
-            } else lineupPlans
+            GameSetupLineupImportHelper.filterLineupPlanCandidates(lineupPlans, targetTeamId)
         }
 
         AppFormBottomSheet(
@@ -1120,7 +1108,14 @@ fun GameSetupScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (candidatePlans.isEmpty()) {
-                    Text("保存済みのスタメンプランがありません。", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (targetTeamId != null) {
+                            "このチームの保存済みスタメンプランがありません。"
+                        } else {
+                            "保存済みのスタメンプランがありません。"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
                 candidatePlans.forEach { plan ->
                     val pTeam = teams.find { it.id == plan.teamId }?.name ?: ""
