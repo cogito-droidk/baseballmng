@@ -106,16 +106,31 @@ object FormCheckReferencePoses {
     }
 
     /**
+     * 動画全体から立ち姿の身長スパンを算出する（全フレームの上位90%点）。
+     * 投げ終わり等の前傾姿勢でお手本が縮むのを防ぐために使用する。
+     */
+    fun estimateVideoHeightSpan(frames: List<PoseFrame>): Float {
+        if (frames.isEmpty()) return DEFAULT_HEIGHT_SPAN
+        val spans = frames.mapNotNull { resolveHeightSpan(it) }.sorted()
+        if (spans.isEmpty()) return DEFAULT_HEIGHT_SPAN
+        val idx = ((spans.size - 1) * 0.9f).toInt().coerceIn(0, spans.lastIndex)
+        return spans[idx]
+    }
+
+    /**
      * お手本ローカル座標を、子どもの腰中点・身長スパン・左右向きに合わせて
      * `0f..1f` の `PoseFrame` へ変換する。
      */
     fun fitReferencePoseToPlayer(
         reference: Map<Int, PosePoint>,
         playerFrame: PoseFrame,
-        facingRight: Boolean
+        facingRight: Boolean,
+        videoHeightSpan: Float? = null
     ): PoseFrame {
         val hipCenter = resolveHipCenter(playerFrame) ?: PosePoint(0.5f, 0.52f)
-        val heightSpan = resolveHeightSpan(playerFrame) ?: DEFAULT_HEIGHT_SPAN
+        val heightSpan = videoHeightSpan?.takeIf { it >= MIN_HEIGHT_SPAN }
+            ?: resolveHeightSpan(playerFrame)
+            ?: DEFAULT_HEIGHT_SPAN
         val dirX = if (facingRight) 1f else -1f
 
         val transformed = reference.mapValues { (_, pt) ->

@@ -3,6 +3,7 @@ package com.example.baseballscoresheet.ui.practicetools
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -225,24 +227,34 @@ internal fun FormCheckCompareSection(
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "配置:",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             FilterChip(
                 selected = isStacked,
                 onClick = { userStackedOverride = true },
-                label = { Text("上下", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                label = { Text("上下(16:9)", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
             )
             FilterChip(
                 selected = !isStacked,
                 onClick = { userStackedOverride = false },
-                label = { Text("左右", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                label = { Text("左右2列", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+            )
+            if (rightRecord != null && !isCustomRight) {
+                FilterChip(
+                    selected = true,
+                    onClick = {},
+                    label = { Text("前回", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                )
+            }
+            FilterChip(
+                selected = isCustomRight,
+                enabled = !isExtractingCompare,
+                onClick = onPickCompareVideo,
+                label = { Text("別動画を選ぶ", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
             )
         }
 

@@ -3,8 +3,10 @@ package com.example.baseballscoresheet.ui.practicetools
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -28,7 +30,7 @@ import java.util.Locale
 
 /**
  * フォームチェックの自動診断結果セクション。
- * 最上部に「今回の1ポイント」ハイライトカード、その下に6項目リストを表示する。
+ * 360dp × 800dp の初期表示で動画＋1行操作バー＋今回の1ポイント＋6項目先頭が見えるよう縦圧縮している。
  */
 @Composable
 internal fun FormCheckDiagnosisSection(
@@ -43,11 +45,11 @@ internal fun FormCheckDiagnosisSection(
     val previousRatingsByKey = previousDiagnosis?.items?.associate { it.key to it.rating }.orEmpty()
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // 今回の1ポイント ハイライトカード
+        // 今回の1ポイント ハイライトカード（縦圧縮）
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             color = when (focus.rating) {
                 FormCheckRating.FOCUS -> MaterialTheme.colorScheme.tertiaryContainer
                 FormCheckRating.OK -> MaterialTheme.colorScheme.secondaryContainer
@@ -66,8 +68,8 @@ internal fun FormCheckDiagnosisSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -75,43 +77,56 @@ internal fun FormCheckDiagnosisSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "💡 今回の1ポイント",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "💡 ${focus.title}",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
                     )
                     RatingBadge(rating = focus.rating)
                 }
                 Text(
-                    text = focus.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
                     text = focus.coachingCue,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = focus.summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalButton(
-                        onClick = { onSeekToItem(focus) },
+                        onClick = { onShowReference(focus) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-                        )
+                        ),
+                        modifier = Modifier.height(32.dp)
                     ) {
                         Text(
-                            text = "該当フレームを見る（${formatMs(focus.keyFrameMs)}）",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "▶ お手本アニメ",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { onSeekToItem(focus) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                        ),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = "該当フレーム (${formatMs(focus.keyFrameMs)})",
+                            style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -123,10 +138,10 @@ internal fun FormCheckDiagnosisSection(
         // 6項目診断リスト
         Text(
             text = "${diagnosis.mode.label}チェック項目（6項目）",
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = AppSpacing.xs)
+            modifier = Modifier.padding(top = 2.dp)
         )
 
         diagnosis.items.forEach { item ->
@@ -143,7 +158,7 @@ internal fun FormCheckDiagnosisSection(
             }
             Surface(
                 onClick = { onSeekToItem(item) },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = containerColor,
                 border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth()
@@ -151,8 +166,8 @@ internal fun FormCheckDiagnosisSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -189,7 +204,7 @@ internal fun FormCheckDiagnosisSection(
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                                         maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
                             }
@@ -199,7 +214,9 @@ internal fun FormCheckDiagnosisSection(
                     Text(
                         text = item.summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -210,7 +227,7 @@ internal fun FormCheckDiagnosisSection(
                             text = item.coachingCue,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
@@ -231,7 +248,7 @@ internal fun FormCheckDiagnosisSection(
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                                 )
                             }
                             Text(
@@ -265,7 +282,7 @@ private fun RatingBadge(rating: FormCheckRating) {
             fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }
 }

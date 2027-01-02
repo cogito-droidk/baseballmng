@@ -307,6 +307,55 @@ class FormCheckAnalyzerTest {
         }
     }
 
+    @Test
+    fun referencePoses_estimateVideoHeightSpan_retainsStandingSpanDespiteBentFrames() {
+        val standingFrames = (0 until 6).map { i ->
+            PoseFrame(
+                timeMs = i * 33L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.NOSE to PosePoint(0.50f, 0.18f),
+                    FormCheckLandmarks.LEFT_ANKLE to PosePoint(0.45f, 0.88f),
+                    FormCheckLandmarks.RIGHT_ANKLE to PosePoint(0.55f, 0.88f)
+                )
+            )
+        }
+        val bentOverFrames = (6 until 10).map { i ->
+            PoseFrame(
+                timeMs = i * 33L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.NOSE to PosePoint(0.62f, 0.48f),
+                    FormCheckLandmarks.LEFT_ANKLE to PosePoint(0.45f, 0.88f),
+                    FormCheckLandmarks.RIGHT_ANKLE to PosePoint(0.55f, 0.88f)
+                )
+            )
+        }
+        val allFrames = standingFrames + bentOverFrames
+        val estimated = FormCheckReferencePoses.estimateVideoHeightSpan(allFrames)
+        assertEquals(0.70f, estimated, 0.01f)
+
+        // videoHeightSpan を渡したときは前傾フレームでも立ち姿スパンを維持する
+        val fitted = FormCheckReferencePoses.fitReferencePoseToPlayer(
+            reference = mapOf(FormCheckLandmarks.NOSE to PosePoint(0f, -0.50f)),
+            playerFrame = PoseFrame(
+                timeMs = 300L,
+                landmarks = mapOf(
+                    FormCheckLandmarks.NOSE to PosePoint(0.62f, 0.48f),
+                    FormCheckLandmarks.LEFT_HIP to PosePoint(0.50f, 0.60f),
+                    FormCheckLandmarks.RIGHT_HIP to PosePoint(0.50f, 0.60f),
+                    FormCheckLandmarks.LEFT_ANKLE to PosePoint(0.45f, 0.88f),
+                    FormCheckLandmarks.RIGHT_ANKLE to PosePoint(0.55f, 0.88f)
+                )
+            ),
+            facingRight = true,
+            videoHeightSpan = estimated
+        )
+        // hipY(0.60) + (-0.50 * 0.70) = 0.25
+        assertEquals(0.25f, fitted.landmarks[FormCheckLandmarks.NOSE]?.y ?: -1f, 0.01f)
+
+        // 空フレーム時はデフォルト値を返す
+        assertEquals(0.65f, FormCheckReferencePoses.estimateVideoHeightSpan(emptyList()), 0.01f)
+    }
+
     private fun buildSampleFrames(count: Int): List<PoseFrame> =
         (0 until count).map { i ->
             val t = i * 67L
