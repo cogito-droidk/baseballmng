@@ -192,7 +192,7 @@ class GameAndTournamentWalkthroughTest {
             tournamentName = "春季リーグ",
             title = "春季リーグ",
             boardType = TournamentBoardType.LEAGUE,
-            pointRule = PointRule(),
+            pointRule = PointRule.WIN3_DRAW1_LOSS0,
             bracketSize = 4,
             assembledTeams = boardTeams,
             shortNameOverrides = emptyMap(),
