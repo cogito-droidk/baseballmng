@@ -20,14 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
-import com.example.baseballscoresheet.ui.icons.outlined.CameraAlt
 import com.example.baseballscoresheet.ui.icons.outlined.History
 import com.example.baseballscoresheet.ui.icons.outlined.SwapHoriz
 import androidx.compose.material3.FilterChip
@@ -315,7 +312,6 @@ internal fun GameSetupStep2MyTeamContent(
     lineup: List<GameLineup>,
     allPlayers: List<Player>,
     onOpenSourcePicker: () -> Unit,
-    onOcrImport: () -> Unit,
     onOpenSimulator: () -> Unit,
     onCreateTempOrder: () -> Unit,
     onOpenPlayerManager: () -> Unit
@@ -357,9 +353,9 @@ internal fun GameSetupStep2MyTeamContent(
                     modifier = Modifier.weight(1f)
                 )
                 SetupPillarButton(
-                    icon = Icons.Outlined.CameraAlt,
-                    label = "写真OCR",
-                    onClick = onOcrImport,
+                    icon = Icons.Outlined.PlayArrow,
+                    label = "仮オーダー",
+                    onClick = onCreateTempOrder,
                     modifier = Modifier.weight(1f)
                 )
                 SetupPillarButton(
@@ -370,22 +366,13 @@ internal fun GameSetupStep2MyTeamContent(
                 )
             }
 
-            // 既存の補助操作（仮オーダー作成・選手登録・助っ人編集）を維持
+            // 補助操作（選手登録・助っ人編集）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
-                TextButton(
-                    onClick = onCreateTempOrder,
-                    contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(AppSpacing.xs))
-                    Text("仮オーダー作成", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
-                }
                 TextButton(
                     onClick = onOpenPlayerManager,
                     contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
@@ -419,12 +406,15 @@ internal fun GameSetupStep2MyTeamContent(
 internal fun GameSetupStep3OpponentAndStartContent(
     opponentSideLabel: String,
     opponentTeamName: String,
+    opponentTeamAbbr: String,
     opponentLineup: List<GameLineup>,
-    allPlayers: List<Player>,
-    opponentOrderMode: Int,
-    onOpponentOrderModeChange: (Int) -> Unit,
+    quickOpponentRows: List<QuickOpponentRow>,
+    positionOptions: List<String>,
+    onQuickUniformChange: (index: Int, value: String) -> Unit,
+    onQuickNameChange: (index: Int, value: String) -> Unit,
+    onQuickPositionChange: (index: Int, value: String) -> Unit,
+    onQuickAddRow: () -> Unit,
     onCreateOpponentTempOrder: () -> Unit,
-    onOpponentOcrImport: () -> Unit,
     onOpponentOpenSimulator: () -> Unit,
     onOpponentLoadFromPastGame: () -> Unit,
     onOpponentOpenPlayerManager: () -> Unit,
@@ -460,66 +450,50 @@ internal fun GameSetupStep3OpponentAndStartContent(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(AppSpacing.sm))
+                val enteredCount = quickOpponentRows.count { it.hasUserInput }
+                val tagText = when {
+                    opponentLineup.isNotEmpty() -> "${opponentLineup.size}名設定済"
+                    enteredCount > 0 -> "${enteredCount}名入力中"
+                    else -> "仮オーダー推奨"
+                }
                 NeutralTag(
-                    text = if (opponentLineup.isNotEmpty()) "${opponentLineup.size}名設定済" else "仮オーダー推奨",
-                    accent = opponentLineup.isNotEmpty()
+                    text = tagText,
+                    accent = opponentLineup.isNotEmpty() || enteredCount > 0
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                OrderModeOptionCard(
-                    selected = opponentOrderMode == 0,
-                    title = "仮オーダーで即スタート（試合中に変更可）",
-                    subtitle = "未設定時は自動で「${opponentTeamName.take(4)}#1〜」を生成します",
-                    badge = "おすすめ",
-                    onClick = {
-                        onOpponentOrderModeChange(0)
-                    }
+            // Step 2 と統一した横並び3列の SetupPillarButton
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                SetupPillarButton(
+                    icon = Icons.Outlined.PlayArrow,
+                    label = "仮オーダー",
+                    onClick = onCreateOpponentTempOrder,
+                    modifier = Modifier.weight(1f)
                 )
-                OrderModeOptionCard(
-                    selected = opponentOrderMode == 1,
-                    title = "写真OCRで読み取る",
-                    subtitle = "相手オーダー表の写真から打順・守備位置を取り込みます",
-                    onClick = {
-                        onOpponentOrderModeChange(1)
-                        onOpponentOcrImport()
-                    }
+                SetupPillarButton(
+                    icon = Icons.Outlined.History,
+                    label = "過去試合",
+                    onClick = onOpponentLoadFromPastGame,
+                    modifier = Modifier.weight(1f)
                 )
-                OrderModeOptionCard(
-                    selected = opponentOrderMode == 2,
-                    title = "手動入力で設定する",
-                    subtitle = "スタメン編集画面で打順・守備位置を直接設定します",
-                    onClick = {
-                        onOpponentOrderModeChange(2)
-                        onOpponentOpenSimulator()
-                    }
+                SetupPillarButton(
+                    icon = Icons.Outlined.Edit,
+                    label = "詳細編集",
+                    onClick = onOpponentOpenSimulator,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
+            // 下部補助操作（選手登録のみ）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
-                TextButton(
-                    onClick = onOpponentLoadFromPastGame,
-                    contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) {
-                    Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(AppSpacing.xs))
-                    Text("過去試合から読込", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
-                }
-                TextButton(
-                    onClick = onCreateOpponentTempOrder,
-                    contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(AppSpacing.xs))
-                    Text("仮オーダー作成", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
-                }
                 TextButton(
                     onClick = onOpponentOpenPlayerManager,
                     contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
@@ -531,13 +505,17 @@ internal fun GameSetupStep3OpponentAndStartContent(
                 }
             }
 
-            if (opponentLineup.isNotEmpty()) {
-                LineupPreviewSection(
-                    teamName = opponentTeamName,
-                    lineup = opponentLineup,
-                    allPlayers = allPlayers
-                )
-            }
+            // その場クイック入力リスト
+            OpponentQuickLineupSection(
+                rows = quickOpponentRows,
+                teamAbbr = opponentTeamAbbr,
+                teamName = opponentTeamName,
+                positionOptions = positionOptions,
+                onUniformChange = onQuickUniformChange,
+                onNameChange = onQuickNameChange,
+                onPositionChange = onQuickPositionChange,
+                onAddRow = onQuickAddRow
+            )
         }
     }
 
@@ -636,77 +614,6 @@ private fun SetupPillarButton(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
-}
-
-@Composable
-private fun OrderModeOptionCard(
-    selected: Boolean,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    badge: String? = null
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(AppSpacing.md),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-        ) {
-            Icon(
-                imageVector = if (selected) {
-                    Icons.Outlined.CheckCircle
-                } else {
-                    Icons.Outlined.Add
-                },
-                contentDescription = null,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(20.dp)
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (badge != null) {
-                        NeutralTag(text = badge, accent = true)
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }

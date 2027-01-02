@@ -195,9 +195,6 @@ dependencies {
   // Icons (extended アイコンは ui/icons/ へ実使用分のみ軽量抽出済み)
   implementation("androidx.compose.material:material-icons-core")
 
-  // ML Kit 日本語OCR（相手スタメン表の写真自動取込用）
-  implementation(libs.mlkit.text.recognition.japanese)
-
   // WebViewAssetLoader（野球ルール図解のオフラインローカルアセット配信用）
   implementation(libs.androidx.webkit)
 }

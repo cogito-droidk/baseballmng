@@ -1,10 +1,7 @@
 package com.example.baseballscoresheet.data
 
-import com.example.baseballscoresheet.ui.setup.LineupOcrParser
-import com.example.baseballscoresheet.ui.setup.OcrTextBox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -135,41 +132,5 @@ class DirtyCsvAndOcrResilienceTest {
         assertEquals(0, result.pitcherRows[1].line.outsRecorded)
         assertTrue(result.pitcherRows[1].errorReason != null)
         assertEquals(50, result.pitcherRows[1].line.pitchCount)
-    }
-
-    @Test
-    fun lineupOcrParser_handlesEmptyGarbledAndExtremelyLongInputsSafely() {
-        val emptyRes = LineupOcrParser.parse(emptyList())
-        assertEquals(0, emptyRes.detectedTableRowCount)
-        assertFalse(emptyRes.isCountMatched)
-
-        val longName = "架".repeat(220)
-        val noisyBoxes = listOf(
-            OcrTextBox("打順", 10f, 10f, 50f, 30f),
-            OcrTextBox("守備", 60f, 10f, 100f, 30f),
-            OcrTextBox("氏名", 110f, 10f, 220f, 30f),
-            OcrTextBox("背番号", 230f, 10f, 280f, 30f),
-            OcrTextBox("1", 10f, 40f, 50f, 60f),
-            OcrTextBox("投", 60f, 40f, 100f, 60f),
-            OcrTextBox(longName, 110f, 40f, 220f, 60f),
-            OcrTextBox("1", 230f, 40f, 280f, 60f),
-            OcrTextBox("2", 10f, 70f, 50f, 90f),
-            OcrTextBox("", 60f, 70f, 100f, 90f),
-            OcrTextBox("重複 太郎", 110f, 70f, 220f, 90f),
-            OcrTextBox("-9", 230f, 70f, 280f, 90f),
-            OcrTextBox("3", 10f, 100f, 50f, 120f),
-            OcrTextBox("遊", 60f, 100f, 100f, 120f),
-            OcrTextBox("重複 太郎", 110f, 100f, 220f, 120f),
-            OcrTextBox("abc", 230f, 100f, 280f, 120f)
-        )
-
-        val result = LineupOcrParser.parse(noisyBoxes, expectedStarterCount = 9)
-        assertNotNull(result)
-        assertEquals(3, result.detectedTableRowCount)
-        assertEquals(longName, result.rows[0].name)
-        assertEquals("ピッチャー", result.rows[0].position)
-        assertNull(result.rows[1].uniformNumber)
-        assertNull(result.rows[2].uniformNumber)
-        assertFalse(result.isCountMatched)
     }
 }
