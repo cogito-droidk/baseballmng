@@ -661,14 +661,14 @@ private fun AttendanceEditContent(
                                         contentPadding = PaddingValues(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
                                         modifier = Modifier.heightIn(min = 34.dp)
                                     ) {
-                                        Text("全員参加", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                        Text("全員参加", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
                                     OutlinedButton(
                                         onClick = { onSetAllPlayers(AttendanceStatus.UNDECIDED) },
                                         contentPadding = PaddingValues(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
                                         modifier = Modifier.heightIn(min = 34.dp)
                                     ) {
-                                        Text("全員未定", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                        Text("全員未定", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }

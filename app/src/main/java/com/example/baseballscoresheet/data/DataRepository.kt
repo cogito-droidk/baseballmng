@@ -857,6 +857,11 @@ class DefaultDataRepository(
                     substitutions = scopedSubstitutions
                 )
                 true
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                createdGameId?.let { gid -> runCatching { gameStore.deleteGame(gid) } }
+                insertedPlayerIds.forEach { pid -> runCatching { teamStore.deletePlayer(pid) } }
+                insertedTeamIds.forEach { tid -> runCatching { teamStore.deleteTeam(tid) } }
+                throw ce
             } catch (_: Exception) {
                 createdGameId?.let { gid -> runCatching { gameStore.deleteGame(gid) } }
                 insertedPlayerIds.forEach { pid -> runCatching { teamStore.deletePlayer(pid) } }

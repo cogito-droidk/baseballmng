@@ -165,7 +165,7 @@ fun ChouseisanImportDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("縦横切替", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                            Text("縦横切替", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
 

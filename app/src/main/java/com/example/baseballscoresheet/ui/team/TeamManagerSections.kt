@@ -470,20 +470,20 @@ internal fun PlayersTabContent(
             androidx.compose.material3.FilterChip(
                 selected = !isGameRosterMode,
                 onClick = { onToggleGameRosterMode(false) },
-                label = { Text("リスト表示", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                label = { Text("リスト表示", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.heightIn(min = 32.dp)
             )
             androidx.compose.material3.FilterChip(
                 selected = isGameRosterMode,
                 onClick = { onToggleGameRosterMode(true) },
-                label = { Text("ロスターカード", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                label = { Text("ロスターカード", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.heightIn(min = 32.dp)
             )
             if (isGameRosterMode && selectedGradeFilter != null) {
                 androidx.compose.material3.FilterChip(
                     selected = true,
                     onClick = { onGradeSelected(null) },
-                    label = { Text("${selectedGradeFilter} ×", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                    label = { Text("${selectedGradeFilter} ×", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.heightIn(min = 32.dp)
                 )
             }
