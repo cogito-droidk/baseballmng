@@ -353,4 +353,32 @@ class BackupCompatibilityAndResilienceTest {
         assertEquals(original.teams, decoded?.teams)
         assertEquals(original.players, decoded?.players)
     }
+
+    @Test
+    fun backupCodec_roundTripPreservesPracticeToolsAndFormCheckRecords() {
+        val sampleRecord = FormCheckRecord(
+            id = 9001L,
+            playerId = 10L,
+            mode = FormCheckMode.PITCHING,
+            videoUri = "file:///local/form_check_9001.mp4",
+            durationMs = 2500L,
+            measuredAt = 1_700_000_000_000L,
+            frames = emptyList(),
+            diagnosis = FormCheckAnalyzer.analyze(FormCheckMode.PITCHING, emptyList())
+        )
+        val tools = PracticeToolsData(
+            settings = PracticeToolsSettings(speedSoundStopEnabled = true),
+            formCheckRecords = listOf(sampleRecord)
+        )
+        val original = AppBackupData(
+            formatVersion = AppBackupData.CURRENT_FORMAT_VERSION,
+            teams = listOf(Team(id = 1L, name = "テスト", abbreviation = "テ", isMyTeam = true)),
+            practiceToolsData = tools
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(original))
+        assertNotNull(decoded)
+        assertEquals(1, decoded?.practiceToolsData?.formCheckRecords?.size)
+        assertEquals(sampleRecord, decoded?.practiceToolsData?.formCheckRecords?.first())
+        assertEquals(true, decoded?.practiceToolsData?.settings?.speedSoundStopEnabled)
+    }
 }

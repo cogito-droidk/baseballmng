@@ -1066,4 +1066,132 @@ class DataRepositoryTest {
         assertEquals(listOf(88L), updated.assignments.first().coachIds)
         assertEquals(listOf(99L), updated.selfArrivalCoachIds)
     }
+
+    @Test
+    fun insertPlayerWithCurrentSeason_syncsUniformAndNewPlayerForMyTeamOnly() = kotlinx.coroutines.runBlocking {
+        val baseDir = tempFolder.newFolder("season_player_sync_helper")
+        val repo = DefaultDataRepository(baseDir)
+        repo.awaitInitialized()
+        val myTeam = repo.teams.value.first { it.isMyTeam }
+        val season = repo.teamSeasons.value.first { it.teamId == myTeam.id && it.isCurrent }
+
+        // 新規自チーム正規選手は SeasonPlayer も自動作成される
+        val newPlayer = Player(
+            id = 801L,
+            teamId = myTeam.id,
+            name = "新規控え",
+            kana = "",
+            defaultUniformNumber = 15,
+            throwBat = "右投右打",
+            defaultPosition = "控え",
+            isActive = true,
+            isTemporary = false
+        )
+        repo.insertPlayerWithCurrentSeason(newPlayer)
+        val createdSp = repo.seasonPlayers.value.firstOrNull { it.seasonId == season.id && it.playerId == 801L }
+        assertNotNull(createdSp)
+        assertEquals(15, createdSp?.uniformNumber)
+        assertTrue(createdSp?.isActive == true)
+
+        // 背番号変更も現在の SeasonPlayer に同期される
+        repo.insertPlayerWithCurrentSeason(newPlayer.copy(defaultUniformNumber = 7))
+        val updatedSp = repo.seasonPlayers.value.firstOrNull { it.seasonId == season.id && it.playerId == 801L }
+        assertEquals(7, updatedSp?.uniformNumber)
+
+        // 一時選手は SeasonPlayer へ同期しない
+        repo.insertPlayerWithCurrentSeason(
+            newPlayer.copy(id = 802L, isTemporary = true)
+        )
+        assertNull(repo.seasonPlayers.value.firstOrNull { it.seasonId == season.id && it.playerId == 802L })
+    }
+
+    @Test
+    fun statefulSeasonRosterAndDeletionCascadeFuzz_keepsNoOrphansOrCrashes() = kotlinx.coroutines.runBlocking {
+        val baseDir = tempFolder.newFolder("stateful_roster_fuzz")
+        val repo = DefaultDataRepository(baseDir)
+        repo.awaitInitialized()
+        val myTeam = repo.teams.value.first { it.isMyTeam }
+        val rng = java.util.Random(20270102L)
+
+        var nextId = 5000L
+        val createdPlayerIds = mutableListOf<Long>()
+        val createdCoachIds = mutableListOf<Long>()
+        val createdDivisionIds = mutableListOf<Long>()
+
+        repeat(60) { step ->
+            when (rng.nextInt(7)) {
+                0 -> {
+                    val pid = nextId++
+                    repo.insertPlayerWithCurrentSeason(
+                        Player(
+                            id = pid,
+                            teamId = myTeam.id,
+                            name = "Fuzz選手$step",
+                            kana = "",
+                            defaultUniformNumber = rng.nextInt(100),
+                            throwBat = "右投右打",
+                            defaultPosition = "内野手",
+                            grade = "${(step % 6) + 1}年",
+                            isActive = true
+                        )
+                    )
+                    createdPlayerIds.add(pid)
+                }
+                1 -> {
+                    val cid = nextId++
+                    repo.insertCoach(Coach(id = cid, teamId = myTeam.id, name = "Fuzzコーチ$step"))
+                    createdCoachIds.add(cid)
+                }
+                2 -> {
+                    val divId = repo.insertTeamDivision(
+                        TeamDivision(id = 0L, teamId = myTeam.id, name = "部門$step", sortOrder = step)
+                    )
+                    createdDivisionIds.add(divId)
+                }
+                3 -> {
+                    val pids = createdPlayerIds.take(2)
+                    val cids = createdCoachIds.take(1)
+                    repo.insertDispatchPlan(
+                        DispatchPlan(
+                            id = nextId++,
+                            teamId = myTeam.id,
+                            date = "2027-04-${String.format(java.util.Locale.US, "%02d", (step % 28) + 1)}",
+                            title = "配車$step",
+                            destination = "球場",
+                            assignments = listOf(
+                                VehicleAssignment(vehicleId = 0L, vehicleName = "車$step", playerIds = pids, coachIds = cids)
+                            ),
+                            selfArrivalPlayerIds = pids.take(1),
+                            selfArrivalCoachIds = cids
+                        )
+                    )
+                }
+                4 -> if (createdPlayerIds.isNotEmpty()) {
+                    val removed = createdPlayerIds.removeAt(rng.nextInt(createdPlayerIds.size))
+                    repo.deletePlayer(removed)
+                }
+                5 -> if (createdCoachIds.isNotEmpty()) {
+                    val removed = createdCoachIds.removeAt(rng.nextInt(createdCoachIds.size))
+                    repo.deleteCoach(removed)
+                }
+                6 -> if (createdDivisionIds.isNotEmpty()) {
+                    val removed = createdDivisionIds.removeAt(rng.nextInt(createdDivisionIds.size))
+                    repo.deleteTeamDivision(removed)
+                }
+            }
+
+            // 不変条件検証: 削除済み選手・コーチが SeasonPlayer / DispatchPlan に残らないこと
+            val livePlayerIds = repo.players.value.map { it.id }.toSet()
+            val liveCoachIds = repo.coaches.value.map { it.id }.toSet()
+            val liveDivIds = repo.teamDivisions.value.map { it.id }.toSet()
+            assertTrue(repo.seasonPlayers.value.all { it.playerId in livePlayerIds })
+            assertTrue(repo.dispatchPlans.value.all { plan ->
+                plan.assignments.all { a -> a.playerIds.all { it in livePlayerIds } && a.coachIds.all { it in liveCoachIds } } &&
+                    plan.selfArrivalPlayerIds.all { it in livePlayerIds } &&
+                    plan.selfArrivalCoachIds.all { it in liveCoachIds } &&
+                    (plan.divisionId == null || plan.divisionId in liveDivIds)
+            })
+            assertTrue(repo.teams.value.count { it.isMyTeam } == 1)
+        }
+    }
 }

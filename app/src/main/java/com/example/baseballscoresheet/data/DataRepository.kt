@@ -265,6 +265,33 @@ interface DataRepository {
         importAllData(backup)
 }
 
+/**
+ * 選手をマスタへ保存し、自チームの非一時選手であれば現在の年度名簿（SeasonPlayer）にも同期する。
+ * 試合中・試合一覧からの背番号変更や控え追加が年度切替・再同期で巻き戻るのを防ぐ。
+ */
+suspend fun DataRepository.insertPlayerWithCurrentSeason(player: Player) {
+    insertPlayer(player)
+    if (player.isTemporary) return
+    val isMyTeam = teams.value.any { it.id == player.teamId && it.isMyTeam }
+    if (!isMyTeam) return
+    val currentSeason = teamSeasons.value.firstOrNull { it.teamId == player.teamId && it.isCurrent } ?: return
+    val existingSp = seasonPlayers.value.firstOrNull {
+        it.seasonId == currentSeason.id && it.playerId == player.id
+    }
+    val synced = existingSp?.copy(
+        uniformNumber = player.defaultUniformNumber,
+        isActive = player.isActive
+    ) ?: SeasonPlayer(
+        seasonId = currentSeason.id,
+        playerId = player.id,
+        uniformNumber = player.defaultUniformNumber,
+        grade = player.grade,
+        isActive = player.isActive,
+        divisionIds = player.divisionIds
+    )
+    upsertSeasonPlayer(synced)
+}
+
 interface PracticeMigrationStore {
     fun getVersion(): Int
     fun setVersion(version: Int)

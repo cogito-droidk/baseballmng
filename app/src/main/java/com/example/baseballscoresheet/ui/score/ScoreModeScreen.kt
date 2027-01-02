@@ -40,6 +40,7 @@ import com.example.baseballscoresheet.data.GameLineup
 import com.example.baseballscoresheet.data.Player
 import com.example.baseballscoresheet.data.SeasonLogic
 import com.example.baseballscoresheet.data.TeamDivision
+import com.example.baseballscoresheet.data.insertPlayerWithCurrentSeason
 import com.example.baseballscoresheet.ui.components.DeleteConfirmDialog
 import com.example.baseballscoresheet.ui.components.DeleteConfirmFormatter
 import com.example.baseballscoresheet.ui.components.DivisionFilterBar
@@ -489,12 +490,22 @@ fun ScoreModeScreen(
                 initialSelectVisitor = defaultSelectVisitor,
                 onUpdatePlayer = { player, newName, newNum ->
                     scope.launch {
-                        repository.insertPlayer(
+                        repository.insertPlayerWithCurrentSeason(
                             player.copy(
                                 name = newName.trim().ifBlank { player.name },
                                 defaultUniformNumber = newNum
                             )
                         )
+                        val updatedLineups = targetLineups.map { l ->
+                            if (l.playerId == player.id && l.uniformNumber != newNum) {
+                                l.copy(uniformNumber = newNum)
+                            } else {
+                                l
+                            }
+                        }
+                        if (updatedLineups != targetLineups) {
+                            repository.insertLineups(updatedLineups)
+                        }
                         AppToast.show("選手情報を更新しました")
                     }
                 },
@@ -503,7 +514,7 @@ fun ScoreModeScreen(
                         val existingCount = allPlayers.count { it.teamId == teamId }
                         val newId = System.currentTimeMillis()
                         val resolvedName = name.trim().ifBlank { "控え#${existingCount + 1}" }
-                        repository.insertPlayer(
+                        repository.insertPlayerWithCurrentSeason(
                             Player(
                                 id = newId,
                                 teamId = teamId,
